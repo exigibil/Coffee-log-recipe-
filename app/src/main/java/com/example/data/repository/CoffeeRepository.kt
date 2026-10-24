@@ -1,0 +1,616 @@
+package com.example.data.repository
+
+import com.example.data.local.dao.CoffeeDao
+import com.example.data.local.dao.RoasterDao
+import com.example.data.local.entity.CoffeeEntity
+import com.example.data.local.entity.RecipeEntity
+import com.example.data.local.entity.RoasterEntity
+import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.data.seed.SeedData
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+enum class ImportMode {
+    REPLACE,
+    MERGE
+}
+
+class CoffeeRepository(
+    private val coffeeDao: CoffeeDao,
+    private val roasterDao: RoasterDao,
+    coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.IO)
+) {
+    val allCoffees: Flow<List<CoffeeWithRecipes>> = coffeeDao.getAllCoffees()
+    val allRoasters: Flow<List<RoasterEntity>> = roasterDao.getAllRoasters()
+
+    init {
+        coroutineScope.launch {
+            initSeedIfNeeded()
+        }
+    }
+
+    suspend fun initSeedIfNeeded() = withContext(Dispatchers.IO) {
+        val count = coffeeDao.getCoffeeCount()
+        if (count == 0) {
+            resetToSeedData()
+        }
+    }
+
+    suspend fun resetToSeedData() = withContext(Dispatchers.IO) {
+        coffeeDao.deleteAllRecipes()
+        coffeeDao.deleteAllCoffees()
+        roasterDao.deleteAllRoasters()
+
+        val seedRoasters = SeedData.getInitialRoasters()
+        roasterDao.insertRoasters(seedRoasters)
+
+        val seedCoffees = SeedData.getInitialCoffeesWithRecipes()
+        val coffees = seedCoffees.map { it.coffee }
+        val recipes = seedCoffees.flatMap { it.recipes }
+
+        coffeeDao.insertCoffees(coffees)
+        coffeeDao.insertRecipes(recipes)
+    }
+
+    suspend fun addCoffee(
+        roaster: String,
+        name: String,
+        origin: String,
+        process: String,
+        variety: String,
+        notes: String,
+        recipe: RecipeEntity? = null
+    ): String = withContext(Dispatchers.IO) {
+        val coffeeId = "c" + System.currentTimeMillis()
+        val cleanedVariety = standardizeVarietyText(variety)
+        val cleanedOrigin = standardizeOriginText(origin)
+        val coffee = CoffeeEntity(
+            id = coffeeId,
+            roaster = roaster,
+            name = name,
+            origin = cleanedOrigin,
+            process = process,
+            variety = cleanedVariety,
+            notes = notes,
+            createdAt = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis()
+        )
+        coffeeDao.insertCoffee(coffee)
+
+        val recipeToAdd = recipe?.copy(id = "r" + System.currentTimeMillis(), coffeeId = coffeeId)
+            ?: RecipeEntity(
+                id = "r" + System.currentTimeMillis() + "-0",
+                coffeeId = coffeeId,
+                grinder = "Mignon Specialita",
+                grinderType = "Original",
+                grinderUpgrade = "",
+                machine = "Lelit Anna",
+                dose = "18.2",
+                yieldMl = "40",
+                time = "28",
+                grindSetting = "1.2",
+                roast = "Espresso"
+            )
+        coffeeDao.insertRecipe(recipeToAdd)
+        coffeeId
+    }
+
+    suspend fun updateCoffeeField(coffeeId: String, field: String, value: String) = withContext(Dispatchers.IO) {
+        val current = coffeeDao.getCoffeeById(coffeeId)?.coffee ?: return@withContext
+        val updated = when (field) {
+            "name" -> current.copy(name = value, updatedAt = System.currentTimeMillis())
+            "roaster" -> current.copy(roaster = value, updatedAt = System.currentTimeMillis())
+            "origin" -> current.copy(origin = standardizeOriginText(value), updatedAt = System.currentTimeMillis())
+            "process" -> current.copy(process = value, updatedAt = System.currentTimeMillis())
+            "variety" -> current.copy(variety = standardizeVarietyText(value), updatedAt = System.currentTimeMillis())
+            "notes" -> current.copy(notes = value, updatedAt = System.currentTimeMillis())
+            else -> current
+        }
+        coffeeDao.updateCoffee(updated)
+    }
+
+    suspend fun updateCoffee(coffee: CoffeeEntity) = withContext(Dispatchers.IO) {
+        val cleaned = coffee.copy(
+            variety = standardizeVarietyText(coffee.variety),
+            origin = standardizeOriginText(coffee.origin),
+            updatedAt = System.currentTimeMillis()
+        )
+        coffeeDao.updateCoffee(cleaned)
+    }
+
+    suspend fun deleteCoffee(coffeeId: String) = withContext(Dispatchers.IO) {
+        coffeeDao.deleteCoffeeById(coffeeId)
+    }
+
+    suspend fun addRecipe(coffeeId: String, recipe: RecipeEntity? = null) = withContext(Dispatchers.IO) {
+        val newRecipe = recipe?.copy(
+            id = "r" + System.currentTimeMillis() + "-" + (100..999).random(),
+            coffeeId = coffeeId
+        ) ?: RecipeEntity(
+            id = "r" + System.currentTimeMillis() + "-" + (100..999).random(),
+            coffeeId = coffeeId,
+            grinder = "Mignon Specialita",
+            grinderType = "Original",
+            grinderUpgrade = "",
+            machine = "Lelit Anna",
+            dose = "18.2",
+            yieldMl = "40",
+            time = "28",
+            grindSetting = "1.2",
+            roast = "Espresso"
+        )
+        coffeeDao.insertRecipe(newRecipe)
+    }
+
+    suspend fun updateRecipe(recipe: RecipeEntity) = withContext(Dispatchers.IO) {
+        coffeeDao.updateRecipe(recipe)
+    }
+
+    suspend fun updateRecipeField(coffeeId: String, recipeId: String, field: String, value: String) = withContext(Dispatchers.IO) {
+        val coffeeWithRecipes = coffeeDao.getCoffeeById(coffeeId) ?: return@withContext
+        val targetRecipe = coffeeWithRecipes.recipes.find { it.id == recipeId } ?: return@withContext
+        val updated = when (field) {
+            "grinder" -> targetRecipe.copy(grinder = value)
+            "grinderType" -> targetRecipe.copy(grinderType = value)
+            "grinderUpgrade" -> targetRecipe.copy(grinderUpgrade = value)
+            "machine" -> targetRecipe.copy(machine = value)
+            "dose" -> targetRecipe.copy(dose = value)
+            "yieldMl" -> targetRecipe.copy(yieldMl = value)
+            "time" -> targetRecipe.copy(time = value)
+            "grindSetting" -> targetRecipe.copy(grindSetting = value)
+            "roast" -> targetRecipe.copy(roast = value)
+            "notes" -> targetRecipe.copy(notes = value)
+            else -> targetRecipe
+        }
+        coffeeDao.updateRecipe(updated)
+    }
+
+    suspend fun deleteRecipe(coffeeId: String, recipeId: String) = withContext(Dispatchers.IO) {
+        val coffeeWithRecipes = coffeeDao.getCoffeeById(coffeeId) ?: return@withContext
+        if (coffeeWithRecipes.recipes.size <= 1) {
+            coffeeDao.deleteCoffeeById(coffeeId)
+        } else {
+            coffeeDao.deleteRecipeById(recipeId)
+        }
+    }
+
+    // Roasters
+    suspend fun addRoaster(name: String, bgHex: String? = null, textHex: String? = null, chipHex: String? = null) = withContext(Dispatchers.IO) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return@withContext
+        val existing = roasterDao.getRoastersList()
+        if (existing.any { it.name.equals(trimmed, ignoreCase = true) }) return@withContext
+
+        val color = SeedData.colorForRoaster(trimmed, existing.size)
+        val entity = RoasterEntity(
+            name = trimmed,
+            bgHex = bgHex ?: color.first,
+            textHex = textHex ?: color.second,
+            chipHex = chipHex ?: color.third,
+            orderIndex = existing.size
+        )
+        roasterDao.insertRoaster(entity)
+    }
+
+    suspend fun renameRoaster(oldName: String, newName: String) = withContext(Dispatchers.IO) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty() || trimmed == oldName) return@withContext
+
+        val existing = roasterDao.getRoastersList()
+        val alreadyExists = existing.any { it.name.equals(trimmed, ignoreCase = true) }
+
+        // Update all coffees with old roaster name
+        coffeeDao.updateRoasterName(oldName, trimmed)
+
+        if (alreadyExists) {
+            // Merge: delete old roaster entry
+            roasterDao.deleteRoasterByName(oldName)
+        } else {
+            val oldEntity = existing.find { it.name == oldName }
+            val newEntity = RoasterEntity(
+                name = trimmed,
+                bgHex = oldEntity?.bgHex ?: SeedData.COLOR_POOL[0].first,
+                textHex = oldEntity?.textHex ?: SeedData.COLOR_POOL[0].second,
+                chipHex = oldEntity?.chipHex ?: SeedData.COLOR_POOL[0].third,
+                orderIndex = oldEntity?.orderIndex ?: existing.size
+            )
+            roasterDao.deleteRoasterByName(oldName)
+            roasterDao.insertRoaster(newEntity)
+        }
+    }
+
+    suspend fun deleteRoaster(name: String) = withContext(Dispatchers.IO) {
+        coffeeDao.updateRoasterName(name, "Unlabeled")
+        roasterDao.deleteRoasterByName(name)
+    }
+
+    // Text helpers
+    fun standardizeVarietyText(text: String): String {
+        if (text.isBlank()) return text
+        return text
+            .replace(Regex("""\b(gheisa|ghesa|gesha|geisha)\b""", RegexOption.IGNORE_CASE), "Geisha")
+            .replace(Regex("""\s*\(\s*Geisha\s*\)""", RegexOption.IGNORE_CASE), "")
+            .trim()
+    }
+
+    fun standardizeOriginText(text: String): String {
+        if (text.isBlank()) return text
+        return text.replace(Regex("""\bColumbia\b""", RegexOption.IGNORE_CASE), "Colombia")
+    }
+
+    fun buildShareText(coffee: CoffeeWithRecipes, recipe: RecipeEntity? = null): String {
+        val lines = mutableListOf<String>()
+        lines.add("☕ ${coffee.coffee.name.ifEmpty { "Untitled coffee" }}")
+        lines.add("Roaster: ${coffee.coffee.roaster}")
+        if (coffee.coffee.origin.isNotBlank()) lines.add("Origin: ${coffee.coffee.origin}")
+        val processVariety = listOf(coffee.coffee.process, coffee.coffee.variety).filter { it.isNotBlank() }
+        if (processVariety.isNotEmpty()) {
+            lines.add(processVariety.joinToString("  ·  Variety: "))
+        }
+
+        if (recipe != null) {
+            lines.add("———")
+            lines.add(buildRecipeBlock(recipe))
+        } else {
+            coffee.recipes.forEachIndexed { i, r ->
+                lines.add("———")
+                if (coffee.recipes.size > 1) lines.add("Recipe ${i + 1}:")
+                lines.add(buildRecipeBlock(r))
+            }
+        }
+
+        if (coffee.coffee.notes.isNotBlank()) {
+            lines.add("———")
+            lines.add("Notes: ${coffee.coffee.notes}")
+        }
+        return lines.joinToString("\n")
+    }
+
+    private fun buildRecipeBlock(recipe: RecipeEntity): String {
+        val lines = mutableListOf<String>()
+        val grinderLabel = if (recipe.grinderType == "Upgrade") {
+            if (recipe.grinderUpgrade.isNotBlank()) "${recipe.grinder} (Upgrade: ${recipe.grinderUpgrade})"
+            else "${recipe.grinder} (Upgraded)"
+        } else {
+            "${recipe.grinder} (Original)"
+        }
+        lines.add("Grinder: $grinderLabel")
+        if (recipe.machine.isNotBlank()) lines.add("Machine: ${recipe.machine}")
+        if (recipe.dose.isNotBlank() || recipe.yieldMl.isNotBlank()) {
+            val doseStr = recipe.dose.ifEmpty { "?" }
+            val yieldStr = recipe.yieldMl.ifEmpty { "?" }
+            val timeStr = if (recipe.time.isNotBlank()) " (${recipe.time}s)" else ""
+            lines.add("Dose: ${doseStr}g → Yield: ${yieldStr}ml$timeStr")
+        }
+        if (recipe.grindSetting.isNotBlank()) lines.add("Grind: ${recipe.grindSetting}")
+        if (recipe.roast.isNotBlank()) lines.add("Roast: ${recipe.roast}")
+        if (recipe.notes.isNotBlank()) lines.add("Brew Notes: ${recipe.notes}")
+        return lines.joinToString("\n")
+    }
+
+    // JSON Export / Import
+    suspend fun exportToJSON(coffees: List<CoffeeWithRecipes>, roasters: List<RoasterEntity>): String = withContext(Dispatchers.Default) {
+        val root = JSONObject()
+        root.put("app", "coffee-log")
+        root.put("version", 1)
+        root.put("exportedAt", System.currentTimeMillis())
+
+        val roasterArray = JSONArray()
+        val roasterColorsObj = JSONObject()
+        roasters.forEach { r ->
+            roasterArray.put(r.name)
+            val cObj = JSONObject()
+            cObj.put("bg", r.bgHex)
+            cObj.put("text", r.textHex)
+            cObj.put("chip", r.chipHex)
+            roasterColorsObj.put(r.name, cObj)
+        }
+        root.put("roasters", roasterArray)
+        root.put("roasterColors", roasterColorsObj)
+
+        val coffeeArray = JSONArray()
+        coffees.forEach { cwr ->
+            val cObj = JSONObject()
+            cObj.put("id", cwr.coffee.id)
+            cObj.put("roaster", cwr.coffee.roaster)
+            cObj.put("name", cwr.coffee.name)
+            cObj.put("origin", cwr.coffee.origin)
+            cObj.put("process", cwr.coffee.process)
+            cObj.put("variety", cwr.coffee.variety)
+            cObj.put("notes", cwr.coffee.notes)
+
+            val recArray = JSONArray()
+            cwr.recipes.forEach { rec ->
+                val rObj = JSONObject()
+                rObj.put("id", rec.id)
+                rObj.put("grinder", rec.grinder)
+                rObj.put("grinderType", rec.grinderType)
+                rObj.put("grinderUpgrade", rec.grinderUpgrade)
+                rObj.put("machine", rec.machine)
+                rObj.put("dose", rec.dose)
+                rObj.put("yieldMl", rec.yieldMl)
+                rObj.put("time", rec.time)
+                rObj.put("grindSetting", rec.grindSetting)
+                rObj.put("roast", rec.roast)
+                rObj.put("notes", rec.notes)
+                recArray.put(rObj)
+            }
+            cObj.put("recipes", recArray)
+            coffeeArray.put(cObj)
+        }
+        root.put("coffees", coffeeArray)
+        root.toString(2)
+    }
+
+    suspend fun exportToCSV(coffees: List<CoffeeWithRecipes>): String = withContext(Dispatchers.Default) {
+        val sb = StringBuilder()
+        sb.append("roaster,name,origin,process,variety,notes,grinder,grinderType,grinderUpgrade,machine,dose,yieldMl,time,grindSetting,roast,brewNotes\n")
+        coffees.forEach { cwr ->
+            cwr.recipes.forEach { rec ->
+                val row = listOf(
+                    cwr.coffee.roaster,
+                    cwr.coffee.name,
+                    cwr.coffee.origin,
+                    cwr.coffee.process,
+                    cwr.coffee.variety,
+                    cwr.coffee.notes,
+                    rec.grinder,
+                    rec.grinderType,
+                    rec.grinderUpgrade,
+                    rec.machine,
+                    rec.dose,
+                    rec.yieldMl,
+                    rec.time,
+                    rec.grindSetting,
+                    rec.roast,
+                    rec.notes
+                ).map { csvEscape(it) }
+                sb.append(row.joinToString(",")).append("\n")
+            }
+        }
+        sb.toString()
+    }
+
+    private fun csvEscape(value: String): String {
+        return if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
+            "\"" + value.replace("\"", "\"\"") + "\""
+        } else {
+            value
+        }
+    }
+
+    suspend fun importData(text: String, mode: ImportMode): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            val isJSON = text.trimStart().startsWith("{")
+            val coffeesToInsert = mutableListOf<CoffeeWithRecipes>()
+            val roastersToInsert = mutableListOf<RoasterEntity>()
+
+            if (isJSON) {
+                val root = JSONObject(text)
+                val cArray = root.optJSONArray("coffees") ?: JSONArray()
+                val rColors = root.optJSONObject("roasterColors")
+
+                for (i in 0 until cArray.length()) {
+                    val cObj = cArray.getJSONObject(i)
+                    val rawId = cObj.optString("id", "c" + System.currentTimeMillis() + i)
+                    val id = if (mode == ImportMode.MERGE) "c" + System.currentTimeMillis() + (1000..9999).random() else rawId
+                    val roaster = cObj.optString("roaster", "Unlabeled")
+                    val name = cObj.optString("name", "Untitled")
+                    val origin = standardizeOriginText(cObj.optString("origin", ""))
+                    val process = cObj.optString("process", "")
+                    val variety = standardizeVarietyText(cObj.optString("variety", ""))
+                    val notes = cObj.optString("notes", "")
+
+                    val coffeeEntity = CoffeeEntity(id, roaster, name, origin, process, variety, notes)
+                    val recArray = cObj.optJSONArray("recipes") ?: JSONArray()
+                    val recipes = mutableListOf<RecipeEntity>()
+
+                    for (j in 0 until recArray.length()) {
+                        val rObj = recArray.getJSONObject(j)
+                        val rId = if (mode == ImportMode.MERGE) "r" + System.currentTimeMillis() + (1000..9999).random() else rObj.optString("id", "$id-r$j")
+                        recipes.add(
+                            RecipeEntity(
+                                id = rId,
+                                coffeeId = id,
+                                grinder = rObj.optString("grinder", "Mignon Specialita"),
+                                grinderType = rObj.optString("grinderType", "Original"),
+                                grinderUpgrade = rObj.optString("grinderUpgrade", ""),
+                                machine = rObj.optString("machine", "Lelit Anna"),
+                                dose = rObj.optString("dose", "18.2"),
+                                yieldMl = rObj.optString("yieldMl", "40"),
+                                time = rObj.optString("time", "28"),
+                                grindSetting = rObj.optString("grindSetting", "1.2"),
+                                roast = rObj.optString("roast", "Espresso"),
+                                notes = rObj.optString("notes", ""),
+                                orderIndex = j
+                            )
+                        )
+                    }
+                    if (recipes.isEmpty()) {
+                        recipes.add(
+                            RecipeEntity(
+                                id = "$id-r0",
+                                coffeeId = id,
+                                grinder = "Mignon Specialita",
+                                grinderType = "Original",
+                                grinderUpgrade = "",
+                                machine = "Lelit Anna",
+                                dose = "18.2",
+                                yieldMl = "40",
+                                time = "28",
+                                grindSetting = "1.2",
+                                roast = "Espresso",
+                                notes = ""
+                            )
+                        )
+                    }
+                    coffeesToInsert.add(CoffeeWithRecipes(coffeeEntity, recipes))
+                }
+
+                if (rColors != null) {
+                    val keys = rColors.keys()
+                    var idx = 0
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val colorObj = rColors.getJSONObject(k)
+                        roastersToInsert.add(
+                            RoasterEntity(
+                                name = k,
+                                bgHex = colorObj.optString("bg", "#3D3D3D"),
+                                textHex = colorObj.optString("text", "#E8E8E8"),
+                                chipHex = colorObj.optString("chip", "#6B6B6B"),
+                                orderIndex = idx++
+                            )
+                        )
+                    }
+                }
+            } else {
+                // CSV parsing
+                val lines = text.lines().filter { it.isNotBlank() }
+                if (lines.size > 1) {
+                    val groups = mutableMapOf<String, CoffeeWithRecipes>()
+                    for (i in 1 until lines.size) {
+                        val cells = parseCSVLine(lines[i])
+                        if (cells.size >= 6) {
+                            val roaster = cells.getOrNull(0) ?: "Unlabeled"
+                            val name = cells.getOrNull(1) ?: "Untitled"
+                            val origin = standardizeOriginText(cells.getOrNull(2) ?: "")
+                            val process = cells.getOrNull(3) ?: ""
+                            val variety = standardizeVarietyText(cells.getOrNull(4) ?: "")
+                            val notes = cells.getOrNull(5) ?: ""
+                            val key = "$roaster|||$name|||$origin"
+
+                            val coffeeId = "c" + System.currentTimeMillis() + i
+                            val cwr = groups.getOrPut(key) {
+                                CoffeeWithRecipes(
+                                    CoffeeEntity(coffeeId, roaster, name, origin, process, variety, notes),
+                                    mutableListOf()
+                                )
+                            }
+                            val recId = "r" + System.currentTimeMillis() + i
+                            val recipe = RecipeEntity(
+                                id = recId,
+                                coffeeId = cwr.coffee.id,
+                                grinder = cells.getOrNull(6) ?: "Mignon Specialita",
+                                grinderType = cells.getOrNull(7) ?: "Original",
+                                grinderUpgrade = cells.getOrNull(8) ?: "",
+                                machine = cells.getOrNull(9) ?: "Lelit Anna",
+                                dose = cells.getOrNull(10) ?: "18.2",
+                                yieldMl = cells.getOrNull(11) ?: "40",
+                                time = cells.getOrNull(12) ?: "28",
+                                grindSetting = cells.getOrNull(13) ?: "1.2",
+                                roast = cells.getOrNull(14) ?: "Espresso",
+                                notes = cells.getOrNull(15) ?: ""
+                            )
+                            (cwr.recipes as MutableList).add(recipe)
+                        }
+                    }
+                    coffeesToInsert.addAll(groups.values)
+                }
+            }
+
+            if (mode == ImportMode.REPLACE) {
+                coffeeDao.deleteAllRecipes()
+                coffeeDao.deleteAllCoffees()
+                if (roastersToInsert.isNotEmpty()) {
+                    roasterDao.deleteAllRoasters()
+                    roasterDao.insertRoasters(roastersToInsert)
+                }
+            } else {
+                if (roastersToInsert.isNotEmpty()) {
+                    roasterDao.insertRoasters(roastersToInsert)
+                }
+            }
+
+            coffeeDao.insertCoffees(coffeesToInsert.map { it.coffee })
+            coffeeDao.insertRecipes(coffeesToInsert.flatMap { it.recipes })
+
+            Result.success(coffeesToInsert.size)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun parseCSVLine(line: String): List<String> {
+        val result = mutableListOf<String>()
+        var cur = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < line.length) {
+            val c = line[i]
+            if (inQuotes) {
+                if (c == '"') {
+                    if (i + 1 < line.length && line[i + 1] == '"') {
+                        cur.append('"')
+                        i++
+                    } else {
+                        inQuotes = false
+                    }
+                } else {
+                    cur.append(c)
+                }
+            } else {
+                if (c == '"') {
+                    inQuotes = true
+                } else if (c == ',') {
+                    result.add(cur.toString().trim())
+                    cur = StringBuilder()
+                } else {
+                    cur.append(c)
+                }
+            }
+            i++
+        }
+        result.add(cur.toString().trim())
+        return result
+    }
+
+    // Secure Cloud Sync Payload Generation & Import (AES-GCM encrypted)
+    suspend fun generateEncryptedSyncPayload(passphrase: String, coffees: List<CoffeeWithRecipes>, roasters: List<RoasterEntity>): String = withContext(Dispatchers.Default) {
+        val json = exportToJSON(coffees, roasters)
+        val key = deriveKey(passphrase)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val iv = cipher.iv
+        val encrypted = cipher.doFinal(json.toByteArray(Charsets.UTF_8))
+        val combined = ByteArray(iv.size + encrypted.size)
+        System.arraycopy(iv, 0, combined, 0, iv.size)
+        System.arraycopy(encrypted, 0, combined, iv.size, encrypted.size)
+        Base64.getEncoder().encodeToString(combined)
+    }
+
+    suspend fun importEncryptedSyncPayload(encryptedBase64: String, passphrase: String, mode: ImportMode): Result<Int> = withContext(Dispatchers.Default) {
+        try {
+            val combined = Base64.getDecoder().decode(encryptedBase64.trim())
+            val iv = ByteArray(12)
+            System.arraycopy(combined, 0, iv, 0, 12)
+            val cipherText = ByteArray(combined.size - 12)
+            System.arraycopy(combined, 12, cipherText, 0, cipherText.size)
+
+            val key = deriveKey(passphrase)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+            val decrypted = cipher.doFinal(cipherText)
+            val json = String(decrypted, Charsets.UTF_8)
+            importData(json, mode)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun deriveKey(passphrase: String): SecretKeySpec {
+        val md = MessageDigest.getInstance("SHA-256")
+        val keyBytes = md.digest(passphrase.toByteArray(Charsets.UTF_8))
+        return SecretKeySpec(keyBytes, "AES")
+    }
+}

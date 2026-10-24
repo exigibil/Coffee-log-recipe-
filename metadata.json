@@ -1,0 +1,8 @@
+{
+  "name": "Remix SyncBase Mobile",
+  "description": "Secure, responsive cross-platform app with offline SQLite storage and seamless cloud synchronization for all your devices.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

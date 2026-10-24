@@ -1,0 +1,300 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.local.entity.RecipeEntity
+import com.example.data.local.entity.RoasterEntity
+import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.ui.theme.CoffeeBackground
+import com.example.ui.theme.CoffeeBorder
+import com.example.ui.theme.CoffeeDanger
+import com.example.ui.theme.CoffeeSurface
+import com.example.ui.theme.CoffeeSurfaceVariant
+import com.example.ui.theme.CoffeeText
+import com.example.ui.theme.CoffeeTextMuted
+import com.example.ui.theme.CoffeeTextSecondary
+
+data class TableRowItem(
+    val coffeeWithRecipes: CoffeeWithRecipes,
+    val recipe: RecipeEntity
+)
+
+@Composable
+fun CoffeeTableView(
+    coffees: List<CoffeeWithRecipes>,
+    roasters: List<RoasterEntity>,
+    onUpdateCoffeeField: (coffeeId: String, field: String, value: String) -> Unit,
+    onUpdateRecipeField: (coffeeId: String, recipeId: String, field: String, value: String) -> Unit,
+    onAddRecipe: (coffeeId: String) -> Unit,
+    onDeleteRecipe: (coffeeId: String, recipeId: String) -> Unit,
+    onCopyCoffee: (coffee: CoffeeWithRecipes, recipe: RecipeEntity?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tableRows = coffees.flatMap { cwr ->
+        cwr.recipes.map { recipe -> TableRowItem(cwr, recipe) }
+    }
+    val hScroll = rememberScrollState()
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(10.dp))
+            .background(color = CoffeeSurface, shape = RoundedCornerShape(10.dp))
+            .testTag("coffee_table_view")
+    ) {
+        Column(
+            modifier = Modifier.horizontalScroll(hScroll)
+        ) {
+            // Table Header Row
+            Row(
+                modifier = Modifier
+                    .background(CoffeeSurfaceVariant)
+                    .border(width = 1.dp, color = CoffeeBorder)
+                    .padding(vertical = 10.dp, horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TableHeaderCell("ROASTER", 140.dp)
+                TableHeaderCell("COFFEE", 150.dp)
+                TableHeaderCell("ORIGIN", 160.dp)
+                TableHeaderCell("PROCESS", 110.dp)
+                TableHeaderCell("VARIETY", 120.dp)
+                TableHeaderCell("GRINDER", 140.dp)
+                TableHeaderCell("TYPE", 90.dp)
+                TableHeaderCell("UPGRADE", 120.dp)
+                TableHeaderCell("MACHINE", 110.dp)
+                TableHeaderCell("DOSE", 70.dp)
+                TableHeaderCell("YIELD", 70.dp)
+                TableHeaderCell("TIME", 70.dp)
+                TableHeaderCell("GRIND", 80.dp)
+                TableHeaderCell("ROAST", 100.dp)
+                TableHeaderCell("COFFEE NOTES", 160.dp)
+                TableHeaderCell("BREW NOTES", 180.dp)
+                TableHeaderCell("ACTIONS", 110.dp)
+            }
+
+            // Table Data Rows
+            LazyColumn(
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
+                items(tableRows, key = { it.recipe.id }) { row ->
+                    val c = row.coffeeWithRecipes.coffee
+                    val r = row.recipe
+                    val roasterObj = roasters.find { it.name == c.roaster }
+
+                    Row(
+                        modifier = Modifier
+                            .border(width = 0.5.dp, color = CoffeeBorder.copy(alpha = 0.5f))
+                            .background(CoffeeBackground)
+                            .padding(vertical = 6.dp, horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Roaster
+                        Box(modifier = Modifier.width(140.dp)) {
+                            RoasterChip(roasterName = c.roaster, roaster = roasterObj)
+                        }
+                        // Coffee Name
+                        Box(modifier = Modifier.width(150.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = c.name,
+                                label = "Coffee Name",
+                                onValueChange = { onUpdateCoffeeField(c.id, "name", it) }
+                            )
+                        }
+                        // Origin
+                        Box(modifier = Modifier.width(160.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = c.origin,
+                                label = "Origin",
+                                onValueChange = { onUpdateCoffeeField(c.id, "origin", it) }
+                            )
+                        }
+                        // Process
+                        Box(modifier = Modifier.width(110.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = c.process,
+                                label = "Process",
+                                onValueChange = { onUpdateCoffeeField(c.id, "process", it) }
+                            )
+                        }
+                        // Variety
+                        Box(modifier = Modifier.width(120.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = c.variety,
+                                label = "Variety",
+                                onValueChange = { onUpdateCoffeeField(c.id, "variety", it) }
+                            )
+                        }
+                        // Grinder
+                        Box(modifier = Modifier.width(140.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = r.grinder,
+                                label = "Grinder",
+                                onValueChange = { onUpdateRecipeField(c.id, r.id, "grinder", it) }
+                            )
+                        }
+                        // Grinder Type
+                        Box(modifier = Modifier.width(90.dp).padding(horizontal = 4.dp)) {
+                            Text(
+                                text = r.grinderType,
+                                fontSize = 12.sp,
+                                color = CoffeeTextSecondary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        // Upgrade detail
+                        Box(modifier = Modifier.width(120.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = r.grinderUpgrade,
+                                label = "Upgrade",
+                                onValueChange = { onUpdateRecipeField(c.id, r.id, "grinderUpgrade", it) }
+                            )
+                        }
+                        // Machine
+                        Box(modifier = Modifier.width(110.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = r.machine,
+                                label = "Machine",
+                                onValueChange = { onUpdateRecipeField(c.id, r.id, "machine", it) }
+                            )
+                        }
+                        // Dose
+                        Box(modifier = Modifier.width(70.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = r.dose,
+                                label = "Dose",
+                                onValueChange = { onUpdateRecipeField(c.id, r.id, "dose", it) }
+                            )
+                        }
+                        // Yield
+                        Box(modifier = Modifier.width(70.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = r.yieldMl,
+                                label = "Yield",
+                                onValueChange = { onUpdateRecipeField(c.id, r.id, "yieldMl", it) }
+                            )
+                        }
+                        // Time
+                        Box(modifier = Modifier.width(70.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = r.time,
+                                label = "Time",
+                                onValueChange = { onUpdateRecipeField(c.id, r.id, "time", it) }
+                            )
+                        }
+                        // Grind
+                        Box(modifier = Modifier.width(80.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = r.grindSetting,
+                                label = "Grind",
+                                onValueChange = { onUpdateRecipeField(c.id, r.id, "grindSetting", it) }
+                            )
+                        }
+                        // Roast
+                        Box(modifier = Modifier.width(100.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = r.roast,
+                                label = "Roast",
+                                onValueChange = { onUpdateRecipeField(c.id, r.id, "roast", it) }
+                            )
+                        }
+                        // Coffee Notes
+                        Box(modifier = Modifier.width(160.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = c.notes,
+                                label = "Coffee Notes",
+                                onValueChange = { onUpdateCoffeeField(c.id, "notes", it) }
+                            )
+                        }
+                        // Brew Notes
+                        Box(modifier = Modifier.width(180.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = r.notes,
+                                label = "Brew Notes",
+                                onValueChange = { onUpdateRecipeField(c.id, r.id, "notes", it) }
+                            )
+                        }
+                        // Actions
+                        Row(
+                            modifier = Modifier.width(110.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = { onCopyCoffee(row.coffeeWithRecipes, r) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = "Copy Recipe",
+                                    tint = CoffeeTextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { onAddRecipe(c.id) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Add,
+                                    contentDescription = "Add Recipe",
+                                    tint = CoffeeTextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { onDeleteRecipe(c.id, r.id) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Delete Recipe",
+                                    tint = CoffeeDanger.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TableHeaderCell(text: String, width: androidx.compose.ui.unit.Dp) {
+    Text(
+        text = text,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        color = CoffeeTextMuted,
+        letterSpacing = 0.5.sp,
+        modifier = Modifier.width(width)
+    )
+}

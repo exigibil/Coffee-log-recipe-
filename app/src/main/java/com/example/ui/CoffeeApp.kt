@@ -1,0 +1,597 @@
+package com.example.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewHeadline
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.ui.components.CoffeeCard
+import com.example.ui.components.CoffeeTableView
+import com.example.ui.components.parseHexColor
+import com.example.ui.dialogs.AddCoffeeDialog
+import com.example.ui.dialogs.CoffeeLensDialog
+import com.example.ui.dialogs.CopyRecipeDialog
+import com.example.ui.dialogs.ManageRoastersDialog
+import com.example.ui.dialogs.ShareSyncDialog
+import com.example.ui.theme.CoffeeBackground
+import com.example.ui.theme.CoffeeBorder
+import com.example.ui.theme.CoffeeDanger
+import com.example.ui.theme.CoffeePrimary
+import com.example.ui.theme.CoffeeSuccess
+import com.example.ui.theme.CoffeeSurface
+import com.example.ui.theme.CoffeeSurfaceVariant
+import com.example.ui.theme.CoffeeText
+import com.example.ui.theme.CoffeeTextMuted
+import com.example.ui.theme.CoffeeTextSecondary
+
+sealed class CardListItem {
+    data class Header(val roaster: String) : CardListItem()
+    data class Item(val coffeeWithRecipes: CoffeeWithRecipes) : CardListItem()
+}
+
+@Composable
+fun CoffeeApp(
+    viewModel: CoffeeViewModel,
+    modifier: Modifier = Modifier
+) {
+    val coffees by viewModel.filteredCoffees.collectAsStateWithLifecycle()
+    val allCoffeesList by viewModel.allCoffees.collectAsStateWithLifecycle()
+    val roasters by viewModel.allRoasters.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val filterRoaster by viewModel.selectedRoasterFilter.collectAsStateWithLifecycle()
+    val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
+    val saveState by viewModel.saveState.collectAsStateWithLifecycle()
+
+    val isAddCoffeeOpen by viewModel.isAddCoffeeOpen.collectAsStateWithLifecycle()
+    val isManageRoastersOpen by viewModel.isManageRoastersOpen.collectAsStateWithLifecycle()
+    val isLensOpen by viewModel.isLensOpen.collectAsStateWithLifecycle()
+    val isShareSyncOpen by viewModel.isShareSyncOpen.collectAsStateWithLifecycle()
+    val copyModalText by viewModel.copyModalText.collectAsStateWithLifecycle()
+
+    var showResetConfirm by remember { mutableStateOf(false) }
+    var roasterFilterDropdownExpanded by remember { mutableStateOf(false) }
+
+    val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = CoffeeBackground,
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { viewModel.isLensOpen.value = true },
+                containerColor = CoffeePrimary,
+                contentColor = CoffeeBackground,
+                modifier = Modifier
+                    .padding(bottom = navBarPadding)
+                    .testTag("fab_lens_scanner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(imageVector = Icons.Default.CameraAlt, contentDescription = "Lens Scan")
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Lens Scan", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = statusBarPadding)
+        ) {
+            // Header Bar
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(CoffeeBackground)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                // Title and Save Status Pill
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "☕ Coffee Log",
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeText
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    color = if (saveState == "saved") CoffeeSuccess else CoffeeSurfaceVariant,
+                                    shape = RoundedCornerShape(999.dp)
+                                )
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = saveState,
+                                fontSize = 11.sp,
+                                color = if (saveState == "saved") Color(0xFFE8F7EC) else CoffeeTextMuted,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    // SQLite Offline Storage Indicator
+                    Box(
+                        modifier = Modifier
+                            .background(CoffeeSurfaceVariant, RoundedCornerShape(999.dp))
+                            .border(1.dp, CoffeeBorder, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = "⚡ SQLite Offline",
+                            fontSize = 10.sp,
+                            color = CoffeePrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Search & Filter & View Mode row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Search textfield
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { viewModel.setSearchQuery(it) },
+                        placeholder = { Text("Search coffee, roaster, grind, notes…", color = CoffeeTextMuted, fontSize = 13.sp) },
+                        leadingIcon = {
+                            Icon(Icons.Default.Search, contentDescription = null, tint = CoffeeTextSecondary, modifier = Modifier.size(18.dp))
+                        },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("search_input"),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = CoffeeSurface,
+                            unfocusedContainerColor = CoffeeSurface,
+                            focusedBorderColor = CoffeePrimary,
+                            unfocusedBorderColor = CoffeeBorder,
+                            focusedTextColor = CoffeeText,
+                            unfocusedTextColor = CoffeeText,
+                            cursorColor = CoffeePrimary
+                        ),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+
+                    // Roaster Filter Dropdown
+                    Box {
+                        Row(
+                            modifier = Modifier
+                                .background(CoffeeSurface, RoundedCornerShape(8.dp))
+                                .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+                                .clickable { roasterFilterDropdownExpanded = true }
+                                .padding(horizontal = 10.dp, vertical = 12.dp)
+                                .testTag("filter_roaster_dropdown"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (filterRoaster == "All") "All" else filterRoaster.take(10) + if (filterRoaster.length > 10) "…" else "",
+                                fontSize = 12.sp,
+                                color = if (filterRoaster == "All") CoffeeText else CoffeePrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = CoffeeTextSecondary, modifier = Modifier.size(16.dp))
+                        }
+
+                        DropdownMenu(
+                            expanded = roasterFilterDropdownExpanded,
+                            onDismissRequest = { roasterFilterDropdownExpanded = false },
+                            modifier = Modifier.background(CoffeeSurface)
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("All roasters (${allCoffeesList.size})", color = if (filterRoaster == "All") CoffeePrimary else CoffeeText) },
+                                onClick = {
+                                    viewModel.setRoasterFilter("All")
+                                    roasterFilterDropdownExpanded = false
+                                }
+                            )
+                            roasters.forEach { r ->
+                                val count = allCoffeesList.count { it.coffee.roaster == r.name }
+                                DropdownMenuItem(
+                                    text = { Text("${r.name} ($count)", color = if (filterRoaster == r.name) CoffeePrimary else CoffeeText) },
+                                    onClick = {
+                                        viewModel.setRoasterFilter(r.name)
+                                        roasterFilterDropdownExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // View Toggle (Cards vs Table)
+                    Row(
+                        modifier = Modifier
+                            .background(CoffeeSurface, RoundedCornerShape(8.dp))
+                            .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+                            .padding(2.dp)
+                    ) {
+                        IconButton(
+                            onClick = { viewModel.setViewMode(ViewMode.CARDS) },
+                            modifier = Modifier
+                                .size(34.dp)
+                                .background(
+                                    color = if (viewMode == ViewMode.CARDS) CoffeePrimary else Color.Transparent,
+                                    shape = RoundedCornerShape(6.dp)
+                                )
+                                .testTag("toggle_cards_view")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ViewAgenda,
+                                contentDescription = "Cards View",
+                                tint = if (viewMode == ViewMode.CARDS) CoffeeBackground else CoffeeTextSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { viewModel.setViewMode(ViewMode.TABLE) },
+                            modifier = Modifier
+                                .size(34.dp)
+                                .background(
+                                    color = if (viewMode == ViewMode.TABLE) CoffeePrimary else Color.Transparent,
+                                    shape = RoundedCornerShape(6.dp)
+                                )
+                                .testTag("toggle_table_view")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ViewHeadline,
+                                contentDescription = "Table View",
+                                tint = if (viewMode == ViewMode.TABLE) CoffeeBackground else CoffeeTextSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Action Toolbar Buttons (Horizontal scrollable to fit any phone screen)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = { viewModel.isAddCoffeeOpen.value = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("btn_add_coffee")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeeBackground)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("+ Coffee", color = CoffeeBackground, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+
+                    Button(
+                        onClick = { viewModel.isLensOpen.value = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("btn_lens_scanner_toolbar")
+                    ) {
+                        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeePrimary)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Lens Scan", color = CoffeePrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+
+                    Button(
+                        onClick = { viewModel.isManageRoastersOpen.value = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("btn_manage_roasters")
+                    ) {
+                        Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeeTextSecondary)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Roasters", color = CoffeeText, fontSize = 13.sp)
+                    }
+
+                    Button(
+                        onClick = { viewModel.isShareSyncOpen.value = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("btn_cloud_sync")
+                    ) {
+                        Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeePrimary)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Sync & Share", color = CoffeeText, fontSize = 13.sp)
+                    }
+
+                    if (showResetConfirm) {
+                        Button(
+                            onClick = {
+                                viewModel.resetToSeedData()
+                                showResetConfirm = false
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeDanger),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text("Confirm Reset", color = Color.White, fontSize = 12.sp)
+                        }
+                        TextButton(onClick = { showResetConfirm = false }) {
+                            Text("Cancel", color = CoffeeTextSecondary, fontSize = 12.sp)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { showResetConfirm = true },
+                            border = ButtonDefaults.outlinedButtonBorder.copy(brush = androidx.compose.ui.graphics.SolidColor(CoffeeBorder)),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(14.dp), tint = CoffeeTextMuted)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Reset Seed", color = CoffeeTextMuted, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // Main List Area
+            if (coffees.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "No coffees match that search.",
+                            color = CoffeeTextMuted,
+                            fontSize = 15.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = {
+                                viewModel.setSearchQuery("")
+                                viewModel.setRoasterFilter("All")
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant)
+                        ) {
+                            Text("Clear filter & search", color = CoffeePrimary)
+                        }
+                    }
+                }
+            } else if (viewMode == ViewMode.CARDS) {
+                // Group by roaster as in JSX
+                val groupedList = remember(coffees) {
+                    val list = mutableListOf<CardListItem>()
+                    var lastRoaster: String? = null
+                    coffees.forEach { item ->
+                        if (item.coffee.roaster != lastRoaster) {
+                            list.add(CardListItem.Header(item.coffee.roaster))
+                            lastRoaster = item.coffee.roaster
+                        }
+                        list.add(CardListItem.Item(item))
+                    }
+                    list
+                }
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = navBarPadding + 80.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(
+                        items = groupedList,
+                        key = {
+                            when (it) {
+                                is CardListItem.Header -> "header_${it.roaster}"
+                                is CardListItem.Item -> "coffee_${it.coffeeWithRecipes.coffee.id}"
+                            }
+                        }
+                    ) { listItem ->
+                        when (listItem) {
+                            is CardListItem.Header -> {
+                                val roasterObj = roasters.find { it.name == listItem.roaster }
+                                val chipColor = parseHexColor(roasterObj?.chipHex, default = Color(0xFF5C6B52))
+                                val textColor = parseHexColor(roasterObj?.textHex, default = CoffeeText)
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(chipColor, shape = RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = listItem.roaster.uppercase(),
+                                        color = textColor,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.5.sp
+                                    )
+                                }
+                            }
+                            is CardListItem.Item -> {
+                                val cwr = listItem.coffeeWithRecipes
+                                val roasterObj = roasters.find { it.name == cwr.coffee.roaster }
+                                CoffeeCard(
+                                    coffeeWithRecipes = cwr,
+                                    roasterEntity = roasterObj,
+                                    allRoasters = roasters,
+                                    onUpdateCoffeeField = { id, field, value ->
+                                        viewModel.updateCoffeeField(id, field, value)
+                                    },
+                                    onUpdateRecipeField = { cId, rId, field, value ->
+                                        viewModel.updateRecipeField(cId, rId, field, value)
+                                    },
+                                    onAddRecipe = { cId ->
+                                        viewModel.addRecipe(cId)
+                                    },
+                                    onDeleteRecipe = { cId, rId ->
+                                        viewModel.deleteRecipe(cId, rId)
+                                    },
+                                    onDeleteCoffee = { cId ->
+                                        viewModel.deleteCoffee(cId)
+                                    },
+                                    onCopyCoffee = { coffee, recipe ->
+                                        viewModel.openCopyModal(coffee, recipe)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Table View
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 16.dp, end = 16.dp, bottom = navBarPadding + 80.dp)
+                ) {
+                    CoffeeTableView(
+                        coffees = coffees,
+                        roasters = roasters,
+                        onUpdateCoffeeField = { id, field, value ->
+                            viewModel.updateCoffeeField(id, field, value)
+                        },
+                        onUpdateRecipeField = { cId, rId, field, value ->
+                            viewModel.updateRecipeField(cId, rId, field, value)
+                        },
+                        onAddRecipe = { cId ->
+                            viewModel.addRecipe(cId)
+                        },
+                        onDeleteRecipe = { cId, rId ->
+                            viewModel.deleteRecipe(cId, rId)
+                        },
+                        onCopyCoffee = { coffee, recipe ->
+                            viewModel.openCopyModal(coffee, recipe)
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    // Modal Dialogs
+    if (isAddCoffeeOpen) {
+        AddCoffeeDialog(
+            roasters = roasters,
+            defaultRoaster = filterRoaster,
+            onDismiss = { viewModel.isAddCoffeeOpen.value = false },
+            onConfirm = { roaster, name, origin, process, variety, notes ->
+                viewModel.addCoffee(roaster, name, origin, process, variety, notes)
+            },
+            onAddNewRoaster = { newName ->
+                viewModel.addRoaster(newName)
+            }
+        )
+    }
+
+    if (isManageRoastersOpen) {
+        ManageRoastersDialog(
+            roasters = roasters,
+            coffees = allCoffeesList,
+            onAddRoaster = { viewModel.addRoaster(it) },
+            onRenameRoaster = { oldN, newN -> viewModel.renameRoaster(oldN, newN) },
+            onDeleteRoaster = { viewModel.deleteRoaster(it) },
+            onDismiss = { viewModel.isManageRoastersOpen.value = false }
+        )
+    }
+
+    if (copyModalText != null) {
+        CopyRecipeDialog(
+            recipeText = copyModalText!!,
+            onDismiss = { viewModel.copyModalText.value = null }
+        )
+    }
+
+    if (isShareSyncOpen) {
+        ShareSyncDialog(
+            coffees = allCoffeesList,
+            roasters = roasters,
+            repository = viewModel.repository,
+            onDismiss = { viewModel.isShareSyncOpen.value = false },
+            onDataUpdated = {
+                // Flow automatically updates UI
+            }
+        )
+    }
+
+    if (isLensOpen) {
+        CoffeeLensDialog(
+            onDismiss = { viewModel.isLensOpen.value = false },
+            onSave = { result ->
+                viewModel.addCoffeeFromLens(result)
+            }
+        )
+    }
+}
