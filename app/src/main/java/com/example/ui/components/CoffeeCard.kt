@@ -20,6 +20,8 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -49,6 +51,7 @@ import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeePrimary
+import com.example.ui.theme.CoffeeSuccess
 import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
@@ -477,28 +480,64 @@ fun RecipeBlock(
                     }
                 }
 
-                // Copy and Delete recipe icons
-                Row {
+                // Public/Private Community Toggle + Copy/Delete
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                color = if (recipe.isPublic) CoffeeSuccess.copy(alpha = 0.2f) else CoffeeSurfaceVariant,
+                                shape = RoundedCornerShape(999.dp)
+                            )
+                            .border(
+                                1.dp,
+                                if (recipe.isPublic) CoffeeSuccess.copy(alpha = 0.6f) else CoffeeBorder,
+                                RoundedCornerShape(999.dp)
+                            )
+                            .clickable {
+                                onUpdateRecipeField(coffeeId, recipe.id, "isPublic", (!recipe.isPublic).toString())
+                            }
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                            .testTag("toggle_public_${recipe.id}")
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (recipe.isPublic) Icons.Default.Public else Icons.Default.Lock,
+                                contentDescription = if (recipe.isPublic) "Public Recipe" else "Private Recipe",
+                                tint = if (recipe.isPublic) CoffeeSuccess else CoffeeTextMuted,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = if (recipe.isPublic) "Public" else "Private",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (recipe.isPublic) CoffeeSuccess else CoffeeTextSecondary
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(4.dp))
+
                     IconButton(
                         onClick = onCopyRecipe,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = "Copy Recipe",
                             tint = CoffeeTextSecondary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                     IconButton(
                         onClick = onDeleteRecipe,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Delete Recipe",
                             tint = CoffeeDanger.copy(alpha = 0.8f),
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }

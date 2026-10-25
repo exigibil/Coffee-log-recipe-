@@ -21,13 +21,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -90,6 +97,56 @@ fun ShareSyncDialog(
 
     // Export/Import State
     var rawImportText by remember { mutableStateOf("") }
+    var importedFileName by remember { mutableStateOf<String?>(null) }
+    var importedFileSize by remember { mutableStateOf<String?>(null) }
+    var showExportViewer by remember { mutableStateOf(false) }
+    var exportViewerFormat by remember { mutableStateOf("JSON") }
+    var previewCustomFileContent by remember { mutableStateOf<String?>(null) }
+    var previewCustomFileName by remember { mutableStateOf<String?>(null) }
+
+    // Launcher to select a .json or .csv file directly from device storage
+    val openFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                var fileName = "imported_file"
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (cursor.moveToFirst() && nameIndex >= 0) {
+                        fileName = cursor.getString(nameIndex)
+                    }
+                }
+                val content = context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                    inputStream.bufferedReader().readText()
+                } ?: ""
+                rawImportText = content
+                importedFileName = fileName
+                val bytes = content.toByteArray().size
+                importedFileSize = if (bytes < 1024) "$bytes B" else "%.1f KB".format(bytes / 1024f)
+                Toast.makeText(context, "Loaded $fileName directly from device", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(context, "Failed to read file: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    var pendingSaveData by remember { mutableStateOf("") }
+    var pendingSaveMimeType by remember { mutableStateOf("application/json") }
+    val directSaveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(pendingSaveMimeType)
+    ) { uri: Uri? ->
+        if (uri != null && pendingSaveData.isNotEmpty()) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                    outputStream.write(pendingSaveData.toByteArray(Charsets.UTF_8))
+                }
+                Toast.makeText(context, "Saved file directly to device ✓", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(context, "Failed to save file: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -313,25 +370,85 @@ fun ShareSyncDialog(
                 } else {
                     // EXPORT & IMPORT (JSON / CSV)
                     Text(
-                        text = "Backup & Export",
+                        text = "Backup & Export Files",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = CoffeePrimary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Export your full log for spreadsheets or moving between devices.",
+                        text = "Inspect the export file directly, save real .json / .csv files to your device, or share as documents.",
                         fontSize = 12.sp,
-                        color = CoffeeTextSecondary
+                        color = CoffeeTextSecondary,
+                        lineHeight = 16.sp
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    // Primary Button: View & Inspect Export File
+                    Button(
+                        onClick = {
+                            exportViewerFormat = "JSON"
+                            previewCustomFileContent = null
+                            previewCustomFileName = null
+                            showExportViewer = true
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("btn_view_export_file"),
+                        colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary)
+                    ) {
+                        Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeeBackground)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("View & Inspect Export File", color = CoffeeBackground, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Direct File Save buttons (.JSON & .CSV)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    pendingSaveMimeType = "application/json"
+                                    pendingSaveData = repository.exportToJSON(coffees, roasters)
+                                    directSaveLauncher.launch("coffee_recipes_${System.currentTimeMillis()}.json")
+                                }
+                            },
+                            modifier = Modifier.weight(1f).testTag("btn_save_json_file"),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CoffeeText)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeePrimary)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Save .JSON", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    pendingSaveMimeType = "text/csv"
+                                    pendingSaveData = repository.exportToCSV(coffees)
+                                    directSaveLauncher.launch("coffee_recipes_${System.currentTimeMillis()}.csv")
+                                }
+                            },
+                            modifier = Modifier.weight(1f).testTag("btn_save_csv_file"),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CoffeeText)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeePrimary)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Save .CSV", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Quick copy text buttons
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TextButton(
                             onClick = {
                                 scope.launch {
                                     val json = repository.exportToJSON(coffees, roasters)
@@ -340,15 +457,14 @@ fun ShareSyncDialog(
                                     Toast.makeText(context, "JSON copied to clipboard! (${coffees.size} coffees)", Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            modifier = Modifier.weight(1f).testTag("btn_export_json"),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CoffeeText)
+                            modifier = Modifier.weight(1f).testTag("btn_export_json")
                         ) {
-                            Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp), tint = CoffeeTextMuted)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Copy JSON", fontSize = 12.sp)
+                            Text("Copy JSON", fontSize = 11.sp, color = CoffeeTextSecondary)
                         }
 
-                        OutlinedButton(
+                        TextButton(
                             onClick = {
                                 scope.launch {
                                     val csv = repository.exportToCSV(coffees)
@@ -357,29 +473,92 @@ fun ShareSyncDialog(
                                     Toast.makeText(context, "CSV copied to clipboard!", Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            modifier = Modifier.weight(1f).testTag("btn_export_csv"),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CoffeeText)
+                            modifier = Modifier.weight(1f).testTag("btn_export_csv")
                         ) {
-                            Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp), tint = CoffeeTextMuted)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Copy CSV", fontSize = 12.sp)
+                            Text("Copy CSV", fontSize = 11.sp, color = CoffeeTextSecondary)
                         }
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = "IMPORT JSON OR CSV",
+                        text = "IMPORT RECIPES FROM FILE",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = CoffeeTextMuted,
                         letterSpacing = 0.5.sp
                     )
                     Spacer(modifier = Modifier.height(4.dp))
+
+                    // Choose file from device
+                    OutlinedButton(
+                        onClick = {
+                            openFileLauncher.launch(arrayOf("application/json", "text/csv", "text/plain", "*/*"))
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("btn_pick_import_file"),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CoffeePrimary)
+                    ) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeePrimary)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Select File from Device (.json / .csv)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+
+                    if (importedFileName != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(CoffeeBackground, RoundedCornerShape(8.dp))
+                                .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = importedFileName!!,
+                                    color = CoffeePrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Size: ${importedFileSize ?: "Ready"} • Tap Merge or Replace below",
+                                    color = CoffeeTextMuted,
+                                    fontSize = 10.sp
+                                )
+                            }
+
+                            TextButton(
+                                onClick = {
+                                    previewCustomFileContent = rawImportText
+                                    previewCustomFileName = importedFileName
+                                    showExportViewer = true
+                                },
+                                modifier = Modifier.testTag("btn_preview_picked_file")
+                            ) {
+                                Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(14.dp), tint = CoffeePrimary)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Preview", fontSize = 11.sp, color = CoffeePrimary)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
                     OutlinedTextField(
                         value = rawImportText,
-                        onValueChange = { rawImportText = it },
-                        placeholder = { Text("Paste JSON or CSV data here…", color = CoffeeTextMuted) },
+                        onValueChange = {
+                            rawImportText = it
+                            if (importedFileName != null && it != rawImportText) {
+                                importedFileName = null
+                            }
+                        },
+                        placeholder = { Text("Or paste JSON or CSV data here…", color = CoffeeTextMuted, fontSize = 12.sp) },
                         modifier = Modifier.fillMaxWidth().testTag("input_raw_import"),
                         minLines = 3,
                         maxLines = 5,
@@ -439,4 +618,16 @@ fun ShareSyncDialog(
             }
         }
     )
+
+    if (showExportViewer) {
+        ExportFileViewerDialog(
+            coffees = coffees,
+            roasters = roasters,
+            repository = repository,
+            initialFormat = exportViewerFormat,
+            customContent = previewCustomFileContent,
+            customTitle = previewCustomFileName?.let { "File Preview: $it" },
+            onDismiss = { showExportViewer = false }
+        )
+    }
 }

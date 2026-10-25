@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
@@ -58,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -74,9 +77,14 @@ import com.example.ui.dialogs.CoffeeLensDialog
 import com.example.ui.dialogs.CopyRecipeDialog
 import com.example.ui.dialogs.ManageRoastersDialog
 import com.example.ui.dialogs.ShareSyncDialog
+import com.example.ui.dialogs.CommunityRecipesDialog
+import com.example.ui.dialogs.ExportFileViewerDialog
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
+import com.example.ui.auth.AuthViewModel
+import com.example.ui.auth.StorageLocation
+import com.example.ui.dialogs.StorageSettingsDialog
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSuccess
 import com.example.ui.theme.CoffeeSurface
@@ -93,6 +101,7 @@ sealed class CardListItem {
 @Composable
 fun CoffeeApp(
     viewModel: CoffeeViewModel,
+    authViewModel: AuthViewModel? = null,
     modifier: Modifier = Modifier
 ) {
     val coffees by viewModel.filteredCoffees.collectAsStateWithLifecycle()
@@ -102,11 +111,18 @@ fun CoffeeApp(
     val filterRoaster by viewModel.selectedRoasterFilter.collectAsStateWithLifecycle()
     val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
     val saveState by viewModel.saveState.collectAsStateWithLifecycle()
+    val storageLocation by viewModel.storageLocation.collectAsStateWithLifecycle()
+    val isStorageSettingsOpen by viewModel.isStorageSettingsOpen.collectAsStateWithLifecycle()
+    val currentUser = authViewModel?.currentUser?.collectAsStateWithLifecycle()?.value
 
     val isAddCoffeeOpen by viewModel.isAddCoffeeOpen.collectAsStateWithLifecycle()
     val isManageRoastersOpen by viewModel.isManageRoastersOpen.collectAsStateWithLifecycle()
     val isLensOpen by viewModel.isLensOpen.collectAsStateWithLifecycle()
     val isShareSyncOpen by viewModel.isShareSyncOpen.collectAsStateWithLifecycle()
+    val isExportViewerOpen by viewModel.isExportViewerOpen.collectAsStateWithLifecycle()
+    val isCommunityRecipesOpen by viewModel.isCommunityRecipesOpen.collectAsStateWithLifecycle()
+    val filteredPublicRecipes by viewModel.filteredPublicRecipes.collectAsStateWithLifecycle()
+    val publicSearchQuery by viewModel.publicRecipeSearchQuery.collectAsStateWithLifecycle()
     val copyModalText by viewModel.copyModalText.collectAsStateWithLifecycle()
 
     var showResetConfirm by remember { mutableStateOf(false) }
@@ -181,19 +197,35 @@ fun CoffeeApp(
                         }
                     }
 
-                    // SQLite Offline Storage Indicator
+                    // Storage Location Indicator Badge (Clickable to switch or view account)
                     Box(
                         modifier = Modifier
-                            .background(CoffeeSurfaceVariant, RoundedCornerShape(999.dp))
-                            .border(1.dp, CoffeeBorder, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .background(
+                                color = if (storageLocation == StorageLocation.FIREBASE)
+                                    CoffeeSuccess.copy(alpha = 0.15f)
+                                else CoffeeSurfaceVariant,
+                                shape = RoundedCornerShape(999.dp)
+                            )
+                            .border(
+                                1.dp,
+                                if (storageLocation == StorageLocation.FIREBASE)
+                                    CoffeeSuccess.copy(alpha = 0.5f)
+                                else CoffeeBorder,
+                                RoundedCornerShape(999.dp)
+                            )
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { viewModel.isStorageSettingsOpen.value = true }
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                            .testTag("storage_mode_badge")
                     ) {
-                        Text(
-                            text = "⚡ SQLite Offline",
-                            fontSize = 10.sp,
-                            color = CoffeePrimary,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = if (storageLocation == StorageLocation.FIREBASE) "☁️ Firebase" else "📱 Local",
+                                fontSize = 11.sp,
+                                color = if (storageLocation == StorageLocation.FIREBASE) CoffeeSuccess else CoffeePrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
 
@@ -363,6 +395,17 @@ fun CoffeeApp(
                     }
 
                     Button(
+                        onClick = { viewModel.isCommunityRecipesOpen.value = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("btn_community_recipes")
+                    ) {
+                        Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeePrimary)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Community", color = CoffeeText, fontSize = 13.sp)
+                    }
+
+                    Button(
                         onClick = { viewModel.isShareSyncOpen.value = true },
                         colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant),
                         shape = RoundedCornerShape(8.dp),
@@ -371,6 +414,17 @@ fun CoffeeApp(
                         Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeePrimary)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Sync & Share", color = CoffeeText, fontSize = 13.sp)
+                    }
+
+                    Button(
+                        onClick = { viewModel.isExportViewerOpen.value = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("btn_export_files_toolbar")
+                    ) {
+                        Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeePrimary)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Export Files", color = CoffeeText, fontSize = 13.sp)
                     }
 
                     if (showResetConfirm) {
@@ -586,12 +640,49 @@ fun CoffeeApp(
         )
     }
 
+    if (isExportViewerOpen) {
+        ExportFileViewerDialog(
+            coffees = allCoffeesList,
+            roasters = roasters,
+            repository = viewModel.repository,
+            onDismiss = { viewModel.isExportViewerOpen.value = false }
+        )
+    }
+
     if (isLensOpen) {
         CoffeeLensDialog(
             onDismiss = { viewModel.isLensOpen.value = false },
             onSave = { result ->
                 viewModel.addCoffeeFromLens(result)
             }
+        )
+    }
+
+    if (isStorageSettingsOpen) {
+        StorageSettingsDialog(
+            currentLocation = storageLocation,
+            currentUser = currentUser,
+            onSwitchStorageRequested = {
+                authViewModel?.resetStorageChoice()
+                viewModel.isStorageSettingsOpen.value = false
+            },
+            onSignOutRequested = {
+                authViewModel?.signOut()
+                viewModel.isStorageSettingsOpen.value = false
+            },
+            onDismiss = { viewModel.isStorageSettingsOpen.value = false }
+        )
+    }
+
+    if (isCommunityRecipesOpen) {
+        CommunityRecipesDialog(
+            publicRecipes = filteredPublicRecipes,
+            searchQuery = publicSearchQuery,
+            onSearchQueryChange = { viewModel.setPublicRecipeSearchQuery(it) },
+            onImportRecipe = { recipe ->
+                viewModel.importCommunityRecipe(recipe)
+            },
+            onDismiss = { viewModel.isCommunityRecipesOpen.value = false }
         )
     }
 }

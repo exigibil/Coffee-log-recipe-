@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,6 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -36,6 +39,7 @@ import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
+import com.example.ui.theme.CoffeeSuccess
 import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
@@ -97,6 +101,7 @@ fun CoffeeTableView(
                 TableHeaderCell("ROAST", 100.dp)
                 TableHeaderCell("COFFEE NOTES", 160.dp)
                 TableHeaderCell("BREW NOTES", 180.dp)
+                TableHeaderCell("VISIBILITY", 85.dp)
                 TableHeaderCell("ACTIONS", 110.dp)
             }
 
@@ -240,6 +245,46 @@ fun CoffeeTableView(
                                 label = "Brew Notes",
                                 onValueChange = { onUpdateRecipeField(c.id, r.id, "notes", it) }
                             )
+                        }
+                        // Visibility (Public/Private Community Toggle)
+                        Box(
+                            modifier = Modifier
+                                .width(85.dp)
+                                .padding(horizontal = 4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        color = if (r.isPublic) CoffeeSuccess.copy(alpha = 0.2f) else CoffeeSurfaceVariant,
+                                        shape = RoundedCornerShape(999.dp)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (r.isPublic) CoffeeSuccess.copy(alpha = 0.6f) else CoffeeBorder,
+                                        RoundedCornerShape(999.dp)
+                                    )
+                                    .clickable {
+                                        onUpdateRecipeField(c.id, r.id, "isPublic", (!r.isPublic).toString())
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                                    .testTag("table_toggle_public_${r.id}")
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = if (r.isPublic) Icons.Default.Public else Icons.Default.Lock,
+                                        contentDescription = null,
+                                        tint = if (r.isPublic) CoffeeSuccess else CoffeeTextMuted,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text(
+                                        text = if (r.isPublic) "Public" else "Private",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (r.isPublic) CoffeeSuccess else CoffeeTextSecondary
+                                    )
+                                }
+                            }
                         }
                         // Actions
                         Row(

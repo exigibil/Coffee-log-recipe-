@@ -170,9 +170,59 @@ class CoffeeRepository(
             "grindSetting" -> targetRecipe.copy(grindSetting = value)
             "roast" -> targetRecipe.copy(roast = value)
             "notes" -> targetRecipe.copy(notes = value)
+            "isPublic" -> targetRecipe.copy(isPublic = value.toBoolean())
             else -> targetRecipe
         }
         coffeeDao.updateRecipe(updated)
+    }
+
+    suspend fun setRecipePublicStatus(coffeeId: String, recipeId: String, isPublic: Boolean) = withContext(Dispatchers.IO) {
+        val coffeeWithRecipes = coffeeDao.getCoffeeById(coffeeId) ?: return@withContext
+        val targetRecipe = coffeeWithRecipes.recipes.find { it.id == recipeId } ?: return@withContext
+        coffeeDao.updateRecipe(targetRecipe.copy(isPublic = isPublic))
+    }
+
+    suspend fun importPublicRecipe(publicRecipe: com.example.data.model.PublicRecipe): String = withContext(Dispatchers.IO) {
+        val existingRoasters = roasterDao.getRoastersList()
+        if (existingRoasters.none { it.name.equals(publicRecipe.roaster, ignoreCase = true) }) {
+            addRoaster(publicRecipe.roaster)
+        }
+
+        val all = coffeeDao.getAllCoffees()
+        // Find existing or create new
+        val newCoffeeId = "c" + System.currentTimeMillis()
+        val coffee = CoffeeEntity(
+            id = newCoffeeId,
+            roaster = publicRecipe.roaster,
+            name = publicRecipe.coffeeName,
+            origin = publicRecipe.origin,
+            process = publicRecipe.process,
+            variety = publicRecipe.variety,
+            notes = publicRecipe.tastingNotes,
+            createdAt = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis()
+        )
+        coffeeDao.insertCoffee(coffee)
+
+        val newRecipeId = "r" + System.currentTimeMillis() + "-" + (100..999).random()
+        val newRecipe = RecipeEntity(
+            id = newRecipeId,
+            coffeeId = newCoffeeId,
+            grinder = publicRecipe.grinder,
+            grinderType = publicRecipe.grinderType,
+            grinderUpgrade = publicRecipe.grinderUpgrade,
+            machine = publicRecipe.machine,
+            dose = publicRecipe.dose,
+            yieldMl = publicRecipe.yieldMl,
+            time = publicRecipe.time,
+            grindSetting = publicRecipe.grindSetting,
+            roast = publicRecipe.roast,
+            notes = if (publicRecipe.notes.isNotBlank()) "${publicRecipe.notes} (Shared by ${publicRecipe.authorName})" else "Shared by ${publicRecipe.authorName}",
+            isPublic = false,
+            orderIndex = 0
+        )
+        coffeeDao.insertRecipe(newRecipe)
+        newCoffeeId
     }
 
     suspend fun deleteRecipe(coffeeId: String, recipeId: String) = withContext(Dispatchers.IO) {
@@ -343,6 +393,7 @@ class CoffeeRepository(
                 rObj.put("grindSetting", rec.grindSetting)
                 rObj.put("roast", rec.roast)
                 rObj.put("notes", rec.notes)
+                rObj.put("isPublic", rec.isPublic)
                 recArray.put(rObj)
             }
             cObj.put("recipes", recArray)
@@ -432,7 +483,8 @@ class CoffeeRepository(
                                 grindSetting = rObj.optString("grindSetting", "1.2"),
                                 roast = rObj.optString("roast", "Espresso"),
                                 notes = rObj.optString("notes", ""),
-                                orderIndex = j
+                                orderIndex = j,
+                                isPublic = rObj.optBoolean("isPublic", false)
                             )
                         )
                     }

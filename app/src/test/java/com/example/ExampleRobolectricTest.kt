@@ -1,9 +1,19 @@
 package com.example
 
 import android.content.Context
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.lens.CoffeeLensParser
+import com.example.data.local.CoffeeDatabase
+import com.example.data.local.entity.CoffeeEntity
+import com.example.data.local.entity.RecipeEntity
+import com.example.data.local.entity.RoasterEntity
+import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.data.repository.CoffeeRepository
+import com.example.data.repository.ImportMode
 import com.example.data.seed.SeedData
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -90,5 +100,164 @@ class ExampleRobolectricTest {
         assertEquals("36.5", parsed.yieldMl)
         assertEquals("27.5", parsed.time)
         assertEquals("2.8", parsed.grindSetting)
+    }
+
+    @Test
+    fun testOfflineJsonExportAndImport() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java).build()
+        val repo = CoffeeRepository(db.coffeeDao(), db.roasterDao(), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().apply { cancel() }))
+
+        val coffee = CoffeeEntity(
+            id = "test-c1",
+            roaster = "Guido",
+            name = "Laurina Natural",
+            origin = "Costa Rica",
+            process = "Natural",
+            variety = "Laurina",
+            notes = "Floral and sweet"
+        )
+        val recipe = RecipeEntity(
+            id = "test-r1",
+            coffeeId = "test-c1",
+            grinder = "Mignon Specialita",
+            grinderType = "Original",
+            grinderUpgrade = "",
+            machine = "Lelit Anna",
+            dose = "18.5",
+            yieldMl = "42",
+            time = "29",
+            grindSetting = "1.4",
+            roast = "Espresso",
+            notes = "Juicy shot",
+            isPublic = true
+        )
+        val roaster = RoasterEntity(
+            name = "Guido",
+            bgHex = "#3D3D3D",
+            textHex = "#E8E8E8",
+            chipHex = "#6B6B6B"
+        )
+
+        val coffeeWithRecipes = listOf(CoffeeWithRecipes(coffee, listOf(recipe)))
+        val roasters = listOf(roaster)
+
+        // Export to JSON purely offline
+        val json = repo.exportToJSON(coffeeWithRecipes, roasters)
+        assertTrue(json.contains("Laurina Natural"))
+        assertTrue(json.contains("Mignon Specialita"))
+        assertTrue(json.contains("\"dose\": \"18.5\""))
+        assertTrue(json.contains("\"isPublic\": true"))
+
+        // Import JSON in REPLACE mode
+        val importResult = repo.importData(json, ImportMode.REPLACE)
+        assertTrue(importResult.isSuccess)
+        assertEquals(1, importResult.getOrNull())
+
+        val importedList = db.coffeeDao().getAllCoffees().first()
+        assertEquals(1, importedList.size)
+        assertEquals("Laurina Natural", importedList[0].coffee.name)
+        assertEquals(1, importedList[0].recipes.size)
+        assertEquals("18.5", importedList[0].recipes[0].dose)
+        assertEquals("42", importedList[0].recipes[0].yieldMl)
+        assertTrue(importedList[0].recipes[0].isPublic)
+
+        db.close()
+    }
+
+    @Test
+    fun testOfflineCsvExportAndImport() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java).build()
+        val repo = CoffeeRepository(db.coffeeDao(), db.roasterDao(), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().apply { cancel() }))
+
+        val coffee = CoffeeEntity(
+            id = "c-csv",
+            roaster = "Mabo",
+            name = "Sidra Honey",
+            origin = "Ecuador",
+            process = "Honey",
+            variety = "Sidra",
+            notes = "Apricot notes"
+        )
+        val recipe = RecipeEntity(
+            id = "r-csv",
+            coffeeId = "c-csv",
+            grinder = "DF64",
+            grinderType = "Upgrade",
+            grinderUpgrade = "SSP MP",
+            machine = "Flair 58",
+            dose = "18.0",
+            yieldMl = "45",
+            time = "32",
+            grindSetting = "12",
+            roast = "Filter",
+            notes = "High extraction"
+        )
+
+        val list = listOf(CoffeeWithRecipes(coffee, listOf(recipe)))
+        val csv = repo.exportToCSV(list)
+        assertTrue(csv.contains("Mabo,Sidra Honey,Ecuador,Honey,Sidra,Apricot notes,DF64,Upgrade,SSP MP,Flair 58,18.0,45,32,12,Filter,High extraction"))
+
+        val importRes = repo.importData(csv, ImportMode.REPLACE)
+        assertTrue(importRes.isSuccess)
+        assertEquals(1, importRes.getOrNull())
+
+        val loaded = db.coffeeDao().getAllCoffees().first()
+        assertEquals(1, loaded.size)
+        assertEquals("Sidra Honey", loaded[0].coffee.name)
+        assertEquals("DF64", loaded[0].recipes[0].grinder)
+        assertEquals("SSP MP", loaded[0].recipes[0].grinderUpgrade)
+
+        db.close()
+    }
+
+    @Test
+    fun testOfflineEncryptedSyncPayload() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java).build()
+        val repo = CoffeeRepository(db.coffeeDao(), db.roasterDao(), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().apply { cancel() }))
+
+        val coffee = CoffeeEntity(
+            id = "c-enc",
+            roaster = "Dropshoot",
+            name = "Thermal Anaerobic",
+            origin = "Colombia",
+            process = "Anaerobic",
+            variety = "Castillo",
+            notes = "Rum & raisin"
+        )
+        val recipe = RecipeEntity(
+            id = "r-enc",
+            coffeeId = "c-enc",
+            grinder = "Niche Zero",
+            grinderType = "Original",
+            grinderUpgrade = "",
+            machine = "La Marzocco Micra",
+            dose = "18.0",
+            yieldMl = "36",
+            time = "27",
+            grindSetting = "14",
+            roast = "Espresso",
+            notes = "Super creamy"
+        )
+
+        val list = listOf(CoffeeWithRecipes(coffee, listOf(recipe)))
+        val roasters = listOf(RoasterEntity("Dropshoot", "#333", "#EEE", "#666"))
+
+        val passphrase = "my-secret-vault-pass"
+        val encryptedPayload = repo.generateEncryptedSyncPayload(passphrase, list, roasters)
+        assertTrue(encryptedPayload.isNotBlank())
+
+        val result = repo.importEncryptedSyncPayload(encryptedPayload, passphrase, ImportMode.REPLACE)
+        assertTrue(result.isSuccess)
+        assertEquals(1, result.getOrNull())
+
+        val restored = db.coffeeDao().getAllCoffees().first()
+        assertEquals(1, restored.size)
+        assertEquals("Thermal Anaerobic", restored[0].coffee.name)
+        assertEquals("La Marzocco Micra", restored[0].recipes[0].machine)
+
+        db.close()
     }
 }

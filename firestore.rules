@@ -1,0 +1,68 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidCoffee(data) {
+      return data.id is string && data.id.size() > 0 &&
+             data.roaster is string &&
+             data.name is string &&
+             data.origin is string;
+    }
+
+    function isValidRoaster(data) {
+      return data.name is string && data.name.size() > 0;
+    }
+
+    function isValidRecipe(data) {
+      return data.id is string && data.id.size() > 0 &&
+             data.coffeeId is string && data.coffeeId.size() > 0;
+    }
+
+    function isValidPublicRecipe(data) {
+      return data.id is string && data.id.size() > 0 &&
+             data.authorId is string && data.authorId.size() > 0 &&
+             data.coffeeName is string &&
+             data.roaster is string &&
+             data.dose is string &&
+             data.yieldMl is string &&
+             data.isPublic == true;
+    }
+
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+      match /coffees/{coffeeId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidCoffee(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /roasters/{roasterName} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidRoaster(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /recipes/{recipeId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidRecipe(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    match /public_recipes/{recipeId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated() &&
+                               request.resource.data.authorId == request.auth.uid &&
+                               isValidPublicRecipe(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.authorId == request.auth.uid;
+    }
+  }
+}

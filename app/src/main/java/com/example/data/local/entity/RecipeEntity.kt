@@ -30,5 +30,6 @@ data class RecipeEntity(
     val grindSetting: String = "",
     val roast: String = "Espresso",
     val notes: String = "",
+    val isPublic: Boolean = false,
     val orderIndex: Int = 0
 )

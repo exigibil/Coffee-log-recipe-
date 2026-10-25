@@ -1,0 +1,100 @@
+{
+  "entities": {
+    "Coffee": {
+      "title": "Coffee",
+      "description": "Coffee bean origin and process details",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "roaster": { "type": "string" },
+        "name": { "type": "string" },
+        "origin": { "type": "string" },
+        "process": { "type": "string" },
+        "variety": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "roaster", "name", "origin", "process", "variety", "notes"]
+    },
+    "Roaster": {
+      "title": "Roaster",
+      "description": "Coffee roaster profile and theme color",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "color": { "type": "string" }
+      },
+      "required": ["name"]
+    },
+    "Recipe": {
+      "title": "Recipe",
+      "description": "Brew recipe dial-in parameters",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "coffeeId": { "type": "string" },
+        "grinder": { "type": "string" },
+        "grinderType": { "type": "string" },
+        "grinderUpgrade": { "type": "string" },
+        "machine": { "type": "string" },
+        "dose": { "type": "string" },
+        "yieldMl": { "type": "string" },
+        "time": { "type": "string" },
+        "grindSetting": { "type": "string" },
+        "roast": { "type": "string" },
+        "notes": { "type": "string" },
+        "isPublic": { "type": "boolean" }
+      },
+      "required": ["id", "coffeeId", "dose", "yieldMl", "time"]
+    },
+    "PublicRecipe": {
+      "title": "PublicRecipe",
+      "description": "Public community brew recipe searchable by other users",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "coffeeName": { "type": "string" },
+        "roaster": { "type": "string" },
+        "origin": { "type": "string" },
+        "process": { "type": "string" },
+        "variety": { "type": "string" },
+        "tastingNotes": { "type": "string" },
+        "grinder": { "type": "string" },
+        "grinderType": { "type": "string" },
+        "grinderUpgrade": { "type": "string" },
+        "machine": { "type": "string" },
+        "dose": { "type": "string" },
+        "yieldMl": { "type": "string" },
+        "time": { "type": "string" },
+        "grindSetting": { "type": "string" },
+        "roast": { "type": "string" },
+        "notes": { "type": "string" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "authorId", "coffeeName", "roaster", "dose", "yieldMl", "time", "isPublic"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/coffees/{coffeeId}": {
+      "schema": { "$ref": "#/entities/Coffee" },
+      "description": "User specific coffees"
+    },
+    "/users/{userId}/roasters/{roasterName}": {
+      "schema": { "$ref": "#/entities/Roaster" },
+      "description": "User specific roasters"
+    },
+    "/users/{userId}/recipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/Recipe" },
+      "description": "User specific recipes"
+    },
+    "/public_recipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/PublicRecipe" },
+      "description": "Community public recipes searchable by all users"
+    }
+  }
+}

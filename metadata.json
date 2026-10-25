@@ -1,5 +1,5 @@
 {
-  "name": "Remix SyncBase Mobile",
+  "name": "Coffee Log",
   "description": "Secure, responsive cross-platform app with offline SQLite storage and seamless cloud synchronization for all your devices.",
   "requestFramePermissions": [],
   "majorCapabilities": [
