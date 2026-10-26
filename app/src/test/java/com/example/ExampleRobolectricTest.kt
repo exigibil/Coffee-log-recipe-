@@ -8,10 +8,14 @@ import com.example.data.local.CoffeeDatabase
 import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
+import com.example.data.local.entity.originCountry
+import com.example.data.local.entity.region
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.CoffeeRepository
 import com.example.data.repository.ImportMode
 import com.example.data.seed.SeedData
+import com.example.ui.CoffeeSortOption
+import com.example.ui.CoffeeViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -383,4 +387,133 @@ class ExampleRobolectricTest {
 
         db.close()
     }
+
+    @Test
+    fun testOriginCountryAndRegionExtraction() {
+        val c1 = CoffeeEntity(
+            id = "c1", roaster = "Guido", name = "Kagumo",
+            origin = "Kenya · Kirinyaga, Central Highlands, 1600–1800m",
+            process = "Washed", variety = "SL28", notes = ""
+        )
+        assertEquals("Kenya", c1.originCountry)
+        assertEquals("Kirinyaga", c1.region)
+
+        val c2 = CoffeeEntity(
+            id = "c2", roaster = "Mabo", name = "Geisha",
+            origin = "Costa Rica · Tarrazu, 1750m",
+            process = "Natural", variety = "Geisha", notes = ""
+        )
+        assertEquals("Costa Rica", c2.originCountry)
+        assertEquals("Tarrazu", c2.region)
+
+        val c3 = CoffeeEntity(
+            id = "c3", roaster = "Dropshoot", name = "Huila Pink",
+            origin = "Colombia, Huila",
+            process = "Honey", variety = "Pink Bourbon", notes = ""
+        )
+        assertEquals("Colombia", c3.originCountry)
+        assertEquals("Huila", c3.region)
+
+        val c4 = CoffeeEntity(
+            id = "c4", roaster = "Guido", name = "Single",
+            origin = "Ethiopia",
+            process = "Washed", variety = "Heirloom", notes = ""
+        )
+        assertEquals("Ethiopia", c4.originCountry)
+        assertEquals("", c4.region)
+    }
+
+    @Test
+    fun testCoffeeSortingAndReset() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val vm = CoffeeViewModel(app)
+        val seedCoffees = SeedData.getInitialCoffeesWithRecipes()
+        val seedRoasters = SeedData.getInitialRoasters()
+
+        // Verify initial state
+        assertEquals(CoffeeSortOption.ROASTER_DEFAULT, vm.sortOption.value)
+        assertTrue(vm.sortAscending.value)
+
+        // 1. Sort by Origin Country
+        val sortedByCountry = vm.sortCoffees(seedCoffees, seedRoasters, CoffeeSortOption.ORIGIN_COUNTRY, ascending = true)
+        val countries = sortedByCountry.map { it.coffee.originCountry }
+        for (i in 0 until countries.size - 1) {
+            val a = countries[i]
+            val b = countries[i + 1]
+            if (a.isNotBlank() && b.isNotBlank()) {
+                assertTrue("Expected $a <= $b in country sort", a.compareTo(b, ignoreCase = true) <= 0)
+            }
+        }
+
+        // 2. Sort by Process
+        val sortedByProcess = vm.sortCoffees(seedCoffees, seedRoasters, CoffeeSortOption.PROCESS, ascending = true)
+        val processes = sortedByProcess.map { it.coffee.process.trim() }
+        for (i in 0 until processes.size - 1) {
+            val a = processes[i]
+            val b = processes[i + 1]
+            if (a.isNotBlank() && b.isNotBlank()) {
+                assertTrue("Expected $a <= $b in process sort", a.compareTo(b, ignoreCase = true) <= 0)
+            }
+        }
+
+        // 3. Sort by Variety
+        val sortedByVariety = vm.sortCoffees(seedCoffees, seedRoasters, CoffeeSortOption.VARIETY, ascending = true)
+        val varieties = sortedByVariety.map { it.coffee.variety.trim() }
+        for (i in 0 until varieties.size - 1) {
+            val a = varieties[i]
+            val b = varieties[i + 1]
+            if (a.isNotBlank() && b.isNotBlank()) {
+                assertTrue("Expected $a <= $b in variety sort", a.compareTo(b, ignoreCase = true) <= 0)
+            }
+        }
+
+        // 4. Sort by Region
+        val sortedByRegion = vm.sortCoffees(seedCoffees, seedRoasters, CoffeeSortOption.REGION, ascending = true)
+        val regions = sortedByRegion.map { it.coffee.region.trim() }
+        for (i in 0 until regions.size - 1) {
+            val a = regions[i]
+            val b = regions[i + 1]
+            if (a.isNotBlank() && b.isNotBlank()) {
+                assertTrue("Expected $a <= $b in region sort", a.compareTo(b, ignoreCase = true) <= 0)
+            }
+        }
+
+        // 5. Test descending sort
+        val descCountry = vm.sortCoffees(seedCoffees, seedRoasters, CoffeeSortOption.ORIGIN_COUNTRY, ascending = false)
+        val nonBlankDesc = descCountry.map { it.coffee.originCountry }.filter { it.isNotBlank() }
+        for (i in 0 until nonBlankDesc.size - 1) {
+            val a = nonBlankDesc[i]
+            val b = nonBlankDesc[i + 1]
+            assertTrue("Expected $a >= $b in desc country sort", a.compareTo(b, ignoreCase = true) >= 0)
+        }
+
+        // 6. Test ViewModel state updates and Reset
+        vm.setSortOption(CoffeeSortOption.ORIGIN_COUNTRY)
+        assertEquals(CoffeeSortOption.ORIGIN_COUNTRY, vm.sortOption.value)
+        assertTrue(vm.sortAscending.value)
+
+        // Calling setSortOption with same option toggles ascending
+        vm.setSortOption(CoffeeSortOption.ORIGIN_COUNTRY)
+        org.junit.Assert.assertFalse(vm.sortAscending.value)
+
+        vm.toggleSortAscending()
+        assertTrue(vm.sortAscending.value)
+
+        // Reset sort restores default Roaster sort
+        vm.resetSort()
+        assertEquals(CoffeeSortOption.ROASTER_DEFAULT, vm.sortOption.value)
+        assertTrue(vm.sortAscending.value)
+
+        // Verify default roaster sort matches seed roaster order
+        val defaultSorted = vm.sortCoffees(seedCoffees, seedRoasters, CoffeeSortOption.ROASTER_DEFAULT, ascending = true)
+        val roasterOrder = seedRoasters.map { it.name }
+        for (i in 0 until defaultSorted.size - 1) {
+            val idxA = roasterOrder.indexOf(defaultSorted[i].coffee.roaster)
+            val idxB = roasterOrder.indexOf(defaultSorted[i + 1].coffee.roaster)
+            if (idxA != -1 && idxB != -1) {
+                assertTrue("Expected roaster index $idxA <= $idxB", idxA <= idxB)
+            }
+        }
+    }
 }
+

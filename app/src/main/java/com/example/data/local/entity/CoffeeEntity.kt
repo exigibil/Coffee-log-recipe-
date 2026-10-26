@@ -15,3 +15,38 @@ data class CoffeeEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+val CoffeeEntity.originCountry: String
+    get() {
+        val raw = origin.trim()
+        if (raw.isBlank()) return ""
+        val separator = when {
+            raw.contains("·") -> "·"
+            raw.contains(" - ") -> " - "
+            raw.contains("-") -> "-"
+            raw.contains(",") -> ","
+            else -> null
+        }
+        return if (separator != null) raw.substringBefore(separator).trim() else raw
+    }
+
+val CoffeeEntity.region: String
+    get() {
+        val raw = origin.trim()
+        if (raw.isBlank()) return ""
+        val separator = when {
+            raw.contains("·") -> "·"
+            raw.contains(" - ") -> " - "
+            raw.contains("-") -> "-"
+            raw.contains(",") -> ","
+            else -> null
+        } ?: return ""
+        val after = raw.substringAfter(separator).trim()
+        if (after.isBlank()) return ""
+        val candidate = after.split(",").firstOrNull { segment ->
+            val s = segment.trim()
+            s.isNotBlank() && !s.matches(Regex(".*\\d+\\s*m.*"))
+        }?.trim()
+        return if (!candidate.isNullOrBlank()) candidate else after.substringBefore(",").trim()
+    }
+

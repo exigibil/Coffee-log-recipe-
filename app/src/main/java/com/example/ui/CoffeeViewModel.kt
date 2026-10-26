@@ -10,6 +10,8 @@ import com.example.data.local.CoffeeDatabase
 import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
+import com.example.data.local.entity.originCountry
+import com.example.data.local.entity.region
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.CoffeeRepository
 import com.example.data.repository.FirestoreCoffeeRepository
@@ -36,6 +38,15 @@ enum class SyncStatus {
     SYNCING,
     OFFLINE
 }
+
+enum class CoffeeSortOption(val displayName: String) {
+    ROASTER_DEFAULT("Roaster"),
+    ORIGIN_COUNTRY("Origin Country"),
+    REGION("Region"),
+    VARIETY("Variety"),
+    PROCESS("Process")
+}
+
 
 class CoffeeViewModel(application: Application) : AndroidViewModel(application) {
     private val database = CoffeeDatabase.getDatabase(application)
@@ -83,6 +94,12 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _selectedRoasterFilter = MutableStateFlow("All")
     val selectedRoasterFilter: StateFlow<String> = _selectedRoasterFilter.asStateFlow()
+
+    private val _sortOption = MutableStateFlow(CoffeeSortOption.ROASTER_DEFAULT)
+    val sortOption: StateFlow<CoffeeSortOption> = _sortOption.asStateFlow()
+
+    private val _sortAscending = MutableStateFlow(true)
+    val sortAscending: StateFlow<Boolean> = _sortAscending.asStateFlow()
 
     private val _viewMode = MutableStateFlow(ViewMode.CARDS)
     val viewMode: StateFlow<ViewMode> = _viewMode.asStateFlow()
@@ -136,21 +153,86 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         allCoffees,
         allRoasters,
         _searchQuery,
-        _selectedRoasterFilter
-    ) { coffees, roasters, query, filter ->
+        _selectedRoasterFilter,
+        combine(_sortOption, _sortAscending) { opt, asc -> opt to asc }
+    ) { coffees, roasters, query, filter, sortPair ->
+        val (sortOpt, ascending) = sortPair
         val q = query.trim().lowercase()
         val roasterOrder = roasters.map { it.name }
 
-        coffees.filter { cwr ->
+        val filtered = coffees.filter { cwr ->
             (filter == "All" || cwr.coffee.roaster == filter) &&
             (q.isEmpty() || matchQuery(cwr, q))
-        }.sortedWith { a, b ->
-            val idxA = roasterOrder.indexOf(a.coffee.roaster).let { if (it == -1) 999 else it }
-            val idxB = roasterOrder.indexOf(b.coffee.roaster).let { if (it == -1) 999 else it }
-            if (idxA != idxB) idxA.compareTo(idxB)
-            else a.coffee.name.compareTo(b.coffee.name, ignoreCase = true)
         }
+
+        sortCoffees(filtered, roasters, sortOpt, ascending)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun sortCoffees(
+        coffees: List<CoffeeWithRecipes>,
+        roasters: List<RoasterEntity>,
+        sortOpt: CoffeeSortOption,
+        ascending: Boolean = true
+    ): List<CoffeeWithRecipes> {
+        val roasterOrder = roasters.map { it.name }
+        return coffees.sortedWith { a, b ->
+            when (sortOpt) {
+                CoffeeSortOption.ROASTER_DEFAULT -> {
+                    val idxA = roasterOrder.indexOf(a.coffee.roaster).let { if (it == -1) 999 else it }
+                    val idxB = roasterOrder.indexOf(b.coffee.roaster).let { if (it == -1) 999 else it }
+                    if (idxA != idxB) {
+                        if (ascending) idxA.compareTo(idxB) else idxB.compareTo(idxA)
+                    } else {
+                        a.coffee.name.compareTo(b.coffee.name, ignoreCase = true)
+                    }
+                }
+                CoffeeSortOption.ORIGIN_COUNTRY -> {
+                    val comp = compareWithBlanksLast(a.coffee.originCountry, b.coffee.originCountry, ascending)
+                    if (comp != 0) comp else a.coffee.name.compareTo(b.coffee.name, ignoreCase = true)
+                }
+                CoffeeSortOption.REGION -> {
+                    val comp = compareWithBlanksLast(a.coffee.region, b.coffee.region, ascending)
+                    if (comp != 0) comp else a.coffee.name.compareTo(b.coffee.name, ignoreCase = true)
+                }
+                CoffeeSortOption.VARIETY -> {
+                    val comp = compareWithBlanksLast(a.coffee.variety.trim(), b.coffee.variety.trim(), ascending)
+                    if (comp != 0) comp else a.coffee.name.compareTo(b.coffee.name, ignoreCase = true)
+                }
+                CoffeeSortOption.PROCESS -> {
+                    val comp = compareWithBlanksLast(a.coffee.process.trim(), b.coffee.process.trim(), ascending)
+                    if (comp != 0) comp else a.coffee.name.compareTo(b.coffee.name, ignoreCase = true)
+                }
+            }
+        }
+    }
+
+    private fun compareWithBlanksLast(s1: String, s2: String, ascending: Boolean): Int {
+        val b1 = s1.isBlank()
+        val b2 = s2.isBlank()
+        if (b1 && b2) return 0
+        if (b1) return 1
+        if (b2) return -1
+        val result = s1.compareTo(s2, ignoreCase = true)
+        return if (ascending) result else -result
+    }
+
+    fun setSortOption(option: CoffeeSortOption) {
+        if (_sortOption.value == option && option != CoffeeSortOption.ROASTER_DEFAULT) {
+            _sortAscending.value = !_sortAscending.value
+        } else {
+            _sortOption.value = option
+            _sortAscending.value = true
+        }
+    }
+
+    fun toggleSortAscending() {
+        _sortAscending.value = !_sortAscending.value
+    }
+
+    fun resetSort() {
+        _sortOption.value = CoffeeSortOption.ROASTER_DEFAULT
+        _sortAscending.value = true
+    }
 
     private fun matchQuery(cwr: CoffeeWithRecipes, q: String): Boolean {
         val c = cwr.coffee
