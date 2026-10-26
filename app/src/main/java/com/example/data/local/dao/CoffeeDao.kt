@@ -19,8 +19,18 @@ interface CoffeeDao {
     fun getAllCoffees(): Flow<List<CoffeeWithRecipes>>
 
     @Transaction
+    @Query("SELECT * FROM coffees ORDER BY roaster ASC, name ASC")
+    suspend fun getAllCoffeesList(): List<CoffeeWithRecipes>
+
+    @Transaction
     @Query("SELECT * FROM coffees WHERE id = :id")
     suspend fun getCoffeeById(id: String): CoffeeWithRecipes?
+
+    @Query("SELECT * FROM recipes WHERE coffeeId = :coffeeId")
+    suspend fun getRecipesForCoffee(coffeeId: String): List<RecipeEntity>
+
+    @Query("SELECT * FROM recipes WHERE coffeeId = :coffeeId AND LOWER(TRIM(grinder)) = LOWER(TRIM(:grinder)) LIMIT 1")
+    suspend fun findRecipeByGrinder(coffeeId: String, grinder: String): RecipeEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCoffee(coffee: CoffeeEntity)

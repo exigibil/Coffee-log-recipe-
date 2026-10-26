@@ -293,4 +293,68 @@ class FirestoreCoffeeRepository(
         }
         roasters.forEach { saveRoaster(userId, it) }
     }
+
+    suspend fun fetchAllUserData(userId: String): Triple<List<CoffeeEntity>, List<RecipeEntity>, List<RoasterEntity>> {
+        val userDoc = db.collection("users").document(userId)
+
+        val coffeesSnap = userDoc.collection("coffees").get().await()
+        val coffees = coffeesSnap.documents.mapNotNull { doc ->
+            try {
+                CoffeeEntity(
+                    id = doc.getString("id") ?: doc.id,
+                    roaster = doc.getString("roaster") ?: "",
+                    name = doc.getString("name") ?: "",
+                    origin = doc.getString("origin") ?: "",
+                    process = doc.getString("process") ?: "",
+                    variety = doc.getString("variety") ?: "",
+                    notes = doc.getString("notes") ?: "",
+                    createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
+                    updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis()
+                )
+            } catch (e: Exception) {
+                null
+            }
+        }
+
+        val recipesSnap = userDoc.collection("recipes").get().await()
+        val recipes = recipesSnap.documents.mapNotNull { doc ->
+            try {
+                RecipeEntity(
+                    id = doc.getString("id") ?: doc.id,
+                    coffeeId = doc.getString("coffeeId") ?: "",
+                    grinder = doc.getString("grinder") ?: "",
+                    grinderType = doc.getString("grinderType") ?: "Original",
+                    grinderUpgrade = doc.getString("grinderUpgrade") ?: "",
+                    machine = doc.getString("machine") ?: "",
+                    dose = doc.getString("dose") ?: "",
+                    yieldMl = doc.getString("yieldMl") ?: "40",
+                    time = doc.getString("time") ?: "",
+                    grindSetting = doc.getString("grindSetting") ?: "",
+                    roast = doc.getString("roast") ?: "Espresso",
+                    notes = doc.getString("notes") ?: "",
+                    isPublic = doc.getBoolean("isPublic") ?: false,
+                    orderIndex = (doc.getLong("orderIndex") ?: 0L).toInt()
+                )
+            } catch (e: Exception) {
+                null
+            }
+        }
+
+        val roastersSnap = userDoc.collection("roasters").get().await()
+        val roasters = roastersSnap.documents.mapNotNull { doc ->
+            try {
+                RoasterEntity(
+                    name = doc.getString("name") ?: doc.id,
+                    bgHex = doc.getString("bgHex") ?: "#261E1A",
+                    textHex = doc.getString("textHex") ?: "#F7F2EE",
+                    chipHex = doc.getString("chipHex") ?: "#362E28",
+                    orderIndex = (doc.getLong("orderIndex") ?: 0L).toInt()
+                )
+            } catch (e: Exception) {
+                null
+            }
+        }
+
+        return Triple(coffees, recipes, roasters)
+    }
 }

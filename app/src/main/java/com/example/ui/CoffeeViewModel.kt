@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.lens.CoffeeLensParser
@@ -29,9 +30,17 @@ enum class ViewMode {
     TABLE
 }
 
+enum class SyncStatus {
+    SYNCED,
+    PENDING_CHANGES,
+    SYNCING,
+    OFFLINE
+}
+
 class CoffeeViewModel(application: Application) : AndroidViewModel(application) {
     private val database = CoffeeDatabase.getDatabase(application)
     val repository = CoffeeRepository(database.coffeeDao(), database.roasterDao(), viewModelScope)
+    private val prefs = application.getSharedPreferences("coffee_settings_prefs", Context.MODE_PRIVATE)
 
     val allCoffees: StateFlow<List<CoffeeWithRecipes>> = repository.allCoffees
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -45,6 +54,29 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     private var firestoreRepo: FirestoreCoffeeRepository? = null
     private var activeUserId: String? = null
     private var cleanupFirestoreSync: (() -> Unit)? = null
+
+    // Sync State Tracking
+    private val _isAutoSyncEnabled = MutableStateFlow(prefs.getBoolean("auto_sync_enabled", true))
+    val isAutoSyncEnabled: StateFlow<Boolean> = _isAutoSyncEnabled.asStateFlow()
+
+    private val _syncStatus = MutableStateFlow(SyncStatus.OFFLINE)
+    val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
+
+    private val _lastSyncTime = MutableStateFlow(
+        prefs.getLong("last_sync_timestamp", 0L).let { if (it == 0L) null else it }
+    )
+    val lastSyncTime: StateFlow<Long?> = _lastSyncTime.asStateFlow()
+
+    private val _pendingChangesCount = MutableStateFlow(prefs.getInt("pending_changes_count", 0))
+    val pendingChangesCount: StateFlow<Int> = _pendingChangesCount.asStateFlow()
+
+    private val _syncFeedbackMessage = MutableStateFlow<String?>(null)
+    val syncFeedbackMessage: StateFlow<String?> = _syncFeedbackMessage.asStateFlow()
+
+    // Remote snapshot buffer
+    private var cachedRemoteCoffees: List<CoffeeEntity>? = null
+    private var cachedRemoteRecipes: List<RecipeEntity>? = null
+    private var cachedRemoteRoasters: List<RoasterEntity>? = null
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -64,6 +96,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     var isLensOpen = MutableStateFlow(false)
     var isShareSyncOpen = MutableStateFlow(false)
     var isStorageSettingsOpen = MutableStateFlow(false)
+    var isSettingsOpen = MutableStateFlow(false)
     var isCommunityRecipesOpen = MutableStateFlow(false)
     var isExportViewerOpen = MutableStateFlow(false)
     var activeRecipeAddCoffeeId = MutableStateFlow<String?>(null)
@@ -155,43 +188,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             val repo = FirestoreCoffeeRepository(db)
             firestoreRepo = repo
 
-            cleanupFirestoreSync = repo.listenToUserData(
-                userId = userId,
-                onCoffeesUpdated = { remoteCoffees ->
-                    if (remoteCoffees.isNotEmpty()) {
-                        viewModelScope.launch {
-                            database.coffeeDao().insertCoffees(remoteCoffees)
-                        }
-                    }
-                },
-                onRecipesUpdated = { remoteRecipes ->
-                    if (remoteRecipes.isNotEmpty()) {
-                        viewModelScope.launch {
-                            database.coffeeDao().insertRecipes(remoteRecipes)
-                        }
-                    }
-                },
-                onRoastersUpdated = { remoteRoasters ->
-                    if (remoteRoasters.isNotEmpty()) {
-                        viewModelScope.launch {
-                            database.roasterDao().insertRoasters(remoteRoasters)
-                        }
-                    }
-                }
-            )
-
-            // Sync current items to Firebase
-            viewModelScope.launch {
-                val currentCoffees = allCoffees.first()
-                val currentRoasters = allRoasters.first()
-                if (currentCoffees.isNotEmpty()) {
-                    repo.syncAllLocalToFirebase(
-                        userId = userId,
-                        coffees = currentCoffees.map { it.coffee },
-                        recipes = currentCoffees.flatMap { it.recipes },
-                        roasters = currentRoasters
-                    )
-                }
+            if (_isAutoSyncEnabled.value) {
+                startFirestoreSync(userId, repo)
+            } else {
+                _syncStatus.value = if (_pendingChangesCount.value > 0) SyncStatus.PENDING_CHANGES else SyncStatus.SYNCED
             }
 
             // Observe Public Community Recipes
@@ -202,6 +202,186 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             }
         } else {
             firestoreRepo = null
+            _syncStatus.value = SyncStatus.OFFLINE
+        }
+    }
+
+    private fun startFirestoreSync(userId: String, repo: FirestoreCoffeeRepository) {
+        cleanupFirestoreSync?.invoke()
+        cleanupFirestoreSync = null
+        _syncStatus.value = SyncStatus.SYNCING
+
+        cleanupFirestoreSync = repo.listenToUserData(
+            userId = userId,
+            onCoffeesUpdated = { remoteCoffees ->
+                cachedRemoteCoffees = remoteCoffees
+                dispatchRemoteMergeIfReady()
+            },
+            onRecipesUpdated = { remoteRecipes ->
+                cachedRemoteRecipes = remoteRecipes
+                dispatchRemoteMergeIfReady()
+            },
+            onRoastersUpdated = { remoteRoasters ->
+                cachedRemoteRoasters = remoteRoasters
+                dispatchRemoteMergeIfReady()
+            }
+        )
+
+        // Perform initial push and fetch
+        viewModelScope.launch {
+            try {
+                val currentCoffees = allCoffees.first()
+                val currentRoasters = allRoasters.first()
+                if (currentCoffees.isNotEmpty()) {
+                    repo.syncAllLocalToFirebase(
+                        userId = userId,
+                        coffees = currentCoffees.map { it.coffee },
+                        recipes = currentCoffees.flatMap { it.recipes },
+                        roasters = currentRoasters,
+                        authorName = currentAuthorName
+                    )
+                }
+                val (remoteCoffees, remoteRecipes, remoteRoasters) = repo.fetchAllUserData(userId)
+                if (remoteCoffees.isNotEmpty() || remoteRecipes.isNotEmpty()) {
+                    val recipesByCoffee = remoteRecipes.groupBy { it.coffeeId }
+                    val remoteCwr = remoteCoffees.map { c ->
+                        CoffeeWithRecipes(c, recipesByCoffee[c.id] ?: emptyList())
+                    }
+                    repository.mergeCoffeesAndRecipes(remoteCwr, remoteRoasters)
+                }
+                _syncStatus.value = SyncStatus.SYNCED
+                val now = System.currentTimeMillis()
+                _lastSyncTime.value = now
+                prefs.edit().putLong("last_sync_timestamp", now).apply()
+                _pendingChangesCount.value = 0
+                prefs.edit().putInt("pending_changes_count", 0).apply()
+            } catch (e: Exception) {
+                _syncStatus.value = if (_pendingChangesCount.value > 0) SyncStatus.PENDING_CHANGES else SyncStatus.SYNCED
+            }
+        }
+    }
+
+    private fun dispatchRemoteMergeIfReady() {
+        if (!_isAutoSyncEnabled.value) return
+        val coffees = cachedRemoteCoffees ?: return
+        val recipes = cachedRemoteRecipes ?: return
+        val roasters = cachedRemoteRoasters ?: emptyList()
+
+        viewModelScope.launch {
+            val recipesByCoffee = recipes.groupBy { it.coffeeId }
+            val cwrList = coffees.map { c ->
+                CoffeeWithRecipes(c, recipesByCoffee[c.id] ?: emptyList())
+            }
+            repository.mergeCoffeesAndRecipes(cwrList, roasters)
+            _syncStatus.value = SyncStatus.SYNCED
+        }
+    }
+
+    fun toggleAutoSync(enabled: Boolean) {
+        _isAutoSyncEnabled.value = enabled
+        prefs.edit().putBoolean("auto_sync_enabled", enabled).apply()
+
+        if (enabled) {
+            if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null && firestoreRepo != null) {
+                startFirestoreSync(activeUserId!!, firestoreRepo!!)
+            }
+        } else {
+            cleanupFirestoreSync?.invoke()
+            cleanupFirestoreSync = null
+            if (_storageLocation.value == StorageLocation.FIREBASE) {
+                if (_pendingChangesCount.value > 0) {
+                    _syncStatus.value = SyncStatus.PENDING_CHANGES
+                }
+            }
+        }
+    }
+
+    fun triggerFullDatabaseSync() {
+        viewModelScope.launch {
+            _syncStatus.value = SyncStatus.SYNCING
+            _syncFeedbackMessage.value = "Starting full database synchronization..."
+
+            try {
+                if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+                    val repo = firestoreRepo
+                    if (repo == null) {
+                        _syncStatus.value = SyncStatus.PENDING_CHANGES
+                        _syncFeedbackMessage.value = "Firebase connection unavailable."
+                        return@launch
+                    }
+
+                    val currentCoffees = allCoffees.first()
+                    val currentRoasters = allRoasters.first()
+
+                    // 1. Upload local data to Firebase
+                    repo.syncAllLocalToFirebase(
+                        userId = activeUserId!!,
+                        coffees = currentCoffees.map { it.coffee },
+                        recipes = currentCoffees.flatMap { it.recipes },
+                        roasters = currentRoasters,
+                        authorName = currentAuthorName
+                    )
+
+                    // 2. Fetch all remote data from Firebase
+                    val (remoteCoffees, remoteRecipes, remoteRoasters) = repo.fetchAllUserData(activeUserId!!)
+
+                    // 3. Merge remote into local Room with grinder-level upsert & canonical roaster matching
+                    val recipesByCoffee = remoteRecipes.groupBy { it.coffeeId }
+                    val remoteCwr = remoteCoffees.map { c ->
+                        CoffeeWithRecipes(c, recipesByCoffee[c.id] ?: emptyList())
+                    }
+                    val stats = repository.mergeCoffeesAndRecipes(remoteCwr, remoteRoasters)
+
+                    val now = System.currentTimeMillis()
+                    _lastSyncTime.value = now
+                    prefs.edit().putLong("last_sync_timestamp", now).apply()
+                    _pendingChangesCount.value = 0
+                    prefs.edit().putInt("pending_changes_count", 0).apply()
+                    _syncStatus.value = SyncStatus.SYNCED
+                    _syncFeedbackMessage.value = "Sync complete! ${stats.coffeesMerged} merged, ${stats.recipesUpserted} recipes updated."
+                } else {
+                    _syncStatus.value = SyncStatus.OFFLINE
+                    _syncFeedbackMessage.value = "Local storage active. Switch to Firebase to sync across devices."
+                }
+            } catch (e: Exception) {
+                _syncStatus.value = SyncStatus.PENDING_CHANGES
+                _syncFeedbackMessage.value = "Sync failed: ${e.localizedMessage ?: "Network or connection error"}"
+            }
+        }
+    }
+
+    private fun recordPendingChange() {
+        val count = _pendingChangesCount.value + 1
+        _pendingChangesCount.value = count
+        prefs.edit().putInt("pending_changes_count", count).apply()
+        _syncStatus.value = SyncStatus.PENDING_CHANGES
+    }
+
+    private fun recordSyncSuccess() {
+        _syncStatus.value = SyncStatus.SYNCED
+        _pendingChangesCount.value = 0
+        prefs.edit().putInt("pending_changes_count", 0).apply()
+        val now = System.currentTimeMillis()
+        _lastSyncTime.value = now
+        prefs.edit().putLong("last_sync_timestamp", now).apply()
+    }
+
+    private suspend fun executeFirebaseSyncIfEnabled(syncAction: suspend () -> Unit) {
+        if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+            if (_isAutoSyncEnabled.value) {
+                try {
+                    _syncStatus.value = SyncStatus.SYNCING
+                    syncAction()
+                    recordSyncSuccess()
+                } catch (e: Exception) {
+                    recordPendingChange()
+                }
+            } else {
+                recordPendingChange()
+            }
+        } else {
+            _syncStatus.value = SyncStatus.OFFLINE
+            recordPendingChange()
         }
     }
 
@@ -221,7 +401,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             repository.updateCoffeeField(coffeeId, field, value)
-            if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+            executeFirebaseSyncIfEnabled {
                 database.coffeeDao().getCoffeeById(coffeeId)?.coffee?.let { updated ->
                     firestoreRepo?.saveCoffee(activeUserId!!, updated)
                 }
@@ -234,7 +414,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             repository.updateCoffeeField(coffeeId, "roaster", newRoaster)
-            if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+            executeFirebaseSyncIfEnabled {
                 database.coffeeDao().getCoffeeById(coffeeId)?.coffee?.let { updated ->
                     firestoreRepo?.saveCoffee(activeUserId!!, updated)
                 }
@@ -247,7 +427,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             repository.updateRecipeField(coffeeId, recipeId, field, value)
-            if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+            executeFirebaseSyncIfEnabled {
                 val cwr = database.coffeeDao().getCoffeeById(coffeeId)
                 cwr?.recipes?.find { it.id == recipeId }?.let { updated ->
                     firestoreRepo?.saveRecipe(activeUserId!!, updated, cwr.coffee, currentAuthorName)
@@ -261,7 +441,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             val newCoffeeId = repository.addCoffee(roaster, name, origin, process, variety, notes)
-            if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+            executeFirebaseSyncIfEnabled {
                 database.coffeeDao().getCoffeeById(newCoffeeId)?.let { cwr ->
                     firestoreRepo?.saveCoffee(activeUserId!!, cwr.coffee)
                     cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee, currentAuthorName) }
@@ -276,7 +456,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             repository.deleteCoffee(coffeeId)
-            if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+            executeFirebaseSyncIfEnabled {
                 firestoreRepo?.deleteCoffee(activeUserId!!, coffeeId)
             }
             _saveState.value = "saved"
@@ -287,7 +467,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             repository.addRecipe(coffeeId)
-            if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+            executeFirebaseSyncIfEnabled {
                 val cwr = database.coffeeDao().getCoffeeById(coffeeId)
                 cwr?.recipes?.forEach { r ->
                     firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee, currentAuthorName)
@@ -301,7 +481,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             repository.deleteRecipe(coffeeId, recipeId)
-            if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+            executeFirebaseSyncIfEnabled {
                 firestoreRepo?.deleteRecipe(activeUserId!!, recipeId)
             }
             _saveState.value = "saved"
@@ -312,7 +492,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             repository.addRoaster(name)
-            if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+            executeFirebaseSyncIfEnabled {
                 database.roasterDao().getRoastersList().find { it.name.equals(name.trim(), ignoreCase = true) }?.let { roaster ->
                     firestoreRepo?.saveRoaster(activeUserId!!, roaster)
                 }
@@ -328,7 +508,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             if (_selectedRoasterFilter.value == oldName) {
                 _selectedRoasterFilter.value = newName.trim()
             }
-            if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+            executeFirebaseSyncIfEnabled {
                 firestoreRepo?.deleteRoaster(activeUserId!!, oldName)
                 database.roasterDao().getRoastersList().find { it.name.equals(newName.trim(), ignoreCase = true) }?.let { roaster ->
                     firestoreRepo?.saveRoaster(activeUserId!!, roaster)
@@ -345,7 +525,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             if (_selectedRoasterFilter.value == name) {
                 _selectedRoasterFilter.value = "All"
             }
-            if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+            executeFirebaseSyncIfEnabled {
                 firestoreRepo?.deleteRoaster(activeUserId!!, name)
             }
             _saveState.value = "saved"
@@ -358,7 +538,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             repository.resetToSeedData()
             _selectedRoasterFilter.value = "All"
             _searchQuery.value = ""
-            if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+            executeFirebaseSyncIfEnabled {
                 val currentCoffees = allCoffees.first()
                 val currentRoasters = allRoasters.first()
                 firestoreRepo?.syncAllLocalToFirebase(
@@ -403,7 +583,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 notes = result.notes,
                 recipe = recipe
             )
-            if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+            executeFirebaseSyncIfEnabled {
                 database.coffeeDao().getCoffeeById(newCoffeeId)?.let { cwr ->
                     firestoreRepo?.saveCoffee(activeUserId!!, cwr.coffee)
                     cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee, currentAuthorName) }
@@ -427,7 +607,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             repository.setRecipePublicStatus(coffeeId, recipeId, isPublic)
-            if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+            executeFirebaseSyncIfEnabled {
                 val cwr = database.coffeeDao().getCoffeeById(coffeeId)
                 val targetRecipe = cwr?.recipes?.find { it.id == recipeId }
                 if (targetRecipe != null && cwr.coffee != null) {
@@ -442,7 +622,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             val newCoffeeId = repository.importPublicRecipe(publicRecipe)
-            if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+            executeFirebaseSyncIfEnabled {
                 database.coffeeDao().getCoffeeById(newCoffeeId)?.let { cwr ->
                     firestoreRepo?.saveCoffee(activeUserId!!, cwr.coffee)
                     cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee) }

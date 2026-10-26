@@ -25,6 +25,14 @@ enum class ImportMode {
     MERGE
 }
 
+data class MergeStats(
+    val coffeesInserted: Int = 0,
+    val coffeesMerged: Int = 0,
+    val recipesInserted: Int = 0,
+    val recipesUpserted: Int = 0,
+    val roastersAdded: Int = 0
+)
+
 class CoffeeRepository(
     private val coffeeDao: CoffeeDao,
     private val roasterDao: RoasterDao,
@@ -184,45 +192,98 @@ class CoffeeRepository(
 
     suspend fun importPublicRecipe(publicRecipe: com.example.data.model.PublicRecipe): String = withContext(Dispatchers.IO) {
         val existingRoasters = roasterDao.getRoastersList()
-        if (existingRoasters.none { it.name.equals(publicRecipe.roaster, ignoreCase = true) }) {
-            addRoaster(publicRecipe.roaster)
+        val matchedRoaster = existingRoasters.find { it.name.trim().equals(publicRecipe.roaster.trim(), ignoreCase = true) }
+        val canonicalRoaster = if (matchedRoaster != null) {
+            matchedRoaster.name
+        } else {
+            addRoaster(publicRecipe.roaster.trim())
+            publicRecipe.roaster.trim()
         }
 
-        val all = coffeeDao.getAllCoffees()
-        // Find existing or create new
-        val newCoffeeId = "c" + System.currentTimeMillis()
-        val coffee = CoffeeEntity(
-            id = newCoffeeId,
-            roaster = publicRecipe.roaster,
-            name = publicRecipe.coffeeName,
-            origin = publicRecipe.origin,
-            process = publicRecipe.process,
-            variety = publicRecipe.variety,
-            notes = publicRecipe.tastingNotes,
-            createdAt = System.currentTimeMillis(),
-            updatedAt = System.currentTimeMillis()
-        )
-        coffeeDao.insertCoffee(coffee)
+        val stdOrigin = standardizeOriginText(publicRecipe.origin).trim()
+        val stdVariety = standardizeVarietyText(publicRecipe.variety).trim()
+        val stdName = publicRecipe.coffeeName.trim()
+        val key = coffeeDeduplicationKey(canonicalRoaster, stdOrigin, stdVariety, stdName)
 
-        val newRecipeId = "r" + System.currentTimeMillis() + "-" + (100..999).random()
-        val newRecipe = RecipeEntity(
-            id = newRecipeId,
-            coffeeId = newCoffeeId,
-            grinder = publicRecipe.grinder,
-            grinderType = publicRecipe.grinderType,
-            grinderUpgrade = publicRecipe.grinderUpgrade,
-            machine = publicRecipe.machine,
-            dose = publicRecipe.dose,
-            yieldMl = publicRecipe.yieldMl,
-            time = publicRecipe.time,
-            grindSetting = publicRecipe.grindSetting,
-            roast = publicRecipe.roast,
-            notes = if (publicRecipe.notes.isNotBlank()) "${publicRecipe.notes} (Shared by ${publicRecipe.authorName})" else "Shared by ${publicRecipe.authorName}",
-            isPublic = false,
-            orderIndex = 0
-        )
-        coffeeDao.insertRecipe(newRecipe)
-        newCoffeeId
+        val existingCoffees = coffeeDao.getAllCoffeesList()
+        val existingMatch = existingCoffees.find {
+            coffeeDeduplicationKey(it.coffee.roaster, it.coffee.origin, it.coffee.variety, it.coffee.name) == key
+        }
+
+        val sharedNotes = if (publicRecipe.notes.isNotBlank()) "${publicRecipe.notes} (Shared by ${publicRecipe.authorName})" else "Shared by ${publicRecipe.authorName}"
+
+        if (existingMatch != null) {
+            val targetCoffeeId = existingMatch.coffee.id
+            val existingRecipe = existingMatch.recipes.find { it.grinder.trim().equals(publicRecipe.grinder.trim(), ignoreCase = true) }
+            if (existingRecipe != null) {
+                val updated = existingRecipe.copy(
+                    grinderType = publicRecipe.grinderType,
+                    grinderUpgrade = publicRecipe.grinderUpgrade,
+                    machine = publicRecipe.machine,
+                    dose = publicRecipe.dose,
+                    yieldMl = publicRecipe.yieldMl,
+                    time = publicRecipe.time,
+                    grindSetting = publicRecipe.grindSetting,
+                    roast = publicRecipe.roast,
+                    notes = sharedNotes
+                )
+                coffeeDao.updateRecipe(updated)
+            } else {
+                val newRecipeId = "r" + System.currentTimeMillis() + "-" + (100..999).random()
+                val newRecipe = RecipeEntity(
+                    id = newRecipeId,
+                    coffeeId = targetCoffeeId,
+                    grinder = publicRecipe.grinder,
+                    grinderType = publicRecipe.grinderType,
+                    grinderUpgrade = publicRecipe.grinderUpgrade,
+                    machine = publicRecipe.machine,
+                    dose = publicRecipe.dose,
+                    yieldMl = publicRecipe.yieldMl,
+                    time = publicRecipe.time,
+                    grindSetting = publicRecipe.grindSetting,
+                    roast = publicRecipe.roast,
+                    notes = sharedNotes,
+                    isPublic = false,
+                    orderIndex = existingMatch.recipes.size
+                )
+                coffeeDao.insertRecipe(newRecipe)
+            }
+            targetCoffeeId
+        } else {
+            val newCoffeeId = "c" + System.currentTimeMillis()
+            val coffee = CoffeeEntity(
+                id = newCoffeeId,
+                roaster = canonicalRoaster,
+                name = stdName,
+                origin = stdOrigin,
+                process = publicRecipe.process,
+                variety = stdVariety,
+                notes = publicRecipe.tastingNotes,
+                createdAt = System.currentTimeMillis(),
+                updatedAt = System.currentTimeMillis()
+            )
+            coffeeDao.insertCoffee(coffee)
+
+            val newRecipeId = "r" + System.currentTimeMillis() + "-" + (100..999).random()
+            val newRecipe = RecipeEntity(
+                id = newRecipeId,
+                coffeeId = newCoffeeId,
+                grinder = publicRecipe.grinder,
+                grinderType = publicRecipe.grinderType,
+                grinderUpgrade = publicRecipe.grinderUpgrade,
+                machine = publicRecipe.machine,
+                dose = publicRecipe.dose,
+                yieldMl = publicRecipe.yieldMl,
+                time = publicRecipe.time,
+                grindSetting = publicRecipe.grindSetting,
+                roast = publicRecipe.roast,
+                notes = sharedNotes,
+                isPublic = false,
+                orderIndex = 0
+            )
+            coffeeDao.insertRecipe(newRecipe)
+            newCoffeeId
+        }
     }
 
     suspend fun deleteRecipe(coffeeId: String, recipeId: String) = withContext(Dispatchers.IO) {
@@ -296,6 +357,164 @@ class CoffeeRepository(
     fun standardizeOriginText(text: String): String {
         if (text.isBlank()) return text
         return text.replace(Regex("""\bColumbia\b""", RegexOption.IGNORE_CASE), "Colombia")
+    }
+
+    fun coffeeDeduplicationKey(roaster: String, origin: String, variety: String, name: String): String {
+        val r = roaster.trim().lowercase()
+        val o = standardizeOriginText(origin).trim().lowercase()
+        val v = standardizeVarietyText(variety).trim().lowercase()
+        val n = name.trim().lowercase()
+        return "$r|||$o|||$v|||$n"
+    }
+
+    suspend fun mergeCoffeesAndRecipes(
+        incomingCoffees: List<CoffeeWithRecipes>,
+        incomingRoasters: List<RoasterEntity> = emptyList()
+    ): MergeStats = withContext(Dispatchers.IO) {
+        var coffeesInserted = 0
+        var coffeesMerged = 0
+        var recipesInserted = 0
+        var recipesUpserted = 0
+        var roastersAdded = 0
+
+        val existingRoasters = roasterDao.getRoastersList().toMutableList()
+
+        // 1. Deduplicate & insert new roasters
+        incomingRoasters.forEach { r ->
+            val trimmedName = r.name.trim()
+            if (trimmedName.isNotEmpty() && existingRoasters.none { it.name.trim().equals(trimmedName, ignoreCase = true) }) {
+                val entity = RoasterEntity(
+                    name = trimmedName,
+                    bgHex = r.bgHex,
+                    textHex = r.textHex,
+                    chipHex = r.chipHex,
+                    orderIndex = existingRoasters.size
+                )
+                roasterDao.insertRoaster(entity)
+                existingRoasters.add(entity)
+                roastersAdded++
+            }
+        }
+
+        // 2. Fetch existing coffees with their recipes
+        val existingCoffees = coffeeDao.getAllCoffeesList()
+        val existingMap = existingCoffees.associateBy {
+            coffeeDeduplicationKey(it.coffee.roaster, it.coffee.origin, it.coffee.variety, it.coffee.name)
+        }.toMutableMap()
+
+        // 3. Process each incoming coffee
+        for (incoming in incomingCoffees) {
+            val incomingRoaster = incoming.coffee.roaster.trim()
+            val matchedRoaster = existingRoasters.find { it.name.trim().equals(incomingRoaster, ignoreCase = true) }
+            val canonicalRoaster = if (matchedRoaster != null) {
+                matchedRoaster.name
+            } else {
+                // New roaster found in coffee entry
+                val color = SeedData.colorForRoaster(incomingRoaster, existingRoasters.size)
+                val newRoaster = RoasterEntity(
+                    name = incomingRoaster,
+                    bgHex = color.first,
+                    textHex = color.second,
+                    chipHex = color.third,
+                    orderIndex = existingRoasters.size
+                )
+                roasterDao.insertRoaster(newRoaster)
+                existingRoasters.add(newRoaster)
+                roastersAdded++
+                incomingRoaster
+            }
+
+            val stdOrigin = standardizeOriginText(incoming.coffee.origin).trim()
+            val stdVariety = standardizeVarietyText(incoming.coffee.variety).trim()
+            val stdName = incoming.coffee.name.trim()
+            val key = coffeeDeduplicationKey(canonicalRoaster, stdOrigin, stdVariety, stdName)
+
+            val existingMatch = existingMap[key]
+
+            if (existingMatch != null) {
+                // MERGE INTO EXISTING COFFEE AT GRINDER RECIPE LEVEL
+                val targetCoffeeId = existingMatch.coffee.id
+                val updatedCoffee = existingMatch.coffee.copy(
+                    notes = if (existingMatch.coffee.notes.isBlank()) incoming.coffee.notes else existingMatch.coffee.notes,
+                    process = if (existingMatch.coffee.process.isBlank()) incoming.coffee.process else existingMatch.coffee.process,
+                    updatedAt = maxOf(existingMatch.coffee.updatedAt, incoming.coffee.updatedAt)
+                )
+                coffeeDao.updateCoffee(updatedCoffee)
+
+                val currentRecipes = existingMatch.recipes.toMutableList()
+                for (inRec in incoming.recipes) {
+                    val inGrinder = inRec.grinder.trim()
+                    val matchedRecipe = currentRecipes.find { it.grinder.trim().equals(inGrinder, ignoreCase = true) }
+
+                    if (matchedRecipe != null) {
+                        // UPSERT: Update existing recipe for this grinder
+                        val updatedRecipe = matchedRecipe.copy(
+                            grinderType = if (inRec.grinderType.isNotBlank()) inRec.grinderType else matchedRecipe.grinderType,
+                            grinderUpgrade = if (inRec.grinderUpgrade.isNotBlank()) inRec.grinderUpgrade else matchedRecipe.grinderUpgrade,
+                            machine = if (inRec.machine.isNotBlank()) inRec.machine else matchedRecipe.machine,
+                            dose = if (inRec.dose.isNotBlank()) inRec.dose else matchedRecipe.dose,
+                            yieldMl = if (inRec.yieldMl.isNotBlank()) inRec.yieldMl else matchedRecipe.yieldMl,
+                            time = if (inRec.time.isNotBlank()) inRec.time else matchedRecipe.time,
+                            grindSetting = if (inRec.grindSetting.isNotBlank()) inRec.grindSetting else matchedRecipe.grindSetting,
+                            roast = if (inRec.roast.isNotBlank()) inRec.roast else matchedRecipe.roast,
+                            notes = if (inRec.notes.isNotBlank()) inRec.notes else matchedRecipe.notes,
+                            isPublic = inRec.isPublic || matchedRecipe.isPublic
+                        )
+                        coffeeDao.updateRecipe(updatedRecipe)
+                        val idx = currentRecipes.indexOfFirst { it.id == matchedRecipe.id }
+                        if (idx != -1) currentRecipes[idx] = updatedRecipe
+                        recipesUpserted++
+                    } else {
+                        // INSERT: New grinder recipe for this coffee
+                        val newRecId = if (inRec.id.isNotBlank() && currentRecipes.none { it.id == inRec.id }) inRec.id else ("r" + System.currentTimeMillis() + "-" + (1000..9999).random())
+                        val newRecipe = inRec.copy(
+                            id = newRecId,
+                            coffeeId = targetCoffeeId,
+                            orderIndex = currentRecipes.size
+                        )
+                        coffeeDao.insertRecipe(newRecipe)
+                        currentRecipes.add(newRecipe)
+                        recipesInserted++
+                    }
+                }
+                existingMap[key] = CoffeeWithRecipes(updatedCoffee, currentRecipes)
+                coffeesMerged++
+            } else {
+                // INSERT: Brand new coffee
+                val newCoffeeId = if (incoming.coffee.id.isNotBlank() && existingCoffees.none { it.coffee.id == incoming.coffee.id }) incoming.coffee.id else ("c" + System.currentTimeMillis() + "-" + (1000..9999).random())
+                val newCoffee = incoming.coffee.copy(
+                    id = newCoffeeId,
+                    roaster = canonicalRoaster,
+                    origin = stdOrigin,
+                    variety = stdVariety,
+                    name = stdName
+                )
+                coffeeDao.insertCoffee(newCoffee)
+
+                val insertedRecipes = mutableListOf<RecipeEntity>()
+                incoming.recipes.forEachIndexed { idx, inRec ->
+                    val rId = if (inRec.id.isNotBlank()) inRec.id else ("r" + System.currentTimeMillis() + "-" + idx + "-" + (1000..9999).random())
+                    val newRec = inRec.copy(
+                        id = rId,
+                        coffeeId = newCoffeeId,
+                        orderIndex = idx
+                    )
+                    coffeeDao.insertRecipe(newRec)
+                    insertedRecipes.add(newRec)
+                    recipesInserted++
+                }
+                existingMap[key] = CoffeeWithRecipes(newCoffee, insertedRecipes)
+                coffeesInserted++
+            }
+        }
+
+        MergeStats(
+            coffeesInserted = coffeesInserted,
+            coffeesMerged = coffeesMerged,
+            recipesInserted = recipesInserted,
+            recipesUpserted = recipesUpserted,
+            roastersAdded = roastersAdded
+        )
     }
 
     fun buildShareText(coffee: CoffeeWithRecipes, recipe: RecipeEntity? = null): String {
@@ -454,7 +673,7 @@ class CoffeeRepository(
                 for (i in 0 until cArray.length()) {
                     val cObj = cArray.getJSONObject(i)
                     val rawId = cObj.optString("id", "c" + System.currentTimeMillis() + i)
-                    val id = if (mode == ImportMode.MERGE) "c" + System.currentTimeMillis() + (1000..9999).random() else rawId
+                    val id = rawId
                     val roaster = cObj.optString("roaster", "Unlabeled")
                     val name = cObj.optString("name", "Untitled")
                     val origin = standardizeOriginText(cObj.optString("origin", ""))
@@ -468,7 +687,7 @@ class CoffeeRepository(
 
                     for (j in 0 until recArray.length()) {
                         val rObj = recArray.getJSONObject(j)
-                        val rId = if (mode == ImportMode.MERGE) "r" + System.currentTimeMillis() + (1000..9999).random() else rObj.optString("id", "$id-r$j")
+                        val rId = rObj.optString("id", "$id-r$j")
                         recipes.add(
                             RecipeEntity(
                                 id = rId,
@@ -576,18 +795,22 @@ class CoffeeRepository(
                 coffeeDao.deleteAllCoffees()
                 if (roastersToInsert.isNotEmpty()) {
                     roasterDao.deleteAllRoasters()
-                    roasterDao.insertRoasters(roastersToInsert)
+                    val uniqueRoasters = mutableListOf<RoasterEntity>()
+                    roastersToInsert.forEach { r ->
+                        val trimmed = r.name.trim()
+                        if (trimmed.isNotEmpty() && uniqueRoasters.none { it.name.trim().equals(trimmed, ignoreCase = true) }) {
+                            uniqueRoasters.add(r.copy(name = trimmed))
+                        }
+                    }
+                    roasterDao.insertRoasters(uniqueRoasters)
                 }
+                coffeeDao.insertCoffees(coffeesToInsert.map { it.coffee })
+                coffeeDao.insertRecipes(coffeesToInsert.flatMap { it.recipes })
+                Result.success(coffeesToInsert.size)
             } else {
-                if (roastersToInsert.isNotEmpty()) {
-                    roasterDao.insertRoasters(roastersToInsert)
-                }
+                val stats = mergeCoffeesAndRecipes(coffeesToInsert, roastersToInsert)
+                Result.success(stats.coffeesInserted + stats.coffeesMerged)
             }
-
-            coffeeDao.insertCoffees(coffeesToInsert.map { it.coffee })
-            coffeeDao.insertRecipes(coffeesToInsert.flatMap { it.recipes })
-
-            Result.success(coffeesToInsert.size)
         } catch (e: Exception) {
             Result.failure(e)
         }

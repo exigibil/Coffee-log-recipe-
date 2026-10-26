@@ -260,4 +260,127 @@ class ExampleRobolectricTest {
 
         db.close()
     }
+
+    @Test
+    fun testRecipeLevelMergeAndNoRoasterDoubling() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java).build()
+        val repo = CoffeeRepository(db.coffeeDao(), db.roasterDao(), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().apply { cancel() }))
+
+        // 1. Seed initial roaster & coffee
+        val initialRoaster = RoasterEntity(name = "Mabo", bgHex = "#111", textHex = "#EEE", chipHex = "#444", orderIndex = 0)
+        db.roasterDao().insertRoaster(initialRoaster)
+
+        val initialCoffee = CoffeeEntity(
+            id = "c-initial",
+            roaster = "Mabo",
+            name = "Gesha Honey",
+            origin = "Columbia", // will standardize to Colombia
+            process = "Honey",
+            variety = "Geisha",
+            notes = "Floral"
+        )
+        val initialRecipe = RecipeEntity(
+            id = "r-initial",
+            coffeeId = "c-initial",
+            grinder = "Niche Zero",
+            grinderType = "Original",
+            dose = "18.0",
+            yieldMl = "36",
+            time = "26",
+            grindSetting = "14",
+            roast = "Espresso"
+        )
+        db.coffeeDao().insertCoffee(initialCoffee)
+        db.coffeeDao().insertRecipe(initialRecipe)
+
+        // 2. Incoming coffee with SAME roaster (different case), SAME origin, SAME variety (different case), SAME name, but NEW grinder "DF64"
+        val incomingCwr = CoffeeWithRecipes(
+            CoffeeEntity(
+                id = "c-incoming-1",
+                roaster = "mabo", // lowercase roaster
+                name = "Gesha Honey",
+                origin = "Colombia",
+                process = "Honey",
+                variety = "gesha", // lowercase variety
+                notes = "Floral & jasmine"
+            ),
+            listOf(
+                RecipeEntity(
+                    id = "r-incoming-1",
+                    coffeeId = "c-incoming-1",
+                    grinder = "DF64",
+                    grinderType = "Upgrade",
+                    grinderUpgrade = "SSP MP",
+                    dose = "18.0",
+                    yieldMl = "45",
+                    time = "29",
+                    grindSetting = "12",
+                    roast = "Filter"
+                )
+            )
+        )
+        val incomingRoasters = listOf(RoasterEntity(name = "mabo", bgHex = "#222", textHex = "#FFF", chipHex = "#555"))
+
+        val mergeStats1 = repo.mergeCoffeesAndRecipes(listOf(incomingCwr), incomingRoasters)
+        assertEquals(0, mergeStats1.coffeesInserted)
+        assertEquals(1, mergeStats1.coffeesMerged)
+        assertEquals(1, mergeStats1.recipesInserted)
+        assertEquals(0, mergeStats1.roastersAdded) // No roaster doubled!
+
+        val roastersAfterMerge1 = db.roasterDao().getRoastersList()
+        assertEquals(1, roastersAfterMerge1.size)
+        assertEquals("Mabo", roastersAfterMerge1[0].name) // Canonical casing preserved
+
+        val coffeesAfterMerge1 = db.coffeeDao().getAllCoffeesList()
+        assertEquals(1, coffeesAfterMerge1.size)
+        assertEquals("c-initial", coffeesAfterMerge1[0].coffee.id) // Merged into existing ID
+        assertEquals(2, coffeesAfterMerge1[0].recipes.size) // Now has both Niche Zero and DF64
+
+        // 3. Incoming coffee with SAME grinder "df64" to verify UPSERT pattern (no recipe duplication)
+        val incomingUpsert = CoffeeWithRecipes(
+            CoffeeEntity(
+                id = "c-incoming-2",
+                roaster = "Mabo",
+                name = "Gesha Honey",
+                origin = "Colombia",
+                process = "Honey",
+                variety = "Geisha",
+                notes = "Floral"
+            ),
+            listOf(
+                RecipeEntity(
+                    id = "r-incoming-2",
+                    coffeeId = "c-incoming-2",
+                    grinder = "df64",
+                    grinderType = "Upgrade",
+                    grinderUpgrade = "SSP Cast", // updated upgrade
+                    dose = "19.0",               // updated dose
+                    yieldMl = "48",              // updated yield
+                    time = "31",                 // updated time
+                    grindSetting = "11.5",       // updated setting
+                    roast = "Light"
+                )
+            )
+        )
+
+        val mergeStats2 = repo.mergeCoffeesAndRecipes(listOf(incomingUpsert), emptyList())
+        assertEquals(0, mergeStats2.coffeesInserted)
+        assertEquals(1, mergeStats2.coffeesMerged)
+        assertEquals(0, mergeStats2.recipesInserted) // No new recipe inserted
+        assertEquals(1, mergeStats2.recipesUpserted) // Existing DF64 recipe upserted!
+
+        val coffeesAfterUpsert = db.coffeeDao().getAllCoffeesList()
+        assertEquals(1, coffeesAfterUpsert.size)
+        assertEquals(2, coffeesAfterUpsert[0].recipes.size) // Still exactly 2 recipes!
+
+        val df64Recipe = coffeesAfterUpsert[0].recipes.find { it.grinder.equals("df64", ignoreCase = true) }
+        org.junit.Assert.assertNotNull(df64Recipe)
+        assertEquals("19.0", df64Recipe!!.dose)
+        assertEquals("48", df64Recipe.yieldMl)
+        assertEquals("SSP Cast", df64Recipe.grinderUpgrade)
+        assertEquals("11.5", df64Recipe.grindSetting)
+
+        db.close()
+    }
 }

@@ -1,0 +1,517 @@
+package com.example.ui.dialogs
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudQueue
+import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.ui.SyncStatus
+import com.example.ui.auth.StorageLocation
+import com.example.ui.theme.CoffeeBackground
+import com.example.ui.theme.CoffeeBorder
+import com.example.ui.theme.CoffeeDanger
+import com.example.ui.theme.CoffeePrimary
+import com.example.ui.theme.CoffeeSuccess
+import com.example.ui.theme.CoffeeSurface
+import com.example.ui.theme.CoffeeSurfaceVariant
+import com.example.ui.theme.CoffeeText
+import com.example.ui.theme.CoffeeTextMuted
+import com.example.ui.theme.CoffeeTextSecondary
+import com.google.firebase.auth.FirebaseUser
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun SettingsDialog(
+    currentLocation: StorageLocation,
+    currentUser: FirebaseUser?,
+    syncStatus: SyncStatus,
+    isAutoSyncEnabled: Boolean,
+    lastSyncTime: Long?,
+    pendingChangesCount: Int,
+    syncFeedbackMessage: String?,
+    totalCoffeesCount: Int,
+    totalRecipesCount: Int,
+    onToggleAutoSync: (Boolean) -> Unit,
+    onTriggerFullSync: () -> Unit,
+    onSwitchStorageRequested: () -> Unit,
+    onSignOutRequested: () -> Unit,
+    onOpenExportImport: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val scrollState = rememberScrollState()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CoffeeSurface,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(CoffeePrimary.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = null,
+                        tint = CoffeePrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "Settings & Cloud Sync",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = CoffeeText
+                    )
+                    Text(
+                        text = "Database synchronization & preferences",
+                        fontSize = 11.sp,
+                        color = CoffeeTextMuted
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState)
+            ) {
+                // Section 1: Live Sync Status Card
+                Text(
+                    text = "DATABASE SYNC STATUS",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeePrimary,
+                    letterSpacing = 0.8.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant),
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        when (syncStatus) {
+                            SyncStatus.SYNCED -> CoffeeSuccess.copy(alpha = 0.5f)
+                            SyncStatus.PENDING_CHANGES -> Color(0xFFE5A93C).copy(alpha = 0.6f)
+                            SyncStatus.SYNCING -> CoffeePrimary.copy(alpha = 0.6f)
+                            SyncStatus.OFFLINE -> CoffeeBorder
+                        }
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            val (icon, tint, label, desc) = when (syncStatus) {
+                                SyncStatus.SYNCED -> Quadruple(
+                                    Icons.Default.CloudDone,
+                                    CoffeeSuccess,
+                                    "Synced with Firebase",
+                                    "All recipes and roasters match cloud database"
+                                )
+                                SyncStatus.PENDING_CHANGES -> Quadruple(
+                                    Icons.Default.CloudQueue,
+                                    Color(0xFFE5A93C),
+                                    if (pendingChangesCount > 0) "$pendingChangesCount Offline Changes Pending" else "Pending Sync",
+                                    "Changes saved locally, ready for synchronization"
+                                )
+                                SyncStatus.SYNCING -> Quadruple(
+                                    Icons.Default.CloudSync,
+                                    CoffeePrimary,
+                                    "Synchronizing with Firebase…",
+                                    "Merging recipes and upserting data"
+                                )
+                                SyncStatus.OFFLINE -> Quadruple(
+                                    Icons.Default.PhoneAndroid,
+                                    CoffeeTextSecondary,
+                                    "Local Storage (Offline)",
+                                    "Data is stored strictly on this device"
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(tint.copy(alpha = 0.15f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = label,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = CoffeeText
+                                )
+                                Text(
+                                    text = desc,
+                                    fontSize = 11.sp,
+                                    color = CoffeeTextSecondary
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Stats & Last Sync timestamp row
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(CoffeeBackground.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "$totalCoffeesCount coffees · $totalRecipesCount recipes",
+                                fontSize = 11.sp,
+                                color = CoffeeTextSecondary,
+                                fontWeight = FontWeight.Medium
+                            )
+
+                            val timeText = if (lastSyncTime != null && lastSyncTime > 0) {
+                                val fmt = SimpleDateFormat("h:mm a, MMM d", Locale.getDefault())
+                                "Last sync: " + fmt.format(Date(lastSyncTime))
+                            } else {
+                                "Last sync: Not synced yet"
+                            }
+                            Text(
+                                text = timeText,
+                                fontSize = 10.sp,
+                                color = CoffeeTextMuted
+                            )
+                        }
+
+                        if (!syncFeedbackMessage.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(CoffeePrimary.copy(alpha = 0.1f), RoundedCornerShape(6.dp))
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Default.Info,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = CoffeePrimary
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = syncFeedbackMessage,
+                                    fontSize = 11.sp,
+                                    color = CoffeeText,
+                                    lineHeight = 15.sp
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Section 2: Automatic Background Sync Toggle
+                Text(
+                    text = "AUTOMATIC BACKGROUND SYNC",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeePrimary,
+                    letterSpacing = 0.8.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant),
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "Auto Sync with Firebase",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                color = CoffeeText
+                            )
+                            Text(
+                                text = if (isAutoSyncEnabled)
+                                    "Live sync enabled. Edits automatically sync to Firestore."
+                                else
+                                    "Auto-sync paused. Changes remain offline until manually synced.",
+                                fontSize = 11.sp,
+                                color = CoffeeTextSecondary,
+                                lineHeight = 15.sp
+                            )
+                        }
+
+                        Switch(
+                            checked = isAutoSyncEnabled,
+                            onCheckedChange = onToggleAutoSync,
+                            modifier = Modifier.testTag("switch_auto_sync"),
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = CoffeeBackground,
+                                checkedTrackColor = CoffeePrimary,
+                                uncheckedThumbColor = CoffeeTextMuted,
+                                uncheckedTrackColor = CoffeeSurface
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Section 3: Manual Full Database Synchronization Button
+                Text(
+                    text = "MANUAL SYNCHRONIZATION",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeePrimary,
+                    letterSpacing = 0.8.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Button(
+                    onClick = onTriggerFullSync,
+                    enabled = syncStatus != SyncStatus.SYNCING,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("btn_trigger_full_sync"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CoffeePrimary,
+                        disabledContainerColor = CoffeePrimary.copy(alpha = 0.4f)
+                    ),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    if (syncStatus == SyncStatus.SYNCING) {
+                        CircularProgressIndicator(
+                            color = CoffeeBackground,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Synchronizing Full Database…",
+                            color = CoffeeBackground,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Sync,
+                            contentDescription = null,
+                            tint = CoffeeBackground,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Sync Now (Full Database)",
+                            color = CoffeeBackground,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Pushes local brews to Firebase and pulls remote updates, merging items with identical roaster, origin, variety, and name at the grinder recipe level.",
+                    fontSize = 11.sp,
+                    color = CoffeeTextMuted,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.padding(top = 4.dp, start = 2.dp)
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Section 4: Storage Mode & Account
+                Text(
+                    text = "STORAGE ACCOUNT",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeePrimary,
+                    letterSpacing = 0.8.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant),
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (currentLocation == StorageLocation.FIREBASE)
+                                    Icons.Default.CloudDone
+                                else Icons.Default.PhoneAndroid,
+                                contentDescription = null,
+                                tint = if (currentLocation == StorageLocation.FIREBASE) CoffeeSuccess else CoffeePrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = if (currentLocation == StorageLocation.FIREBASE)
+                                        "Firebase Cloud Firestore"
+                                    else "Local SQLite (Room Database)",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CoffeeText
+                                )
+                                if (currentUser != null && currentLocation == StorageLocation.FIREBASE) {
+                                    Text(
+                                        text = currentUser.email ?: currentUser.displayName ?: "Logged in",
+                                        fontSize = 11.sp,
+                                        color = CoffeeTextSecondary
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    onDismiss()
+                                    onSwitchStorageRequested()
+                                },
+                                modifier = Modifier.weight(1f).testTag("btn_settings_switch_storage"),
+                                shape = RoundedCornerShape(8.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                            ) {
+                                Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(14.dp), tint = CoffeePrimary)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Switch Mode", color = CoffeeText, fontSize = 12.sp)
+                            }
+
+                            if (currentUser != null && currentLocation == StorageLocation.FIREBASE) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onDismiss()
+                                        onSignOutRequested()
+                                    },
+                                    modifier = Modifier.weight(1f).testTag("btn_settings_sign_out"),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeDanger.copy(alpha = 0.5f))
+                                ) {
+                                    Text("Sign Out", color = CoffeeDanger, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Section 5: Export / Import Quick Link
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onOpenExportImport()
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("btn_settings_export_import"),
+                    shape = RoundedCornerShape(8.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                ) {
+                    Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(15.dp), tint = CoffeePrimary)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Export & Import Data (JSON / CSV)", color = CoffeeText, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("btn_close_settings_dialog")
+            ) {
+                Text("Close", color = CoffeePrimary, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
