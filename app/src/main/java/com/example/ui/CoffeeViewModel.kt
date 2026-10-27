@@ -16,6 +16,7 @@ import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.CoffeeRepository
 import com.example.data.repository.FirestoreCoffeeRepository
 import com.example.data.repository.ImportMode
+import com.example.data.variety.CoffeeVarietyManager
 import com.example.ui.auth.StorageLocation
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,6 +59,16 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     val allRoasters: StateFlow<List<RoasterEntity>> = repository.allRoasters
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        CoffeeVarietyManager.init(application)
+    }
+
+    val allVarieties: StateFlow<List<String>> = CoffeeVarietyManager.allVarietiesFlow
+
+    fun addCustomVariety(name: String): String {
+        return CoffeeVarietyManager.addCustomVariety(getApplication(), name)
+    }
 
     private val _storageLocation = MutableStateFlow(StorageLocation.LOCAL)
     val storageLocation: StateFlow<StorageLocation> = _storageLocation.asStateFlow()

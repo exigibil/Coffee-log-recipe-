@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.ui.dialogs.VarietySelectorDialog
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
@@ -75,6 +76,7 @@ fun CoffeeCard(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var recipeToDelete by remember { mutableStateOf<String?>(null) }
     var roasterDropdownExpanded by remember { mutableStateOf(false) }
+    var showVarietySelector by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -221,13 +223,29 @@ fun CoffeeCard(
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "VARIETY",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeeTextMuted,
-                        letterSpacing = 0.5.sp
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "VARIETY",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeTextMuted,
+                            letterSpacing = 0.5.sp
+                        )
+                        Text(
+                            text = "Select",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CoffeePrimary,
+                            modifier = Modifier
+                                .clickable { showVarietySelector = true }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                .testTag("select_variety_btn_${coffee.id}")
+                        )
+                    }
                     Spacer(modifier = Modifier.height(2.dp))
                     EditableTextCell(
                         value = coffee.variety,
@@ -401,6 +419,17 @@ fun CoffeeCard(
                 }
             }
         }
+    }
+
+    if (showVarietySelector) {
+        VarietySelectorDialog(
+            initialVariety = coffee.variety,
+            onDismiss = { showVarietySelector = false },
+            onConfirm = { selected ->
+                onUpdateCoffeeField(coffee.id, "variety", selected)
+                showVarietySelector = false
+            }
+        )
     }
 }
 

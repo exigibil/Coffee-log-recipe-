@@ -73,16 +73,11 @@ object CoffeeLensParser {
         }
 
         // 3. Variety detection
-        var detectedVariety = ""
-        for (v in KNOWN_VARIETIES) {
-            if (fullText.contains(v, ignoreCase = true)) {
-                detectedVariety = if (v.contains("gesha", ignoreCase = true) || v.contains("geisha", ignoreCase = true)) {
-                    "Geisha"
-                } else {
-                    v
-                }
-                break
-            }
+        val extractedVarieties = com.example.data.variety.CoffeeVarietyManager.scanAndExtractVarieties(fullText)
+        val detectedVariety = if (extractedVarieties.isNotEmpty()) {
+            extractedVarieties.joinToString(", ")
+        } else {
+            ""
         }
 
         // 4. Origin detection

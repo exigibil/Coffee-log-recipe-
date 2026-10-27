@@ -233,7 +233,7 @@ object SeedData {
                 name = "Perla Negra",
                 origin = "Costa Rica · Sabanilla de Alajuela, Central Valley, 1500m",
                 process = "Natural",
-                variety = "Caturra & Catuai",
+                variety = "Caturra, Catuai",
                 notes = "Vanilla, blackberry, dark chocolate. Processing Station: Las Lajas Micromill."
             ),
             recipes = listOf(
@@ -422,7 +422,7 @@ object SeedData {
                 name = "La Prosperidad",
                 origin = "Peru · San Ignacio, Cajamarca, 1700–1950m (Vision line)",
                 process = "Extended Fermentation",
-                variety = "Geisha",
+                variety = "Geisha (Gesha)",
                 notes = "Jasmine, apricot, white tea. Grower: La Prosperidad Co-operative."
             ),
             recipes = listOf(
@@ -449,7 +449,7 @@ object SeedData {
                 name = "Volcán Azul, Alejo Castro",
                 origin = "Costa Rica · Poás Volcano, Central Valley, 1600m",
                 process = "Natural",
-                variety = "Geisha",
+                variety = "Geisha (Gesha)",
                 notes = "Blood orange, begonia, white tea. Farm: Volcán Azul (Kahle family)."
             ),
             recipes = listOf(
@@ -476,7 +476,7 @@ object SeedData {
                 name = "La Prada",
                 origin = "Colombia",
                 process = "—",
-                variety = "Geisha",
+                variety = "Geisha (Gesha)",
                 notes = ""
             ),
             recipes = listOf(
@@ -503,7 +503,7 @@ object SeedData {
                 name = "Miramundo",
                 origin = "Guatemala",
                 process = "—",
-                variety = "Red Pacamara",
+                variety = "Pacamara",
                 notes = "Big body, chocolate, red fruit"
             ),
             recipes = listOf(
@@ -638,7 +638,7 @@ object SeedData {
                 name = "Janson 442",
                 origin = "Panama · Volcán, Chiriquí",
                 process = "Washed",
-                variety = "Green Tip Geisha",
+                variety = "Geisha (Gesha)",
                 notes = "Lavender, violets, citron, juicy round mouthfeel. Producer: The Janson Family."
             ),
             recipes = listOf(
@@ -800,7 +800,7 @@ object SeedData {
                 name = "Koke Shalaye",
                 origin = "Ethiopia · Yirgacheffe, Koke Shalaye, 1973m (Vision, 200g)",
                 process = "Super Natural",
-                variety = "Heirloom Varieties",
+                variety = "Heirloom",
                 notes = "Raspberry, strawberry, honey. Washing Station: Tellia CWS."
             ),
             recipes = listOf(
@@ -1016,7 +1016,7 @@ object SeedData {
                 name = "Kabira",
                 origin = "Ethiopia · Agaro, Jimma, 2000–2100m",
                 process = "Natural",
-                variety = "74110, 74112 & Heirloom",
+                variety = "Heirloom, 74110, 74112",
                 notes = "Grapefruit, raspberry, linden. Farm: Kabira."
             ),
             recipes = listOf(
@@ -1124,7 +1124,7 @@ object SeedData {
                 name = "El Encanto Gesha",
                 origin = "Colombia · Pitalito, Huila, 1650m (Vision, 200g)",
                 process = "Natural",
-                variety = "Geisha",
+                variety = "Geisha (Gesha)",
                 notes = "Candy, raspberry, ganache. Farm: El Encanto."
             ),
             recipes = listOf(
@@ -1151,7 +1151,7 @@ object SeedData {
                 name = "Etiopia Bogalech",
                 origin = "Ethiopia · 2200m",
                 process = "Natural",
-                variety = "74110 & 74112",
+                variety = "74110, 74112",
                 notes = "Apricot, orange, coconut."
             ),
             recipes = listOf(
@@ -1259,7 +1259,7 @@ object SeedData {
                 name = "Peru Gesha, Las Pirias, Chirinos",
                 origin = "Peru · Las Pirias, Chirinos",
                 process = "Washed",
-                variety = "Geisha",
+                variety = "Geisha (Gesha)",
                 notes = "Jasmine, tangerine, peach, bergamot. Farm/Producer: Eli Espinoza."
             ),
             recipes = listOf(
@@ -1556,7 +1556,7 @@ object SeedData {
                 name = "Rwanda Musozi",
                 origin = "Rwanda · Gaseke, Rwamatamu's Mbare, 1790–2000m",
                 process = "Natural",
-                variety = "Red Bourbon",
+                variety = "Bourbon",
                 notes = "Strawberry, pomelo, black tea, red apple."
             ),
             recipes = listOf(
@@ -1583,7 +1583,7 @@ object SeedData {
                 name = "Etiopia Niguse",
                 origin = "Ethiopia · Yirgacheffe, Jilo, 2150m",
                 process = "Natural",
-                variety = "—",
+                variety = "",
                 notes = "Nectarine, almonds, green tea, jasmine. Farm: Niguse."
             ),
             recipes = listOf(

@@ -7,6 +7,7 @@ import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.seed.SeedData
+import com.example.data.variety.CoffeeVarietyManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -347,11 +348,7 @@ class CoffeeRepository(
 
     // Text helpers
     fun standardizeVarietyText(text: String): String {
-        if (text.isBlank()) return text
-        return text
-            .replace(Regex("""\b(gheisa|ghesa|gesha|geisha)\b""", RegexOption.IGNORE_CASE), "Geisha")
-            .replace(Regex("""\s*\(\s*Geisha\s*\)""", RegexOption.IGNORE_CASE), "")
-            .trim()
+        return CoffeeVarietyManager.standardizeVariety(text)
     }
 
     fun standardizeOriginText(text: String): String {
@@ -671,18 +668,30 @@ class CoffeeRepository(
                 val rColors = root.optJSONObject("roasterColors")
 
                 for (i in 0 until cArray.length()) {
-                    val cObj = cArray.getJSONObject(i)
+                    val rawObj = cArray.getJSONObject(i)
+                    val cObj = rawObj.optJSONObject("coffee") ?: rawObj
                     val rawId = cObj.optString("id", "c" + System.currentTimeMillis() + i)
                     val id = rawId
                     val roaster = cObj.optString("roaster", "Unlabeled")
                     val name = cObj.optString("name", "Untitled")
                     val origin = standardizeOriginText(cObj.optString("origin", ""))
                     val process = cObj.optString("process", "")
-                    val variety = standardizeVarietyText(cObj.optString("variety", ""))
+                    val rawVariety = cObj.optString("variety", "")
                     val notes = cObj.optString("notes", "")
+                    val variety = if (rawVariety.isNotBlank()) {
+                        CoffeeVarietyManager.standardizeVariety(rawVariety)
+                    } else {
+                        val fromNotes = CoffeeVarietyManager.scanAndExtractVarieties(notes)
+                        if (fromNotes.isNotEmpty()) {
+                            fromNotes.joinToString(", ")
+                        } else {
+                            val fromName = CoffeeVarietyManager.scanAndExtractVarieties(name)
+                            if (fromName.isNotEmpty()) fromName.joinToString(", ") else ""
+                        }
+                    }
 
                     val coffeeEntity = CoffeeEntity(id, roaster, name, origin, process, variety, notes)
-                    val recArray = cObj.optJSONArray("recipes") ?: JSONArray()
+                    val recArray = rawObj.optJSONArray("recipes") ?: cObj.optJSONArray("recipes") ?: JSONArray()
                     val recipes = mutableListOf<RecipeEntity>()
 
                     for (j in 0 until recArray.length()) {
@@ -757,8 +766,14 @@ class CoffeeRepository(
                             val name = cells.getOrNull(1) ?: "Untitled"
                             val origin = standardizeOriginText(cells.getOrNull(2) ?: "")
                             val process = cells.getOrNull(3) ?: ""
-                            val variety = standardizeVarietyText(cells.getOrNull(4) ?: "")
+                            val rawVariety = cells.getOrNull(4) ?: ""
                             val notes = cells.getOrNull(5) ?: ""
+                            val variety = if (rawVariety.isNotBlank()) {
+                                CoffeeVarietyManager.standardizeVariety(rawVariety)
+                            } else {
+                                val scanned = CoffeeVarietyManager.scanAndExtractVarieties("$name $notes $origin")
+                                if (scanned.isNotEmpty()) scanned.joinToString(", ") else ""
+                            }
                             val key = "$roaster|||$name|||$origin"
 
                             val coffeeId = "c" + System.currentTimeMillis() + i

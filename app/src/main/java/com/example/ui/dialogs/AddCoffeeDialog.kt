@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +24,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -33,6 +35,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import com.example.data.variety.CoffeeVarietyManager
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +78,7 @@ fun AddCoffeeDialog(
     var showNewRoasterInput by remember { mutableStateOf(false) }
     var newRoasterName by remember { mutableStateOf("") }
     var nameError by remember { mutableStateOf(false) }
+    var showVarietySelector by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
 
@@ -254,19 +259,46 @@ fun AddCoffeeDialog(
                     }
 
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "VARIETY",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CoffeeTextMuted,
-                            letterSpacing = 0.5.sp
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "VARIETY",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CoffeeTextMuted,
+                                letterSpacing = 0.5.sp
+                            )
+                            Text(
+                                text = "Select",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CoffeePrimary,
+                                modifier = Modifier
+                                    .clickable { showVarietySelector = true }
+                                    .testTag("btn_open_variety_picker")
+                            )
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
                         OutlinedTextField(
                             value = variety,
                             onValueChange = { variety = it },
-                            placeholder = { Text("Geisha", color = CoffeeTextMuted) },
-                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("e.g. Caturra, Catuai", color = CoffeeTextMuted) },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { showVarietySelector = true },
+                                    modifier = Modifier.size(24.dp).testTag("btn_select_variety_icon")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDropDown,
+                                        contentDescription = "Select Varieties",
+                                        tint = CoffeePrimary
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("input_coffee_variety"),
                             singleLine = true,
                             colors = coffeeTextFieldColors()
                         )
@@ -296,13 +328,15 @@ fun AddCoffeeDialog(
             }
         },
         confirmButton = {
+            val context = LocalContext.current
             Button(
                 onClick = {
                     val trimmedName = coffeeName.trim()
                     if (trimmedName.isEmpty()) {
                         nameError = true
                     } else {
-                        onConfirm(selectedRoaster, trimmedName, origin.trim(), process.trim(), variety.trim(), notes.trim())
+                        val stdVariety = CoffeeVarietyManager.standardizeVariety(variety, context)
+                        onConfirm(selectedRoaster, trimmedName, origin.trim(), process.trim(), stdVariety, notes.trim())
                     }
                 },
                 modifier = Modifier.testTag("btn_save_new_coffee"),
@@ -317,6 +351,17 @@ fun AddCoffeeDialog(
             }
         }
     )
+
+    if (showVarietySelector) {
+        VarietySelectorDialog(
+            initialVariety = variety,
+            onDismiss = { showVarietySelector = false },
+            onConfirm = { selected ->
+                variety = selected
+                showVarietySelector = false
+            }
+        )
+    }
 }
 
 @Composable

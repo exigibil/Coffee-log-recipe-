@@ -14,6 +14,7 @@ import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.CoffeeRepository
 import com.example.data.repository.ImportMode
 import com.example.data.seed.SeedData
+import com.example.data.variety.CoffeeVarietyManager
 import com.example.ui.CoffeeSortOption
 import com.example.ui.CoffeeViewModel
 import kotlinx.coroutines.flow.first
@@ -515,5 +516,117 @@ class ExampleRobolectricTest {
             }
         }
     }
+
+    @Test
+    fun testStandardVarietyListIntegrity() {
+        val required = listOf(
+            "Aramosa", "Batian", "Bonifieur", "Bourbon", "Castillo", "Catimor", "Catuai", "Caturra",
+            "Centroamericano (H1)", "Chiroso", "Colombia", "Heirloom", "Eugenioides", "Excelsa",
+            "Geisha (Gesha)", "Java", "K7", "Kona", "Laurina", "Longberry", "Maracaturra", "Maragogype",
+            "Marsellesa", "Moka (Mocha)", "Mundo Novo", "Obatã", "Pacamara", "Pacas", "Pache",
+            "Parainema", "Pink Bourbon", "Purpuracea", "Ruiru 11", "S795", "Sidra", "Sigarar Utang",
+            "SL28", "SL34", "Starmaya", "Tabi", "Tekisic", "Typica", "Wush Wush"
+        )
+        assertEquals(43, required.size)
+        for (variety in required) {
+            assertTrue("Expected CoffeeVarietyManager to include $variety", CoffeeVarietyManager.STANDARD_VARIETIES.contains(variety))
+        }
+    }
+
+    @Test
+    fun testVarietyStandardizationAndCommaSeparation() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // 1. Ampersand and plus separation to comma separation
+        val standardizedAmp = CoffeeVarietyManager.standardizeVariety("Caturra & Catuai", context)
+        assertEquals("Caturra, Catuai", standardizedAmp)
+
+        val standardizedSlash = CoffeeVarietyManager.standardizeVariety("Batian / Ruiru 11 + SL28", context)
+        assertEquals("Batian, Ruiru 11, SL28", standardizedSlash)
+
+        // 2. Alias mapping to canonical names
+        assertEquals("Geisha (Gesha)", CoffeeVarietyManager.standardizeVariety("Gesha", context))
+        assertEquals("Geisha (Gesha)", CoffeeVarietyManager.standardizeVariety("Geisha", context))
+        assertEquals("Moka (Mocha)", CoffeeVarietyManager.standardizeVariety("Mocha", context))
+        assertEquals("Obatã", CoffeeVarietyManager.standardizeVariety("Obata", context))
+        assertEquals("Centroamericano (H1)", CoffeeVarietyManager.standardizeVariety("H1", context))
+        assertEquals("Pink Bourbon", CoffeeVarietyManager.standardizeVariety("Pink Bourbon", context))
+        assertEquals("Wush Wush", CoffeeVarietyManager.standardizeVariety("wush wush", context))
+
+        // 3. Compound varieties mapping
+        val multi = CoffeeVarietyManager.standardizeVariety("Red Bourbon, gesha & pacamara", context)
+        assertEquals("Bourbon, Geisha (Gesha), Pacamara", multi)
+    }
+
+    @Test
+    fun testScanningAndExtractionFromUnstructuredTextAndJson() {
+        // Scanning text extracts varieties separated by commas
+        val bagText = "Imported micro-lot from Nyeri featuring high grown Batian, Ruiru 11 and selected SL28 trees."
+        val extracted = CoffeeVarietyManager.scanAndExtractVarietiesText(bagText)
+        assertEquals("Batian, Ruiru 11, SL28", extracted)
+
+        val notesText = "Floral notes of jasmine and bergamot from rare Eugenioides and Gesha cultivars."
+        val extractedRare = CoffeeVarietyManager.scanAndExtractVarietiesText(notesText)
+        assertEquals("Eugenioides, Geisha (Gesha)", extractedRare)
+    }
+
+    @Test
+    fun testCustomVarietyPersistenceAndJsonImport() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // 1. Add custom variety
+        val customName = "Yellow Icatu"
+        val added = CoffeeVarietyManager.addCustomVariety(context, customName)
+        assertEquals("Yellow Icatu", added)
+
+        val allVarieties = CoffeeVarietyManager.getAllVarieties(context)
+        assertTrue(allVarieties.contains("Yellow Icatu"))
+        assertTrue(allVarieties.contains("Geisha (Gesha)"))
+
+        // Custom variety is preserved and formatted with comma
+        val combined = CoffeeVarietyManager.standardizeVariety("Yellow Icatu & Pink Bourbon", context)
+        assertEquals("Yellow Icatu, Pink Bourbon", combined)
+
+        // 2. Repository JSON import with empty variety extracts and standardizes with commas
+        val db = Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java).build()
+        val repo = CoffeeRepository(db.coffeeDao(), db.roasterDao(), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().apply { cancel() }))
+
+        val sampleJson = """
+            {
+                "coffees": [
+                    {
+                        "coffee": {
+                            "id": "json-v1",
+                            "roaster": "Guido",
+                            "name": "Finca San Luis",
+                            "origin": "Colombia · Huila",
+                            "process": "Washed",
+                            "variety": "",
+                            "notes": "Crisp green apple and panela. Grown with Chiroso and Tabi varieties."
+                        },
+                        "recipes": []
+                    }
+                ],
+                "roasters": [
+                    {
+                        "name": "Guido",
+                        "bgHex": "#3D3D3D",
+                        "textHex": "#E8E8E8",
+                        "chipHex": "#6B6B6B"
+                    }
+                ]
+            }
+        """.trimIndent()
+
+        val importRes = repo.importData(sampleJson, ImportMode.REPLACE)
+        assertTrue(importRes.isSuccess)
+
+        val imported = repo.allCoffees.first()
+        assertEquals(1, imported.size)
+        assertEquals("Chiroso, Tabi", imported[0].coffee.variety)
+
+        db.close()
+    }
 }
+
 
