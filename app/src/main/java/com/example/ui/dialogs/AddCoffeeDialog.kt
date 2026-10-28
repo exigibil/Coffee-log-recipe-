@@ -61,6 +61,7 @@ fun AddCoffeeDialog(
         name: String,
         originCountry: String,
         originZone: String,
+        farm: String,
         process: String,
         variety: String,
         notes: String
@@ -68,11 +69,20 @@ fun AddCoffeeDialog(
     onAddNewRoaster: (String) -> Unit
 ) {
     var selectedRoaster by remember {
-        mutableStateOf(if (defaultRoaster != "All" && roasters.any { it.name == defaultRoaster }) defaultRoaster else (roasters.firstOrNull()?.name ?: "Guido"))
+        mutableStateOf(
+            if (defaultRoaster != "All" && roasters.any { it.name == defaultRoaster }) {
+                defaultRoaster
+            } else if (roasters.any { it.name == "Unlabeled" }) {
+                "Unlabeled"
+            } else {
+                roasters.firstOrNull()?.name ?: "Unlabeled"
+            }
+        )
     }
     var coffeeName by remember { mutableStateOf("") }
     var originCountry by remember { mutableStateOf("") }
     var originZone by remember { mutableStateOf("") }
+    var farm by remember { mutableStateOf("") }
     var process by remember { mutableStateOf("Washed") }
     var variety by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
@@ -261,6 +271,26 @@ fun AddCoffeeDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
+                // Farm / Estate / Producer
+                Text(
+                    text = "FARM / ESTATE",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeeTextMuted,
+                    letterSpacing = 0.5.sp
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                OutlinedTextField(
+                    value = farm,
+                    onValueChange = { farm = it },
+                    placeholder = { Text("e.g. Finca El Paraiso, Hacienda La Esmeralda", color = CoffeeTextMuted) },
+                    modifier = Modifier.fillMaxWidth().testTag("input_coffee_farm"),
+                    singleLine = true,
+                    colors = coffeeTextFieldColors()
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
                 // Process & Variety
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -370,7 +400,7 @@ fun AddCoffeeDialog(
                             selectedRoaster.trim().ifBlank { "Unlabeled" }
                         }
                         val stdVariety = CoffeeVarietyManager.standardizeVariety(variety, context)
-                        onConfirm(effectiveRoaster, trimmedName, originCountry.trim(), originZone.trim(), process.trim(), stdVariety, notes.trim())
+                        onConfirm(effectiveRoaster, trimmedName, originCountry.trim(), originZone.trim(), farm.trim(), process.trim(), stdVariety, notes.trim())
                     }
                 },
                 modifier = Modifier.testTag("btn_save_new_coffee"),

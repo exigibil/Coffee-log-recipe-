@@ -40,6 +40,8 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RestartAlt
@@ -87,6 +89,7 @@ import com.example.ui.components.CoffeeCard
 import com.example.ui.components.CoffeeTableView
 import com.example.ui.components.parseHexColor
 import com.example.ui.dialogs.AddCoffeeDialog
+import com.example.ui.dialogs.BatchLensDialog
 import com.example.ui.dialogs.CoffeeLensDialog
 import com.example.ui.dialogs.CopyRecipeDialog
 import com.example.ui.dialogs.ManageRoastersDialog
@@ -139,6 +142,7 @@ fun CoffeeApp(
     val isAddCoffeeOpen by viewModel.isAddCoffeeOpen.collectAsStateWithLifecycle()
     val isManageRoastersOpen by viewModel.isManageRoastersOpen.collectAsStateWithLifecycle()
     val isLensOpen by viewModel.isLensOpen.collectAsStateWithLifecycle()
+    val isBatchLensOpen by viewModel.isBatchLensOpen.collectAsStateWithLifecycle()
     val isShareSyncOpen by viewModel.isShareSyncOpen.collectAsStateWithLifecycle()
     val isExportViewerOpen by viewModel.isExportViewerOpen.collectAsStateWithLifecycle()
     val isCommunityRecipesOpen by viewModel.isCommunityRecipesOpen.collectAsStateWithLifecycle()
@@ -523,6 +527,31 @@ fun CoffeeApp(
                                 }
                             }
                         }
+
+                        // Community Button - directly visible near Sort button
+                        Row(
+                            modifier = Modifier
+                                .background(CoffeeSurface, RoundedCornerShape(8.dp))
+                                .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+                                .clickable { viewModel.isCommunityRecipesOpen.value = true }
+                                .padding(horizontal = 9.dp, vertical = 9.dp)
+                                .testTag("btn_community_near_sort"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Groups,
+                                contentDescription = "Community Recipes",
+                                tint = CoffeePrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Community",
+                                fontSize = 12.sp,
+                                color = CoffeePrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
 
                     // View Toggle (Cards vs Table)
@@ -600,6 +629,17 @@ fun CoffeeApp(
                         Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeePrimary)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Lens Scan", color = CoffeePrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+
+                    Button(
+                        onClick = { viewModel.isBatchLensOpen.value = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("btn_batch_lens_toolbar")
+                    ) {
+                        Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeePrimary)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Batch Scan", color = CoffeePrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
 
                     Button(
@@ -920,8 +960,8 @@ fun CoffeeApp(
             roasters = roasters,
             defaultRoaster = filterRoaster,
             onDismiss = { viewModel.isAddCoffeeOpen.value = false },
-            onConfirm = { roaster, name, country, zone, process, variety, notes ->
-                viewModel.addCoffee(roaster, name, country, zone, process, variety, notes)
+            onConfirm = { roaster, name, country, zone, farm, process, variety, notes ->
+                viewModel.addCoffee(roaster, name, country, zone, farm, process, variety, notes)
             },
             onAddNewRoaster = { newName ->
                 viewModel.addRoaster(newName)
@@ -972,11 +1012,24 @@ fun CoffeeApp(
         CoffeeLensDialog(
             allCoffees = allCoffeesList,
             onDismiss = { viewModel.isLensOpen.value = false },
+            onOpenBatchScan = {
+                viewModel.isLensOpen.value = false
+                viewModel.isBatchLensOpen.value = true
+            },
             onSaveNew = { result ->
                 viewModel.addCoffeeFromLens(result)
             },
             onUpdateExisting = { coffeeId, result ->
                 viewModel.updateCoffeeFromLens(coffeeId, result)
+            }
+        )
+    }
+
+    if (isBatchLensOpen) {
+        BatchLensDialog(
+            onDismiss = { viewModel.isBatchLensOpen.value = false },
+            onConfirmImport = { items ->
+                viewModel.batchImportCoffees(items)
             }
         )
     }

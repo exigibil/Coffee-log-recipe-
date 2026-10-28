@@ -77,6 +77,9 @@ import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Delete
 import com.example.util.CameraHelper
 
 enum class LensMode { ADD_NEW, UPDATE_EXISTING }
@@ -87,7 +90,8 @@ fun CoffeeLensDialog(
     onDismiss: () -> Unit,
     onSaveNew: (ParsedLensResult) -> Unit,
     onUpdateExisting: (coffeeId: String, result: ParsedLensResult) -> Unit = { _, res -> onSaveNew(res) },
-    onSave: ((ParsedLensResult) -> Unit)? = null
+    onSave: ((ParsedLensResult) -> Unit)? = null,
+    onOpenBatchScan: (() -> Unit)? = null
 ) {
     val handleSaveNew = onSave ?: onSaveNew
     val context = LocalContext.current
@@ -103,6 +107,17 @@ fun CoffeeLensDialog(
 
     var rawText by remember { mutableStateOf("") }
     var parsedResult by remember { mutableStateOf(ParsedLensResult()) }
+
+    var sideAUri by remember { mutableStateOf<Uri?>(null) }
+    var sideBUri by remember { mutableStateOf<Uri?>(null) }
+    var rawTextA by remember { mutableStateOf("") }
+    var rawTextB by remember { mutableStateOf("") }
+
+    fun updateCombinedText(textA: String, textB: String) {
+        val combined = listOf(textA, textB).filter { it.isNotBlank() }.joinToString("\n\n")
+        rawText = combined
+        parsedResult = CoffeeLensParser.parse(combined)
+    }
 
     // Auto-detect matching coffee in library if present
     val autoMatchedCoffee = remember(parsedResult.name, parsedResult.roaster, allCoffees) {
@@ -136,24 +151,40 @@ fun CoffeeLensDialog(
         }
     }
 
-    // Android Zero-Permission Photo Picker
-    val photoPickerLauncher = rememberLauncherForActivityResult(
+    // Android Zero-Permission Photo Pickers for Side A and Side B
+    val photoPickerSideALauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
+            sideAUri = uri
             cameraHelper.scanTextFromUri(
                 uri = uri,
                 onSuccess = { recognizedText ->
-                    if (recognizedText.isNotBlank()) {
-                        rawText = recognizedText
-                        parsedResult = CoffeeLensParser.parse(recognizedText)
-                        Toast.makeText(context, "Text scanned from photo ✓", Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(context, "No text detected in selected image", Toast.LENGTH_SHORT).show()
-                    }
+                    rawTextA = recognizedText
+                    updateCombinedText(rawTextA, rawTextB)
+                    Toast.makeText(context, "Side A scanned ✓", Toast.LENGTH_SHORT).show()
                 },
                 onError = {
-                    Toast.makeText(context, "Could not read text from image", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Could not read Side A image", Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+    }
+
+    val photoPickerSideBLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            sideBUri = uri
+            cameraHelper.scanTextFromUri(
+                uri = uri,
+                onSuccess = { recognizedText ->
+                    rawTextB = recognizedText
+                    updateCombinedText(rawTextA, rawTextB)
+                    Toast.makeText(context, "Side B scanned ✓", Toast.LENGTH_SHORT).show()
+                },
+                onError = {
+                    Toast.makeText(context, "Could not read Side B image", Toast.LENGTH_SHORT).show()
                 }
             )
         }
@@ -440,7 +471,7 @@ fun CoffeeLensDialog(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
 
-                // Action Buttons: Live Camera & Photo Picker
+                // Action Buttons: Live Camera & Dual Photo Upload
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -470,18 +501,98 @@ fun CoffeeLensDialog(
                         )
                     }
 
+                    if (onOpenBatchScan != null) {
+                        Button(
+                            onClick = onOpenBatchScan,
+                            modifier = Modifier.weight(1f).testTag("btn_lens_switch_batch"),
+                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant)
+                        ) {
+                            Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeePrimary)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Batch Upload", color = CoffeePrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Dual Bag Side Photos: Side A & Side B (Optional)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Side A (Front)
                     Button(
                         onClick = {
-                            photoPickerLauncher.launch(
+                            photoPickerSideALauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         },
-                        modifier = Modifier.weight(1f).testTag("btn_lens_pick_photo"),
-                        colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant)
+                        modifier = Modifier.weight(1f).testTag("btn_lens_pick_side_a"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (sideAUri != null) CoffeePrimary.copy(alpha = 0.15f) else CoffeeSurfaceVariant
+                        ),
+                        border = if (sideAUri != null) androidx.compose.foundation.BorderStroke(1.dp, CoffeePrimary) else null
                     ) {
-                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeeText)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Pick Photo", color = CoffeeText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = if (sideAUri != null) Icons.Default.Check else Icons.Default.PhotoLibrary,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = if (sideAUri != null) CoffeePrimary else CoffeeText
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (sideAUri != null) "Side A ✓" else "Side A (Front)",
+                                    color = if (sideAUri != null) CoffeePrimary else CoffeeText,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Text(
+                                text = "Roaster, farm, name",
+                                color = CoffeeTextMuted,
+                                fontSize = 9.sp
+                            )
+                        }
+                    }
+
+                    // Side B (Back - Optional)
+                    Button(
+                        onClick = {
+                            photoPickerSideBLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        modifier = Modifier.weight(1f).testTag("btn_lens_pick_side_b"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (sideBUri != null) CoffeePrimary.copy(alpha = 0.15f) else CoffeeSurfaceVariant
+                        ),
+                        border = if (sideBUri != null) androidx.compose.foundation.BorderStroke(1.dp, CoffeePrimary) else null
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = if (sideBUri != null) Icons.Default.Check else Icons.Default.PhotoLibrary,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = if (sideBUri != null) CoffeePrimary else CoffeeTextSecondary
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (sideBUri != null) "Side B ✓" else "Side B (Back)",
+                                    color = if (sideBUri != null) CoffeePrimary else CoffeeTextSecondary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Text(
+                                text = "Recipe & notes · Optional",
+                                color = CoffeeTextMuted,
+                                fontSize = 9.sp
+                            )
+                        }
                     }
                 }
 
@@ -621,6 +732,20 @@ fun CoffeeLensDialog(
                             colors = coffeeTextFieldColors()
                         )
                     }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Farm / Estate / Producer
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text("FARM / ESTATE / PRODUCER", fontSize = 9.sp, color = CoffeeTextMuted)
+                    OutlinedTextField(
+                        value = parsedResult.farm,
+                        onValueChange = { parsedResult = parsedResult.copy(farm = it) },
+                        placeholder = { Text("e.g. Finca El Paraiso, Hacienda La Esmeralda", color = CoffeeTextMuted) },
+                        singleLine = true,
+                        colors = coffeeTextFieldColors()
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))

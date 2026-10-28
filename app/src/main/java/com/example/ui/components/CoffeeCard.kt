@@ -231,6 +231,28 @@ fun CoffeeCard(
                 }
             }
 
+            // Farm / Estate (shown only when complete, hidden otherwise)
+            if (coffee.farm.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "FARM / ESTATE",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        letterSpacing = 0.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    EditableTextCell(
+                        value = coffee.farm,
+                        label = "Farm / Estate",
+                        onValueChange = { onUpdateCoffeeField(coffee.id, "farm", it) },
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = CoffeePrimary)
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(6.dp))
 
             // Process & Variety row

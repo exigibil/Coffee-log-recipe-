@@ -501,6 +501,15 @@ fun SettingsDialog(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Export & Import Data (JSON / CSV)", color = CoffeeText, fontSize = 12.sp)
                 }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "Coffee Log v${com.example.BuildConfig.VERSION_NAME} (Build ${com.example.BuildConfig.VERSION_CODE})",
+                    color = CoffeeTextMuted,
+                    fontSize = 11.sp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).testTag("text_app_version")
+                )
             }
         },
         confirmButton = {

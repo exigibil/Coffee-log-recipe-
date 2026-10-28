@@ -8,6 +8,7 @@ data class ParsedLensResult(
     val name: String = "",
     val originCountry: String = "",
     val originZone: String = "",
+    val farm: String = "",
     val origin: String = "",
     val process: String = "",
     val variety: String = "",
@@ -113,6 +114,22 @@ object CoffeeLensParser {
                 val cleanedOrigin = originLine.replace("Columbia", "Colombia", ignoreCase = true)
                 detectedOrigin = cleanedOrigin
                 detectedZone = com.example.data.local.entity.extractZone(cleanedOrigin)
+                break
+            }
+        }
+
+        // 4b. Farm / Estate / Producer detection
+        var detectedFarm = ""
+        val farmKeywords = listOf("finca", "estate", "fazenda", "hacienda", "farm", "producer", "cooperative", "co-op", "station")
+        for (line in lines) {
+            val l = line.lowercase()
+            if (farmKeywords.any { l.contains(it) } &&
+                !l.contains("roasters") && !l.contains("roastery") &&
+                !l.contains("notes") && !l.contains("dose") && !l.contains("yield") &&
+                !l.contains("grind") && !l.contains("time") &&
+                (detectedRoaster.isEmpty() || !line.equals(detectedRoaster, ignoreCase = true))
+            ) {
+                detectedFarm = line.replace(Regex("""(?i)^(?:farm|estate|producer|finca|grower)\s*[:=-]\s*"""), "").trim()
                 break
             }
         }
@@ -271,6 +288,7 @@ object CoffeeLensParser {
             name = detectedName,
             originCountry = detectedCountry,
             originZone = detectedZone,
+            farm = detectedFarm,
             origin = detectedOrigin,
             process = detectedProcess,
             variety = detectedVariety,

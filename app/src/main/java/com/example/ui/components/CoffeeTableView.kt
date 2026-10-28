@@ -89,6 +89,7 @@ fun CoffeeTableView(
                 TableHeaderCell("COFFEE", 150.dp)
                 TableHeaderCell("COUNTRY", 110.dp)
                 TableHeaderCell("ZONE / COUNTY", 130.dp)
+                TableHeaderCell("FARM", 130.dp)
                 TableHeaderCell("PROCESS", 110.dp)
                 TableHeaderCell("VARIETY", 120.dp)
                 TableHeaderCell("GRINDER", 140.dp)
@@ -148,6 +149,14 @@ fun CoffeeTableView(
                                 value = c.displayZone,
                                 label = "Zone / County",
                                 onValueChange = { onUpdateCoffeeField(c.id, "originZone", it) }
+                            )
+                        }
+                        // Farm
+                        Box(modifier = Modifier.width(130.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = c.farm,
+                                label = "Farm / Estate",
+                                onValueChange = { onUpdateCoffeeField(c.id, "farm", it) }
                             )
                         }
                         // Process

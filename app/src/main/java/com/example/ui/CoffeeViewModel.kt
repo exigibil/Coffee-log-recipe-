@@ -122,6 +122,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     var isAddCoffeeOpen = MutableStateFlow(false)
     var isManageRoastersOpen = MutableStateFlow(false)
     var isLensOpen = MutableStateFlow(false)
+    var isBatchLensOpen = MutableStateFlow(false)
     var isShareSyncOpen = MutableStateFlow(false)
     var isStorageSettingsOpen = MutableStateFlow(false)
     var isSettingsOpen = MutableStateFlow(false)
@@ -535,6 +536,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         name: String,
         originCountry: String,
         originZone: String,
+        farm: String = "",
         process: String,
         variety: String,
         notes: String
@@ -546,6 +548,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 name = name,
                 originCountry = originCountry,
                 originZone = originZone,
+                farm = farm,
                 process = process,
                 variety = variety,
                 notes = notes
@@ -560,6 +563,16 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             isAddCoffeeOpen.value = false
         }
     }
+
+    fun addCoffee(
+        roaster: String,
+        name: String,
+        originCountry: String,
+        originZone: String,
+        process: String,
+        variety: String,
+        notes: String
+    ) = addCoffee(roaster, name, originCountry, originZone, "", process, variety, notes)
 
     fun addCoffee(roaster: String, name: String, origin: String, process: String, variety: String, notes: String) {
         viewModelScope.launch {
@@ -703,6 +716,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 name = result.name.ifBlank { "Scanned Coffee" },
                 originCountry = result.originCountry,
                 originZone = result.originZone,
+                farm = result.farm,
                 origin = result.origin,
                 process = result.process,
                 variety = result.variety,
@@ -717,6 +731,24 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             }
             _saveState.value = "saved"
             isLensOpen.value = false
+        }
+    }
+
+    fun batchImportCoffees(items: List<ParsedLensResult>) {
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            _saveState.value = "saving…"
+            val newCoffeeIds = repository.batchAddCoffees(items)
+            executeFirebaseSyncIfEnabled {
+                for (id in newCoffeeIds) {
+                    database.coffeeDao().getCoffeeById(id)?.let { cwr ->
+                        firestoreRepo?.saveCoffee(activeUserId!!, cwr.coffee)
+                        cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee, currentAuthorName) }
+                    }
+                }
+            }
+            _saveState.value = "saved"
+            isBatchLensOpen.value = false
         }
     }
 

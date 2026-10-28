@@ -12,7 +12,7 @@ import com.example.data.local.entity.RoasterEntity
 
 @Database(
     entities = [CoffeeEntity::class, RecipeEntity::class, RoasterEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class CoffeeDatabase : RoomDatabase() {

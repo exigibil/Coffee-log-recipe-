@@ -138,6 +138,26 @@ class CameraHelper(private val context: Context) {
     }
 
     /**
+     * Suspend function to scan text from an image Uri sequentially.
+     */
+    suspend fun scanTextFromUriAwait(uri: Uri): String = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+        try {
+            val image = InputImage.fromFilePath(context, uri)
+            recognizer.process(image)
+                .addOnSuccessListener { visionText ->
+                    if (cont.isActive) cont.resume(visionText.text, onCancellation = null)
+                }
+                .addOnFailureListener { e ->
+                    Log.w("CameraHelper", "Batch OCR failed for Uri", e)
+                    if (cont.isActive) cont.resume("", onCancellation = null)
+                }
+        } catch (e: Exception) {
+            Log.w("CameraHelper", "Failed to process Uri in coroutine", e)
+            if (cont.isActive) cont.resume("", onCancellation = null)
+        }
+    }
+
+    /**
      * Scan text from a Bitmap object.
      */
     fun scanTextFromBitmap(

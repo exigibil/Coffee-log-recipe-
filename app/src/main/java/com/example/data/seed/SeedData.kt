@@ -19,21 +19,21 @@ object SeedData {
     }
 
     fun getInitialRoasters(): List<RoasterEntity> = listOf(
-        RoasterEntity(name = "Dropshoot", bgHex = "#2E3D5A", textHex = "#E0E8F4", chipHex = "#3C5C8B", orderIndex = 0),
-        RoasterEntity(name = "Guido", bgHex = "#3D4A3D", textHex = "#E8E4D8", chipHex = "#5C6B52", orderIndex = 1),
-        RoasterEntity(name = "Mabo", bgHex = "#5A3A2E", textHex = "#F0E6D8", chipHex = "#8B5A3C", orderIndex = 2),
-        RoasterEntity(name = "Corretto", bgHex = "#2E4A5A", textHex = "#E8F0F4", chipHex = "#3C7B8B", orderIndex = 3),
-        RoasterEntity(name = "Manhattan", bgHex = "#4A3D5A", textHex = "#EDE4F4", chipHex = "#6B5C8B", orderIndex = 4),
-        RoasterEntity(name = "Nomonym", bgHex = "#5A4A2E", textHex = "#F4EDE0", chipHex = "#8B7A3C", orderIndex = 5),
-        RoasterEntity(name = "Sloane", bgHex = "#2E4A4A", textHex = "#E0F4F4", chipHex = "#3C8B8B", orderIndex = 6),
-        RoasterEntity(name = "Pressco", bgHex = "#5A2E3D", textHex = "#F4E0E8", chipHex = "#8B3C5C", orderIndex = 7),
-        RoasterEntity(name = "Olivo Coffee Culture", bgHex = "#4A5A2E", textHex = "#EEF4E0", chipHex = "#7A8B3C", orderIndex = 8),
-        RoasterEntity(name = "Arusha", bgHex = "#5A4A3D", textHex = "#F4EEE4", chipHex = "#8B7060", orderIndex = 9),
-        RoasterEntity(name = "Suno", bgHex = "#2E4A44", textHex = "#E0F4EE", chipHex = "#3C8B7A", orderIndex = 10),
-        RoasterEntity(name = "Kintsu", bgHex = "#4A2E3D", textHex = "#F4E0EA", chipHex = "#8B3C6B", orderIndex = 11),
-        RoasterEntity(name = "Maison du caffee", bgHex = "#3D4A2E", textHex = "#EEF4E0", chipHex = "#6B8B3C", orderIndex = 12),
-        RoasterEntity(name = "Meron", bgHex = "#2E3D4A", textHex = "#E0EAF4", chipHex = "#3C6B8B", orderIndex = 13),
-        RoasterEntity(name = "Unlabeled", bgHex = "#3D3D3D", textHex = "#E8E8E8", chipHex = "#6B6B6B", orderIndex = 14),
+        RoasterEntity(name = "Unlabeled", bgHex = "#3D3D3D", textHex = "#E8E8E8", chipHex = "#6B6B6B", orderIndex = 0),
+        RoasterEntity(name = "Dropshoot", bgHex = "#2E3D5A", textHex = "#E0E8F4", chipHex = "#3C5C8B", orderIndex = 1),
+        RoasterEntity(name = "Guido", bgHex = "#3D4A3D", textHex = "#E8E4D8", chipHex = "#5C6B52", orderIndex = 2),
+        RoasterEntity(name = "Mabo", bgHex = "#5A3A2E", textHex = "#F0E6D8", chipHex = "#8B5A3C", orderIndex = 3),
+        RoasterEntity(name = "Corretto", bgHex = "#2E4A5A", textHex = "#E8F0F4", chipHex = "#3C7B8B", orderIndex = 4),
+        RoasterEntity(name = "Manhattan", bgHex = "#4A3D5A", textHex = "#EDE4F4", chipHex = "#6B5C8B", orderIndex = 5),
+        RoasterEntity(name = "Nomonym", bgHex = "#5A4A2E", textHex = "#F4EDE0", chipHex = "#8B7A3C", orderIndex = 6),
+        RoasterEntity(name = "Sloane", bgHex = "#2E4A4A", textHex = "#E0F4F4", chipHex = "#3C8B8B", orderIndex = 7),
+        RoasterEntity(name = "Pressco", bgHex = "#5A2E3D", textHex = "#F4E0E8", chipHex = "#8B3C5C", orderIndex = 8),
+        RoasterEntity(name = "Olivo Coffee Culture", bgHex = "#4A5A2E", textHex = "#EEF4E0", chipHex = "#7A8B3C", orderIndex = 9),
+        RoasterEntity(name = "Arusha", bgHex = "#5A4A3D", textHex = "#F4EEE4", chipHex = "#8B7060", orderIndex = 10),
+        RoasterEntity(name = "Suno", bgHex = "#2E4A44", textHex = "#E0F4EE", chipHex = "#3C8B7A", orderIndex = 11),
+        RoasterEntity(name = "Kintsu", bgHex = "#4A2E3D", textHex = "#F4E0EA", chipHex = "#8B3C6B", orderIndex = 12),
+        RoasterEntity(name = "Maison du caffee", bgHex = "#3D4A2E", textHex = "#EEF4E0", chipHex = "#6B8B3C", orderIndex = 13),
+        RoasterEntity(name = "Meron", bgHex = "#2E3D4A", textHex = "#E0EAF4", chipHex = "#3C6B8B", orderIndex = 14),
     )
 
     fun getInitialCoffeesWithRecipes(): List<CoffeeWithRecipes> = listOf(
