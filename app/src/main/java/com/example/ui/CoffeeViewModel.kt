@@ -530,6 +530,37 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun addCoffee(
+        roaster: String,
+        name: String,
+        originCountry: String,
+        originZone: String,
+        process: String,
+        variety: String,
+        notes: String
+    ) {
+        viewModelScope.launch {
+            _saveState.value = "saving…"
+            val newCoffeeId = repository.addCoffee(
+                roaster = roaster,
+                name = name,
+                originCountry = originCountry,
+                originZone = originZone,
+                process = process,
+                variety = variety,
+                notes = notes
+            )
+            executeFirebaseSyncIfEnabled {
+                database.coffeeDao().getCoffeeById(newCoffeeId)?.let { cwr ->
+                    firestoreRepo?.saveCoffee(activeUserId!!, cwr.coffee)
+                    cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee, currentAuthorName) }
+                }
+            }
+            _saveState.value = "saved"
+            isAddCoffeeOpen.value = false
+        }
+    }
+
     fun addCoffee(roaster: String, name: String, origin: String, process: String, variety: String, notes: String) {
         viewModelScope.launch {
             _saveState.value = "saving…"
@@ -670,6 +701,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             val newCoffeeId = repository.addCoffee(
                 roaster = result.roaster,
                 name = result.name.ifBlank { "Scanned Coffee" },
+                originCountry = result.originCountry,
+                originZone = result.originZone,
                 origin = result.origin,
                 process = result.process,
                 variety = result.variety,
@@ -682,6 +715,27 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee, currentAuthorName) }
                 }
             }
+            _saveState.value = "saved"
+            isLensOpen.value = false
+        }
+    }
+
+    fun updateCoffeeFromLens(coffeeId: String, result: ParsedLensResult) {
+        viewModelScope.launch {
+            _saveState.value = "saving…"
+            val updatedCwr = repository.updateCoffeeFromLens(coffeeId, result)
+            if (updatedCwr == null) {
+                _saveState.value = "error"
+                return@launch
+            }
+
+            executeFirebaseSyncIfEnabled {
+                firestoreRepo?.saveCoffee(activeUserId!!, updatedCwr.coffee)
+                updatedCwr.recipes.forEach { r ->
+                    firestoreRepo?.saveRecipe(activeUserId!!, r, updatedCwr.coffee, currentAuthorName)
+                }
+            }
+
             _saveState.value = "saved"
             isLensOpen.value = false
         }

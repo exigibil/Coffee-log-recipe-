@@ -59,7 +59,8 @@ fun AddCoffeeDialog(
     onConfirm: (
         roaster: String,
         name: String,
-        origin: String,
+        originCountry: String,
+        originZone: String,
         process: String,
         variety: String,
         notes: String
@@ -70,7 +71,8 @@ fun AddCoffeeDialog(
         mutableStateOf(if (defaultRoaster != "All" && roasters.any { it.name == defaultRoaster }) defaultRoaster else (roasters.firstOrNull()?.name ?: "Guido"))
     }
     var coffeeName by remember { mutableStateOf("") }
-    var origin by remember { mutableStateOf("") }
+    var originCountry by remember { mutableStateOf("") }
+    var originZone by remember { mutableStateOf("") }
     var process by remember { mutableStateOf("Washed") }
     var variety by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
@@ -214,23 +216,48 @@ fun AddCoffeeDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Origin
-                Text(
-                    text = "ORIGIN",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeeTextMuted,
-                    letterSpacing = 0.5.sp
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                OutlinedTextField(
-                    value = origin,
-                    onValueChange = { origin = it },
-                    placeholder = { Text("e.g. Kenya · Kirinyaga, 1600–1800m", color = CoffeeTextMuted) },
+                // Origin split into Origin Country and Zone/County
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    colors = coffeeTextFieldColors()
-                )
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "ORIGIN COUNTRY",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeTextMuted,
+                            letterSpacing = 0.5.sp
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        OutlinedTextField(
+                            value = originCountry,
+                            onValueChange = { originCountry = it },
+                            placeholder = { Text("e.g. Ethiopia", color = CoffeeTextMuted) },
+                            modifier = Modifier.fillMaxWidth().testTag("input_origin_country"),
+                            singleLine = true,
+                            colors = coffeeTextFieldColors()
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1.2f)) {
+                        Text(
+                            text = "ZONE / COUNTY",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeTextMuted,
+                            letterSpacing = 0.5.sp
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        OutlinedTextField(
+                            value = originZone,
+                            onValueChange = { originZone = it },
+                            placeholder = { Text("e.g. Sidamo", color = CoffeeTextMuted) },
+                            modifier = Modifier.fillMaxWidth().testTag("input_origin_zone"),
+                            singleLine = true,
+                            colors = coffeeTextFieldColors()
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -335,8 +362,15 @@ fun AddCoffeeDialog(
                     if (trimmedName.isEmpty()) {
                         nameError = true
                     } else {
+                        val effectiveRoaster = if (showNewRoasterInput && newRoasterName.isNotBlank()) {
+                            val rName = newRoasterName.trim()
+                            onAddNewRoaster(rName)
+                            rName
+                        } else {
+                            selectedRoaster.trim().ifBlank { "Unlabeled" }
+                        }
                         val stdVariety = CoffeeVarietyManager.standardizeVariety(variety, context)
-                        onConfirm(selectedRoaster, trimmedName, origin.trim(), process.trim(), stdVariety, notes.trim())
+                        onConfirm(effectiveRoaster, trimmedName, originCountry.trim(), originZone.trim(), process.trim(), stdVariety, notes.trim())
                     }
                 },
                 modifier = Modifier.testTag("btn_save_new_coffee"),

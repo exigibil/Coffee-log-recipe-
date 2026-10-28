@@ -6,6 +6,7 @@ import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.data.lens.ParsedLensResult
 import com.example.data.seed.SeedData
 import com.example.data.variety.CoffeeVarietyManager
 import kotlinx.coroutines.CoroutineScope
@@ -74,20 +75,37 @@ class CoffeeRepository(
     suspend fun addCoffee(
         roaster: String,
         name: String,
-        origin: String,
+        originCountry: String,
+        originZone: String,
+        origin: String = "",
         process: String,
         variety: String,
         notes: String,
         recipe: RecipeEntity? = null
     ): String = withContext(Dispatchers.IO) {
+        val trimmedRoaster = roaster.trim()
+        if (trimmedRoaster.isNotEmpty()) {
+            val existing = roasterDao.getRoastersList()
+            if (!existing.any { it.name.equals(trimmedRoaster, ignoreCase = true) }) {
+                addRoaster(trimmedRoaster)
+            }
+        }
+
         val coffeeId = "c" + System.currentTimeMillis()
         val cleanedVariety = standardizeVarietyText(variety)
-        val cleanedOrigin = standardizeOriginText(origin)
+        val fullOrigin = when {
+            origin.isNotBlank() -> standardizeOriginText(origin)
+            originCountry.isNotBlank() && originZone.isNotBlank() -> "$originCountry · $originZone"
+            originCountry.isNotBlank() -> originCountry
+            else -> originZone
+        }
         val coffee = CoffeeEntity(
             id = coffeeId,
-            roaster = roaster,
+            roaster = trimmedRoaster.ifBlank { "Unlabeled" },
             name = name,
-            origin = cleanedOrigin,
+            originCountry = originCountry.ifBlank { com.example.data.local.entity.extractCountry(fullOrigin) },
+            originZone = originZone.ifBlank { com.example.data.local.entity.extractZone(fullOrigin) },
+            origin = fullOrigin,
             process = process,
             variety = cleanedVariety,
             notes = notes,
@@ -100,26 +118,68 @@ class CoffeeRepository(
             ?: RecipeEntity(
                 id = "r" + System.currentTimeMillis() + "-0",
                 coffeeId = coffeeId,
-                grinder = "Mignon Specialita",
+                grinder = "",
                 grinderType = "Original",
                 grinderUpgrade = "",
-                machine = "Lelit Anna",
-                dose = "18.2",
-                yieldMl = "40",
-                time = "28",
-                grindSetting = "1.2",
+                machine = "",
+                dose = "",
+                yieldMl = "",
+                time = "",
+                grindSetting = "",
                 roast = "Espresso"
             )
         coffeeDao.insertRecipe(recipeToAdd)
         coffeeId
     }
 
+    suspend fun addCoffee(
+        roaster: String,
+        name: String,
+        origin: String,
+        process: String,
+        variety: String,
+        notes: String,
+        recipe: RecipeEntity? = null
+    ): String = addCoffee(
+        roaster = roaster,
+        name = name,
+        originCountry = com.example.data.local.entity.extractCountry(origin),
+        originZone = com.example.data.local.entity.extractZone(origin),
+        origin = origin,
+        process = process,
+        variety = variety,
+        notes = notes,
+        recipe = recipe
+    )
+
     suspend fun updateCoffeeField(coffeeId: String, field: String, value: String) = withContext(Dispatchers.IO) {
         val current = coffeeDao.getCoffeeById(coffeeId)?.coffee ?: return@withContext
         val updated = when (field) {
             "name" -> current.copy(name = value, updatedAt = System.currentTimeMillis())
             "roaster" -> current.copy(roaster = value, updatedAt = System.currentTimeMillis())
-            "origin" -> current.copy(origin = standardizeOriginText(value), updatedAt = System.currentTimeMillis())
+            "originCountry" -> {
+                val newCountry = value.trim()
+                val newOrigin = if (newCountry.isNotBlank() && current.displayZone.isNotBlank()) {
+                    "$newCountry · ${current.displayZone}"
+                } else newCountry.ifBlank { current.displayZone }
+                current.copy(originCountry = newCountry, origin = newOrigin, updatedAt = System.currentTimeMillis())
+            }
+            "originZone" -> {
+                val newZone = value.trim()
+                val newOrigin = if (current.displayCountry.isNotBlank() && newZone.isNotBlank()) {
+                    "${current.displayCountry} · $newZone"
+                } else current.displayCountry.ifBlank { newZone }
+                current.copy(originZone = newZone, origin = newOrigin, updatedAt = System.currentTimeMillis())
+            }
+            "origin" -> {
+                val std = standardizeOriginText(value)
+                current.copy(
+                    origin = std,
+                    originCountry = com.example.data.local.entity.extractCountry(std),
+                    originZone = com.example.data.local.entity.extractZone(std),
+                    updatedAt = System.currentTimeMillis()
+                )
+            }
             "process" -> current.copy(process = value, updatedAt = System.currentTimeMillis())
             "variety" -> current.copy(variety = standardizeVarietyText(value), updatedAt = System.currentTimeMillis())
             "notes" -> current.copy(notes = value, updatedAt = System.currentTimeMillis())
@@ -148,14 +208,14 @@ class CoffeeRepository(
         ) ?: RecipeEntity(
             id = "r" + System.currentTimeMillis() + "-" + (100..999).random(),
             coffeeId = coffeeId,
-            grinder = "Mignon Specialita",
+            grinder = "",
             grinderType = "Original",
             grinderUpgrade = "",
-            machine = "Lelit Anna",
-            dose = "18.2",
-            yieldMl = "40",
-            time = "28",
-            grindSetting = "1.2",
+            machine = "",
+            dose = "",
+            yieldMl = "",
+            time = "",
+            grindSetting = "",
             roast = "Espresso"
         )
         coffeeDao.insertRecipe(newRecipe)
@@ -189,6 +249,98 @@ class CoffeeRepository(
         val coffeeWithRecipes = coffeeDao.getCoffeeById(coffeeId) ?: return@withContext
         val targetRecipe = coffeeWithRecipes.recipes.find { it.id == recipeId } ?: return@withContext
         coffeeDao.updateRecipe(targetRecipe.copy(isPublic = isPublic))
+    }
+
+    suspend fun updateCoffeeFromLens(
+        coffeeId: String,
+        result: ParsedLensResult
+    ): CoffeeWithRecipes? = withContext(Dispatchers.IO) {
+        val cwr = coffeeDao.getCoffeeById(coffeeId) ?: return@withContext null
+        val currentCoffee = cwr.coffee
+
+        val newCountry = result.originCountry.ifBlank { currentCoffee.displayCountry }
+        val newZone = result.originZone.ifBlank { currentCoffee.displayZone }
+        val newOrigin = if (result.origin.isNotBlank()) {
+            standardizeOriginText(result.origin)
+        } else if (newCountry.isNotBlank() && newZone.isNotBlank()) {
+            "$newCountry · $newZone"
+        } else {
+            newCountry.ifBlank { newZone }.ifBlank { currentCoffee.origin }
+        }
+
+        val trimmedRoaster = result.roaster.trim()
+        if (trimmedRoaster.isNotEmpty()) {
+            val existing = roasterDao.getRoastersList()
+            if (!existing.any { it.name.equals(trimmedRoaster, ignoreCase = true) }) {
+                addRoaster(trimmedRoaster)
+            }
+        }
+
+        val updatedCoffee = currentCoffee.copy(
+            roaster = if (trimmedRoaster.isNotEmpty()) trimmedRoaster else currentCoffee.roaster,
+            name = result.name.ifBlank { currentCoffee.name },
+            originCountry = newCountry,
+            originZone = newZone,
+            origin = newOrigin,
+            process = result.process.ifBlank { currentCoffee.process },
+            variety = if (result.variety.isNotBlank()) {
+                standardizeVarietyText(result.variety)
+            } else currentCoffee.variety,
+            notes = if (result.notes.isNotBlank()) result.notes else currentCoffee.notes,
+            updatedAt = System.currentTimeMillis()
+        )
+        coffeeDao.updateCoffee(updatedCoffee)
+
+        fun cleanParam(v: String): String = v.lowercase()
+            .replace("g", "")
+            .replace("ml", "")
+            .replace("sec", "")
+            .replace("s", "")
+            .trim()
+
+        val scannedDose = cleanParam(result.dose)
+        val scannedYield = cleanParam(result.yieldMl)
+        val scannedTime = cleanParam(result.time)
+        val scannedGrind = cleanParam(result.grindSetting)
+
+        val hasParams = scannedDose.isNotBlank() || scannedYield.isNotBlank() ||
+                scannedTime.isNotBlank() || scannedGrind.isNotBlank()
+
+        if (hasParams) {
+            val hasIdenticalRecipe = cwr.recipes.any { existing ->
+                val exDose = cleanParam(existing.dose)
+                val exYield = cleanParam(existing.yieldMl)
+                val exTime = cleanParam(existing.time)
+                val exGrind = cleanParam(existing.grindSetting)
+
+                val doseMatch = scannedDose.isBlank() || scannedDose == exDose
+                val yieldMatch = scannedYield.isBlank() || scannedYield == exYield
+                val timeMatch = scannedTime.isBlank() || scannedTime == exTime
+                val grindMatch = scannedGrind.isBlank() || scannedGrind == exGrind
+
+                doseMatch && yieldMatch && timeMatch && grindMatch
+            }
+
+            if (!hasIdenticalRecipe) {
+                val newRecipe = RecipeEntity(
+                    id = "r" + System.currentTimeMillis() + "-" + (100..999).random(),
+                    coffeeId = coffeeId,
+                    grinder = result.grinder,
+                    grinderType = result.grinderType.ifBlank { "Original" },
+                    grinderUpgrade = result.grinderUpgrade,
+                    machine = result.machine,
+                    dose = result.dose,
+                    yieldMl = result.yieldMl,
+                    time = result.time,
+                    grindSetting = result.grindSetting,
+                    roast = result.roast.ifBlank { "Espresso" },
+                    notes = result.notes,
+                    orderIndex = cwr.recipes.size
+                )
+                coffeeDao.insertRecipe(newRecipe)
+            }
+        }
+        coffeeDao.getCoffeeById(coffeeId)
     }
 
     suspend fun importPublicRecipe(publicRecipe: com.example.data.model.PublicRecipe): String = withContext(Dispatchers.IO) {

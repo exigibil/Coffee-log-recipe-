@@ -34,11 +34,16 @@ class FirestoreCoffeeRepository(
                 if (snapshot != null) {
                     val coffees = snapshot.documents.mapNotNull { doc ->
                         try {
+                            val rawOrigin = doc.getString("origin") ?: ""
+                            val c = doc.getString("originCountry") ?: com.example.data.local.entity.extractCountry(rawOrigin)
+                            val z = doc.getString("originZone") ?: com.example.data.local.entity.extractZone(rawOrigin)
                             CoffeeEntity(
                                 id = doc.getString("id") ?: doc.id,
                                 roaster = doc.getString("roaster") ?: "",
                                 name = doc.getString("name") ?: "",
-                                origin = doc.getString("origin") ?: "",
+                                originCountry = c,
+                                originZone = z,
+                                origin = rawOrigin,
                                 process = doc.getString("process") ?: "",
                                 variety = doc.getString("variety") ?: "",
                                 notes = doc.getString("notes") ?: "",
@@ -127,7 +132,9 @@ class FirestoreCoffeeRepository(
             "id" to coffee.id,
             "roaster" to coffee.roaster,
             "name" to coffee.name,
-            "origin" to coffee.origin,
+            "originCountry" to coffee.displayCountry,
+            "originZone" to coffee.displayZone,
+            "origin" to coffee.displayOrigin,
             "process" to coffee.process,
             "variety" to coffee.variety,
             "notes" to coffee.notes,
@@ -300,11 +307,16 @@ class FirestoreCoffeeRepository(
         val coffeesSnap = userDoc.collection("coffees").get().await()
         val coffees = coffeesSnap.documents.mapNotNull { doc ->
             try {
+                val rawOrigin = doc.getString("origin") ?: ""
+                val c = doc.getString("originCountry") ?: com.example.data.local.entity.extractCountry(rawOrigin)
+                val z = doc.getString("originZone") ?: com.example.data.local.entity.extractZone(rawOrigin)
                 CoffeeEntity(
                     id = doc.getString("id") ?: doc.id,
                     roaster = doc.getString("roaster") ?: "",
                     name = doc.getString("name") ?: "",
-                    origin = doc.getString("origin") ?: "",
+                    originCountry = c,
+                    originZone = z,
+                    origin = rawOrigin,
                     process = doc.getString("process") ?: "",
                     variety = doc.getString("variety") ?: "",
                     notes = doc.getString("notes") ?: "",

@@ -25,7 +25,7 @@ data class RecipeEntity(
     val grinderUpgrade: String = "",
     val machine: String = "",
     val dose: String = "",
-    val yieldMl: String = "40",
+    val yieldMl: String = "",
     val time: String = "",
     val grindSetting: String = "",
     val roast: String = "Espresso",

@@ -29,16 +29,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -63,6 +67,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.lens.CoffeeLensParser
 import com.example.data.lens.ParsedLensResult
+import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.components.CameraScannerOverlay
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
@@ -74,11 +79,17 @@ import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
 import com.example.util.CameraHelper
 
+enum class LensMode { ADD_NEW, UPDATE_EXISTING }
+
 @Composable
 fun CoffeeLensDialog(
+    allCoffees: List<CoffeeWithRecipes> = emptyList(),
     onDismiss: () -> Unit,
-    onSave: (ParsedLensResult) -> Unit
+    onSaveNew: (ParsedLensResult) -> Unit,
+    onUpdateExisting: (coffeeId: String, result: ParsedLensResult) -> Unit = { _, res -> onSaveNew(res) },
+    onSave: ((ParsedLensResult) -> Unit)? = null
 ) {
+    val handleSaveNew = onSave ?: onSaveNew
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -86,17 +97,27 @@ fun CoffeeLensDialog(
     var isLiveCameraActive by remember { mutableStateOf(false) }
     var isTorchEnabled by remember { mutableStateOf(false) }
 
-    var rawText by remember {
-        mutableStateOf(
-            "Guido Coffee Roasters\n" +
-            "Kenya Kagumo\n" +
-            "Origin: Kenya · Kirinyaga 1600–1800m\n" +
-            "Process: Washed · Variety: SL28, SL34\n" +
-            "Notes: Almond, blackberry, pomegranate\n" +
-            "Dose: 18.2g Yield: 40ml Time: 27s Grind: 1.2"
-        )
+    var lensMode by remember { mutableStateOf(LensMode.ADD_NEW) }
+    var selectedCoffeeId by remember { mutableStateOf<String?>(null) }
+    var coffeeDropdownExpanded by remember { mutableStateOf(false) }
+
+    var rawText by remember { mutableStateOf("") }
+    var parsedResult by remember { mutableStateOf(ParsedLensResult()) }
+
+    // Auto-detect matching coffee in library if present
+    val autoMatchedCoffee = remember(parsedResult.name, parsedResult.roaster, allCoffees) {
+        allCoffees.firstOrNull { cwr ->
+            val nameMatch = parsedResult.name.isNotBlank() && cwr.coffee.name.contains(parsedResult.name, ignoreCase = true)
+            val roasterMatch = parsedResult.roaster.isNotBlank() && cwr.coffee.roaster.equals(parsedResult.roaster, ignoreCase = true)
+            nameMatch && roasterMatch
+        } ?: allCoffees.firstOrNull { cwr ->
+            parsedResult.name.isNotBlank() && cwr.coffee.name.contains(parsedResult.name, ignoreCase = true)
+        }
     }
-    var parsedResult by remember { mutableStateOf(CoffeeLensParser.parse(rawText)) }
+
+    val activeSelectedCoffee = remember(selectedCoffeeId, autoMatchedCoffee, allCoffees) {
+        allCoffees.find { it.coffee.id == selectedCoffeeId } ?: autoMatchedCoffee ?: allCoffees.firstOrNull()
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -158,7 +179,7 @@ fun CoffeeLensDialog(
                         color = CoffeeText
                     )
                     Text(
-                        text = "CameraX label OCR & recipe rule extraction",
+                        text = "Scan label to add new or update existing coffee",
                         fontSize = 11.sp,
                         color = CoffeeTextSecondary
                     )
@@ -171,6 +192,163 @@ fun CoffeeLensDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
+                // Mode Toggle: Add New vs Update Existing
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
+                        .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(
+                                if (lensMode == LensMode.ADD_NEW) CoffeePrimary else Color.Transparent,
+                                RoundedCornerShape(6.dp)
+                            )
+                            .clickable { lensMode = LensMode.ADD_NEW }
+                            .padding(vertical = 8.dp)
+                            .testTag("tab_lens_add_new"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "+ Add New",
+                            color = if (lensMode == LensMode.ADD_NEW) CoffeeBackground else CoffeeText,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(
+                                if (lensMode == LensMode.UPDATE_EXISTING) CoffeePrimary else Color.Transparent,
+                                RoundedCornerShape(6.dp)
+                            )
+                            .clickable {
+                                lensMode = LensMode.UPDATE_EXISTING
+                                if (selectedCoffeeId == null && autoMatchedCoffee != null) {
+                                    selectedCoffeeId = autoMatchedCoffee.coffee.id
+                                }
+                            }
+                            .padding(vertical = 8.dp)
+                            .testTag("tab_lens_update_existing"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "↻ Update Existing",
+                            color = if (lensMode == LensMode.UPDATE_EXISTING) CoffeeBackground else CoffeeText,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // If Update Existing is selected, show existing coffee picker & recipe rule explanation
+                if (lensMode == LensMode.UPDATE_EXISTING) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Column {
+                            Text(
+                                text = "SELECT COFFEE TO UPDATE",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CoffeePrimary,
+                                letterSpacing = 0.5.sp
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(CoffeeBackground, RoundedCornerShape(8.dp))
+                                    .border(1.dp, CoffeePrimary, RoundedCornerShape(8.dp))
+                                    .clickable { coffeeDropdownExpanded = true }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .testTag("dropdown_select_coffee_to_update"),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = activeSelectedCoffee?.let { "${it.coffee.roaster} - ${it.coffee.name}" } ?: "Select coffee to update…",
+                                        color = CoffeeText,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        maxLines = 1
+                                    )
+                                    if (activeSelectedCoffee != null) {
+                                        Text(
+                                            text = "Current: ${activeSelectedCoffee.coffee.displayOrigin.ifBlank { "No origin" }} · ${activeSelectedCoffee.recipes.size} existing recipe(s)",
+                                            color = CoffeeTextSecondary,
+                                            fontSize = 11.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = CoffeePrimary)
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = coffeeDropdownExpanded,
+                            onDismissRequest = { coffeeDropdownExpanded = false },
+                            modifier = Modifier.background(CoffeeSurfaceVariant).fillMaxWidth(0.85f)
+                        ) {
+                            allCoffees.forEach { item ->
+                                val isSelected = item.coffee.id == (selectedCoffeeId ?: activeSelectedCoffee?.coffee?.id)
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(
+                                                text = "${item.coffee.roaster} - ${item.coffee.name}",
+                                                color = if (isSelected) CoffeePrimary else CoffeeText,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                            Text(
+                                                text = "${item.coffee.displayOrigin} (${item.recipes.size} recipe${if (item.recipes.size != 1) "s" else ""})",
+                                                color = CoffeeTextMuted,
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        selectedCoffeeId = item.coffee.id
+                                        coffeeDropdownExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Recipe Rule Explanation Notice
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(CoffeeBackground, RoundedCornerShape(8.dp))
+                            .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+                            .padding(8.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Icon(Icons.Default.Info, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Recipe Rule: If scanned parameters (grams, yield, time, grind) match an existing recipe for this coffee, the recipe is not updated. If parameters are different, a new recipe will be posted in this coffee container.",
+                                fontSize = 11.sp,
+                                color = CoffeeTextSecondary,
+                                lineHeight = 15.sp
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
                 // Rule Explanation Card
                 Box(
                     modifier = Modifier
@@ -228,7 +406,6 @@ fun CoffeeLensDialog(
                             modifier = Modifier.fillMaxSize()
                         )
 
-                        // UI Overlay highlighting detected coffee fields & Save to Log action
                         CameraScannerOverlay(
                             parsedResult = parsedResult,
                             isTorchEnabled = isTorchEnabled,
@@ -239,10 +416,14 @@ fun CoffeeLensDialog(
                             onSaveToLog = {
                                 isLiveCameraActive = false
                                 cameraHelper.stopCamera()
-                                onSave(parsedResult)
+                                if (lensMode == LensMode.UPDATE_EXISTING && (selectedCoffeeId != null || activeSelectedCoffee != null)) {
+                                    val targetId = selectedCoffeeId ?: activeSelectedCoffee!!.coffee.id
+                                    onUpdateExisting(targetId, parsedResult)
+                                } else {
+                                    handleSaveNew(parsedResult)
+                                }
                             },
                             onOpenDetails = {
-                                // Close live camera to view and fine-tune form fields below
                                 isLiveCameraActive = false
                                 cameraHelper.stopCamera()
                             },
@@ -384,6 +565,7 @@ fun CoffeeLensDialog(
                         OutlinedTextField(
                             value = parsedResult.roaster,
                             onValueChange = { parsedResult = parsedResult.copy(roaster = it) },
+                            placeholder = { Text("e.g. Roaster", color = CoffeeTextMuted) },
                             singleLine = true,
                             colors = coffeeTextFieldColors()
                         )
@@ -393,6 +575,7 @@ fun CoffeeLensDialog(
                         OutlinedTextField(
                             value = parsedResult.name,
                             onValueChange = { parsedResult = parsedResult.copy(name = it) },
+                            placeholder = { Text("e.g. Coffee name", color = CoffeeTextMuted) },
                             singleLine = true,
                             colors = coffeeTextFieldColors()
                         )
@@ -401,16 +584,43 @@ fun CoffeeLensDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Origin
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("ORIGIN", fontSize = 9.sp, color = CoffeeTextMuted)
-                    OutlinedTextField(
-                        value = parsedResult.origin,
-                        onValueChange = { parsedResult = parsedResult.copy(origin = it) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        colors = coffeeTextFieldColors()
-                    )
+                // Origin split into Origin Country & Zone / County
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("ORIGIN COUNTRY", fontSize = 9.sp, color = CoffeeTextMuted)
+                        OutlinedTextField(
+                            value = parsedResult.originCountry,
+                            onValueChange = {
+                                val c = it
+                                val full = if (c.isNotBlank() && parsedResult.originZone.isNotBlank()) {
+                                    "$c · ${parsedResult.originZone}"
+                                } else c.ifBlank { parsedResult.originZone }
+                                parsedResult = parsedResult.copy(originCountry = c, origin = full)
+                            },
+                            placeholder = { Text("e.g. Ethiopia", color = CoffeeTextMuted) },
+                            singleLine = true,
+                            colors = coffeeTextFieldColors()
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1.2f)) {
+                        Text("ZONE / COUNTY", fontSize = 9.sp, color = CoffeeTextMuted)
+                        OutlinedTextField(
+                            value = parsedResult.originZone,
+                            onValueChange = {
+                                val z = it
+                                val full = if (parsedResult.originCountry.isNotBlank() && z.isNotBlank()) {
+                                    "${parsedResult.originCountry} · $z"
+                                } else parsedResult.originCountry.ifBlank { z }
+                                parsedResult = parsedResult.copy(originZone = z, origin = full)
+                            },
+                            placeholder = { Text("e.g. Sidamo", color = CoffeeTextMuted) },
+                            singleLine = true,
+                            colors = coffeeTextFieldColors()
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -442,7 +652,7 @@ fun CoffeeLensDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Heuristic Numeric Parameters
+                // Extracted Numeric Parameters
                 Text(
                     text = "EXTRACTED RECIPE NUMBERS",
                     fontSize = 10.sp,
@@ -543,11 +753,26 @@ fun CoffeeLensDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(parsedResult) },
+                onClick = {
+                    if (lensMode == LensMode.UPDATE_EXISTING) {
+                        val targetId = selectedCoffeeId ?: activeSelectedCoffee?.coffee?.id
+                        if (targetId != null) {
+                            onUpdateExisting(targetId, parsedResult)
+                        } else {
+                            handleSaveNew(parsedResult)
+                        }
+                    } else {
+                        handleSaveNew(parsedResult)
+                    }
+                },
                 modifier = Modifier.testTag("btn_lens_add_confirm"),
                 colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary)
             ) {
-                Text("Add to Coffee Log", color = CoffeeBackground, fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (lensMode == LensMode.UPDATE_EXISTING) "Update Coffee & Recipe" else "Add as New Coffee",
+                    color = CoffeeBackground,
+                    fontWeight = FontWeight.Bold
+                )
             }
         },
         dismissButton = {
@@ -575,4 +800,3 @@ fun SamplePresetChip(text: String, onClick: () -> Unit) {
         )
     }
 }
-

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.lens.CoffeeLensParser
+import com.example.data.lens.ParsedLensResult
 import com.example.data.local.CoffeeDatabase
 import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.RecipeEntity
@@ -624,6 +625,165 @@ class ExampleRobolectricTest {
         val imported = repo.allCoffees.first()
         assertEquals(1, imported.size)
         assertEquals("Chiroso, Tabi", imported[0].coffee.variety)
+
+        db.close()
+    }
+
+    @Test
+    fun testOriginCountryAndZoneSplit() {
+        val sampleOrigin = "Ethiopia · Sidamo, 2000m"
+        val country = com.example.data.local.entity.extractCountry(sampleOrigin)
+        val zone = com.example.data.local.entity.extractZone(sampleOrigin)
+
+        assertEquals("Ethiopia", country)
+        assertEquals("Sidamo", zone)
+
+        val coffee = CoffeeEntity(
+            id = "test-origin-1",
+            roaster = "Guido",
+            name = "Sidamo Heirloom",
+            originCountry = "Ethiopia",
+            originZone = "Sidamo",
+            origin = "Ethiopia · Sidamo",
+            process = "Washed",
+            variety = "Heirloom",
+            notes = "Floral and citrus notes"
+        )
+
+        assertEquals("Ethiopia", coffee.displayCountry)
+        assertEquals("Sidamo", coffee.displayZone)
+        assertEquals("Ethiopia · Sidamo", coffee.displayOrigin)
+    }
+
+    @Test
+    fun testLensUpdateExistingCoffeeSameVsDifferentParams() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java).build()
+        val repo = CoffeeRepository(db.coffeeDao(), db.roasterDao())
+
+        // 1. Create an existing coffee with initial recipe: 18.2g, 40ml, 28s, 1.2 grind
+        val initialRecipe = RecipeEntity(
+            id = "recipe-init-1",
+            coffeeId = "coffee-update-test",
+            grinder = "Mignon Specialita",
+            dose = "18.2",
+            yieldMl = "40",
+            time = "28",
+            grindSetting = "1.2"
+        )
+        db.coffeeDao().insertCoffee(
+            CoffeeEntity(
+                id = "coffee-update-test",
+                roaster = "Guido",
+                name = "Ethiopia Sidamo",
+                originCountry = "Ethiopia",
+                originZone = "Sidamo",
+                origin = "Ethiopia · Sidamo",
+                process = "Washed",
+                variety = "Heirloom",
+                notes = "Jasmine"
+            )
+        )
+        db.coffeeDao().insertRecipe(initialRecipe)
+
+        // Verify initial state: 1 recipe
+        val cwr1 = db.coffeeDao().getCoffeeById("coffee-update-test")!!
+        assertEquals(1, cwr1.recipes.size)
+
+        // 2. Scan with SAME params (18.2g, 40ml, 28s, 1.2): MUST NOT post another recipe
+        val sameResult = ParsedLensResult(
+            roaster = "Guido",
+            name = "Ethiopia Sidamo",
+            originCountry = "Ethiopia",
+            originZone = "Sidamo",
+            dose = "18.2g",
+            yieldMl = "40ml",
+            time = "28s",
+            grindSetting = "1.2"
+        )
+        repo.updateCoffeeFromLens("coffee-update-test", sameResult)
+
+        // Recipes count must stay 1 (not duplicated)
+        val cwr2 = db.coffeeDao().getCoffeeById("coffee-update-test")!!
+        assertEquals(1, cwr2.recipes.size)
+
+        // 3. Scan with DIFFERENT params (19.5g, 45ml, 33s, 2.4): MUST post another recipe
+        val differentResult = ParsedLensResult(
+            roaster = "Guido",
+            name = "Ethiopia Sidamo",
+            originCountry = "Ethiopia",
+            originZone = "Sidamo",
+            dose = "19.5",
+            yieldMl = "45",
+            time = "33",
+            grindSetting = "2.4"
+        )
+        repo.updateCoffeeFromLens("coffee-update-test", differentResult)
+
+        // Recipes count must now be 2!
+        val cwr3 = db.coffeeDao().getCoffeeById("coffee-update-test")!!
+        assertEquals(2, cwr3.recipes.size)
+        assertTrue(cwr3.recipes.any { it.dose.contains("19.5") && it.yieldMl.contains("45") })
+
+        db.close()
+    }
+
+    @Test
+    fun testNewRoasterAndEmptyRecipeDefaults() = runBlocking {
+        // 1. Label with a roaster NOT in the known list
+        val newRoasterLabel = """
+            Gardelli Specialty Coffee
+            Cignale Geisha
+            Panama · Boquete 1700m
+            Natural Geisha
+            Bergamot, jasmine
+        """.trimIndent()
+
+        val parsed = CoffeeLensParser.parse(newRoasterLabel)
+        assertEquals("Gardelli Specialty Coffee", parsed.roaster)
+        assertEquals("Cignale Geisha", parsed.name)
+        // Ensure no fake prewritten numbers
+        assertEquals("", parsed.dose)
+        assertEquals("", parsed.yieldMl)
+        assertEquals("", parsed.time)
+        assertEquals("", parsed.grindSetting)
+
+        // 2. Test repository addRecipe and addCoffee have empty recipe fields
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java).build()
+        val repo = CoffeeRepository(db.coffeeDao(), db.roasterDao(), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().apply { cancel() }))
+
+        val coffeeId = repo.addCoffee(
+            roaster = "Gardelli Specialty Coffee",
+            name = "Cignale Geisha",
+            origin = "Panama · Boquete",
+            process = "Natural",
+            variety = "Geisha",
+            notes = "Bergamot"
+        )
+
+        // Verify roaster was automatically added to roasters table
+        val roasters = db.roasterDao().getRoastersList()
+        assertTrue(roasters.any { it.name == "Gardelli Specialty Coffee" })
+
+        // Verify newly created coffee's recipe has empty fields (not prewritten with 18.2, 40, etc.)
+        val cwr = db.coffeeDao().getCoffeeById(coffeeId)!!
+        assertEquals(1, cwr.recipes.size)
+        val r = cwr.recipes[0]
+        assertEquals("", r.dose)
+        assertEquals("", r.yieldMl)
+        assertEquals("", r.time)
+        assertEquals("", r.grindSetting)
+
+        // Adding an additional recipe via addRecipe also has empty fields
+        repo.addRecipe(coffeeId)
+        val updatedCwr = db.coffeeDao().getCoffeeById(coffeeId)!!
+        assertEquals(2, updatedCwr.recipes.size)
+        val r2 = updatedCwr.recipes[1]
+        assertEquals("", r2.dose)
+        assertEquals("", r2.yieldMl)
+        assertEquals("", r2.time)
+        assertEquals("", r2.grindSetting)
 
         db.close()
     }

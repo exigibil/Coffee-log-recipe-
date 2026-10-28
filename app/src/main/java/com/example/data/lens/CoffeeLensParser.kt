@@ -6,18 +6,20 @@ data class ParsedLensResult(
     val rawText: String = "",
     val roaster: String = "",
     val name: String = "",
+    val originCountry: String = "",
+    val originZone: String = "",
     val origin: String = "",
     val process: String = "",
     val variety: String = "",
     val notes: String = "",
     val dose: String = "",
-    val yieldMl: String = "40",
+    val yieldMl: String = "",
     val time: String = "",
     val grindSetting: String = "",
-    val grinder: String = "Mignon Specialita",
+    val grinder: String = "",
     val grinderType: String = "Original",
     val grinderUpgrade: String = "",
-    val machine: String = "Lelit Anna",
+    val machine: String = "",
     val roast: String = "Espresso"
 )
 
@@ -63,6 +65,25 @@ object CoffeeLensParser {
             detectedRoaster = "Dropshoot"
         }
 
+        // Detect unknown/new roasters from label text
+        if (detectedRoaster.isEmpty()) {
+            val explicitRoaster = lines.firstOrNull { it.contains(Regex("""(?i)^roaster\s*[:=-]""")) }
+            if (explicitRoaster != null) {
+                detectedRoaster = explicitRoaster.replace(Regex("""(?i)^roaster\s*[:=-]\s*"""), "").trim()
+            } else {
+                val candidateLine = lines.firstOrNull { line ->
+                    val lower = line.lowercase()
+                    (lower.contains("roasters") || lower.contains("roastery") || lower.contains("roaster") ||
+                     lower.contains("coffee co") || lower.contains("specialty coffee")) &&
+                    !lower.contains("notes") && !lower.contains("dose") && !lower.contains("yield") &&
+                    !lower.contains("grind") && !lower.contains("time")
+                }
+                if (candidateLine != null) {
+                    detectedRoaster = candidateLine.trim()
+                }
+            }
+        }
+
         // 2. Process detection
         var detectedProcess = ""
         for (p in KNOWN_PROCESSES) {
@@ -80,13 +101,18 @@ object CoffeeLensParser {
             ""
         }
 
-        // 4. Origin detection
+        // 4. Origin detection (Country & Zone/County)
         var detectedOrigin = ""
+        var detectedCountry = ""
+        var detectedZone = ""
         for (o in KNOWN_ORIGINS) {
             val idx = fullText.indexOf(o, ignoreCase = true)
             if (idx >= 0) {
+                detectedCountry = o.replace("Columbia", "Colombia", ignoreCase = true)
                 val originLine = lines.firstOrNull { it.contains(o, ignoreCase = true) } ?: o
-                detectedOrigin = originLine.replace("Columbia", "Colombia", ignoreCase = true)
+                val cleanedOrigin = originLine.replace("Columbia", "Colombia", ignoreCase = true)
+                detectedOrigin = cleanedOrigin
+                detectedZone = com.example.data.local.entity.extractZone(cleanedOrigin)
                 break
             }
         }
@@ -203,6 +229,7 @@ object CoffeeLensParser {
         for (line in lines) {
             val cleaned = line.trim()
             if (cleaned.length in 3..45 &&
+                (detectedRoaster.isEmpty() || !cleaned.equals(detectedRoaster, ignoreCase = true)) &&
                 !KNOWN_ROASTERS.any { cleaned.contains(it, ignoreCase = true) } &&
                 !cleaned.contains("Roasters", ignoreCase = true) &&
                 !cleaned.contains("Roastery", ignoreCase = true) &&
@@ -210,6 +237,7 @@ object CoffeeLensParser {
                 !cleaned.contains("Grinder", ignoreCase = true) &&
                 !cleaned.contains("Origin", ignoreCase = true) &&
                 !cleaned.contains("Process", ignoreCase = true) &&
+                !cleaned.contains("Variety", ignoreCase = true) &&
                 !cleaned.contains("dose", ignoreCase = true) &&
                 !cleaned.contains("yield", ignoreCase = true) &&
                 !cleaned.contains("grind", ignoreCase = true) &&
@@ -220,7 +248,7 @@ object CoffeeLensParser {
             }
         }
         if (detectedName.isEmpty() && lines.isNotEmpty()) {
-            detectedName = lines[0]
+            detectedName = lines.firstOrNull { it != detectedRoaster } ?: ""
         }
 
         // 8. Tasting notes extraction
@@ -239,20 +267,22 @@ object CoffeeLensParser {
 
         return ParsedLensResult(
             rawText = text,
-            roaster = if (detectedRoaster.isNotEmpty()) detectedRoaster else "Guido",
+            roaster = detectedRoaster,
             name = detectedName,
+            originCountry = detectedCountry,
+            originZone = detectedZone,
             origin = detectedOrigin,
             process = detectedProcess,
             variety = detectedVariety,
             notes = detectedNotes,
-            dose = detectedDose.ifEmpty { "18.2" },
-            yieldMl = detectedYield.ifEmpty { "40" },
-            time = detectedTime.ifEmpty { "28" },
-            grindSetting = detectedGrind.ifEmpty { "1.2" },
-            grinder = "Mignon Specialita",
+            dose = detectedDose,
+            yieldMl = detectedYield,
+            time = detectedTime,
+            grindSetting = detectedGrind,
+            grinder = "",
             grinderType = grinderType,
             grinderUpgrade = grinderUpgrade,
-            machine = "Lelit Anna",
+            machine = "",
             roast = "Espresso"
         )
     }

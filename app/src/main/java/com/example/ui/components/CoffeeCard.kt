@@ -83,7 +83,7 @@ fun CoffeeCard(
             .fillMaxWidth()
             .background(color = CoffeeSurface, shape = RoundedCornerShape(12.dp))
             .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(12.dp))
-            .padding(14.dp)
+            .padding(10.dp)
             .testTag("coffee_card_${coffee.id}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -189,16 +189,49 @@ fun CoffeeCard(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Origin
-            EditableTextCell(
-                value = coffee.origin,
-                label = "Origin",
-                onValueChange = { onUpdateCoffeeField(coffee.id, "origin", it) },
+            // Origin: Country and Zone/County
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                textStyle = TextStyle(fontSize = 13.sp, color = CoffeeTextSecondary)
-            )
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "COUNTRY",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        letterSpacing = 0.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    EditableTextCell(
+                        value = coffee.displayCountry,
+                        label = "Country",
+                        onValueChange = { onUpdateCoffeeField(coffee.id, "originCountry", it) },
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = CoffeeText)
+                    )
+                }
 
-            Spacer(modifier = Modifier.height(8.dp))
+                Column(modifier = Modifier.weight(1.2f)) {
+                    Text(
+                        text = "ZONE / COUNTY",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        letterSpacing = 0.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    EditableTextCell(
+                        value = coffee.displayZone,
+                        label = "Zone / County",
+                        onValueChange = { onUpdateCoffeeField(coffee.id, "originZone", it) },
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(fontSize = 12.sp, color = CoffeeTextSecondary)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Process & Variety row
             Row(
@@ -448,7 +481,7 @@ fun RecipeBlock(
             .fillMaxWidth()
             .background(color = CoffeeBackground, shape = RoundedCornerShape(10.dp))
             .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(10.dp))
-            .padding(10.dp)
+            .padding(8.dp)
             .testTag("recipe_block_${recipe.id}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
