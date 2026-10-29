@@ -1,51 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Steam -->
-    <path
-        android:strokeColor="#C9A876"
-        android:strokeWidth="2.5"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000"
-        android:pathData="M46,38 C43,33 48,29 45,25" />
-    <path
-        android:strokeColor="#E8E4D8"
-        android:strokeWidth="2.5"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000"
-        android:pathData="M54,36 C51,31 56,27 53,23" />
-    <path
-        android:strokeColor="#C9A876"
-        android:strokeWidth="2.5"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000"
-        android:pathData="M62,38 C59,33 64,29 61,25" />
-
-    <!-- Coffee Cup Body -->
-    <path
-        android:fillColor="#F4EEE4"
-        android:pathData="M33,44 L37,68 C38,74 45,76 54,76 C63,76 70,74 71,68 L75,44 Z" />
-
-    <!-- Coffee Cup Rim / Inner Liquid Surface -->
-    <path
-        android:fillColor="#684A33"
-        android:pathData="M54,44m-20,0a20,4 0,1,1 40,0a20,4 0,1,1 -40,0" />
-
-    <!-- Latte art drop / crema heart -->
-    <path
-        android:fillColor="#C9A876"
-        android:pathData="M54,43 C52,41 50,42.5 51,44 C52,45.5 54,47 54,47 C54,47 56,45.5 57,44 C58,42.5 56,41 54,43 Z" />
-
-    <!-- Handle -->
-    <path
-        android:fillColor="#F4EEE4"
-        android:pathData="M73,48 C79,48 83,52 83,58 C83,64 79,68 71,68 L71,63 C76,63 78,61 78,58 C78,54 75,53 72,53 Z" />
-
-    <!-- Saucer -->
-    <path
-        android:fillColor="#C9A876"
-        android:pathData="M27,78 C33,83 75,83 81,78 C82,77 80,76 77,76 C65,77 43,77 31,76 C28,76 26,77 27,78 Z" />
-</vector>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="66dp"
+        android:height="66dp"
+        android:drawable="@drawable/coffee_logo"
+        android:gravity="center" />
+</layer-list>

@@ -669,6 +669,19 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun refreshRoasters() {
+        viewModelScope.launch {
+            repository.syncRoastersWithCoffees()
+        }
+    }
+
+    fun openManageRoasters() {
+        viewModelScope.launch {
+            repository.syncRoastersWithCoffees()
+        }
+        isManageRoastersOpen.value = true
+    }
+
     fun resetToSeedData() {
         viewModelScope.launch {
             _saveState.value = "saving…"

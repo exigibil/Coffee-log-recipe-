@@ -6,8 +6,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.res.painterResource
+import com.example.R
+import com.example.ui.theme.CoffeeOnPrimary
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +22,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -77,6 +82,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -153,6 +159,7 @@ fun CoffeeApp(
     val sortAscending by viewModel.sortAscending.collectAsStateWithLifecycle()
 
     var roasterFilterDropdownExpanded by remember { mutableStateOf(false) }
+    var roasterFilterSearch by remember { mutableStateOf("") }
     var sortDropdownExpanded by remember { mutableStateOf(false) }
 
     val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -364,17 +371,25 @@ fun CoffeeApp(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Fitted Filter & View Mode Bar (designed for phone screens)
+                // Calculate complete list of distinct roasters from database and existing coffees
+                val distinctRoasterNames = remember(roasters, allCoffeesList) {
+                    val roasterEntityNames = roasters.map { it.name }
+                    val coffeeRoasters = allCoffeesList.map { it.coffee.roaster }.filter { it.isNotBlank() }
+                    val combined = (roasterEntityNames + coffeeRoasters).distinct()
+                    val unlabeled = combined.filter { it.equals("Unlabeled", ignoreCase = true) }
+                    val others = combined.filter { !it.equals("Unlabeled", ignoreCase = true) }.sortedWith(String.CASE_INSENSITIVE_ORDER)
+                    unlabeled + others
+                }
+
+                // Fitted Filter & View Mode Bar (scrollable horizontally so all buttons fit cleanly)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Roaster Filter & Manage compound control near Sort
+                    // Roaster Filter & Manage compound control near Sort
                         Box {
                             Row(
                                 modifier = Modifier
@@ -429,8 +444,13 @@ fun CoffeeApp(
 
                             DropdownMenu(
                                 expanded = roasterFilterDropdownExpanded,
-                                onDismissRequest = { roasterFilterDropdownExpanded = false },
-                                modifier = Modifier.background(CoffeeSurface)
+                                onDismissRequest = {
+                                    roasterFilterDropdownExpanded = false
+                                    roasterFilterSearch = ""
+                                },
+                                modifier = Modifier
+                                    .background(CoffeeSurface)
+                                    .heightIn(max = 380.dp)
                             ) {
                                 DropdownMenuItem(
                                     text = {
@@ -442,6 +462,7 @@ fun CoffeeApp(
                                     },
                                     onClick = {
                                         roasterFilterDropdownExpanded = false
+                                        roasterFilterSearch = ""
                                         viewModel.isManageRoastersOpen.value = true
                                     },
                                     modifier = Modifier.testTag("menu_manage_roasters")
@@ -454,15 +475,57 @@ fun CoffeeApp(
                                     onClick = {
                                         viewModel.setRoasterFilter("All")
                                         roasterFilterDropdownExpanded = false
+                                        roasterFilterSearch = ""
                                     }
                                 )
-                                roasters.forEach { r ->
-                                    val count = allCoffeesList.count { it.coffee.roaster == r.name }
+
+                                if (distinctRoasterNames.size > 6) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                            .fillMaxWidth()
+                                    ) {
+                                        OutlinedTextField(
+                                            value = roasterFilterSearch,
+                                            onValueChange = { roasterFilterSearch = it },
+                                            placeholder = { Text("Search roasters…", fontSize = 11.sp, color = CoffeeTextMuted) },
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(44.dp),
+                                            textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
+                                            trailingIcon = {
+                                                if (roasterFilterSearch.isNotBlank()) {
+                                                    IconButton(onClick = { roasterFilterSearch = "" }, modifier = Modifier.size(20.dp)) {
+                                                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = CoffeeTextSecondary, modifier = Modifier.size(14.dp))
+                                                    }
+                                                }
+                                            },
+                                            colors = OutlinedTextFieldDefaults.colors(
+                                                focusedBorderColor = CoffeePrimary,
+                                                unfocusedBorderColor = CoffeeBorder,
+                                                focusedContainerColor = CoffeeBackground,
+                                                unfocusedContainerColor = CoffeeBackground,
+                                                cursorColor = CoffeePrimary
+                                            ),
+                                            shape = RoundedCornerShape(6.dp)
+                                        )
+                                    }
+                                }
+
+                                val visibleRoasters = remember(distinctRoasterNames, roasterFilterSearch) {
+                                    if (roasterFilterSearch.isBlank()) distinctRoasterNames
+                                    else distinctRoasterNames.filter { it.contains(roasterFilterSearch.trim(), ignoreCase = true) }
+                                }
+
+                                visibleRoasters.forEach { rName ->
+                                    val count = allCoffeesList.count { it.coffee.roaster == rName }
                                     DropdownMenuItem(
-                                        text = { Text("${r.name} ($count)", color = if (filterRoaster == r.name) CoffeePrimary else CoffeeText) },
+                                        text = { Text("$rName ($count)", color = if (filterRoaster == rName) CoffeePrimary else CoffeeText) },
                                         onClick = {
-                                            viewModel.setRoasterFilter(r.name)
+                                            viewModel.setRoasterFilter(rName)
                                             roasterFilterDropdownExpanded = false
+                                            roasterFilterSearch = ""
                                         }
                                     )
                                 }
@@ -601,50 +664,41 @@ fun CoffeeApp(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                    }
 
-                    // View Toggle (Cards vs Table)
+                    // View Mode Toggle (Cards ⇄ Table unified toggle button on the same button)
+                    val isTable = viewMode == ViewMode.TABLE
                     Row(
                         modifier = Modifier
-                            .background(CoffeeSurface, RoundedCornerShape(8.dp))
-                            .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
-                            .padding(2.dp)
+                            .background(
+                                if (isTable) CoffeePrimary.copy(alpha = 0.15f) else CoffeeSurface,
+                                RoundedCornerShape(8.dp)
+                            )
+                            .border(
+                                1.dp,
+                                if (isTable) CoffeePrimary else CoffeeBorder,
+                                RoundedCornerShape(8.dp)
+                            )
+                            .clickable {
+                                val nextMode = if (isTable) ViewMode.CARDS else ViewMode.TABLE
+                                viewModel.setViewMode(nextMode)
+                            }
+                            .padding(horizontal = 9.dp, vertical = 9.dp)
+                            .testTag(if (isTable) "toggle_cards_view" else "toggle_table_view"),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(
-                            onClick = { viewModel.setViewMode(ViewMode.CARDS) },
-                            modifier = Modifier
-                                .size(32.dp)
-                                .background(
-                                    color = if (viewMode == ViewMode.CARDS) CoffeePrimary else Color.Transparent,
-                                    shape = RoundedCornerShape(6.dp)
-                                )
-                                .testTag("toggle_cards_view")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ViewAgenda,
-                                contentDescription = "Cards View",
-                                tint = if (viewMode == ViewMode.CARDS) CoffeeBackground else CoffeeTextSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-
-                        IconButton(
-                            onClick = { viewModel.setViewMode(ViewMode.TABLE) },
-                            modifier = Modifier
-                                .size(32.dp)
-                                .background(
-                                    color = if (viewMode == ViewMode.TABLE) CoffeePrimary else Color.Transparent,
-                                    shape = RoundedCornerShape(6.dp)
-                                )
-                                .testTag("toggle_table_view")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ViewHeadline,
-                                contentDescription = "Table View",
-                                tint = if (viewMode == ViewMode.TABLE) CoffeeBackground else CoffeeTextSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = if (isTable) Icons.Default.ViewAgenda else Icons.Default.ViewHeadline,
+                            contentDescription = if (isTable) "Switch to Cards View" else "Switch to Table View",
+                            tint = if (isTable) CoffeePrimary else CoffeeTextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (isTable) "Cards" else "Table",
+                            fontSize = 12.sp,
+                            color = if (isTable) CoffeePrimary else CoffeeText,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
 

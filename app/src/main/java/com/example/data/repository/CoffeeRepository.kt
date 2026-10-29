@@ -51,9 +51,40 @@ class CoffeeRepository(
 
     suspend fun initSeedIfNeeded() = withContext(Dispatchers.IO) {
         val count = coffeeDao.getCoffeeCount()
+        val roasterCount = roasterDao.getRoasterCount()
         if (count == 0) {
             resetToSeedData()
+        } else {
+            if (roasterCount == 0) {
+                roasterDao.insertRoasters(SeedData.getInitialRoasters())
+            }
+            syncRoastersWithCoffees()
         }
+    }
+
+    suspend fun syncRoastersWithCoffees(): List<RoasterEntity> = withContext(Dispatchers.IO) {
+        val existing = roasterDao.getRoastersList()
+        val existingNames = existing.map { it.name.trim().lowercase() }.toSet()
+        val coffees = coffeeDao.getAllCoffeesList()
+        val coffeeRoasterNames = coffees.map { it.coffee.roaster.trim() }
+            .filter { it.isNotBlank() && it.lowercase() !in existingNames }
+            .distinct()
+
+        var maxOrder = existing.maxOfOrNull { it.orderIndex } ?: 0
+        coffeeRoasterNames.forEach { rName ->
+            maxOrder++
+            val colors = SeedData.colorForRoaster(rName, existing.size + maxOrder)
+            roasterDao.insertRoaster(
+                RoasterEntity(
+                    name = rName,
+                    bgHex = colors.first,
+                    textHex = colors.second,
+                    chipHex = colors.third,
+                    orderIndex = maxOrder
+                )
+            )
+        }
+        roasterDao.getRoastersList()
     }
 
     suspend fun resetToSeedData() = withContext(Dispatchers.IO) {
