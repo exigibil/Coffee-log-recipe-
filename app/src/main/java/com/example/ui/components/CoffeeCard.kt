@@ -214,7 +214,7 @@ fun CoffeeCard(
 
                 Column(modifier = Modifier.weight(1.2f)) {
                     Text(
-                        text = "ZONE / COUNTY",
+                        text = "REGION",
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         color = CoffeeTextMuted,
@@ -223,7 +223,7 @@ fun CoffeeCard(
                     Spacer(modifier = Modifier.height(2.dp))
                     EditableTextCell(
                         value = coffee.displayZone,
-                        label = "Zone / County",
+                        label = "Region",
                         onValueChange = { onUpdateCoffeeField(coffee.id, "originZone", it) },
                         modifier = Modifier.fillMaxWidth(),
                         textStyle = TextStyle(fontSize = 12.sp, color = CoffeeTextSecondary)

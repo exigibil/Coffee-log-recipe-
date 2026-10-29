@@ -70,6 +70,7 @@ import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
+import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.util.CameraHelper
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -122,12 +123,17 @@ data class BatchScannedItem(
 
 @Composable
 fun BatchLensDialog(
+    allCoffees: List<CoffeeWithRecipes> = emptyList(),
     onDismiss: () -> Unit,
     onConfirmImport: (List<ParsedLensResult>) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val cameraHelper = remember { CameraHelper(context) }
+
+    val knownRoasters = remember(allCoffees) {
+        allCoffees.map { it.coffee.roaster }.filter { it.isNotBlank() }.distinct()
+    }
 
     val batchItems = remember { mutableStateListOf<BatchScannedItem>() }
     var isScanning by remember { mutableStateOf(false) }
@@ -151,7 +157,7 @@ fun BatchLensDialog(
 
                 val recognized = cameraHelper.scanTextFromUriAwait(uri)
                 if (recognized.isNotBlank()) {
-                    val parsed = CoffeeLensParser.parse(recognized)
+                    val parsed = CoffeeLensParser.parse(recognized, knownRoasters, allCoffees)
                     batchItems.add(
                         BatchScannedItem(
                             roaster = parsed.roaster.ifBlank { "Unlabeled" },
@@ -370,7 +376,7 @@ fun BatchLensDialog(
                                     Text("COUNTRY", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
                                 }
                                 Box(modifier = Modifier.width(120.dp).padding(horizontal = 4.dp)) {
-                                    Text("ZONE / COUNTY", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
+                                    Text("REGION", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
                                 }
                                 Box(modifier = Modifier.width(120.dp).padding(horizontal = 4.dp)) {
                                     Text("FARM / ESTATE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
@@ -449,11 +455,11 @@ fun BatchLensDialog(
                                             )
                                         }
 
-                                        // Zone
+                                        // Region
                                         Box(modifier = Modifier.width(120.dp).padding(horizontal = 4.dp)) {
                                             EditableTextCell(
                                                 value = item.originZone,
-                                                label = "Zone",
+                                                label = "Region",
                                                 onValueChange = { batchItems[index] = item.copy(originZone = it) }
                                             )
                                         }

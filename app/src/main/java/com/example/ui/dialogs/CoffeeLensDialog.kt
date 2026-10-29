@@ -113,10 +113,18 @@ fun CoffeeLensDialog(
     var rawTextA by remember { mutableStateOf("") }
     var rawTextB by remember { mutableStateOf("") }
 
+    val knownRoasterNames = remember(allCoffees) {
+        allCoffees.map { it.coffee.roaster }.filter { it.isNotBlank() }.distinct()
+    }
+
+    fun runParse(text: String): ParsedLensResult {
+        return CoffeeLensParser.parse(text, knownRoasterNames, allCoffees)
+    }
+
     fun updateCombinedText(textA: String, textB: String) {
         val combined = listOf(textA, textB).filter { it.isNotBlank() }.joinToString("\n\n")
         rawText = combined
-        parsedResult = CoffeeLensParser.parse(combined)
+        parsedResult = runParse(combined)
     }
 
     // Auto-detect matching coffee in library if present
@@ -426,7 +434,7 @@ fun CoffeeLensDialog(
                                     previewView = previewView,
                                     onTextRecognized = { text ->
                                         rawText = text
-                                        parsedResult = CoffeeLensParser.parse(text)
+                                        parsedResult = runParse(text)
                                     },
                                     onError = {
                                         Log.e("CoffeeLens", "Camera error", it)
@@ -615,19 +623,19 @@ fun CoffeeLensDialog(
                 ) {
                     SamplePresetChip("Guido Kenya (18.2g, 40ml, 27s, 1.2)") {
                         rawText = "Guido Coffee Roasters\nKenya Kagumo\nOrigin: Kenya · Kirinyaga 1600–1800m\nProcess: Washed · Variety: SL28, SL34\nNotes: Almond, blackberry, pomegranate\nDose: 18.2g Yield: 40ml Time: 27s Grind: 1.2"
-                        parsedResult = CoffeeLensParser.parse(rawText)
+                        parsedResult = runParse(rawText)
                     }
                     SamplePresetChip("Mabo Condor (18.2g, 40ml, 35s, 1.1)") {
                         rawText = "Mabo Condor Project\nColombia · Tolima/Huila 1700m\nWashed Caturra, Castillo\nVanilla, caramel, orange, mandarin\n18.2g, 40ml, 35s, grind 1.1"
-                        parsedResult = CoffeeLensParser.parse(rawText)
+                        parsedResult = runParse(rawText)
                     }
                     SamplePresetChip("Upgraded Diego (18.2g, 6.5 SSP burrs)") {
                         rawText = "Guido Diego Bermudez\nColombia Cauca 1800m\nThermal Shock Castillo\nRaspberry, grenadine\nUpgraded SSP burrs\n18.2g, 40ml, 6.5 grind"
-                        parsedResult = CoffeeLensParser.parse(rawText)
+                        parsedResult = runParse(rawText)
                     }
                     SamplePresetChip("Arusha Rwanda (18.2g, 23s, 6 grind)") {
                         rawText = "Arusha Roastery\nRwanda Musozi 1900m\nNatural Red Bourbon\nStrawberry, pomelo\n18.2g, 40ml, 23s, 6 grind"
-                        parsedResult = CoffeeLensParser.parse(rawText)
+                        parsedResult = runParse(rawText)
                     }
                 }
 
@@ -646,7 +654,7 @@ fun CoffeeLensDialog(
                     value = rawText,
                     onValueChange = {
                         rawText = it
-                        parsedResult = CoffeeLensParser.parse(it)
+                        parsedResult = runParse(it)
                     },
                     modifier = Modifier.fillMaxWidth().testTag("input_lens_text"),
                     minLines = 3,
@@ -717,7 +725,7 @@ fun CoffeeLensDialog(
                         )
                     }
                     Column(modifier = Modifier.weight(1.2f)) {
-                        Text("ZONE / COUNTY", fontSize = 9.sp, color = CoffeeTextMuted)
+                        Text("REGION", fontSize = 9.sp, color = CoffeeTextMuted)
                         OutlinedTextField(
                             value = parsedResult.originZone,
                             onValueChange = {
@@ -727,7 +735,7 @@ fun CoffeeLensDialog(
                                 } else parsedResult.originCountry.ifBlank { z }
                                 parsedResult = parsedResult.copy(originZone = z, origin = full)
                             },
-                            placeholder = { Text("e.g. Sidamo", color = CoffeeTextMuted) },
+                            placeholder = { Text("e.g. Sidamo, Pijao", color = CoffeeTextMuted) },
                             singleLine = true,
                             colors = coffeeTextFieldColors()
                         )

@@ -787,6 +787,39 @@ class ExampleRobolectricTest {
 
         db.close()
     }
+
+    @Test
+    fun testGuido1959PinkBourbonLabelExtraction() {
+        val label = """
+            1959 PINK BOURBON
+            1 Kg
+            COLOMBIA
+            GRAPEFRUIT · RASPBERRY · CINNAMON
+            ROASTING PROFILE
+            OMNI
+            REGION
+            Pijao
+            PROCESSING
+            Washed
+            FARM
+            Finca Las Marias
+            VARIETAL
+            Pink Bourbon
+            ALTITUDE
+            2000 m
+            Pentru un gust echilibrat si arome intense, recomandam folosirea in primele doua luni de la prajire, cu o perioada de maturare de minim 10 zile. Termen de valabilitate: 6 luni de la data prajirii, inscriptionata pe ambalaj.
+        """.trimIndent()
+
+        val parsed = CoffeeLensParser.parse(label, listOf("Guido", "Dropshoot", "Mabo"))
+        assertEquals("Guido", parsed.roaster)
+        assertEquals("1959 PINK BOURBON", parsed.name)
+        assertEquals("Colombia", parsed.originCountry)
+        assertEquals("Pijao", parsed.originZone)
+        assertEquals("Finca Las Marias", parsed.farm)
+        assertEquals("Washed", parsed.process)
+        assertTrue(parsed.variety.contains("Pink Bourbon"))
+        assertEquals("GRAPEFRUIT · RASPBERRY · CINNAMON", parsed.notes)
+    }
 }
 
 

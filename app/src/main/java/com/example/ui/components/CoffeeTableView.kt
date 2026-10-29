@@ -88,7 +88,7 @@ fun CoffeeTableView(
                 TableHeaderCell("ROASTER", 140.dp)
                 TableHeaderCell("COFFEE", 150.dp)
                 TableHeaderCell("COUNTRY", 110.dp)
-                TableHeaderCell("ZONE / COUNTY", 130.dp)
+                TableHeaderCell("REGION", 130.dp)
                 TableHeaderCell("FARM", 130.dp)
                 TableHeaderCell("PROCESS", 110.dp)
                 TableHeaderCell("VARIETY", 120.dp)
@@ -143,11 +143,11 @@ fun CoffeeTableView(
                                 onValueChange = { onUpdateCoffeeField(c.id, "originCountry", it) }
                             )
                         }
-                        // Origin Zone
+                        // Region
                         Box(modifier = Modifier.width(130.dp).padding(horizontal = 4.dp)) {
                             EditableTextCell(
                                 value = c.displayZone,
-                                label = "Zone / County",
+                                label = "Region",
                                 onValueChange = { onUpdateCoffeeField(c.id, "originZone", it) }
                             )
                         }

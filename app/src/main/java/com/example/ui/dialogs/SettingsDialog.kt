@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Sync
@@ -45,6 +46,10 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,9 +91,12 @@ fun SettingsDialog(
     onSwitchStorageRequested: () -> Unit,
     onSignOutRequested: () -> Unit,
     onOpenExportImport: () -> Unit,
+    onOpenShareSync: () -> Unit = {},
+    onResetDatabase: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val scrollState = rememberScrollState()
+    var showResetConfirm by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -487,19 +495,111 @@ fun SettingsDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Section 5: Export / Import Quick Link
-                OutlinedButton(
-                    onClick = {
-                        onDismiss()
-                        onOpenExportImport()
-                    },
-                    modifier = Modifier.fillMaxWidth().testTag("btn_settings_export_import"),
-                    shape = RoundedCornerShape(8.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                // Section 5: Sync, Share & Data Portability
+                Text(
+                    text = "DATA & SHARING",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeePrimary,
+                    letterSpacing = 0.8.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(15.dp), tint = CoffeePrimary)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Export & Import Data (JSON / CSV)", color = CoffeeText, fontSize = 12.sp)
+                    OutlinedButton(
+                        onClick = {
+                            onDismiss()
+                            onOpenShareSync()
+                        },
+                        modifier = Modifier.weight(1f).testTag("btn_settings_share_sync"),
+                        shape = RoundedCornerShape(8.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                    ) {
+                        Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(15.dp), tint = CoffeePrimary)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Share & Sync", color = CoffeeText, fontSize = 12.sp)
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            onDismiss()
+                            onOpenExportImport()
+                        },
+                        modifier = Modifier.weight(1f).testTag("btn_settings_export_import"),
+                        shape = RoundedCornerShape(8.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                    ) {
+                        Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(15.dp), tint = CoffeePrimary)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Export / Import", color = CoffeeText, fontSize = 12.sp)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Section 6: Danger Zone - Reset / Delete Database
+                Text(
+                    text = "DANGER ZONE",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeeDanger,
+                    letterSpacing = 0.8.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+
+                if (showResetConfirm) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = CoffeeDanger.copy(alpha = 0.12f)),
+                        shape = RoundedCornerShape(10.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeDanger)
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                text = "⚠️ Are you sure you want to reset the database? All local coffees and custom roasters will be restored to seed defaults.",
+                                fontSize = 12.sp,
+                                color = CoffeeText,
+                                lineHeight = 16.sp
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        onResetDatabase()
+                                        showResetConfirm = false
+                                        onDismiss()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = CoffeeDanger),
+                                    modifier = Modifier.weight(1f).testTag("btn_confirm_reset_database")
+                                ) {
+                                    Text("Yes, Reset", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                                TextButton(
+                                    onClick = { showResetConfirm = false },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Cancel", color = CoffeeTextSecondary, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { showResetConfirm = true },
+                        modifier = Modifier.fillMaxWidth().testTag("btn_reset_database_settings"),
+                        shape = RoundedCornerShape(8.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeDanger.copy(alpha = 0.5f))
+                    ) {
+                        Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(15.dp), tint = CoffeeDanger)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Reset / Delete Database to Seed", color = CoffeeDanger, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))

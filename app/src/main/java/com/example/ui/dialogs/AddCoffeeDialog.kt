@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -25,6 +27,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -66,7 +69,8 @@ fun AddCoffeeDialog(
         variety: String,
         notes: String
     ) -> Unit,
-    onAddNewRoaster: (String) -> Unit
+    onAddNewRoaster: (String) -> Unit,
+    onOpenLens: (() -> Unit)? = null
 ) {
     var selectedRoaster by remember {
         mutableStateOf(
@@ -111,6 +115,33 @@ fun AddCoffeeDialog(
                     .fillMaxWidth()
                     .verticalScroll(scrollState)
             ) {
+                if (onOpenLens != null) {
+                    OutlinedButton(
+                        onClick = onOpenLens,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("btn_add_coffee_lens_scan"),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, CoffeePrimary)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CameraAlt,
+                            contentDescription = null,
+                            tint = CoffeePrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Scan Label with Lens (Auto-Fill)",
+                            color = CoffeePrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
                 Text(
                     text = "Fill in what you know now — grinder and brewing recipe details can be added once created.",
                     fontSize = 12.sp,
@@ -251,7 +282,7 @@ fun AddCoffeeDialog(
                     }
                     Column(modifier = Modifier.weight(1.2f)) {
                         Text(
-                            text = "ZONE / COUNTY",
+                            text = "REGION",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = CoffeeTextMuted,
@@ -261,7 +292,7 @@ fun AddCoffeeDialog(
                         OutlinedTextField(
                             value = originZone,
                             onValueChange = { originZone = it },
-                            placeholder = { Text("e.g. Sidamo", color = CoffeeTextMuted) },
+                            placeholder = { Text("e.g. Sidamo, Huila, Pijao", color = CoffeeTextMuted) },
                             modifier = Modifier.fillMaxWidth().testTag("input_origin_zone"),
                             singleLine = true,
                             colors = coffeeTextFieldColors()
