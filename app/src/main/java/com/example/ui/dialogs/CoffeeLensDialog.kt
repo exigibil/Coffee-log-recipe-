@@ -82,11 +82,14 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Delete
 import com.example.util.CameraHelper
 
+import com.example.data.local.entity.RoasterEntity
+
 enum class LensMode { ADD_NEW, UPDATE_EXISTING }
 
 @Composable
 fun CoffeeLensDialog(
     allCoffees: List<CoffeeWithRecipes> = emptyList(),
+    allRoasters: List<RoasterEntity> = emptyList(),
     onDismiss: () -> Unit,
     onSaveNew: (ParsedLensResult) -> Unit,
     onUpdateExisting: (coffeeId: String, result: ParsedLensResult) -> Unit = { _, res -> onSaveNew(res) },
@@ -113,8 +116,10 @@ fun CoffeeLensDialog(
     var rawTextA by remember { mutableStateOf("") }
     var rawTextB by remember { mutableStateOf("") }
 
-    val knownRoasterNames = remember(allCoffees) {
-        allCoffees.map { it.coffee.roaster }.filter { it.isNotBlank() }.distinct()
+    val knownRoasterNames = remember(allCoffees, allRoasters) {
+        val fromCoffees = allCoffees.map { it.coffee.roaster }.filter { it.isNotBlank() }
+        val fromEntities = allRoasters.map { it.name }.filter { it.isNotBlank() }
+        (fromCoffees + fromEntities).distinct()
     }
 
     fun runParse(text: String): ParsedLensResult {

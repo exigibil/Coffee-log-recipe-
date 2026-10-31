@@ -71,6 +71,7 @@ import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.data.local.entity.RoasterEntity
 import com.example.util.CameraHelper
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -124,6 +125,7 @@ data class BatchScannedItem(
 @Composable
 fun BatchLensDialog(
     allCoffees: List<CoffeeWithRecipes> = emptyList(),
+    allRoasters: List<RoasterEntity> = emptyList(),
     onDismiss: () -> Unit,
     onConfirmImport: (List<ParsedLensResult>) -> Unit
 ) {
@@ -131,8 +133,10 @@ fun BatchLensDialog(
     val scope = rememberCoroutineScope()
     val cameraHelper = remember { CameraHelper(context) }
 
-    val knownRoasters = remember(allCoffees) {
-        allCoffees.map { it.coffee.roaster }.filter { it.isNotBlank() }.distinct()
+    val knownRoasters = remember(allCoffees, allRoasters) {
+        val fromCoffees = allCoffees.map { it.coffee.roaster }.filter { it.isNotBlank() }
+        val fromEntities = allRoasters.map { it.name }.filter { it.isNotBlank() }
+        (fromCoffees + fromEntities).distinct()
     }
 
     val batchItems = remember { mutableStateListOf<BatchScannedItem>() }
@@ -140,7 +144,9 @@ fun BatchLensDialog(
     var scanProgress by remember { mutableFloatStateOf(0f) }
     var currentScanningIndex by remember { mutableIntStateOf(0) }
     var totalScanningCount by remember { mutableIntStateOf(0) }
+    var scanningStatusText by remember { mutableStateOf("Processing...") }
 
+    // Mode 1: Multiple photos (each containing a coffee label)
     val multiplePhotoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(20)
     ) { uris: List<Uri> ->
@@ -150,6 +156,7 @@ fun BatchLensDialog(
             isScanning = true
             totalScanningCount = uris.size
             currentScanningIndex = 0
+            scanningStatusText = "Scanning ${uris.size} photos..."
 
             for ((idx, uri) in uris.withIndex()) {
                 currentScanningIndex = idx + 1
@@ -178,7 +185,51 @@ fun BatchLensDialog(
             }
 
             isScanning = false
-            Toast.makeText(context, "Scanned ${batchItems.size} coffees from batch", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Scanned ${batchItems.size} coffees from photos", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Mode 2: Single photo containing multiple labels
+    val singlePhotoMultiLabelPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+
+        scope.launch {
+            isScanning = true
+            totalScanningCount = 1
+            currentScanningIndex = 1
+            scanProgress = 0.4f
+            scanningStatusText = "Scanning multi-label image..."
+
+            val recognized = cameraHelper.scanTextFromUriAwait(uri)
+            if (recognized.isNotBlank()) {
+                val parsedList = CoffeeLensParser.parseMultipleLabels(recognized, knownRoasters, allCoffees)
+                parsedList.forEach { parsed ->
+                    batchItems.add(
+                        BatchScannedItem(
+                            roaster = parsed.roaster.ifBlank { "Unlabeled" },
+                            name = parsed.name.ifBlank { "Scanned Coffee #${batchItems.size + 1}" },
+                            originCountry = parsed.originCountry,
+                            originZone = parsed.originZone,
+                            farm = parsed.farm,
+                            process = parsed.process.ifBlank { "Washed" },
+                            variety = parsed.variety,
+                            dose = parsed.dose.ifBlank { "18.2" },
+                            yieldMl = parsed.yieldMl.ifBlank { "40" },
+                            time = parsed.time.ifBlank { "28" },
+                            grindSetting = parsed.grindSetting.ifBlank { "1.2" },
+                            notes = parsed.notes
+                        )
+                    )
+                }
+                Toast.makeText(context, "Detected ${parsedList.size} labels from photo", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "No text recognized in image", Toast.LENGTH_SHORT).show()
+            }
+
+            scanProgress = 1f
+            isScanning = false
         }
     }
 
@@ -262,34 +313,59 @@ fun BatchLensDialog(
                     Spacer(modifier = Modifier.height(10.dp))
                 }
 
-                // Controls row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Button(
-                        onClick = {
-                            multiplePhotoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        enabled = !isScanning,
-                        colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
-                        modifier = Modifier.testTag("btn_batch_upload_photos")
+                // Dual Mode Controls row
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeeBackground)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (batchItems.isEmpty()) "Select Photos" else "+ Add Photos",
-                            color = CoffeeBackground,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
-                        )
-                    }
+                        Button(
+                            onClick = {
+                                multiplePhotoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            enabled = !isScanning,
+                            colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.testTag("btn_batch_upload_photos")
+                        ) {
+                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeeBackground)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Multiple Photos (1/bag)",
+                                color = CoffeeBackground,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
 
-                    if (batchItems.isNotEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = {
+                                singlePhotoMultiLabelPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            enabled = !isScanning,
+                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.testTag("btn_single_photo_multi_labels")
+                        ) {
+                            Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeePrimary)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "1 Photo (Many Bags)",
+                                color = CoffeePrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        if (batchItems.isNotEmpty()) {
                             TextButton(
                                 onClick = {
                                     val allSelected = batchItems.all { it.isSelected }

@@ -107,6 +107,7 @@ import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
 import com.example.ui.auth.AuthViewModel
 import com.example.ui.auth.StorageLocation
+import com.example.ui.dialogs.RoasterFilterDialog
 import com.example.ui.dialogs.SettingsDialog
 import com.example.ui.dialogs.StorageSettingsDialog
 import com.example.ui.theme.CoffeePrimary
@@ -158,8 +159,7 @@ fun CoffeeApp(
     val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
     val sortAscending by viewModel.sortAscending.collectAsStateWithLifecycle()
 
-    var roasterFilterDropdownExpanded by remember { mutableStateOf(false) }
-    var roasterFilterSearch by remember { mutableStateOf("") }
+    var isRoasterFilterDialogOpen by remember { mutableStateOf(false) }
     var sortDropdownExpanded by remember { mutableStateOf(false) }
 
     val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -207,9 +207,17 @@ fun CoffeeApp(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(id = R.drawable.coffee_logo),
+                            contentDescription = "Coffee Log Logo",
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "☕ Coffee Log",
-                            fontSize = 22.sp,
+                            text = "Coffee Log",
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                             color = CoffeeText
                         )
@@ -371,17 +379,7 @@ fun CoffeeApp(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Calculate complete list of distinct roasters from database and existing coffees
-                val distinctRoasterNames = remember(roasters, allCoffeesList) {
-                    val roasterEntityNames = roasters.map { it.name }
-                    val coffeeRoasters = allCoffeesList.map { it.coffee.roaster }.filter { it.isNotBlank() }
-                    val combined = (roasterEntityNames + coffeeRoasters).distinct()
-                    val unlabeled = combined.filter { it.equals("Unlabeled", ignoreCase = true) }
-                    val others = combined.filter { !it.equals("Unlabeled", ignoreCase = true) }.sortedWith(String.CASE_INSENSITIVE_ORDER)
-                    unlabeled + others
-                }
-
-                // Fitted Filter & View Mode Bar (scrollable horizontally so all buttons fit cleanly)
+                // Unified Action & View Mode Bar (scrollable horizontally so all controls fit cleanly without doubling)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -389,283 +387,185 @@ fun CoffeeApp(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Roaster Filter & Manage compound control near Sort
-                        Box {
-                            Row(
-                                modifier = Modifier
-                                    .background(
-                                        if (filterRoaster != "All") CoffeePrimary.copy(alpha = 0.15f) else CoffeeSurface,
-                                        RoundedCornerShape(8.dp)
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (filterRoaster != "All") CoffeePrimary else CoffeeBorder,
-                                        RoundedCornerShape(8.dp)
-                                    ),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .clickable { roasterFilterDropdownExpanded = true }
-                                        .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
-                                        .testTag("filter_roaster_dropdown"),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = if (filterRoaster == "All") "Roasters" else filterRoaster.take(10) + if (filterRoaster.length > 10) "…" else "",
-                                        fontSize = 12.sp,
-                                        color = if (filterRoaster == "All") CoffeeText else CoffeePrimary,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = CoffeeTextSecondary, modifier = Modifier.size(16.dp))
-                                }
+                    // 1. Add Coffee (Primary action)
+                    Button(
+                        onClick = { viewModel.isAddCoffeeOpen.value = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("btn_add_coffee")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeeBackground)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Add", color = CoffeeBackground, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
 
-                                Box(
-                                    modifier = Modifier
-                                        .width(1.dp)
-                                        .height(18.dp)
-                                        .background(CoffeeBorder)
-                                )
-
-                                IconButton(
-                                    onClick = { viewModel.isManageRoastersOpen.value = true },
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .testTag("btn_manage_roasters")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = "Add or Manage Roasters",
-                                        tint = CoffeePrimary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-
-                            DropdownMenu(
-                                expanded = roasterFilterDropdownExpanded,
-                                onDismissRequest = {
-                                    roasterFilterDropdownExpanded = false
-                                    roasterFilterSearch = ""
-                                },
-                                modifier = Modifier
-                                    .background(CoffeeSurface)
-                                    .heightIn(max = 380.dp)
-                            ) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Tune, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("+ Add / Manage Roasters", color = CoffeePrimary, fontWeight = FontWeight.Bold)
-                                        }
-                                    },
-                                    onClick = {
-                                        roasterFilterDropdownExpanded = false
-                                        roasterFilterSearch = ""
-                                        viewModel.isManageRoastersOpen.value = true
-                                    },
-                                    modifier = Modifier.testTag("menu_manage_roasters")
-                                )
-
-                                HorizontalDivider(color = CoffeeBorder)
-
-                                DropdownMenuItem(
-                                    text = { Text("All roasters (${allCoffeesList.size})", color = if (filterRoaster == "All") CoffeePrimary else CoffeeText) },
-                                    onClick = {
-                                        viewModel.setRoasterFilter("All")
-                                        roasterFilterDropdownExpanded = false
-                                        roasterFilterSearch = ""
-                                    }
-                                )
-
-                                if (distinctRoasterNames.size > 6) {
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                                            .fillMaxWidth()
-                                    ) {
-                                        OutlinedTextField(
-                                            value = roasterFilterSearch,
-                                            onValueChange = { roasterFilterSearch = it },
-                                            placeholder = { Text("Search roasters…", fontSize = 11.sp, color = CoffeeTextMuted) },
-                                            singleLine = true,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(44.dp),
-                                            textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
-                                            trailingIcon = {
-                                                if (roasterFilterSearch.isNotBlank()) {
-                                                    IconButton(onClick = { roasterFilterSearch = "" }, modifier = Modifier.size(20.dp)) {
-                                                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = CoffeeTextSecondary, modifier = Modifier.size(14.dp))
-                                                    }
-                                                }
-                                            },
-                                            colors = OutlinedTextFieldDefaults.colors(
-                                                focusedBorderColor = CoffeePrimary,
-                                                unfocusedBorderColor = CoffeeBorder,
-                                                focusedContainerColor = CoffeeBackground,
-                                                unfocusedContainerColor = CoffeeBackground,
-                                                cursorColor = CoffeePrimary
-                                            ),
-                                            shape = RoundedCornerShape(6.dp)
-                                        )
-                                    }
-                                }
-
-                                val visibleRoasters = remember(distinctRoasterNames, roasterFilterSearch) {
-                                    if (roasterFilterSearch.isBlank()) distinctRoasterNames
-                                    else distinctRoasterNames.filter { it.contains(roasterFilterSearch.trim(), ignoreCase = true) }
-                                }
-
-                                visibleRoasters.forEach { rName ->
-                                    val count = allCoffeesList.count { it.coffee.roaster == rName }
-                                    DropdownMenuItem(
-                                        text = { Text("$rName ($count)", color = if (filterRoaster == rName) CoffeePrimary else CoffeeText) },
-                                        onClick = {
-                                            viewModel.setRoasterFilter(rName)
-                                            roasterFilterDropdownExpanded = false
-                                            roasterFilterSearch = ""
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        // Sort Button & Dropdown
-                        Box {
-                            val isCustomSort = sortOption != CoffeeSortOption.ROASTER_DEFAULT
-                            Row(
-                                modifier = Modifier
-                                    .background(
-                                        if (isCustomSort) CoffeePrimary.copy(alpha = 0.15f) else CoffeeSurface,
-                                        RoundedCornerShape(8.dp)
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (isCustomSort) CoffeePrimary else CoffeeBorder,
-                                        RoundedCornerShape(8.dp)
-                                    )
-                                    .clickable { sortDropdownExpanded = true }
-                                    .padding(horizontal = 10.dp, vertical = 9.dp)
-                                    .testTag("btn_sort"),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Sort,
-                                    contentDescription = "Sort coffees",
-                                    tint = if (isCustomSort) CoffeePrimary else CoffeeTextSecondary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = if (isCustomSort) {
-                                        when (sortOption) {
-                                            CoffeeSortOption.ORIGIN_COUNTRY -> "Origin"
-                                            CoffeeSortOption.REGION -> "Region"
-                                            CoffeeSortOption.VARIETY -> "Variety"
-                                            CoffeeSortOption.PROCESS -> "Process"
-                                            else -> "Sort"
-                                        } + (if (sortAscending) " ↑" else " ↓")
-                                    } else "Sort",
-                                    fontSize = 12.sp,
-                                    color = if (isCustomSort) CoffeePrimary else CoffeeText,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = CoffeeTextSecondary, modifier = Modifier.size(16.dp))
-                            }
-
-                            DropdownMenu(
-                                expanded = sortDropdownExpanded,
-                                onDismissRequest = { sortDropdownExpanded = false },
-                                modifier = Modifier.background(CoffeeSurface)
-                            ) {
-                                // Reset to Roasters option
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.RestartAlt, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Reset to Roasters Sort", color = CoffeePrimary, fontWeight = FontWeight.Bold)
-                                        }
-                                    },
-                                    onClick = {
-                                        viewModel.resetSort()
-                                        sortDropdownExpanded = false
-                                    },
-                                    modifier = Modifier.testTag("sort_option_reset")
-                                )
-
-                                HorizontalDivider(color = CoffeeBorder)
-
-                                // Sort Options: Default (Roaster), Origin Country, Region, Variety, Process
-                                CoffeeSortOption.values().forEach { option ->
-                                    val isSelected = sortOption == option
-                                    DropdownMenuItem(
-                                        text = {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = when (option) {
-                                                        CoffeeSortOption.ROASTER_DEFAULT -> "Roaster (Default)"
-                                                        CoffeeSortOption.ORIGIN_COUNTRY -> "Origin Country"
-                                                        CoffeeSortOption.REGION -> "Region"
-                                                        CoffeeSortOption.VARIETY -> "Variety"
-                                                        CoffeeSortOption.PROCESS -> "Process"
-                                                    },
-                                                    color = if (isSelected) CoffeePrimary else CoffeeText,
-                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                                )
-                                                if (isSelected && option != CoffeeSortOption.ROASTER_DEFAULT) {
-                                                    Spacer(modifier = Modifier.width(12.dp))
-                                                    Text(
-                                                        text = if (sortAscending) "A → Z ↑" else "Z → A ↓",
-                                                        fontSize = 11.sp,
-                                                        color = CoffeePrimary,
-                                                        fontWeight = FontWeight.SemiBold
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        onClick = {
-                                            viewModel.setSortOption(option)
-                                            sortDropdownExpanded = false
-                                        },
-                                        modifier = Modifier.testTag("sort_option_${option.name.lowercase()}")
-                                    )
-                                }
-                            }
-                        }
-
-                        // Community Button - directly visible near Sort button
+                    // 2. Roaster Filter & Manage compound control near Sort
+                    Row(
+                        modifier = Modifier
+                            .background(
+                                if (filterRoaster != "All") CoffeePrimary.copy(alpha = 0.15f) else CoffeeSurface,
+                                RoundedCornerShape(8.dp)
+                            )
+                            .border(
+                                1.dp,
+                                if (filterRoaster != "All") CoffeePrimary else CoffeeBorder,
+                                RoundedCornerShape(8.dp)
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Row(
                             modifier = Modifier
-                                .background(CoffeeSurface, RoundedCornerShape(8.dp))
-                                .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
-                                .clickable { viewModel.isCommunityRecipesOpen.value = true }
-                                .padding(horizontal = 9.dp, vertical = 9.dp)
-                                .testTag("btn_community_near_sort"),
+                                .clickable {
+                                    viewModel.refreshRoasters()
+                                    isRoasterFilterDialogOpen = true
+                                }
+                                .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+                                .testTag("filter_roaster_dropdown"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Tune, contentDescription = null, tint = if (filterRoaster == "All") CoffeeTextSecondary else CoffeePrimary, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (filterRoaster == "All") "Roasters" else filterRoaster.take(10) + if (filterRoaster.length > 10) "…" else "",
+                                fontSize = 12.sp,
+                                color = if (filterRoaster == "All") CoffeeText else CoffeePrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = CoffeeTextSecondary, modifier = Modifier.size(16.dp))
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(18.dp)
+                                .background(CoffeeBorder)
+                        )
+
+                        IconButton(
+                            onClick = {
+                                viewModel.refreshRoasters()
+                                viewModel.isManageRoastersOpen.value = true
+                            },
+                            modifier = Modifier
+                                .size(34.dp)
+                                .testTag("btn_manage_roasters")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Add or Manage Roasters",
+                                tint = CoffeePrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    // 3. Sort Button & Dropdown
+                    Box {
+                        val isCustomSort = sortOption != CoffeeSortOption.ROASTER_DEFAULT
+                        Row(
+                            modifier = Modifier
+                                .background(
+                                    if (isCustomSort) CoffeePrimary.copy(alpha = 0.15f) else CoffeeSurface,
+                                    RoundedCornerShape(8.dp)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isCustomSort) CoffeePrimary else CoffeeBorder,
+                                    RoundedCornerShape(8.dp)
+                                )
+                                .clickable { sortDropdownExpanded = true }
+                                .padding(horizontal = 10.dp, vertical = 9.dp)
+                                .testTag("btn_sort"),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Groups,
-                                contentDescription = "Community Recipes",
-                                tint = CoffeePrimary,
+                                imageVector = Icons.Default.Sort,
+                                contentDescription = "Sort coffees",
+                                tint = if (isCustomSort) CoffeePrimary else CoffeeTextSecondary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Community",
+                                text = if (isCustomSort) {
+                                    when (sortOption) {
+                                        CoffeeSortOption.ORIGIN_COUNTRY -> "Origin"
+                                        CoffeeSortOption.REGION -> "Region"
+                                        CoffeeSortOption.VARIETY -> "Variety"
+                                        CoffeeSortOption.PROCESS -> "Process"
+                                        else -> "Sort"
+                                    } + (if (sortAscending) " ↑" else " ↓")
+                                } else "Sort",
                                 fontSize = 12.sp,
-                                color = CoffeePrimary,
-                                fontWeight = FontWeight.Bold
+                                color = if (isCustomSort) CoffeePrimary else CoffeeText,
+                                fontWeight = FontWeight.SemiBold
                             )
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = CoffeeTextSecondary, modifier = Modifier.size(16.dp))
                         }
 
-                    // View Mode Toggle (Cards ⇄ Table unified toggle button on the same button)
+                        DropdownMenu(
+                            expanded = sortDropdownExpanded,
+                            onDismissRequest = { sortDropdownExpanded = false },
+                            modifier = Modifier.background(CoffeeSurface)
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.RestartAlt, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Reset to Roasters Sort", color = CoffeePrimary, fontWeight = FontWeight.Bold)
+                                    }
+                                },
+                                onClick = {
+                                    viewModel.resetSort()
+                                    sortDropdownExpanded = false
+                                },
+                                modifier = Modifier.testTag("sort_option_reset")
+                            )
+
+                            HorizontalDivider(color = CoffeeBorder)
+
+                            CoffeeSortOption.values().forEach { option ->
+                                val isSelected = sortOption == option
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = when (option) {
+                                                    CoffeeSortOption.ROASTER_DEFAULT -> "Roaster (Default)"
+                                                    CoffeeSortOption.ORIGIN_COUNTRY -> "Origin Country"
+                                                    CoffeeSortOption.REGION -> "Region"
+                                                    CoffeeSortOption.VARIETY -> "Variety"
+                                                    CoffeeSortOption.PROCESS -> "Process"
+                                                },
+                                                color = if (isSelected) CoffeePrimary else CoffeeText,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                            if (isSelected && option != CoffeeSortOption.ROASTER_DEFAULT) {
+                                                Spacer(modifier = Modifier.width(12.dp))
+                                                Text(
+                                                    text = if (sortAscending) "A → Z ↑" else "Z → A ↓",
+                                                    fontSize = 11.sp,
+                                                    color = CoffeePrimary,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onClick = {
+                                        viewModel.setSortOption(option)
+                                        sortDropdownExpanded = false
+                                    },
+                                    modifier = Modifier.testTag("sort_option_${option.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+
+                    // 4. View Mode Toggle (Cards ⇄ Table unified toggle button on the same button)
                     val isTable = viewMode == ViewMode.TABLE
                     Row(
                         modifier = Modifier
@@ -700,49 +600,60 @@ fun CoffeeApp(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Action Toolbar Buttons
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Button(
-                        onClick = { viewModel.isAddCoffeeOpen.value = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.testTag("btn_add_coffee")
+                    // 5. Batch Scan Button
+                    Row(
+                        modifier = Modifier
+                            .background(CoffeeSurface, RoundedCornerShape(8.dp))
+                            .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+                            .clickable { viewModel.isBatchLensOpen.value = true }
+                            .padding(horizontal = 9.dp, vertical = 9.dp)
+                            .testTag("btn_batch_lens_toolbar"),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeeBackground)
+                        Icon(Icons.Default.Layers, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add Coffee", color = CoffeeBackground, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Batch", fontSize = 12.sp, color = CoffeeText, fontWeight = FontWeight.SemiBold)
                     }
 
-                    Button(
-                        onClick = { viewModel.isBatchLensOpen.value = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.testTag("btn_batch_lens_toolbar")
+                    // 6. Community Button
+                    Row(
+                        modifier = Modifier
+                            .background(CoffeeSurface, RoundedCornerShape(8.dp))
+                            .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+                            .clickable { viewModel.isCommunityRecipesOpen.value = true }
+                            .padding(horizontal = 9.dp, vertical = 9.dp)
+                            .testTag("btn_community_near_sort"),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeePrimary)
+                        Icon(
+                            imageVector = Icons.Default.Groups,
+                            contentDescription = "Community Recipes",
+                            tint = CoffeePrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Batch Scan", color = CoffeePrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(
+                            text = "Community",
+                            fontSize = 12.sp,
+                            color = CoffeePrimary,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
 
-                    Button(
-                        onClick = { viewModel.isSettingsOpen.value = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.testTag("btn_settings_toolbar")
+                    // 7. Settings Button
+                    Row(
+                        modifier = Modifier
+                            .background(CoffeeSurface, RoundedCornerShape(8.dp))
+                            .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+                            .clickable { viewModel.isSettingsOpen.value = true }
+                            .padding(horizontal = 9.dp, vertical = 9.dp)
+                            .testTag("btn_settings_toolbar"),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeePrimary)
+                        Icon(Icons.Default.Settings, contentDescription = null, tint = CoffeeTextSecondary, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Settings", color = CoffeeText, fontSize = 13.sp)
+                        Text("Settings", fontSize = 12.sp, color = CoffeeText, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -1022,9 +933,21 @@ fun CoffeeApp(
         )
     }
 
+    if (isRoasterFilterDialogOpen) {
+        RoasterFilterDialog(
+            selectedRoaster = filterRoaster,
+            allRoasters = roasters,
+            allCoffees = allCoffeesList,
+            onSelectRoaster = { viewModel.setRoasterFilter(it) },
+            onOpenManageRoasters = { viewModel.isManageRoastersOpen.value = true },
+            onDismiss = { isRoasterFilterDialogOpen = false }
+        )
+    }
+
     if (isLensOpen) {
         CoffeeLensDialog(
             allCoffees = allCoffeesList,
+            allRoasters = roasters,
             onDismiss = { viewModel.isLensOpen.value = false },
             onOpenBatchScan = {
                 viewModel.isLensOpen.value = false
@@ -1042,6 +965,7 @@ fun CoffeeApp(
     if (isBatchLensOpen) {
         BatchLensDialog(
             allCoffees = allCoffeesList,
+            allRoasters = roasters,
             onDismiss = { viewModel.isBatchLensOpen.value = false },
             onConfirmImport = { items ->
                 viewModel.batchImportCoffees(items)

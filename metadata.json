@@ -1,6 +1,6 @@
 {
   "name": "Coffee Log",
-  "description": "Secure, responsive cross-platform app with offline SQLite storage and seamless cloud synchronization for all your devices.",
+  "description": "Specialty coffee bean and brew log tracker with Coffee Lens smart OCR and dual batch upload.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

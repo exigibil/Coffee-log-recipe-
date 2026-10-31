@@ -61,7 +61,13 @@ fun ManageRoastersDialog(
     var newRoasterName by remember { mutableStateOf("") }
     var renamingRoaster by remember { mutableStateOf<String?>(null) }
     var renameInput by remember { mutableStateOf("") }
+    var roasterSearch by remember { mutableStateOf("") }
     var confirmDeleteRoaster by remember { mutableStateOf<String?>(null) }
+
+    val filteredRoasters = remember(roasters, roasterSearch) {
+        if (roasterSearch.isBlank()) roasters
+        else roasters.filter { it.name.contains(roasterSearch.trim(), ignoreCase = true) }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -83,14 +89,39 @@ fun ManageRoastersDialog(
                     lineHeight = 16.sp
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // FIXED SEARCH BAR ON TOP
+                OutlinedTextField(
+                    value = roasterSearch,
+                    onValueChange = { roasterSearch = it },
+                    placeholder = { Text("Filter roasters list…", fontSize = 12.sp, color = CoffeeTextMuted) },
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(androidx.compose.material.icons.Icons.Default.Close, contentDescription = null, tint = CoffeeTextSecondary, modifier = Modifier.size(0.dp)) // spacer placeholder
+                    },
+                    trailingIcon = {
+                        if (roasterSearch.isNotBlank()) {
+                            IconButton(onClick = { roasterSearch = "" }, modifier = Modifier.size(20.dp)) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear", tint = CoffeeTextSecondary, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .testTag("manage_roasters_search_bar"),
+                    colors = coffeeTextFieldColors()
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(280.dp)
+                        .height(260.dp)
                 ) {
-                    items(roasters, key = { it.name }) { roaster ->
+                    items(filteredRoasters, key = { it.name }) { roaster ->
                         val count = coffees.count { it.coffee.roaster == roaster.name }
                         val isRenaming = renamingRoaster == roaster.name
 
