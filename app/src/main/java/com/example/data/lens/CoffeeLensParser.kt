@@ -1,7 +1,9 @@
 package com.example.data.lens
 
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.data.origin.CoffeeCountries
 import com.example.data.variety.CoffeeVarietyManager
+import com.example.util.SearchUtils
 
 data class ParsedLensResult(
     val rawText: String = "",
@@ -28,49 +30,50 @@ data class ParsedLensResult(
 object CoffeeLensParser {
 
     private val KNOWN_ROASTERS = listOf(
-        "Dropshoot", "Guido", "Mabo", "Corretto", "Manhattan", "Nomonym", "Sloane", "Pressco",
-        "Olivo Coffee Culture", "Arusha", "Suno", "Kintsu", "Maison du caffee", "Meron", "Unlabeled"
+        "Morra Origini", "Morra", "Dropshoot", "Guido", "Mabo", "Corretto", "Manhattan",
+        "Nomonym", "Sloane", "Pressco", "Olivo Coffee Culture", "Arusha", "Suno",
+        "Kintsu", "Maison du caffee", "Meron", "Unlabeled"
     )
 
+    // Compound & multi-word processes listed first so they are never truncated to single words
     private val KNOWN_PROCESSES = listOf(
         "Thermal Fermentation", "Extended Fermentation", "Thermal Shock", "Super Natural",
-        "Anaerobic Natural", "Heirloom Natural", "Anaerobic Washed", "Double Fermentation",
+        "Natural Anaerobic", "Anaerobic Natural", "Washed Anaerobic", "Anaerobic Washed",
+        "Double Fermentation", "Lactic Fermentation", "Koji Fermentation", "Cold Fermentation",
+        "Carbonic Maceration", "Honey Anaerobic", "Anaerobic Honey", "Heirloom Natural",
+        "Double Washed", "Triple Washed", "Fully Washed", "White Honey", "Yellow Honey",
+        "Red Honey", "Black Honey", "Natural Maceration",
         "Washed", "Natural", "Honey", "Anaerobic", "Dry", "Experimental"
     )
 
-    private val KNOWN_ORIGINS = listOf(
-        "Kenya", "Costa Rica", "Ethiopia", "Colombia", "Columbia", "Peru", "Guatemala",
-        "Burundi", "Panama", "El Salvador", "Indonesia", "Tanzania", "Mexico", "Honduras",
-        "Rwanda", "Uganda", "Papua New Guinea", "Brazil", "Yemen", "Ecuador"
-    )
-
-    // Comprehensive coffee flavor wheel sensory vocabulary:
-    // Fruits, Candies, Plants, Aromatic plants, Florals, Herbs, Sweet/Spices
+    // Comprehensive coffee flavor wheel sensory vocabulary (English & Romanian)
     private val SENSORY_FLAVOR_WORDS = listOf(
         // Fruits
-        "papaya", "passion fruit", "passionfruit", "grapefruit", "mango", "pineapple",
-        "blackberry", "blackberries", "blueberry", "blueberries", "raspberry", "raspberries",
-        "strawberry", "strawberries", "cherry", "cherries", "black cherry", "sour cherry",
-        "peach", "peaches", "apricot", "plum", "apple", "green apple", "red apple",
-        "pear", "orange", "blood orange", "lemon", "lime", "citrus", "mandarin",
-        "tangerine", "clementine", "bergamot", "grape", "red grape", "white grape",
-        "melon", "watermelon", "cantaloupe", "blackcurrant", "redcurrant", "currant",
-        "fig", "date", "dates", "pomegranate", "kiwi", "banana", "guava", "lychee",
-        "coconut", "cranberry", "rhubarb",
+        "papaya", "passion fruit", "passionfruit", "grapefruit", "mango", "pineapple", "ananas",
+        "blackberry", "blackberries", "blueberry", "blueberries", "afine", "raspberry", "raspberries", "zmeura",
+        "strawberry", "strawberries", "capsuni", "cherry", "cherries", "cirese", "sour cherry", "visine",
+        "peach", "peaches", "piersica", "piersici", "apricot", "caisa", "caise", "plum", "prune",
+        "apple", "mar", "mere", "green apple", "red apple", "pear", "para", "pere",
+        "orange", "portocala", "portocale", "blood orange", "lemon", "lamaie", "citrus", "citrice",
+        "mandarin", "mandarine", "tangerine", "clementine", "bergamot", "bergamota",
+        "grape", "struguri", "red grape", "white grape", "melon", "pepene", "watermelon", "cantaloupe",
+        "blackcurrant", "redcurrant", "currant", "coacaze", "fig", "smochine", "date", "dates", "curmale",
+        "pomegranate", "rodie", "kiwi", "banana", "guava", "lychee", "coconut", "cocos", "cranberry", "rhubarb",
         // Candies / Sweets / Confectionery
-        "candy", "candies", "caramel", "toffee", "brown sugar", "molasses", "honey",
-        "milk chocolate", "dark chocolate", "chocolate", "cacao", "cacao nibs", "cocoa",
-        "fudge", "praline", "marshmallow", "nougat", "marzipan", "butterscotch",
-        "vanilla", "cotton candy", "panela", "syrup", "maple syrup", "cane sugar",
+        "candy", "candies", "caramel", "toffee", "brown sugar", "molasses", "melasa", "honey", "miere",
+        "milk chocolate", "dark chocolate", "ciocolata", "chocolate", "cacao", "cacao nibs", "cocoa",
+        "fudge", "praline", "praline", "marshmallow", "nougat", "nuga", "marzipan", "butterscotch",
+        "vanilla", "vanilie", "cotton candy", "panela", "syrup", "sirop", "maple syrup", "cane sugar",
         // Plants / Florals / Herbs / Aromatics
-        "jasmine", "floral", "flowers", "white flowers", "blossom", "orange blossom",
-        "lavender", "rose", "chamomile", "hibiscus", "violet", "tea", "black tea",
-        "green tea", "earl grey", "mint", "peppermint", "eucalyptus", "basil",
-        "lemongrass", "rosemary", "thyme", "aromatic", "herbal", "pine", "cedar",
-        "tobacco", "hops", "coriander",
+        "jasmine", "iasomie", "floral", "florale", "flori", "flowers", "white flowers", "blossom",
+        "lavender", "levanțica", "rose", "trandafir", "chamomile", "musetel", "hibiscus", "violet", "violete",
+        "tea", "ceai", "black tea", "green tea", "earl grey", "mint", "menta", "peppermint", "eucalyptus",
+        "basil", "busuioc", "lemongrass", "rosemary", "rozmarin", "thyme", "cimbru", "aromatic", "herbal",
+        "pine", "cedar", "tobacco", "tutun", "hops", "coriander",
         // Spices & Nuts
-        "cardamom", "cinnamon", "clove", "nutmeg", "anise", "star anise", "ginger",
-        "almond", "hazelnut", "walnut", "pecan", "cashew", "nutty", "pistachio"
+        "cardamom", "cinnamon", "scortisoara", "clove", "cuisoare", "nutmeg", "nucsoara", "anise", "anason",
+        "star anise", "ginger", "ghimbir", "almond", "migdale", "hazelnut", "alune", "walnut", "nuci",
+        "pecan", "cashew", "nutty", "pistachio", "fistic"
     )
 
     /**
@@ -92,36 +95,43 @@ object CoffeeLensParser {
         var detectedRoaster = ""
         val allRoasterCandidates = (knownRoasters + KNOWN_ROASTERS).distinct().filter { it.isNotBlank() && it != "Unlabeled" }
 
-        // 1a. Explicit check against all known roasters
-        for (r in allRoasterCandidates) {
-            if (fullText.contains(r, ignoreCase = true)) {
-                detectedRoaster = r
-                break
-            }
+        // 1a. Explicit signature checks for known specialty roasters
+        val lowerFull = fullText.lowercase()
+        val morraRegex = Regex("""(?i)\bmorra(?:\s*origin[i8l1]?)?\b""")
+        if (morraRegex.containsMatchIn(fullText) ||
+            lowerFull.contains("cafeo.ro") ||
+            lowerFull.contains("cafeo direct") ||
+            lowerFull.contains("celebrating good taste")
+        ) {
+            detectedRoaster = "Morra Origini"
+        } else if (lowerFull.contains("guido") ||
+            lowerFull.contains("recomandam folosirea in primele") ||
+            lowerFull.contains("recomandăm folosirea în primele") ||
+            lowerFull.contains("primele doua luni de la prajire") ||
+            lowerFull.contains("primele două luni de la prăjire") ||
+            lowerFull.contains("perioada de maturare") ||
+            lowerFull.contains("termen de valabilitate: 6 luni") ||
+            lowerFull.contains("termen de valabilitate") ||
+            lowerFull.contains("regiune / region") ||
+            lowerFull.contains("region / regiune") ||
+            lowerFull.contains("grower / cultivator") ||
+            lowerFull.contains("profil prajire") ||
+            lowerFull.contains("profil prăjire")
+        ) {
+            detectedRoaster = allRoasterCandidates.find { it.equals("Guido", ignoreCase = true) } ?: "Guido"
+        } else if (lowerFull.contains("first drop") || lowerFull.contains("dropshoot")) {
+            detectedRoaster = allRoasterCandidates.find { it.equals("Dropshoot", ignoreCase = true) } ?: "Dropshoot"
+        } else if (lowerFull.contains("mabo") || lowerFull.contains("bogdan georgescu")) {
+            detectedRoaster = allRoasterCandidates.find { it.equals("Mabo", ignoreCase = true) } ?: "Mabo"
         }
 
-        // 1b. Check Romanian specialty coffee packaging signatures (especially Guido and Dropshoot)
+        // 1b. Check all other roaster candidates
         if (detectedRoaster.isEmpty()) {
-            val lowerFull = fullText.lowercase()
-            if (lowerFull.contains("guido") ||
-                lowerFull.contains("recomandam folosirea in primele") ||
-                lowerFull.contains("recomandăm folosirea în primele") ||
-                lowerFull.contains("primele doua luni de la prajire") ||
-                lowerFull.contains("primele două luni de la prăjire") ||
-                lowerFull.contains("perioada de maturare") ||
-                lowerFull.contains("termen de valabilitate: 6 luni") ||
-                lowerFull.contains("termen de valabilitate") ||
-                lowerFull.contains("regiune / region") ||
-                lowerFull.contains("region / regiune") ||
-                lowerFull.contains("grower / cultivator") ||
-                lowerFull.contains("profil prajire") ||
-                lowerFull.contains("profil prăjire")
-            ) {
-                detectedRoaster = allRoasterCandidates.find { it.equals("Guido", ignoreCase = true) } ?: "Guido"
-            } else if (lowerFull.contains("first drop") || lowerFull.contains("dropshoot")) {
-                detectedRoaster = allRoasterCandidates.find { it.equals("Dropshoot", ignoreCase = true) } ?: "Dropshoot"
-            } else if (lowerFull.contains("mabo") || lowerFull.contains("bogdan georgescu")) {
-                detectedRoaster = allRoasterCandidates.find { it.equals("Mabo", ignoreCase = true) } ?: "Mabo"
+            for (r in allRoasterCandidates) {
+                if (fullText.contains(r, ignoreCase = true)) {
+                    detectedRoaster = r
+                    break
+                }
             }
         }
 
@@ -144,30 +154,44 @@ object CoffeeLensParser {
             }
         }
 
-        // 2. Process detection (Check known keywords or table header)
+        // 2. Process detection (Check headers and compound processes first to avoid truncating "Double Washed" or "Natural Anaerobic")
         var detectedProcess = ""
-        for (p in KNOWN_PROCESSES) {
-            if (fullText.contains(p, ignoreCase = true)) {
-                detectedProcess = p
-                break
+
+        // 2a. Check explicit process header line first (e.g. "Procesare: Natural", "Process: Double Washed")
+        for (i in lines.indices) {
+            val l = lines[i].lowercase()
+            val isProcessHeader = l == "processing" || l == "process" || l == "procesare" ||
+                l.contains("process / procesare") || l.contains("processing / procesare") ||
+                l.startsWith("processing:") || l.startsWith("process:") || l.startsWith("procesare:")
+
+            if (isProcessHeader) {
+                val afterColon = lines[i].replace(Regex("""(?i)^(?:process(?:ing)?|procesare)(?:\s*/\s*procesare)?\s*[:=-]\s*"""), "").trim()
+                val candidateVal = if (afterColon.isNotBlank() &&
+                    !afterColon.equals("processing", ignoreCase = true) &&
+                    !afterColon.equals("process", ignoreCase = true) &&
+                    !afterColon.equals("procesare", ignoreCase = true)
+                ) {
+                    afterColon
+                } else if (i + 1 < lines.size) {
+                    lines[i + 1].trim()
+                } else ""
+
+                if (candidateVal.isNotBlank()) {
+                    // Match against known processes prioritizing multi-word
+                    val matchedProcess = KNOWN_PROCESSES.firstOrNull { candidateVal.contains(it, ignoreCase = true) }
+                    detectedProcess = matchedProcess ?: candidateVal
+                    break
+                }
             }
         }
-        if (detectedProcess.isEmpty()) {
-            for (i in lines.indices) {
-                val l = lines[i].lowercase()
-                val isProcessHeader = l == "processing" || l == "process" || l == "procesare" ||
-                    l.contains("process / procesare") || l.contains("processing / procesare") ||
-                    l.startsWith("processing:") || l.startsWith("process:") || l.startsWith("procesare:")
 
-                if (isProcessHeader) {
-                    val afterColon = lines[i].replace(Regex("""(?i)^(?:process(?:ing)?|procesare)(?:\s*/\s*procesare)?\s*[:=-]\s*"""), "").trim()
-                    if (afterColon.isNotBlank() && !afterColon.equals("processing", ignoreCase = true) && !afterColon.equals("process", ignoreCase = true) && !afterColon.equals("procesare", ignoreCase = true)) {
-                        detectedProcess = afterColon
-                        break
-                    } else if (i + 1 < lines.size) {
-                        detectedProcess = lines[i + 1].trim()
-                        break
-                    }
+        // 2b. If not detected via header, search text for known processes (longest compound first)
+        if (detectedProcess.isEmpty()) {
+            for (p in KNOWN_PROCESSES) {
+                val pattern = Regex("""(?i)\b${Regex.escape(p)}\b""")
+                if (pattern.containsMatchIn(fullText)) {
+                    detectedProcess = p
+                    break
                 }
             }
         }
@@ -199,76 +223,89 @@ object CoffeeLensParser {
             }
         }
 
-        // 4. Origin Country & Region detection
+        // 4. Origin Country & Region detection (Integrated with CoffeeCountries database)
         var detectedCountry = ""
         var detectedRegion = ""
 
-        for (o in KNOWN_ORIGINS) {
-            val idx = fullText.indexOf(o, ignoreCase = true)
-            if (idx >= 0) {
-                detectedCountry = o.replace("Columbia", "Colombia", ignoreCase = true)
-                val originLine = lines.firstOrNull { it.contains(o, ignoreCase = true) } ?: o
-                val cleanedOrigin = originLine.replace("Columbia", "Colombia", ignoreCase = true)
-                detectedRegion = com.example.data.local.entity.extractZone(cleanedOrigin)
-                break
+        // 4a. Check explicit Origin header lines: "Origine: Sidamo, Ethiopia", "Origin: Ethiopia, Sidamo"
+        val originHeaderRegex = Regex("""(?i)^(?:origine|origin|tara de origine|country of origin)(?:\s*/\s*(?:origine|origin))?\s*[:=-]?\s*(.*)""")
+        for (i in lines.indices) {
+            val line = lines[i].trim()
+            val match = originHeaderRegex.find(line)
+            if (match != null) {
+                var value = match.groupValues[1].trim()
+                if (value.isBlank() && i + 1 < lines.size) {
+                    val nextLine = lines[i + 1].trim()
+                    if (!nextLine.contains(":") && !nextLine.lowercase().startsWith("altitudine")) {
+                        value = nextLine
+                    }
+                }
+
+                if (value.isNotBlank()) {
+                    // Check if value has comma, dash, or bullet: e.g. "Sidamo, Ethiopia" or "Ethiopia, Sidamo"
+                    val parts = value.split(Regex("""[,·\-]""")).map { it.trim() }.filter { it.isNotEmpty() }
+                    if (parts.size >= 2) {
+                        val c0 = CoffeeCountries.findCountry(parts[0])
+                        val c1 = CoffeeCountries.findCountry(parts[1])
+                        if (c1 != null) {
+                            detectedCountry = c1.canonicalName
+                            detectedRegion = parts[0]
+                            break
+                        } else if (c0 != null) {
+                            detectedCountry = c0.canonicalName
+                            detectedRegion = parts[1]
+                            break
+                        }
+                    } else if (parts.size == 1) {
+                        val c = CoffeeCountries.findCountry(parts[0])
+                        if (c != null) {
+                            detectedCountry = c.canonicalName
+                        } else {
+                            detectedRegion = parts[0]
+                        }
+                    }
+                }
             }
         }
 
-        // Region headers: support bilingual headers like "REGION / REGIUNE", "ZONE / ZONA", etc.
-        val regionHeaderRegex = Regex("""(?i)^(?:region|zone|county|regiune|zona)(?:\s*/\s*(?:regiune|region|zona|county))?""")
-        for (i in lines.indices) {
-            val line = lines[i].trim()
-            val prefixMatch = Regex("""(?i)^(?:region|zone|county|regiune|zona)(?:\s*/\s*(?:regiune|region|zona|county))?\s*[:=-]?\s+(.+)""").find(line)
-            if (prefixMatch != null) {
-                val value = prefixMatch.groupValues[1].trim()
-                if (value.isNotBlank() && !regionHeaderRegex.matches(value)) {
-                    detectedRegion = value
-                    break
-                }
-            }
-
-            val cleanedHeader = line.replace(Regex("""[:=-]"""), "").trim().lowercase()
-            if (cleanedHeader == "region" || cleanedHeader == "regiune" || cleanedHeader == "region / regiune" ||
-                cleanedHeader == "regiune / region" || cleanedHeader == "zone" || cleanedHeader == "zona" ||
-                cleanedHeader == "county") {
-                if (i + 1 < lines.size) {
-                    val nextLine = lines[i + 1].trim()
-                    val nextLower = nextLine.lowercase()
-                    if (nextLine.isNotBlank() &&
-                        !nextLower.contains("processing") &&
-                        !nextLower.contains("procesare") &&
-                        !nextLower.contains("varietal") &&
-                        !nextLower.contains("varietate") &&
-                        !nextLower.contains("farm") &&
-                        !nextLower.contains("grower") &&
-                        !nextLower.contains("cultivator") &&
-                        !nextLower.contains("altitude") &&
-                        !nextLower.contains("roasting") &&
-                        !nextLower.contains("profil")
-                    ) {
-                        detectedRegion = nextLine
+        // 4b. Explicit Region header line: "Region: Sidamo", "Regiune: West Valley", "Zone / Zona: Guji"
+        if (detectedRegion.isBlank()) {
+            val regionHeaderPrefixRegex = Regex("""(?i)^(?:region|zone|county|regiune|zona)(?:\s*/\s*(?:regiune|region|zona|county))?\s*[:=-]?\s*(.*)""")
+            for (i in lines.indices) {
+                val line = lines[i].trim()
+                val match = regionHeaderPrefixRegex.find(line)
+                if (match != null) {
+                    var value = match.groupValues[1].trim()
+                    if (value.isBlank() && i + 1 < lines.size) {
+                        val nextLine = lines[i + 1].trim()
+                        if (!nextLine.contains(":") && !nextLine.lowercase().startsWith("altitud")) {
+                            value = nextLine
+                        }
+                    }
+                    if (value.isNotBlank()) {
+                        detectedRegion = value
                         break
                     }
                 }
             }
         }
 
-        // Common region fallbacks by known coffee origins
+        // 4c. Match famous regions against our CoffeeCountries database if region is still blank
         if (detectedRegion.isBlank()) {
-            val knownSubRegions = listOf(
-                "Sidama, Aroresa", "Sidama", "Aroresa", "Yirgacheffe", "Guji", "Kochere", "Bensa", "Jimma", "Limu", // Ethiopia
-                "Nyeri", "Kirinyaga", "Kiambu", "Embu", "Murang'a", // Kenya
-                "Huila", "Pijao", "Antioquia", "Cauca", "Tolima", "Nariño", "Quindio", "Santander", // Colombia
-                "Tarrazu", "Central Valley", "West Valley", // Costa Rica
-                "Boquete", "Volcan", "Renacimiento", // Panama
-                "Antigua", "Huehuetenango", "Coban", "Atitlan", // Guatemala
-                "Cerrado Mineiro", "Sul de Minas", "Mogiana", "Espirito Santo" // Brazil
-            )
-            for (sub in knownSubRegions) {
-                if (fullText.contains(sub, ignoreCase = true)) {
-                    detectedRegion = sub
-                    break
+            val matchedReg = CoffeeCountries.matchRegionInText(fullText)
+            if (matchedReg != null) {
+                detectedRegion = matchedReg.first
+                if (detectedCountry.isBlank()) {
+                    detectedCountry = matchedReg.second.canonicalName
                 }
+            }
+        }
+
+        // 4d. Match country if still not detected
+        if (detectedCountry.isBlank()) {
+            val matchedC = CoffeeCountries.matchCountryInText(fullText)
+            if (matchedC != null) {
+                detectedCountry = matchedC.first.canonicalName
             }
         }
 
@@ -276,7 +313,7 @@ object CoffeeLensParser {
             "$detectedCountry · $detectedRegion"
         } else detectedCountry.ifBlank { detectedRegion }
 
-        // 4b. Farm / Estate / Producer / Grower detection
+        // 4e. Farm / Estate / Producer / Grower detection
         var detectedFarm = ""
         val farmHeaders = listOf("farm", "estate", "fazenda", "hacienda", "producer", "producator", "finca", "grower", "cultivator", "ferma")
 
@@ -284,7 +321,6 @@ object CoffeeLensParser {
             val line = lines[i].trim()
             val lower = line.lowercase()
 
-            // Check A: Prefix match (e.g. "GROWER / CULTIVATOR Smallholder Farmers" or "FARM: Finca Las Marias")
             val prefixMatch = Regex("""(?i)^(?:grower|cultivator|farm|estate|producer|producator|finca|fazenda|hacienda|ferma)(?:\s*/\s*(?:cultivator|grower|estate|producer|producator|ferma))?\s*[:=-]?\s+(.+)""").find(line)
             if (prefixMatch != null) {
                 val value = prefixMatch.groupValues[1].trim()
@@ -294,7 +330,6 @@ object CoffeeLensParser {
                 }
             }
 
-            // Check B: Table header on its own line (e.g. "GROWER / CULTIVATOR\nSmallholder Farmers")
             val cleanedHeader = line.replace(Regex("""[:=-]"""), "").trim().lowercase()
             val matchesFarmHeader = farmHeaders.any { cleanedHeader == it } ||
                 cleanedHeader == "grower / cultivator" || cleanedHeader == "cultivator / grower" ||
@@ -324,7 +359,6 @@ object CoffeeLensParser {
                 }
             }
 
-            // Check C: Direct farm line with prefix word (e.g. "Finca Las Marias", "Hacienda La Esmeralda", "Smallholder Farmers")
             if ((lower.startsWith("finca ") || lower.startsWith("hacienda ") || lower.startsWith("fazenda ") ||
                 lower.startsWith("smallholder ") || lower.contains("cooperative") || lower.contains("co-operative") ||
                 (lower.contains(" estate") && !lower.contains("real estate"))) &&
@@ -336,7 +370,6 @@ object CoffeeLensParser {
             }
         }
 
-        // Sanity check: never output generic header words as farm name
         if (farmHeaders.any { detectedFarm.equals(it, ignoreCase = true) } ||
             detectedFarm.equals("grower / cultivator", ignoreCase = true) ||
             detectedFarm.equals("cultivator", ignoreCase = true)) {
@@ -365,9 +398,9 @@ object CoffeeLensParser {
         var detectedTime = ""
         var detectedGrind = ""
 
-        // 6a. First check for handwritten slash-delimited recipe pattern:
-        // e.g. "18.2 / 6.8 / 40ml / 30sec" or "18.2/6.8/40/30" or "18.2 / 6.8 / 40ml / 30s"
-        val slashRecipeRegex = Regex("""(?i)(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*/\s*(\d{1,2}(?:\.\d{1,2})?)\s*/\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*/\s*(\d{1,3})\s*(?:s|sec|seconds)?""")
+        // 6a. Handwritten slash-delimited recipe pattern:
+        // e.g. "18.2 / 4.3 / 40ml / 32 sec", "18.2/4.3/40ml/ 32 sec"
+        val slashRecipeRegex = Regex("""(?i)(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*/\s*(\d{1,2}(?:\.\d{1,2})?)\s*/\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?(?:\s*/\s*|\s+)(\d{1,3})\s*(?:s|sec|seconds)?""")
         val slashMatch = slashRecipeRegex.find(fullText)
         if (slashMatch != null) {
             val d = slashMatch.groupValues[1].toDoubleOrNull()
@@ -459,10 +492,10 @@ object CoffeeLensParser {
             }
         }
 
-        // 7. Tasting notes extraction (Covering fruits, candies, plants, aromatic plants)
+        // 7. Tasting notes extraction (Covering English and Romanian)
         var detectedNotes = ""
 
-        // Check A: Bullet-separated flavor line (e.g. "PAPAYA • PASSION FRUIT • GRAPEFRUIT" or "·" or ",")
+        // Check A: Bullet-separated flavor line (e.g. "PAPAYA • PASSION FRUIT • GRAPEFRUIT")
         val bulletNotesLine = lines.firstOrNull { line ->
             val lower = line.lowercase()
             val hasBullet = line.contains("•") || line.contains("·") || line.contains(" - ") ||
@@ -479,12 +512,17 @@ object CoffeeLensParser {
         if (bulletNotesLine != null) {
             detectedNotes = bulletNotesLine.trim()
         } else {
-            // Check B: Explicit "notes:" / "tastes:" prefix line
+            // Check B: Explicit "notes:" / "note:" prefix line (e.g. "Note: citrice și ananas")
             val notesPrefixLine = lines.firstOrNull {
-                it.contains(Regex("""(?i)^(?:tasting\s+notes?|notes?|tastes?|arome?|gust)\s*[:=-]"""))
+                it.contains(Regex("""(?i)^(?:tasting\s+notes?|notes?|note|tastes?|arome?|gust)\s*[:=-]"""))
             }
             if (notesPrefixLine != null) {
-                detectedNotes = notesPrefixLine.replace(Regex("""(?i)^(?:tasting\s+notes?|notes?|tastes?|arome?|gust)\s*[:=-]\s*"""), "").trim()
+                val extracted = notesPrefixLine.replace(Regex("""(?i)^(?:tasting\s+notes?|notes?|note|tastes?|arome?|gust)\s*[:=-]\s*"""), "").trim()
+                // Replace Romanian "și" with comma for standard formatting
+                detectedNotes = extracted
+                    .replace(Regex("""\s+și\s+""", RegexOption.IGNORE_CASE), ", ")
+                    .replace(Regex("""\s+and\s+""", RegexOption.IGNORE_CASE), ", ")
+                    .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
             } else {
                 // Check C: Any line containing multiple sensory flavor words
                 val multiSensoryLine = lines.firstOrNull { line ->
@@ -508,25 +546,49 @@ object CoffeeLensParser {
         val candidateNameLines = lines.filter { line ->
             val cleaned = line.trim()
             val l = cleaned.lowercase()
+
+            // Disallow recipe slash lines like "sidamo 18.2/4.3/40ml/" or numbers with slashes
+            val isRecipeSlashLine = cleaned.contains(Regex("""\d+(?:\.\d+)?\s*/""")) ||
+                cleaned.contains(Regex("""/\s*\d+""")) ||
+                cleaned.contains(Regex("""\d+\s*(?:sec|seconds|s\b|g\b|ml\b)"""))
+
+            // Disallow packaging details, technical info, dates, and weights
+            val isTechnicalOrPackaging = l.contains("1000g") || l.contains("250g") || l.contains("500g") ||
+                l.contains("1000 g") || l.contains("250 g") || l.contains("500 g") ||
+                l.contains("1000ge") || l.contains("cantitate") || l.contains("netă") || l.contains("neta") ||
+                l.contains("cafeo") || l.contains("dorobantilor") || l.contains("timisoara") ||
+                l.contains("telefon") || l.contains("prajita") || l.contains("prăjită") ||
+                l.contains("ambalat") || l.contains("distribuita") || l.contains("distribuită") ||
+                l.contains("termen") || l.contains("valabilitate") || l.contains("data") ||
+                cleaned.matches(Regex(""".*\d{2}\.\d{2}\.\d{4}.*""")) || // roast dates like 18.09.2026
+                cleaned.matches(Regex(""".*\d{3,}\s*m\b.*""")) || // altitude like 1700 m
+                cleaned.matches(Regex(""".*\d{6,}.*""")) // barcode like 427614 000013
+
             cleaned.length in 3..55 &&
+            !isRecipeSlashLine &&
+            !isTechnicalOrPackaging &&
+            !l.startsWith("origine") && !l.startsWith("origin") &&
+            !l.contains("origine:") && !l.contains("origin:") &&
             (detectedRoaster.isEmpty() || !cleaned.equals(detectedRoaster, ignoreCase = true)) &&
             !allRoasterCandidates.any { cleaned.contains(it, ignoreCase = true) } &&
-            !l.startsWith("1 kg") && !l.startsWith("250 g") && !l.startsWith("500 g") &&
-            !l.startsWith("1kg") && !l.startsWith("250g") &&
             !l.contains("roasters") && !l.contains("roastery") &&
-            !l.contains("roasting profile") && !l.contains("profil prajire") &&
-            !l.equals("omni") && !l.equals("espresso") && !l.equals("filter") &&
+            !l.contains("roasting profile") && !l.contains("profil prajire") && !l.contains("tip de prajire") && !l.contains("tip de prăjire") &&
+            !l.equals("omni") && !l.equals("espresso") && !l.equals("filter") && !l.contains("medium roast") &&
             !l.contains("region") && !l.contains("regiune") && !l.contains("processing") && !l.contains("procesare") &&
             !l.contains("varietal") && !l.contains("varietate") && !l.contains("altitude") && !l.contains("altitudine") &&
+            !l.contains("thermal fermentation") && !l.contains("extended fermentation") &&
+            !l.contains("thermal shock") && !l.contains("double fermentation") &&
             !l.contains("finca") && !l.contains("farm") && !l.contains("grower") && !l.contains("cultivator") &&
-            !l.contains("notes") && !l.contains("grinder") &&
+            !l.contains("note") && !l.contains("notes") && !l.contains("tasting") && !l.contains("arome") && !l.contains("gust") &&
+            !l.contains("grinder") &&
             !l.contains("dose") && !l.contains("yield") &&
             !l.contains("grind") && !l.contains("time") &&
-            !l.contains("recomandam") && !l.contains("termen de") && !l.contains("valabilitate") &&
+            !l.contains("recomandam") &&
             !l.equals(detectedCountry, ignoreCase = true) &&
             !l.equals(detectedRegion, ignoreCase = true) &&
             !l.equals(detectedFarm, ignoreCase = true) &&
-            !l.equals(detectedNotes, ignoreCase = true)
+            !l.equals(detectedNotes, ignoreCase = true) &&
+            !(detectedNotes.isNotBlank() && l.contains(detectedNotes.lowercase()))
         }
 
         if (candidateNameLines.isNotEmpty()) {
@@ -538,6 +600,9 @@ object CoffeeLensParser {
                 !first.lowercase().contains("geisha") &&
                 !first.lowercase().contains("caturra") &&
                 !first.lowercase().contains("catuai") &&
+                candidateNameLines[1].split(" ").size <= 2 &&
+                !candidateNameLines[1].lowercase().contains("thermal") &&
+                !candidateNameLines[1].lowercase().contains("fermentation") &&
                 (candidateNameLines[1].lowercase().contains("bourbon") ||
                  candidateNameLines[1].lowercase().contains("geisha") ||
                  candidateNameLines[1].lowercase().contains("caturra") ||
@@ -547,6 +612,11 @@ object CoffeeLensParser {
             } else {
                 detectedName = first
             }
+        }
+
+        // CRITICAL RULE: If coffee doesn't have a distinct marketing name, fallback to Region or Country
+        if (detectedName.isBlank() || detectedName.equals(detectedCountry, ignoreCase = true)) {
+            detectedName = detectedRegion.ifBlank { detectedCountry }
         }
 
         // Final roaster match check against existing coffees if roaster was not explicitly identified
@@ -597,7 +667,6 @@ object CoffeeLensParser {
         val normalizedText = text.replace(Regex("""(?<=\d),(?=\d)"""), ".")
         val lines = normalizedText.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
-        // Try to identify multiple distinct label headers in the text
         val labelSplitIndices = mutableListOf<Int>()
         val allRoasters = (knownRoasters + KNOWN_ROASTERS).distinct().filter { it.isNotBlank() && it != "Unlabeled" }
 
@@ -606,11 +675,10 @@ object CoffeeLensParser {
             val lower = line.lowercase()
 
             val isRoasterStart = allRoasters.any { line.equals(it, ignoreCase = true) }
-            val isCountryStart = KNOWN_ORIGINS.any { line.equals(it, ignoreCase = true) }
+            val isCountryStart = CoffeeCountries.findCountry(line) != null
             val isRegionHeader = lower.startsWith("region / regiune") || lower.startsWith("region:")
 
             if ((isRoasterStart || isCountryStart || isRegionHeader) && i > 0) {
-                // Only consider as a split boundary if at least 4 lines have passed since the previous split
                 val lastSplit = labelSplitIndices.lastOrNull() ?: 0
                 if (i - lastSplit >= 4) {
                     labelSplitIndices.add(i)
@@ -619,7 +687,6 @@ object CoffeeLensParser {
         }
 
         if (labelSplitIndices.isEmpty()) {
-            // Single label detected in the photo
             return listOf(parse(text, knownRoasters, existingCoffees))
         }
 

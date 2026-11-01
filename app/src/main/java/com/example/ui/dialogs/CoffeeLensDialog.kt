@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -106,7 +107,7 @@ fun CoffeeLensDialog(
 
     var lensMode by remember { mutableStateOf(LensMode.ADD_NEW) }
     var selectedCoffeeId by remember { mutableStateOf<String?>(null) }
-    var coffeeDropdownExpanded by remember { mutableStateOf(false) }
+    var isSelectCoffeePickerOpen by remember { mutableStateOf(false) }
 
     var rawText by remember { mutableStateOf("") }
     var parsedResult by remember { mutableStateOf(ParsedLensResult()) }
@@ -310,7 +311,7 @@ fun CoffeeLensDialog(
                                     .fillMaxWidth()
                                     .background(CoffeeBackground, RoundedCornerShape(8.dp))
                                     .border(1.dp, CoffeePrimary, RoundedCornerShape(8.dp))
-                                    .clickable { coffeeDropdownExpanded = true }
+                                    .clickable { isSelectCoffeePickerOpen = true }
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                                     .testTag("dropdown_select_coffee_to_update"),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -324,48 +325,44 @@ fun CoffeeLensDialog(
                                         fontSize = 13.sp,
                                         maxLines = 1
                                     )
-                                    if (activeSelectedCoffee != null) {
-                                        Text(
-                                            text = "Current: ${activeSelectedCoffee.coffee.displayOrigin.ifBlank { "No origin" }} · ${activeSelectedCoffee.recipes.size} existing recipe(s)",
-                                            color = CoffeeTextSecondary,
-                                            fontSize = 11.sp,
-                                            maxLines = 1
-                                        )
-                                    }
+                                    Text(
+                                        text = activeSelectedCoffee?.let {
+                                            "Current: ${it.coffee.displayOrigin.ifBlank { "No origin" }} · ${it.recipes.size} existing recipe(s)"
+                                        } ?: "Tap to search and select from ${allCoffees.size} coffees",
+                                        color = if (activeSelectedCoffee != null) CoffeeTextSecondary else CoffeePrimary,
+                                        fontSize = 11.sp,
+                                        maxLines = 1
+                                    )
                                 }
-                                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = CoffeePrimary)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .background(CoffeePrimary.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = "Search coffees",
+                                        tint = CoffeePrimary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Search", fontSize = 11.sp, color = CoffeePrimary, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
+                    }
 
-                        DropdownMenu(
-                            expanded = coffeeDropdownExpanded,
-                            onDismissRequest = { coffeeDropdownExpanded = false },
-                            modifier = Modifier.background(CoffeeSurfaceVariant).fillMaxWidth(0.85f)
-                        ) {
-                            allCoffees.forEach { item ->
-                                val isSelected = item.coffee.id == (selectedCoffeeId ?: activeSelectedCoffee?.coffee?.id)
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text(
-                                                text = "${item.coffee.roaster} - ${item.coffee.name}",
-                                                color = if (isSelected) CoffeePrimary else CoffeeText,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                            )
-                                            Text(
-                                                text = "${item.coffee.displayOrigin} (${item.recipes.size} recipe${if (item.recipes.size != 1) "s" else ""})",
-                                                color = CoffeeTextMuted,
-                                                fontSize = 11.sp
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        selectedCoffeeId = item.coffee.id
-                                        coffeeDropdownExpanded = false
-                                    }
-                                )
-                            }
-                        }
+                    if (isSelectCoffeePickerOpen) {
+                        SelectCoffeeToUpdateDialog(
+                            allCoffees = allCoffees,
+                            selectedCoffeeId = selectedCoffeeId ?: activeSelectedCoffee?.coffee?.id,
+                            onSelectCoffee = { id ->
+                                selectedCoffeeId = id
+                            },
+                            onDismiss = { isSelectCoffeePickerOpen = false }
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))

@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.util.SearchUtils
 import com.example.data.variety.CoffeeVarietyManager
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
@@ -86,11 +87,10 @@ fun VarietySelectorDialog(
     var showAddCustomInput by remember { mutableStateOf(false) }
 
     val filteredVarieties = remember(availableVarieties, searchQuery) {
-        val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) {
+        if (searchQuery.isBlank()) {
             availableVarieties
         } else {
-            availableVarieties.filter { it.lowercase().contains(q) }
+            availableVarieties.filter { SearchUtils.matches(it, searchQuery) }
         }
     }
 
@@ -173,7 +173,15 @@ fun VarietySelectorDialog(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search variety (e.g. Geisha, Bourbon…)", color = CoffeeTextMuted, fontSize = 12.sp) },
+                    placeholder = {
+                        Text(
+                            text = "Search variety (e.g. Geisha, Bourbon…)",
+                            color = CoffeeTextMuted,
+                            fontSize = 11.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    },
                     leadingIcon = {
                         Icon(Icons.Default.Search, contentDescription = null, tint = CoffeeTextMuted, modifier = Modifier.size(16.dp))
                     },

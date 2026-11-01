@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -83,7 +84,7 @@ fun CoffeeCard(
             .fillMaxWidth()
             .background(color = CoffeeSurface, shape = RoundedCornerShape(12.dp))
             .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(12.dp))
-            .padding(10.dp)
+            .padding(horizontal = 10.dp, vertical = 7.dp)
             .testTag("coffee_card_${coffee.id}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -109,7 +110,7 @@ fun CoffeeCard(
                             imageVector = Icons.Default.ArrowDropDown,
                             contentDescription = "Select Roaster",
                             tint = CoffeeTextSecondary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
 
@@ -143,40 +144,40 @@ fun CoffeeCard(
 
                 // Card Actions: Copy all recipes, Delete coffee
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
                         onClick = { onCopyCoffee(coffeeWithRecipes, null) },
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(28.dp)
                             .testTag("btn_copy_all_${coffee.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = "Copy all recipes",
                             tint = CoffeeTextSecondary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
 
                     IconButton(
                         onClick = { showDeleteConfirm = true },
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(28.dp)
                             .testTag("btn_delete_${coffee.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Delete coffee",
                             tint = CoffeeDanger.copy(alpha = 0.85f),
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             // Coffee Name
             EditableTextCell(
@@ -184,10 +185,10 @@ fun CoffeeCard(
                 label = "Coffee Name",
                 onValueChange = { onUpdateCoffeeField(coffee.id, "name", it) },
                 modifier = Modifier.fillMaxWidth(),
-                textStyle = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = CoffeeText)
+                textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CoffeeText)
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             // Origin: Country and Zone/County
             Row(
@@ -253,7 +254,7 @@ fun CoffeeCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             // Process & Variety row
             Row(
@@ -263,12 +264,12 @@ fun CoffeeCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "PROCESS",
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         color = CoffeeTextMuted,
                         letterSpacing = 0.5.sp
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(1.dp))
                     EditableTextCell(
                         value = coffee.process,
                         label = "Process",
@@ -285,23 +286,23 @@ fun CoffeeCard(
                     ) {
                         Text(
                             text = "VARIETY",
-                            fontSize = 10.sp,
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             color = CoffeeTextMuted,
                             letterSpacing = 0.5.sp
                         )
                         Text(
                             text = "Select",
-                            fontSize = 10.sp,
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = CoffeePrimary,
                             modifier = Modifier
                                 .clickable { showVarietySelector = true }
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
                                 .testTag("select_variety_btn_${coffee.id}")
                         )
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(1.dp))
                     EditableTextCell(
                         value = coffee.variety,
                         label = "Variety",
@@ -311,18 +312,18 @@ fun CoffeeCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             // Tasting Notes
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "NOTES",
-                    fontSize = 10.sp,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     color = CoffeeTextMuted,
                     letterSpacing = 0.5.sp
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(1.dp))
                 EditableTextCell(
                     value = coffee.notes,
                     label = "Notes",
@@ -332,27 +333,27 @@ fun CoffeeCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             // Recipes Section
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(1.dp)
+                    .height(0.5.dp)
                     .background(CoffeeBorder)
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             Text(
                 text = "RECIPES BY GRINDER",
-                fontSize = 10.sp,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 color = CoffeeTextMuted,
                 letterSpacing = 0.5.sp
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             coffeeWithRecipes.recipes.forEach { recipe ->
                 RecipeBlock(
@@ -368,7 +369,7 @@ fun CoffeeCard(
                         }
                     }
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(3.dp))
             }
 
             // Add Recipe Button
@@ -376,7 +377,9 @@ fun CoffeeCard(
                 onClick = { onAddRecipe(coffee.id) },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(30.dp)
                     .testTag("btn_add_recipe_${coffee.id}"),
+                contentPadding = PaddingValues(vertical = 0.dp),
                 colors = ButtonDefaults.outlinedButtonColors(
                     contentColor = CoffeeTextSecondary
                 ),
@@ -385,12 +388,12 @@ fun CoffeeCard(
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(14.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = "Recipe for another grinder",
-                    fontSize = 13.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -503,7 +506,7 @@ fun RecipeBlock(
             .fillMaxWidth()
             .background(color = CoffeeBackground, shape = RoundedCornerShape(10.dp))
             .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(10.dp))
-            .padding(8.dp)
+            .padding(horizontal = 7.dp, vertical = 5.dp)
             .testTag("recipe_block_${recipe.id}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -648,7 +651,7 @@ fun RecipeBlock(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             // Recipe Grid: Machine, Dose, Yield, Time, Grind, Roast
             // Responsive 2-column or 3-column rows that fit on any phone width
@@ -676,7 +679,7 @@ fun RecipeBlock(
                 )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -702,7 +705,7 @@ fun RecipeBlock(
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             // Brew Tasting Notes & Observations Input Field
             Column(modifier = Modifier.fillMaxWidth()) {

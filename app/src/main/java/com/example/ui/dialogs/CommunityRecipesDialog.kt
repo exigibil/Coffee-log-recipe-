@@ -1,16 +1,15 @@
 package com.example.ui.dialogs
 
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,7 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.example.ui.components.FastScroller
+import com.example.ui.components.lazyListScrollbar
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
@@ -29,8 +30,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -41,7 +40,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,11 +48,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -88,16 +86,16 @@ fun CommunityRecipesDialog(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 28.dp, bottom = 16.dp, start = 12.dp, end = 12.dp)
+                .padding(top = 24.dp, bottom = 12.dp, start = 10.dp, end = 10.dp)
                 .testTag("dialog_community_recipes"),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(18.dp),
             color = CoffeeBackground,
             border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(16.dp)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 // Header Bar
                 Row(
@@ -108,8 +106,8 @@ fun CommunityRecipesDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(CoffeePrimary.copy(alpha = 0.15f)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -117,20 +115,20 @@ fun CommunityRecipesDialog(
                                 imageVector = Icons.Default.Public,
                                 contentDescription = "Community",
                                 tint = CoffeePrimary,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
                                 text = "Community Recipes",
-                                fontSize = 18.sp,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = CoffeeText
                             )
                             Text(
                                 text = "Discover public brew dial-ins from other users",
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 color = CoffeeTextMuted
                             )
                         }
@@ -138,17 +136,20 @@ fun CommunityRecipesDialog(
 
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.testTag("btn_close_community_dialog")
+                        modifier = Modifier
+                            .size(32.dp)
+                            .testTag("btn_close_community_dialog")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
-                            tint = CoffeeTextSecondary
+                            tint = CoffeeTextSecondary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // Search Bar
                 OutlinedTextField(
@@ -156,12 +157,15 @@ fun CommunityRecipesDialog(
                     onValueChange = onSearchQueryChange,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(48.dp)
                         .testTag("community_search_input"),
                     placeholder = {
                         Text(
                             text = "Search roaster, coffee, machine, grinder, author…",
                             color = CoffeeTextMuted,
-                            fontSize = 13.sp
+                            fontSize = 11.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     },
                     leadingIcon = {
@@ -169,17 +173,20 @@ fun CommunityRecipesDialog(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Search",
                             tint = CoffeeTextSecondary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchQueryChange("") }) {
+                            IconButton(
+                                onClick = { onSearchQueryChange("") },
+                                modifier = Modifier.size(24.dp)
+                            ) {
                                 Icon(
                                     imageVector = Icons.Default.Clear,
                                     contentDescription = "Clear",
                                     tint = CoffeeTextMuted,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
                         }
@@ -193,10 +200,10 @@ fun CommunityRecipesDialog(
                         focusedBorderColor = CoffeePrimary,
                         unfocusedBorderColor = CoffeeBorder
                     ),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(10.dp)
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Results count and info badge
                 Row(
@@ -206,7 +213,7 @@ fun CommunityRecipesDialog(
                 ) {
                     Text(
                         text = "${publicRecipes.size} recipes available",
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         color = CoffeeTextMuted,
                         fontWeight = FontWeight.Medium
                     )
@@ -214,7 +221,7 @@ fun CommunityRecipesDialog(
                     Box(
                         modifier = Modifier
                             .background(CoffeeSurfaceVariant, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = "🌐 Live Cloud Search",
@@ -225,7 +232,7 @@ fun CommunityRecipesDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Recipes List or Empty State
                 if (publicRecipes.isEmpty()) {
@@ -241,12 +248,12 @@ fun CommunityRecipesDialog(
                         ) {
                             Text(
                                 text = "☕",
-                                fontSize = 48.sp
+                                fontSize = 42.sp
                             )
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = if (searchQuery.isNotBlank()) "No recipes match \"$searchQuery\"" else "No community recipes published yet",
-                                fontSize = 16.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = CoffeeText,
                                 textAlign = TextAlign.Center
@@ -254,31 +261,55 @@ fun CommunityRecipesDialog(
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = if (searchQuery.isNotBlank()) "Try searching for a different bean, roaster, or machine." else "Be the first! Tap 'Public' on any recipe in your coffee cards to share it with other coffee enthusiasts.",
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 color = CoffeeTextSecondary,
                                 textAlign = TextAlign.Center,
-                                lineHeight = 18.sp
+                                lineHeight = 16.sp
                             )
                         }
                     }
                 } else {
-                    LazyColumn(
+                    val communityListState = rememberLazyListState()
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                            .weight(1f)
                     ) {
-                        items(publicRecipes, key = { it.id }) { recipe ->
-                            CommunityRecipeCard(
-                                recipe = recipe,
-                                isImported = importedRecipeId == recipe.id,
-                                onImport = {
-                                    importedRecipeId = recipe.id
-                                    onImportRecipe(recipe)
-                                    Toast.makeText(context, "Added \"${recipe.coffeeName}\" to your Coffee Log!", Toast.LENGTH_SHORT).show()
-                                }
-                            )
+                        LazyColumn(
+                            state = communityListState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .lazyListScrollbar(communityListState),
+                            contentPadding = PaddingValues(top = 2.dp, bottom = 84.dp, end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(publicRecipes, key = { it.id }) { recipe ->
+                                CommunityRecipeCard(
+                                    recipe = recipe,
+                                    isImported = importedRecipeId == recipe.id,
+                                    onImport = {
+                                        importedRecipeId = recipe.id
+                                        onImportRecipe(recipe)
+                                        Toast.makeText(context, "Added \"${recipe.coffeeName}\" to your Coffee Log!", Toast.LENGTH_SHORT).show()
+                                    }
+                                )
+                            }
                         }
+
+                        FastScroller(
+                            state = communityListState,
+                            itemCount = publicRecipes.size,
+                            getSectionTitle = { index ->
+                                if (index in publicRecipes.indices) {
+                                    val r = publicRecipes[index]
+                                    r.roaster.ifBlank { r.coffeeName }
+                                } else ""
+                            },
+                            modifier = Modifier
+                                .align(androidx.compose.ui.Alignment.TopEnd)
+                                .fillMaxHeight()
+                                .padding(bottom = 84.dp)
+                        )
                     }
                 }
             }
@@ -297,190 +328,214 @@ fun CommunityRecipeCard(
             .fillMaxWidth()
             .testTag("community_recipe_card_${recipe.id}"),
         colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp)
+                .padding(horizontal = 12.dp, vertical = 9.dp)
         ) {
-            // Roaster & Coffee Name
+            // Header: Roaster Badge on left, Author Badge on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    // Roaster Tag
-                    Box(
-                        modifier = Modifier
-                            .background(CoffeeSurfaceVariant, RoundedCornerShape(6.dp))
-                            .border(1.dp, CoffeeBorder, RoundedCornerShape(6.dp))
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = recipe.roaster,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CoffeePrimary
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
+                Box(
+                    modifier = Modifier
+                        .background(CoffeeSurfaceVariant, RoundedCornerShape(5.dp))
+                        .border(1.dp, CoffeeBorder, RoundedCornerShape(5.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
                     Text(
-                        text = recipe.coffeeName,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = CoffeeText
+                        text = recipe.roaster,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeePrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-
-                    if (recipe.origin.isNotBlank() || recipe.process.isNotBlank() || recipe.variety.isNotBlank()) {
-                        val details = listOf(recipe.origin, recipe.process, recipe.variety)
-                            .filter { it.isNotBlank() }
-                            .joinToString(" • ")
-                        Text(
-                            text = details,
-                            fontSize = 12.sp,
-                            color = CoffeeTextMuted
-                        )
-                    }
                 }
 
-                // Author Badge
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .background(CoffeeBackground, RoundedCornerShape(999.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.AccountCircle,
                         contentDescription = null,
                         tint = CoffeePrimary,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(12.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = recipe.authorName,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = CoffeeTextSecondary
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CoffeeTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // Coffee Name
+            Text(
+                text = recipe.coffeeName,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = CoffeeText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            // Origin / Process / Variety details
+            if (recipe.origin.isNotBlank() || recipe.process.isNotBlank() || recipe.variety.isNotBlank()) {
+                val details = listOf(recipe.origin, recipe.process, recipe.variety)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" • ")
+                Text(
+                    text = details,
+                    fontSize = 11.sp,
+                    color = CoffeeTextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Dial-in Parameters Box
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = CoffeeBackground,
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(7.dp),
                 border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder.copy(alpha = 0.6f))
             ) {
-                Column(modifier = Modifier.padding(10.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                     // Grinder & Machine
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = "⚙️ ${recipe.grinder}${if (recipe.grindSetting.isNotBlank()) " @ ${recipe.grindSetting}" else ""}",
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
-                            color = CoffeeText
+                            color = CoffeeText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (recipe.machine.isNotBlank()) {
                             Text(
                                 text = "☕ ${recipe.machine}",
-                                fontSize = 12.sp,
-                                color = CoffeeTextSecondary
+                                fontSize = 11.sp,
+                                color = CoffeeTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
-                    // Ratio: Dose, Yield, Time
+                    // Ratio: Dose, Yield, Time, Roast in a clean compact row with softWrap=false
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (recipe.dose.isNotBlank()) {
                             Text(
                                 text = "Dose: ${recipe.dose}g",
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = CoffeePrimary
+                                color = CoffeePrimary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                         if (recipe.yieldMl.isNotBlank()) {
                             Text(
                                 text = "Yield: ${recipe.yieldMl}g",
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = CoffeePrimary
+                                color = CoffeePrimary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                         if (recipe.time.isNotBlank()) {
                             Text(
                                 text = "Time: ${recipe.time}s",
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = CoffeePrimary
+                                color = CoffeePrimary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                         if (recipe.roast.isNotBlank()) {
                             Text(
                                 text = recipe.roast,
-                                fontSize = 12.sp,
-                                color = CoffeeTextMuted
+                                fontSize = 11.sp,
+                                color = CoffeeTextMuted,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
-                    // Notes if present
+                    // Tasting notes / recipe notes if present
                     if (recipe.notes.isNotBlank() || recipe.tastingNotes.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         val notesText = listOf(recipe.tastingNotes, recipe.notes)
                             .filter { it.isNotBlank() }
                             .joinToString(" — ")
                         Text(
                             text = "💬 $notesText",
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             color = CoffeeTextMuted,
-                            lineHeight = 15.sp
+                            lineHeight = 13.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // Import Button
+            // Compressed Import Button
             Button(
                 onClick = onImport,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(38.dp)
+                    .height(32.dp)
                     .testTag("btn_import_recipe_${recipe.id}"),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isImported) CoffeeSuccess else CoffeePrimary,
                     contentColor = CoffeeBackground
                 ),
-                shape = RoundedCornerShape(8.dp)
+                contentPadding = PaddingValues(vertical = 0.dp),
+                shape = RoundedCornerShape(6.dp)
             ) {
                 Icon(
                     imageVector = if (isImported) Icons.Default.Add else Icons.Default.Download,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(14.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = if (isImported) "✓ Saved to My Brews" else "Save Recipe to My Coffee Log",
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
             }

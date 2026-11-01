@@ -58,7 +58,7 @@ fun EditableTextCell(
                 tempText = value
                 showDialog = true
             }
-            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .padding(horizontal = 5.dp, vertical = 2.dp)
             .testTag("cell_$label")
     ) {
         if (value.isBlank()) {

@@ -18,6 +18,7 @@ import com.example.data.repository.FirestoreCoffeeRepository
 import com.example.data.repository.ImportMode
 import com.example.data.variety.CoffeeVarietyManager
 import com.example.ui.auth.StorageLocation
+import com.example.util.SearchUtils
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -144,19 +145,21 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         _publicRecipes,
         _publicRecipeSearchQuery
     ) { list, query ->
-        val q = query.trim().lowercase()
-        if (q.isEmpty()) {
+        if (query.isBlank()) {
             list
         } else {
             list.filter { recipe ->
-                recipe.coffeeName.lowercase().contains(q) ||
-                recipe.roaster.lowercase().contains(q) ||
-                recipe.origin.lowercase().contains(q) ||
-                recipe.tastingNotes.lowercase().contains(q) ||
-                recipe.grinder.lowercase().contains(q) ||
-                recipe.machine.lowercase().contains(q) ||
-                recipe.authorName.lowercase().contains(q) ||
-                recipe.notes.lowercase().contains(q)
+                SearchUtils.matchesAny(
+                    query,
+                    recipe.coffeeName,
+                    recipe.roaster,
+                    recipe.origin,
+                    recipe.tastingNotes,
+                    recipe.grinder,
+                    recipe.machine,
+                    recipe.authorName,
+                    recipe.notes
+                )
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -248,20 +251,12 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun matchQuery(cwr: CoffeeWithRecipes, q: String): Boolean {
         val c = cwr.coffee
-        if (c.name.lowercase().contains(q) ||
-            c.roaster.lowercase().contains(q) ||
-            c.origin.lowercase().contains(q) ||
-            c.process.lowercase().contains(q) ||
-            c.variety.lowercase().contains(q) ||
-            c.notes.lowercase().contains(q)
-        ) return true
+        if (SearchUtils.matchesAny(q, c.name, c.roaster, c.origin, c.process, c.variety, c.notes)) {
+            return true
+        }
 
         return cwr.recipes.any { r ->
-            r.grinder.lowercase().contains(q) ||
-            r.machine.lowercase().contains(q) ||
-            r.grindSetting.lowercase().contains(q) ||
-            r.roast.lowercase().contains(q) ||
-            r.grinderUpgrade.lowercase().contains(q)
+            SearchUtils.matchesAny(q, r.grinder, r.machine, r.grindSetting, r.roast, r.grinderUpgrade, r.notes)
         }
     }
 

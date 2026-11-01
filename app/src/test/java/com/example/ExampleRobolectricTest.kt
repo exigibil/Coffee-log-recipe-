@@ -820,6 +820,70 @@ class ExampleRobolectricTest {
         assertTrue(parsed.variety.contains("Pink Bourbon"))
         assertEquals("GRAPEFRUIT · RASPBERRY · CINNAMON", parsed.notes)
     }
+
+    @Test
+    fun testMorraOriginiSidamoImagesExtraction() {
+        val morraText = """
+            morra origini ethiopia
+            sidamo 18.2/4.3/40ml/
+            32 sec
+            Origine: Sidamo, Ethiopia
+            Altitudine: 1700 m.
+            Varietate: Heirloom
+            Procesare: Natural
+            Tip de prăjire: Medium Roast
+            Cantitate netă: 1000ge
+            Distribuită de Cafeo Direct S.R.L.
+            www.cafeo.ro
+            Data prăjirii: 18.09.2026
+            Note: citrice și ananas
+        """.trimIndent()
+
+        val parsed = CoffeeLensParser.parse(morraText)
+        assertEquals("Morra Origini", parsed.roaster)
+        assertEquals("Sidamo", parsed.name)
+        assertEquals("Ethiopia", parsed.originCountry)
+        assertEquals("Sidamo", parsed.originZone)
+        assertEquals("Natural", parsed.process)
+        assertEquals("Heirloom", parsed.variety)
+        assertEquals("18.2", parsed.dose)
+        assertEquals("4.3", parsed.grindSetting)
+        assertEquals("40", parsed.yieldMl)
+        assertEquals("32", parsed.time)
+        assertEquals("Citrice, ananas", parsed.notes)
+    }
+
+    @Test
+    fun testCompoundProcessExtraction() {
+        val doubleWashedText = """
+            Dropshoot
+            Kenya Nyeri
+            Procesare: Double Washed
+            SL28
+        """.trimIndent()
+        val parsedDW = CoffeeLensParser.parse(doubleWashedText)
+        assertEquals("Double Washed", parsedDW.process)
+
+        val anaerobicNaturalText = """
+            Meron
+            Costa Rica
+            Procesare: Natural Anaerobic
+            Geisha
+        """.trimIndent()
+        val parsedAN = CoffeeLensParser.parse(anaerobicNaturalText)
+        assertEquals("Natural Anaerobic", parsedAN.process)
+    }
+
+    @Test
+    fun testDiacriticsSearchNormalization() {
+        assertTrue(com.example.util.SearchUtils.matches("Gabriel Șerban", "serban"))
+        assertTrue(com.example.util.SearchUtils.matches("Gabriel Serban", "șerban"))
+        assertTrue(com.example.util.SearchUtils.matches("Țară", "tara"))
+        assertTrue(com.example.util.SearchUtils.matches("cafea", "căfea"))
+        assertTrue(com.example.util.SearchUtils.matches("Prajire", "prăjire"))
+        assertTrue(com.example.util.SearchUtils.matches("Sidamo", "sidamo"))
+    }
 }
+
 
 

@@ -48,6 +48,7 @@ import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
+import com.example.util.SearchUtils
 
 @Composable
 fun ManageRoastersDialog(
@@ -66,7 +67,7 @@ fun ManageRoastersDialog(
 
     val filteredRoasters = remember(roasters, roasterSearch) {
         if (roasterSearch.isBlank()) roasters
-        else roasters.filter { it.name.contains(roasterSearch.trim(), ignoreCase = true) }
+        else roasters.filter { SearchUtils.matches(it.name, roasterSearch) }
     }
 
     AlertDialog(
@@ -95,7 +96,15 @@ fun ManageRoastersDialog(
                 OutlinedTextField(
                     value = roasterSearch,
                     onValueChange = { roasterSearch = it },
-                    placeholder = { Text("Filter roasters list…", fontSize = 12.sp, color = CoffeeTextMuted) },
+                    placeholder = {
+                        Text(
+                            text = "Filter roasters list…",
+                            fontSize = 11.sp,
+                            color = CoffeeTextMuted,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    },
                     singleLine = true,
                     leadingIcon = {
                         Icon(androidx.compose.material.icons.Icons.Default.Close, contentDescription = null, tint = CoffeeTextSecondary, modifier = Modifier.size(0.dp)) // spacer placeholder

@@ -44,6 +44,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.util.SearchUtils
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.components.RoasterChip
@@ -79,7 +80,7 @@ fun RoasterFilterDialog(
 
     val filteredRoasterNames = remember(combinedRoasterNames, searchQuery) {
         if (searchQuery.isBlank()) combinedRoasterNames
-        else combinedRoasterNames.filter { it.contains(searchQuery.trim(), ignoreCase = true) }
+        else combinedRoasterNames.filter { SearchUtils.matches(it, searchQuery) }
     }
 
     AlertDialog(
@@ -108,7 +109,15 @@ fun RoasterFilterDialog(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search roasters…", fontSize = 12.sp, color = CoffeeTextMuted) },
+                    placeholder = {
+                        Text(
+                            text = "Search roasters…",
+                            fontSize = 11.sp,
+                            color = CoffeeTextMuted,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    },
                     singleLine = true,
                     leadingIcon = {
                         Icon(Icons.Default.Search, contentDescription = null, tint = CoffeeTextSecondary, modifier = Modifier.size(16.dp))
@@ -177,7 +186,7 @@ fun RoasterFilterDialog(
                         .testTag("roaster_filter_list")
                 ) {
                     // Option: All Roasters
-                    if (searchQuery.isBlank() || "all roasters".contains(searchQuery.trim(), ignoreCase = true)) {
+                    if (searchQuery.isBlank() || SearchUtils.matches("all roasters", searchQuery)) {
                         item(key = "all_roasters_option") {
                             val isSelected = selectedRoaster == "All"
                             Row(
