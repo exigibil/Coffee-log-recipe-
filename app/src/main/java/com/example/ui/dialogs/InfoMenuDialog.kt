@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -172,14 +173,19 @@ fun InfoMenuDialog(
                             Spacer(modifier = Modifier.width(12.dp))
 
                             Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     Text(
                                         text = "Espresso Taste Compass",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 15.sp,
-                                        color = CoffeeText
+                                        color = CoffeeText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
                                     Box(
                                         modifier = Modifier
                                             .background(
@@ -192,11 +198,13 @@ fun InfoMenuDialog(
                                             text = "GUIDE",
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = CoffeePrimary
+                                            color = CoffeePrimary,
+                                            softWrap = false,
+                                            maxLines = 1
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(2.dp))
+                                Spacer(modifier = Modifier.height(3.dp))
                                 Text(
                                     text = "Interactive dial-in diagram, extraction rules & flavor map by Barista Hustle",
                                     fontSize = 12.sp,

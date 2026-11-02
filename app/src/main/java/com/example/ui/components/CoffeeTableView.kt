@@ -102,7 +102,7 @@ fun CoffeeTableView(
                 TableHeaderCell("GRIND", 80.dp)
                 TableHeaderCell("ROAST", 100.dp)
                 TableHeaderCell("COFFEE NOTES", 160.dp)
-                TableHeaderCell("BREW NOTES", 180.dp)
+                TableHeaderCell("PERSONAL MEMO", 180.dp)
                 TableHeaderCell("VISIBILITY", 85.dp)
                 TableHeaderCell("ACTIONS", 110.dp)
             }
@@ -256,12 +256,15 @@ fun CoffeeTableView(
                                 onValueChange = { onUpdateCoffeeField(c.id, "notes", it) }
                             )
                         }
-                        // Brew Notes
+                        // Personal Memo (formerly Brew Notes) with 200 char limit
                         Box(modifier = Modifier.width(180.dp).padding(horizontal = 4.dp)) {
                             EditableTextCell(
                                 value = r.notes,
-                                label = "Brew Notes",
-                                onValueChange = { onUpdateRecipeField(c.id, r.id, "notes", it) }
+                                label = "Personal Memo",
+                                onValueChange = { input ->
+                                    val clamped = if (input.length > 200) input.take(200) else input
+                                    onUpdateRecipeField(c.id, r.id, "notes", clamped)
+                                }
                             )
                         }
                         // Visibility (Public/Private Community Toggle)

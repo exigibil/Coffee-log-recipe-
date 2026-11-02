@@ -506,15 +506,22 @@ class ExampleRobolectricTest {
         assertEquals(CoffeeSortOption.ROASTER_DEFAULT, vm.sortOption.value)
         assertTrue(vm.sortAscending.value)
 
-        // Verify default roaster sort matches seed roaster order
-        val defaultSorted = vm.sortCoffees(seedCoffees, seedRoasters, CoffeeSortOption.ROASTER_DEFAULT, ascending = true)
-        val roasterOrder = seedRoasters.map { it.name }
-        for (i in 0 until defaultSorted.size - 1) {
-            val idxA = roasterOrder.indexOf(defaultSorted[i].coffee.roaster)
-            val idxB = roasterOrder.indexOf(defaultSorted[i + 1].coffee.roaster)
-            if (idxA != -1 && idxB != -1) {
-                assertTrue("Expected roaster index $idxA <= $idxB", idxA <= idxB)
-            }
+        // Verify roaster sort A to Z
+        val roasterAscSorted = vm.sortCoffees(seedCoffees, seedRoasters, CoffeeSortOption.ROASTER_DEFAULT, ascending = true)
+        val nonBlankRoasterAsc = roasterAscSorted.map { it.coffee.roaster }.filter { it.isNotBlank() }
+        for (i in 0 until nonBlankRoasterAsc.size - 1) {
+            val a = nonBlankRoasterAsc[i]
+            val b = nonBlankRoasterAsc[i + 1]
+            assertTrue("Expected roaster $a <= $b in asc sort", a.compareTo(b, ignoreCase = true) <= 0)
+        }
+
+        // Verify roaster sort Z to A
+        val roasterDescSorted = vm.sortCoffees(seedCoffees, seedRoasters, CoffeeSortOption.ROASTER_DEFAULT, ascending = false)
+        val nonBlankRoasterDesc = roasterDescSorted.map { it.coffee.roaster }.filter { it.isNotBlank() }
+        for (i in 0 until nonBlankRoasterDesc.size - 1) {
+            val a = nonBlankRoasterDesc[i]
+            val b = nonBlankRoasterDesc[i + 1]
+            assertTrue("Expected roaster $a >= $b in desc sort", a.compareTo(b, ignoreCase = true) >= 0)
         }
     }
 

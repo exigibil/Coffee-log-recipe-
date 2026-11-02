@@ -28,6 +28,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -312,36 +315,61 @@ fun ExportFileViewerDialog(
                     .fillMaxSize()
                     .padding(vertical = 4.dp)
             ) {
-                // In-file search input
-                OutlinedTextField(
+                // In-file search input (clean, vertically centered, non-clipped placeholder)
+                BasicTextField(
                     value = fileSearchQuery,
                     onValueChange = { fileSearchQuery = it },
-                    placeholder = { Text("Find in file...", color = CoffeeTextMuted, fontSize = 12.sp) },
-                    leadingIcon = {
-                        Icon(Icons.Default.Search, contentDescription = null, tint = CoffeeTextMuted, modifier = Modifier.size(16.dp))
-                    },
-                    trailingIcon = {
-                        if (fileSearchQuery.isNotEmpty()) {
-                            IconButton(onClick = { fileSearchQuery = "" }, modifier = Modifier.size(24.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear", tint = CoffeeTextMuted, modifier = Modifier.size(14.dp))
-                            }
-                        }
-                    },
                     singleLine = true,
+                    textStyle = TextStyle(
+                        fontSize = 13.sp,
+                        color = CoffeeText
+                    ),
+                    cursorBrush = SolidColor(CoffeePrimary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp)
                         .testTag("input_search_file_content"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = CoffeeBackground,
-                        unfocusedContainerColor = CoffeeBackground,
-                        focusedBorderColor = CoffeePrimary,
-                        unfocusedBorderColor = CoffeeBorder,
-                        focusedTextColor = CoffeeText,
-                        unfocusedTextColor = CoffeeText,
-                        cursorColor = CoffeePrimary
-                    ),
-                    shape = RoundedCornerShape(8.dp)
+                    decorationBox = { innerTextField ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(CoffeeBackground, RoundedCornerShape(8.dp))
+                                .border(1.dp, if (fileSearchQuery.isNotEmpty()) CoffeePrimary else CoffeeBorder, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = null,
+                                tint = if (fileSearchQuery.isNotEmpty()) CoffeePrimary else CoffeeTextMuted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (fileSearchQuery.isEmpty()) {
+                                    Text(
+                                        text = "Find in file…",
+                                        color = CoffeeTextMuted,
+                                        fontSize = 13.sp
+                                    )
+                                }
+                                innerTextField()
+                            }
+                            if (fileSearchQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { fileSearchQuery = "" },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Clear",
+                                        tint = CoffeeTextMuted,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))

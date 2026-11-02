@@ -193,12 +193,15 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         return coffees.sortedWith { a, b ->
             when (sortOpt) {
                 CoffeeSortOption.ROASTER_DEFAULT -> {
-                    val idxA = roasterOrder.indexOf(a.coffee.roaster).let { if (it == -1) 999 else it }
-                    val idxB = roasterOrder.indexOf(b.coffee.roaster).let { if (it == -1) 999 else it }
-                    if (idxA != idxB) {
-                        if (ascending) idxA.compareTo(idxB) else idxB.compareTo(idxA)
+                    val comp = compareWithBlanksLast(a.coffee.roaster, b.coffee.roaster, ascending)
+                    if (comp != 0) {
+                        comp
                     } else {
-                        a.coffee.name.compareTo(b.coffee.name, ignoreCase = true)
+                        if (ascending) {
+                            a.coffee.name.compareTo(b.coffee.name, ignoreCase = true)
+                        } else {
+                            b.coffee.name.compareTo(a.coffee.name, ignoreCase = true)
+                        }
                     }
                 }
                 CoffeeSortOption.ORIGIN_COUNTRY -> {
@@ -232,7 +235,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setSortOption(option: CoffeeSortOption) {
-        if (_sortOption.value == option && option != CoffeeSortOption.ROASTER_DEFAULT) {
+        if (_sortOption.value == option) {
             _sortAscending.value = !_sortAscending.value
         } else {
             _sortOption.value = option

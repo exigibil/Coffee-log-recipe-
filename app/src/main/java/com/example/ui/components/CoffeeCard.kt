@@ -707,20 +707,34 @@ fun RecipeBlock(
 
             Spacer(modifier = Modifier.height(3.dp))
 
-            // Brew Tasting Notes & Observations Input Field
+            // Personal Memo (Recipe Notes) Field with 200 character limit
             Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "BREW OBSERVATIONS & NOTES",
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeeTextMuted,
-                    letterSpacing = 0.5.sp
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "PERSONAL MEMO",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        letterSpacing = 0.5.sp
+                    )
+                    Text(
+                        text = "${recipe.notes.length}/200",
+                        fontSize = 9.sp,
+                        color = if (recipe.notes.length >= 200) CoffeePrimary else CoffeeTextMuted
+                    )
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 EditableTextCell(
                     value = recipe.notes,
-                    label = "Brew Notes",
-                    onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "notes", it) },
+                    label = "Personal Memo (max 200 chars)",
+                    onValueChange = { input ->
+                        val clamped = if (input.length > 200) input.take(200) else input
+                        onUpdateRecipeField(coffeeId, recipe.id, "notes", clamped)
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("recipe_notes_${recipe.id}"),

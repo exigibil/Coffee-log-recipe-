@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -34,7 +36,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.RoasterEntity
@@ -45,6 +51,7 @@ import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurface
+import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
@@ -92,35 +99,69 @@ fun ManageRoastersDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // FIXED SEARCH BAR ON TOP
-                OutlinedTextField(
+                // FIXED SEARCH BAR ON TOP (Clean, centered, 100% visible placeholder)
+                BasicTextField(
                     value = roasterSearch,
                     onValueChange = { roasterSearch = it },
-                    placeholder = {
-                        Text(
-                            text = "Filter roasters list…",
-                            fontSize = 11.sp,
-                            color = CoffeeTextMuted,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    },
                     singleLine = true,
-                    leadingIcon = {
-                        Icon(androidx.compose.material.icons.Icons.Default.Close, contentDescription = null, tint = CoffeeTextSecondary, modifier = Modifier.size(0.dp)) // spacer placeholder
-                    },
-                    trailingIcon = {
-                        if (roasterSearch.isNotBlank()) {
-                            IconButton(onClick = { roasterSearch = "" }, modifier = Modifier.size(20.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear", tint = CoffeeTextSecondary, modifier = Modifier.size(14.dp))
-                            }
-                        }
-                    },
+                    textStyle = TextStyle(
+                        fontSize = 13.sp,
+                        color = CoffeeText,
+                        textAlign = TextAlign.Center
+                    ),
+                    cursorBrush = SolidColor(CoffeePrimary),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
+                        .height(46.dp)
                         .testTag("manage_roasters_search_bar"),
-                    colors = coffeeTextFieldColors()
+                    decorationBox = { innerTextField ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(CoffeeSurfaceVariant, RoundedCornerShape(10.dp))
+                                .border(1.dp, if (roasterSearch.isNotBlank()) CoffeePrimary else CoffeeBorder, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "Search",
+                                tint = if (roasterSearch.isNotBlank()) CoffeePrimary else CoffeeTextMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (roasterSearch.isEmpty()) {
+                                    Text(
+                                        text = "Filter roasters list…",
+                                        fontSize = 13.sp,
+                                        color = CoffeeTextMuted,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                                innerTextField()
+                            }
+
+                            if (roasterSearch.isNotBlank()) {
+                                IconButton(
+                                    onClick = { roasterSearch = "" },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Clear",
+                                        tint = CoffeeTextSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.width(18.dp))
+                            }
+                        }
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))

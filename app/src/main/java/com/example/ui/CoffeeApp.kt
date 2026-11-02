@@ -82,6 +82,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,6 +98,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.entity.originCountry
 import com.example.data.local.entity.region
 import com.example.data.local.relation.CoffeeWithRecipes
@@ -174,6 +176,7 @@ fun CoffeeApp(
     var sortDropdownExpanded by remember { mutableStateOf(false) }
     var isEspressoCompassOpen by remember { mutableStateOf(false) }
     var isInfoMenuOpen by remember { mutableStateOf(false) }
+    var exportInitialFormat by remember { mutableStateOf("CSV") }
 
     val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -666,32 +669,33 @@ fun CoffeeApp(
                         fontWeight = FontWeight.Medium
                     )
 
-                    if (sortOption != CoffeeSortOption.ROASTER_DEFAULT) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .background(CoffeePrimary.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
-                                .border(1.dp, CoffeePrimary.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
-                                .clickable { viewModel.toggleSortAscending() }
-                                .padding(horizontal = 7.dp, vertical = 3.dp)
-                                .testTag("active_sort_bar"),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = if (sortAscending) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
-                                contentDescription = "Toggle sort direction",
-                                tint = CoffeePrimary,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "${sortOption.displayName} (${if (sortAscending) "A→Z" else "Z→A"})",
-                                fontSize = 11.sp,
-                                color = CoffeePrimary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    val activeTheme = getSortOptionTheme(sortOption)
+                    Row(
+                        modifier = Modifier
+                            .background(activeTheme.backgroundColor, RoundedCornerShape(6.dp))
+                            .border(1.dp, activeTheme.borderColor, RoundedCornerShape(6.dp))
+                            .clickable { viewModel.toggleSortAscending() }
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                            .testTag("active_sort_bar"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (sortAscending) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                            contentDescription = "Toggle sort direction",
+                            tint = activeTheme.textColor,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${sortOption.displayName} (${if (sortAscending) "A→Z" else "Z→A"})",
+                            fontSize = 11.sp,
+                            color = activeTheme.textColor,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
 
+                    if (sortOption != CoffeeSortOption.ROASTER_DEFAULT || !sortAscending) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -703,7 +707,7 @@ fun CoffeeApp(
                             Icon(
                                 imageVector = Icons.Default.RestartAlt,
                                 contentDescription = "Reset Sort",
-                                tint = CoffeePrimary,
+                                tint = activeTheme.borderColor,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -713,15 +717,16 @@ fun CoffeeApp(
                 // Right: Fixed Sort Button with Dropdown
                 Box {
                     val isCustomSort = sortOption != CoffeeSortOption.ROASTER_DEFAULT
+                    val currentTheme = getSortOptionTheme(sortOption)
                     Row(
                         modifier = Modifier
                             .background(
-                                if (isCustomSort) CoffeePrimary.copy(alpha = 0.2f) else CoffeeSurfaceVariant,
+                                currentTheme.backgroundColor,
                                 RoundedCornerShape(8.dp)
                             )
                             .border(
                                 1.dp,
-                                if (isCustomSort) CoffeePrimary else CoffeeBorder,
+                                currentTheme.borderColor,
                                 RoundedCornerShape(8.dp)
                             )
                             .clickable { sortDropdownExpanded = true }
@@ -729,12 +734,28 @@ fun CoffeeApp(
                             .testTag("btn_sort"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Sort,
-                            contentDescription = "Sort coffees",
-                            tint = if (isCustomSort) CoffeePrimary else CoffeeTextSecondary,
-                            modifier = Modifier.size(14.dp)
-                        )
+                        if (sortOption == CoffeeSortOption.ROASTER_DEFAULT) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_roaster_oven),
+                                contentDescription = "Sort coffees",
+                                tint = currentTheme.textColor,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        } else {
+                            val optionIcon = when (sortOption) {
+                                CoffeeSortOption.ORIGIN_COUNTRY -> Icons.Default.Public
+                                CoffeeSortOption.REGION -> Icons.Default.Place
+                                CoffeeSortOption.VARIETY -> Icons.Default.Spa
+                                CoffeeSortOption.PROCESS -> Icons.Default.Science
+                                else -> Icons.Default.Sort
+                            }
+                            Icon(
+                                imageVector = optionIcon,
+                                contentDescription = "Sort coffees",
+                                tint = currentTheme.textColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = if (isCustomSort) {
@@ -745,15 +766,15 @@ fun CoffeeApp(
                                     CoffeeSortOption.PROCESS -> "Process"
                                     else -> "Sort"
                                 } + (if (sortAscending) " ↑" else " ↓")
-                            } else "Sort: Roasters",
+                            } else "Roasters ${if (sortAscending) "↑ (A→Z)" else "↓ (Z→A)"}",
                             fontSize = 12.sp,
-                            color = if (isCustomSort) CoffeePrimary else CoffeeText,
+                            color = currentTheme.textColor,
                             fontWeight = FontWeight.Bold
                         )
                         Icon(
                             imageVector = Icons.Default.ArrowDropDown,
                             contentDescription = null,
-                            tint = CoffeeTextSecondary,
+                            tint = currentTheme.textColor.copy(alpha = 0.8f),
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -782,6 +803,7 @@ fun CoffeeApp(
 
                         CoffeeSortOption.values().forEach { option ->
                             val isSelected = sortOption == option
+                            val optTheme = getSortOptionTheme(option)
                             DropdownMenuItem(
                                 text = {
                                     Row(
@@ -789,30 +811,58 @@ fun CoffeeApp(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = when (option) {
-                                                CoffeeSortOption.ROASTER_DEFAULT -> "Roaster (Default)"
-                                                CoffeeSortOption.ORIGIN_COUNTRY -> "Origin Country"
-                                                CoffeeSortOption.REGION -> "Region"
-                                                CoffeeSortOption.VARIETY -> "Variety"
-                                                CoffeeSortOption.PROCESS -> "Process"
-                                            },
-                                            color = if (isSelected) CoffeePrimary else CoffeeText,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                        )
-                                        if (isSelected && option != CoffeeSortOption.ROASTER_DEFAULT) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(24.dp)
+                                                    .background(optTheme.backgroundColor, RoundedCornerShape(6.dp))
+                                                    .border(1.dp, optTheme.borderColor, RoundedCornerShape(6.dp)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (option == CoffeeSortOption.ROASTER_DEFAULT) {
+                                                    Icon(
+                                                        painter = painterResource(id = R.drawable.ic_roaster_oven),
+                                                        contentDescription = null,
+                                                        tint = optTheme.textColor,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                } else {
+                                                    val itemIcon = when (option) {
+                                                        CoffeeSortOption.ORIGIN_COUNTRY -> Icons.Default.Public
+                                                        CoffeeSortOption.REGION -> Icons.Default.Place
+                                                        CoffeeSortOption.VARIETY -> Icons.Default.Spa
+                                                        CoffeeSortOption.PROCESS -> Icons.Default.Science
+                                                        else -> Icons.Default.Sort
+                                                    }
+                                                    Icon(itemIcon, contentDescription = null, tint = optTheme.textColor, modifier = Modifier.size(14.dp))
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Text(
+                                                text = when (option) {
+                                                    CoffeeSortOption.ROASTER_DEFAULT -> "Roaster (Default)"
+                                                    CoffeeSortOption.ORIGIN_COUNTRY -> "Origin Country"
+                                                    CoffeeSortOption.REGION -> "Region"
+                                                    CoffeeSortOption.VARIETY -> "Variety"
+                                                    CoffeeSortOption.PROCESS -> "Process"
+                                                },
+                                                color = if (isSelected) optTheme.textColor else CoffeeText,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        }
+                                        if (isSelected) {
                                             Spacer(modifier = Modifier.width(12.dp))
                                             Text(
                                                 text = if (sortAscending) "A → Z ↑" else "Z → A ↓",
                                                 fontSize = 11.sp,
-                                                color = CoffeePrimary,
+                                                color = optTheme.textColor,
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                         }
                                     }
                                 },
                                 onClick = {
-                                    if (isSelected && option != CoffeeSortOption.ROASTER_DEFAULT) {
+                                    if (isSelected) {
                                         viewModel.toggleSortAscending()
                                     } else {
                                         viewModel.setSortOption(option)
@@ -879,12 +929,16 @@ fun CoffeeApp(
                 }
 
                 val localCardsListState = rememberLazyListState()
+
+                // Ensure the list scroll stays at the very top whenever sort option, direction, or roaster filter changes
+                LaunchedEffect(sortOption, sortAscending, filterRoaster) {
+                    localCardsListState.scrollToItem(0)
+                }
+
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = localCardsListState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .lazyListScrollbar(localCardsListState),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, end = 22.dp, bottom = navBarPadding + 80.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -900,32 +954,42 @@ fun CoffeeApp(
                         when (listItem) {
                             is CardListItem.Header -> {
                                 val roasterObj = listItem.roaster?.let { rName -> roasters.find { it.name == rName } }
-                                val chipColor = parseHexColor(roasterObj?.chipHex, default = CoffeePrimary.copy(alpha = 0.2f))
-                                val textColor = parseHexColor(roasterObj?.textHex, default = CoffeeText)
+                                val sortTheme = getSortOptionTheme(sortOption, roasterObj)
 
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(chipColor, shape = RoundedCornerShape(8.dp))
+                                        .background(sortTheme.backgroundColor, shape = RoundedCornerShape(8.dp))
+                                        .border(1.dp, sortTheme.borderColor, shape = RoundedCornerShape(8.dp))
                                         .padding(horizontal = 10.dp, vertical = 6.dp)
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        val icon = when (sortOption) {
-                                            CoffeeSortOption.ROASTER_DEFAULT -> null
-                                            CoffeeSortOption.ORIGIN_COUNTRY -> Icons.Default.Public
-                                            CoffeeSortOption.REGION -> Icons.Default.Place
-                                            CoffeeSortOption.VARIETY -> Icons.Default.Spa
-                                            CoffeeSortOption.PROCESS -> Icons.Default.Science
-                                        }
-                                        if (icon != null) {
-                                            Icon(icon, contentDescription = null, tint = textColor, modifier = Modifier.size(14.dp))
+                                        if (sortOption == CoffeeSortOption.ROASTER_DEFAULT) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.ic_roaster_oven),
+                                                contentDescription = "Roaster",
+                                                tint = sortTheme.textColor,
+                                                modifier = Modifier.size(15.dp)
+                                            )
                                             Spacer(modifier = Modifier.width(6.dp))
+                                        } else {
+                                            val icon = when (sortOption) {
+                                                CoffeeSortOption.ORIGIN_COUNTRY -> Icons.Default.Public
+                                                CoffeeSortOption.REGION -> Icons.Default.Place
+                                                CoffeeSortOption.VARIETY -> Icons.Default.Spa
+                                                CoffeeSortOption.PROCESS -> Icons.Default.Science
+                                                CoffeeSortOption.ROASTER_DEFAULT -> null
+                                            }
+                                            if (icon != null) {
+                                                Icon(icon, contentDescription = null, tint = sortTheme.textColor, modifier = Modifier.size(14.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                            }
                                         }
                                         Text(
                                             text = listItem.title.uppercase(),
-                                            color = textColor,
+                                            color = sortTheme.textColor,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             letterSpacing = 0.5.sp,
@@ -989,31 +1053,73 @@ fun CoffeeApp(
                     )
                 }
             } else {
-                // Table View
-                Box(
+                // Table View with external Excel / CSV export button
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(start = 16.dp, end = 16.dp, bottom = navBarPadding + 80.dp)
                 ) {
-                    CoffeeTableView(
-                        coffees = coffees,
-                        roasters = roasters,
-                        onUpdateCoffeeField = { id, field, value ->
-                            viewModel.updateCoffeeField(id, field, value)
-                        },
-                        onUpdateRecipeField = { cId, rId, field, value ->
-                            viewModel.updateRecipeField(cId, rId, field, value)
-                        },
-                        onAddRecipe = { cId ->
-                            viewModel.addRecipe(cId)
-                        },
-                        onDeleteRecipe = { cId, rId ->
-                            viewModel.deleteRecipe(cId, rId)
-                        },
-                        onCopyCoffee = { coffee, recipe ->
-                            viewModel.openCopyModal(coffee, recipe)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        CoffeeTableView(
+                            coffees = coffees,
+                            roasters = roasters,
+                            onUpdateCoffeeField = { id, field, value ->
+                                viewModel.updateCoffeeField(id, field, value)
+                            },
+                            onUpdateRecipeField = { cId, rId, field, value ->
+                                viewModel.updateRecipeField(cId, rId, field, value)
+                            },
+                            onAddRecipe = { cId ->
+                                viewModel.addRecipe(cId)
+                            },
+                            onDeleteRecipe = { cId, rId ->
+                                viewModel.deleteRecipe(cId, rId)
+                            },
+                            onCopyCoffee = { coffee, recipe ->
+                                viewModel.openCopyModal(coffee, recipe)
+                            }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Compact Export Button for Excel / CSV in the bottom-left corner
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = {
+                                exportInitialFormat = "CSV"
+                                viewModel.isExportViewerOpen.value = true
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .height(34.dp)
+                                .testTag("btn_export_excel_csv")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Description,
+                                contentDescription = null,
+                                tint = CoffeeOnPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Export Excel / CSV",
+                                color = CoffeeOnPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
                         }
-                    )
+                    }
                 }
             }
         }
@@ -1073,6 +1179,7 @@ fun CoffeeApp(
             coffees = allCoffeesList,
             roasters = roasters,
             repository = viewModel.repository,
+            initialFormat = exportInitialFormat,
             onDismiss = { viewModel.isExportViewerOpen.value = false }
         )
     }
@@ -1188,3 +1295,53 @@ fun CoffeeApp(
         )
     }
 }
+
+data class SortOptionTheme(
+    val backgroundColor: Color,
+    val borderColor: Color,
+    val textColor: Color,
+    val label: String
+)
+
+fun getSortOptionTheme(
+    option: CoffeeSortOption,
+    roasterObj: RoasterEntity? = null
+): SortOptionTheme {
+    return when (option) {
+        CoffeeSortOption.ROASTER_DEFAULT -> {
+            val chip = parseHexColor(roasterObj?.chipHex, default = Color(0xFFD4A373).copy(alpha = 0.25f))
+            val text = parseHexColor(roasterObj?.textHex, default = Color(0xFFFFD180))
+            SortOptionTheme(
+                backgroundColor = chip,
+                borderColor = text.copy(alpha = 0.5f),
+                textColor = text,
+                label = "Roasters"
+            )
+        }
+        CoffeeSortOption.ORIGIN_COUNTRY -> SortOptionTheme(
+            backgroundColor = Color(0xFF003844).copy(alpha = 0.85f),
+            borderColor = Color(0xFF00A896),
+            textColor = Color(0xFF02C39A),
+            label = "Origin Country"
+        )
+        CoffeeSortOption.REGION -> SortOptionTheme(
+            backgroundColor = Color(0xFF2E1065).copy(alpha = 0.85f),
+            borderColor = Color(0xFF8338EC),
+            textColor = Color(0xFFD8B4FE),
+            label = "Region"
+        )
+        CoffeeSortOption.VARIETY -> SortOptionTheme(
+            backgroundColor = Color(0xFF132A13).copy(alpha = 0.85f),
+            borderColor = Color(0xFF2D6A4F),
+            textColor = Color(0xFF74C69D),
+            label = "Variety"
+        )
+        CoffeeSortOption.PROCESS -> SortOptionTheme(
+            backgroundColor = Color(0xFF3F000F).copy(alpha = 0.85f),
+            borderColor = Color(0xFFE63946),
+            textColor = Color(0xFFFF758F),
+            label = "Process"
+        )
+    }
+}
+
