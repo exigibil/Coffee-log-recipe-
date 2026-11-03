@@ -37,12 +37,16 @@ class FirestoreCoffeeRepository(
                             val rawOrigin = doc.getString("origin") ?: ""
                             val c = doc.getString("originCountry") ?: com.example.data.local.entity.extractCountry(rawOrigin)
                             val z = doc.getString("originZone") ?: com.example.data.local.entity.extractZone(rawOrigin)
+                            val farm = doc.getString("farm") ?: ""
+                            val altitude = doc.getString("altitude") ?: ""
                             CoffeeEntity(
                                 id = doc.getString("id") ?: doc.id,
                                 roaster = doc.getString("roaster") ?: "",
                                 name = doc.getString("name") ?: "",
                                 originCountry = c,
                                 originZone = z,
+                                farm = farm,
+                                altitude = altitude,
                                 origin = rawOrigin,
                                 process = doc.getString("process") ?: "",
                                 variety = doc.getString("variety") ?: "",
@@ -134,6 +138,8 @@ class FirestoreCoffeeRepository(
             "name" to coffee.name,
             "originCountry" to coffee.displayCountry,
             "originZone" to coffee.displayZone,
+            "farm" to coffee.farm,
+            "altitude" to coffee.altitude,
             "origin" to coffee.displayOrigin,
             "process" to coffee.process,
             "variety" to coffee.variety,

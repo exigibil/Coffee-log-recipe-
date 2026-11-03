@@ -59,6 +59,17 @@ class CoffeeRepository(
                 roasterDao.insertRoasters(SeedData.getInitialRoasters())
             }
             syncRoastersWithCoffees()
+            scanAndNormalizeExistingDatabaseCoffees()
+        }
+    }
+
+    suspend fun scanAndNormalizeExistingDatabaseCoffees() = withContext(Dispatchers.IO) {
+        val existing = coffeeDao.getAllCoffeesList()
+        existing.forEach { cwr ->
+            val scanned = com.example.util.CoffeeDataScanner.scanAndNormalize(cwr.coffee)
+            if (scanned != cwr.coffee) {
+                coffeeDao.updateCoffee(scanned)
+            }
         }
     }
 
@@ -109,6 +120,7 @@ class CoffeeRepository(
         originCountry: String,
         originZone: String,
         farm: String = "",
+        altitude: String = "",
         origin: String = "",
         process: String,
         variety: String,
@@ -131,13 +143,14 @@ class CoffeeRepository(
             originCountry.isNotBlank() -> originCountry
             else -> originZone
         }
-        val coffee = CoffeeEntity(
+        val rawCoffee = CoffeeEntity(
             id = coffeeId,
             roaster = trimmedRoaster.ifBlank { "Unlabeled" },
             name = name,
             originCountry = originCountry.ifBlank { com.example.data.local.entity.extractCountry(fullOrigin) },
             originZone = originZone.ifBlank { com.example.data.local.entity.extractZone(fullOrigin) },
             farm = farm,
+            altitude = altitude,
             origin = fullOrigin,
             process = process,
             variety = cleanedVariety,
@@ -145,6 +158,7 @@ class CoffeeRepository(
             createdAt = System.currentTimeMillis(),
             updatedAt = System.currentTimeMillis()
         )
+        val coffee = com.example.util.CoffeeDataScanner.scanAndNormalize(rawCoffee)
         coffeeDao.insertCoffee(coffee)
 
         val recipeToAdd = recipe?.copy(id = "r" + System.currentTimeMillis(), coffeeId = coffeeId)
@@ -168,6 +182,31 @@ class CoffeeRepository(
     suspend fun addCoffee(
         roaster: String,
         name: String,
+        originCountry: String,
+        originZone: String,
+        farm: String = "",
+        origin: String = "",
+        process: String,
+        variety: String,
+        notes: String,
+        recipe: RecipeEntity? = null
+    ): String = addCoffee(
+        roaster = roaster,
+        name = name,
+        originCountry = originCountry,
+        originZone = originZone,
+        farm = farm,
+        altitude = "",
+        origin = origin,
+        process = process,
+        variety = variety,
+        notes = notes,
+        recipe = recipe
+    )
+
+    suspend fun addCoffee(
+        roaster: String,
+        name: String,
         origin: String,
         process: String,
         variety: String,
@@ -178,6 +217,8 @@ class CoffeeRepository(
         name = name,
         originCountry = com.example.data.local.entity.extractCountry(origin),
         originZone = com.example.data.local.entity.extractZone(origin),
+        farm = "",
+        altitude = "",
         origin = origin,
         process = process,
         variety = variety,
@@ -214,6 +255,7 @@ class CoffeeRepository(
                 )
             }
             "farm" -> current.copy(farm = value.trim(), updatedAt = System.currentTimeMillis())
+            "altitude" -> current.copy(altitude = value.trim(), updatedAt = System.currentTimeMillis())
             "process" -> current.copy(process = value, updatedAt = System.currentTimeMillis())
             "variety" -> current.copy(variety = standardizeVarietyText(value), updatedAt = System.currentTimeMillis())
             "notes" -> current.copy(notes = value, updatedAt = System.currentTimeMillis())
@@ -406,6 +448,7 @@ class CoffeeRepository(
                 originCountry = item.originCountry,
                 originZone = item.originZone,
                 farm = item.farm,
+                altitude = item.altitude,
                 origin = item.origin,
                 process = item.process,
                 variety = item.variety,
@@ -816,6 +859,10 @@ class CoffeeRepository(
             cObj.put("id", cwr.coffee.id)
             cObj.put("roaster", cwr.coffee.roaster)
             cObj.put("name", cwr.coffee.name)
+            cObj.put("originCountry", cwr.coffee.displayCountry)
+            cObj.put("originZone", cwr.coffee.displayZone)
+            cObj.put("farm", cwr.coffee.farm)
+            cObj.put("altitude", cwr.coffee.altitude)
             cObj.put("origin", cwr.coffee.origin)
             cObj.put("process", cwr.coffee.process)
             cObj.put("variety", cwr.coffee.variety)
@@ -847,12 +894,16 @@ class CoffeeRepository(
 
     suspend fun exportToCSV(coffees: List<CoffeeWithRecipes>): String = withContext(Dispatchers.Default) {
         val sb = StringBuilder()
-        sb.append("roaster,name,origin,process,variety,notes,grinder,grinderType,grinderUpgrade,machine,dose,yieldMl,time,grindSetting,roast,brewNotes\n")
+        sb.append("roaster,name,country,region,farm,altitude,origin,process,variety,notes,grinder,grinderType,grinderUpgrade,machine,dose,yieldMl,time,grindSetting,roast,brewNotes\n")
         coffees.forEach { cwr ->
             cwr.recipes.forEach { rec ->
                 val row = listOf(
                     cwr.coffee.roaster,
                     cwr.coffee.name,
+                    cwr.coffee.displayCountry,
+                    cwr.coffee.displayZone,
+                    cwr.coffee.farm,
+                    cwr.coffee.altitude,
                     cwr.coffee.origin,
                     cwr.coffee.process,
                     cwr.coffee.variety,
@@ -904,6 +955,10 @@ class CoffeeRepository(
                     val process = cObj.optString("process", "")
                     val rawVariety = cObj.optString("variety", "")
                     val notes = cObj.optString("notes", "")
+                    val farm = cObj.optString("farm", "")
+                    val altitude = cObj.optString("altitude", "")
+                    val country = cObj.optString("originCountry", "")
+                    val zone = cObj.optString("originZone", "")
                     val variety = if (rawVariety.isNotBlank()) {
                         CoffeeVarietyManager.standardizeVariety(rawVariety)
                     } else {
@@ -916,7 +971,20 @@ class CoffeeRepository(
                         }
                     }
 
-                    val coffeeEntity = CoffeeEntity(id, roaster, name, origin, process, variety, notes)
+                    val rawCoffeeEntity = CoffeeEntity(
+                        id = id,
+                        roaster = roaster,
+                        name = name,
+                        originCountry = country.ifBlank { com.example.data.local.entity.extractCountry(origin) },
+                        originZone = zone.ifBlank { com.example.data.local.entity.extractZone(origin) },
+                        farm = farm,
+                        altitude = altitude,
+                        origin = origin,
+                        process = process,
+                        variety = variety,
+                        notes = notes
+                    )
+                    val coffeeEntity = com.example.util.CoffeeDataScanner.scanAndNormalize(rawCoffeeEntity)
                     val recArray = rawObj.optJSONArray("recipes") ?: cObj.optJSONArray("recipes") ?: JSONArray()
                     val recipes = mutableListOf<RecipeEntity>()
 
@@ -984,16 +1052,37 @@ class CoffeeRepository(
                 // CSV parsing
                 val lines = text.lines().filter { it.isNotBlank() }
                 if (lines.size > 1) {
+                    val headerCells = parseCSVLine(lines[0]).map { it.trim().lowercase() }
+                    val colMap = headerCells.withIndex().associate { it.value to it.index }
+                    val hasNamedHeaders = colMap.containsKey("roaster") && (colMap.containsKey("origin") || colMap.containsKey("country"))
+
                     val groups = mutableMapOf<String, CoffeeWithRecipes>()
                     for (i in 1 until lines.size) {
                         val cells = parseCSVLine(lines[i])
-                        if (cells.size >= 6) {
-                            val roaster = cells.getOrNull(0) ?: "Unlabeled"
-                            val name = cells.getOrNull(1) ?: "Untitled"
-                            val origin = standardizeOriginText(cells.getOrNull(2) ?: "")
-                            val process = cells.getOrNull(3) ?: ""
-                            val rawVariety = cells.getOrNull(4) ?: ""
-                            val notes = cells.getOrNull(5) ?: ""
+                        if (cells.size >= 4) {
+                            fun getVal(col: String, fallbackIdx: Int): String {
+                                val idx = if (hasNamedHeaders) colMap[col] else fallbackIdx
+                                return if (idx != null && idx < cells.size) cells[idx] else ""
+                            }
+
+                            val roaster = getVal("roaster", 0).ifBlank { "Unlabeled" }
+                            val name = getVal("name", 1).ifBlank { "Untitled" }
+                            val country = getVal("country", -1)
+                            val region = getVal("region", -1)
+                            val farm = getVal("farm", -1)
+                            val altitude = getVal("altitude", -1)
+                            val rawOrigin = if (hasNamedHeaders) {
+                                getVal("origin", 2).ifBlank {
+                                    if (country.isNotBlank() && region.isNotBlank()) "$country · $region"
+                                    else country.ifBlank { region }
+                                }
+                            } else {
+                                cells.getOrNull(2) ?: ""
+                            }
+                            val origin = standardizeOriginText(rawOrigin)
+                            val process = getVal("process", 3)
+                            val rawVariety = getVal("variety", 4)
+                            val notes = getVal("notes", 5)
                             val variety = if (rawVariety.isNotBlank()) {
                                 CoffeeVarietyManager.standardizeVariety(rawVariety)
                             } else {
@@ -1003,9 +1092,24 @@ class CoffeeRepository(
                             val key = "$roaster|||$name|||$origin"
 
                             val coffeeId = "c" + System.currentTimeMillis() + i
+                            val rawCoffee = CoffeeEntity(
+                                id = coffeeId,
+                                roaster = roaster,
+                                name = name,
+                                originCountry = country.ifBlank { com.example.data.local.entity.extractCountry(origin) },
+                                originZone = region.ifBlank { com.example.data.local.entity.extractZone(origin) },
+                                farm = farm,
+                                altitude = altitude,
+                                origin = origin,
+                                process = process,
+                                variety = variety,
+                                notes = notes
+                            )
+                            val normalizedCoffee = com.example.util.CoffeeDataScanner.scanAndNormalize(rawCoffee)
+
                             val cwr = groups.getOrPut(key) {
                                 CoffeeWithRecipes(
-                                    CoffeeEntity(coffeeId, roaster, name, origin, process, variety, notes),
+                                    normalizedCoffee,
                                     mutableListOf()
                                 )
                             }
@@ -1013,16 +1117,16 @@ class CoffeeRepository(
                             val recipe = RecipeEntity(
                                 id = recId,
                                 coffeeId = cwr.coffee.id,
-                                grinder = cells.getOrNull(6) ?: "Mignon Specialita",
-                                grinderType = cells.getOrNull(7) ?: "Original",
-                                grinderUpgrade = cells.getOrNull(8) ?: "",
-                                machine = cells.getOrNull(9) ?: "Lelit Anna",
-                                dose = cells.getOrNull(10) ?: "18.2",
-                                yieldMl = cells.getOrNull(11) ?: "40",
-                                time = cells.getOrNull(12) ?: "28",
-                                grindSetting = cells.getOrNull(13) ?: "1.2",
-                                roast = cells.getOrNull(14) ?: "Espresso",
-                                notes = cells.getOrNull(15) ?: ""
+                                grinder = getVal("grinder", 6).ifBlank { "Mignon Specialita" },
+                                grinderType = getVal("grindertype", 7).ifBlank { "Original" },
+                                grinderUpgrade = getVal("grinderupgrade", 8),
+                                machine = getVal("machine", 9).ifBlank { "Lelit Anna" },
+                                dose = getVal("dose", 10).ifBlank { "18.2" },
+                                yieldMl = getVal("yieldml", 11).ifBlank { "40" },
+                                time = getVal("time", 12).ifBlank { "28" },
+                                grindSetting = getVal("grindsetting", 13).ifBlank { "1.2" },
+                                roast = getVal("roast", 14).ifBlank { "Espresso" },
+                                notes = if (hasNamedHeaders) getVal("brewnotes", -1).ifBlank { getVal("recipe_notes", 15) } else (cells.getOrNull(15) ?: "")
                             )
                             (cwr.recipes as MutableList).add(recipe)
                         }

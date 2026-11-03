@@ -3,6 +3,9 @@ package com.example.ui.dialogs
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -151,56 +154,66 @@ fun CommunityRecipesDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Search Bar
-                OutlinedTextField(
+                // Search Bar (Clean BasicTextField with no clipping)
+                BasicTextField(
                     value = searchQuery,
                     onValueChange = onSearchQueryChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        fontSize = 13.sp,
+                        color = CoffeeText,
+                        textAlign = TextAlign.Start
+                    ),
+                    cursorBrush = SolidColor(CoffeePrimary),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(46.dp)
                         .testTag("community_search_input"),
-                    placeholder = {
-                        Text(
-                            text = "Search roaster, coffee, machine, grinder, author…",
-                            color = CoffeeTextMuted,
-                            fontSize = 11.sp,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Search",
-                            tint = CoffeeTextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { onSearchQueryChange("") },
-                                modifier = Modifier.size(24.dp)
+                    decorationBox = { innerTextField ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(CoffeeSurface, RoundedCornerShape(10.dp))
+                                .border(1.dp, if (searchQuery.isNotBlank()) CoffeePrimary else CoffeeBorder, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "Search",
+                                tint = if (searchQuery.isNotBlank()) CoffeePrimary else CoffeeTextSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Clear,
-                                    contentDescription = "Clear",
-                                    tint = CoffeeTextMuted,
-                                    modifier = Modifier.size(14.dp)
-                                )
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = "Search roaster, coffee, machine, grinder, author…",
+                                        color = CoffeeTextMuted,
+                                        fontSize = 12.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                                innerTextField()
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { onSearchQueryChange("") },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Clear,
+                                        contentDescription = "Clear",
+                                        tint = CoffeeTextMuted,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
                             }
                         }
-                    },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = CoffeeText,
-                        unfocusedTextColor = CoffeeText,
-                        focusedContainerColor = CoffeeSurface,
-                        unfocusedContainerColor = CoffeeSurface,
-                        focusedBorderColor = CoffeePrimary,
-                        unfocusedBorderColor = CoffeeBorder
-                    ),
-                    shape = RoundedCornerShape(10.dp)
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))

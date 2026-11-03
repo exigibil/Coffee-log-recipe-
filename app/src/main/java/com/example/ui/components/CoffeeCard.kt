@@ -207,13 +207,14 @@ fun CoffeeCard(
                     EditableTextCell(
                         value = coffee.displayCountry,
                         label = "Country",
+                        placeholder = "Country",
                         onValueChange = { onUpdateCoffeeField(coffee.id, "originCountry", it) },
                         modifier = Modifier.fillMaxWidth(),
-                        textStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = CoffeeText)
+                        textStyle = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = CoffeeText)
                     )
                 }
 
-                Column(modifier = Modifier.weight(1.2f)) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "REGION",
                         fontSize = 9.sp,
@@ -225,9 +226,29 @@ fun CoffeeCard(
                     EditableTextCell(
                         value = coffee.displayZone,
                         label = "Region",
+                        placeholder = "Region",
                         onValueChange = { onUpdateCoffeeField(coffee.id, "originZone", it) },
                         modifier = Modifier.fillMaxWidth(),
-                        textStyle = TextStyle(fontSize = 12.sp, color = CoffeeTextSecondary)
+                        textStyle = TextStyle(fontSize = 11.sp, color = CoffeeTextSecondary)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(0.9f)) {
+                    Text(
+                        text = "ALTITUDE",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        letterSpacing = 0.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    EditableTextCell(
+                        value = coffee.altitude,
+                        label = "Altitude",
+                        placeholder = "e.g. 1800m",
+                        onValueChange = { onUpdateCoffeeField(coffee.id, "altitude", it) },
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(fontSize = 11.sp, color = CoffeeTextSecondary)
                     )
                 }
             }

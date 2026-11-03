@@ -36,7 +36,11 @@ object SeedData {
         RoasterEntity(name = "Meron", bgHex = "#2E3D4A", textHex = "#E0EAF4", chipHex = "#3C6B8B", orderIndex = 14),
     )
 
-    fun getInitialCoffeesWithRecipes(): List<CoffeeWithRecipes> = listOf(
+    fun getInitialCoffeesWithRecipes(): List<CoffeeWithRecipes> = rawInitialCoffeesWithRecipes.map { cwr ->
+        cwr.copy(coffee = com.example.util.CoffeeDataScanner.scanAndNormalize(cwr.coffee))
+    }
+
+    private val rawInitialCoffeesWithRecipes = listOf(
         CoffeeWithRecipes(
             coffee = CoffeeEntity(
                 id = "c1",

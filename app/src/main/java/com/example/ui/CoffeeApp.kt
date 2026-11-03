@@ -37,7 +37,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import com.example.ui.components.FastScroller
 import com.example.ui.components.lazyListScrollbar
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -372,46 +374,65 @@ fun CoffeeApp(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
+                    BasicTextField(
                         value = searchQuery,
                         onValueChange = { viewModel.setSearchQuery(it) },
-                        placeholder = {
-                            Text(
-                                text = "Search coffee, roasters, notes…",
-                                color = CoffeeTextMuted,
-                                fontSize = 11.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(Icons.Default.Search, contentDescription = null, tint = CoffeeTextSecondary, modifier = Modifier.size(16.dp))
-                        },
-                        trailingIcon = {
-                            if (searchQuery.isNotBlank()) {
-                                IconButton(
-                                    onClick = { viewModel.setSearchQuery("") },
-                                    modifier = Modifier.size(24.dp)
-                                ) {
-                                    Icon(Icons.Default.Close, contentDescription = "Clear search", tint = CoffeeTextSecondary, modifier = Modifier.size(14.dp))
-                                }
-                            }
-                        },
                         singleLine = true,
+                        textStyle = TextStyle(
+                            fontSize = 13.sp,
+                            color = CoffeeText,
+                            textAlign = TextAlign.Start
+                        ),
+                        cursorBrush = SolidColor(CoffeePrimary),
                         modifier = Modifier
                             .weight(1f)
                             .height(44.dp)
                             .testTag("search_input"),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = CoffeeSurface,
-                            unfocusedContainerColor = CoffeeSurface,
-                            focusedBorderColor = CoffeePrimary,
-                            unfocusedBorderColor = CoffeeBorder,
-                            focusedTextColor = CoffeeText,
-                            unfocusedTextColor = CoffeeText,
-                            cursorColor = CoffeePrimary
-                        ),
-                        shape = RoundedCornerShape(10.dp)
+                        decorationBox = { innerTextField ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(CoffeeSurface, RoundedCornerShape(10.dp))
+                                    .border(1.dp, if (searchQuery.isNotBlank()) CoffeePrimary else CoffeeBorder, RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = if (searchQuery.isNotBlank()) CoffeePrimary else CoffeeTextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            text = "Search coffee, roasters, notes…",
+                                            color = CoffeeTextMuted,
+                                            fontSize = 12.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                                if (searchQuery.isNotBlank()) {
+                                    IconButton(
+                                        onClick = { viewModel.setSearchQuery("") },
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Clear search",
+                                            tint = CoffeeTextSecondary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     )
 
                     // Community Button placed immediately to the right of the Search Bar
@@ -1135,8 +1156,8 @@ fun CoffeeApp(
                 viewModel.isAddCoffeeOpen.value = false
                 viewModel.isLensOpen.value = true
             },
-            onConfirm = { roaster, name, country, zone, farm, process, variety, notes ->
-                viewModel.addCoffee(roaster, name, country, zone, farm, process, variety, notes)
+            onConfirm = { roaster, name, country, zone, farm, altitude, process, variety, notes ->
+                viewModel.addCoffee(roaster, name, country, zone, farm, altitude, process, variety, notes)
             },
             onAddNewRoaster = { newName ->
                 viewModel.addRoaster(newName)

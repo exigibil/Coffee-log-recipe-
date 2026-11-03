@@ -44,6 +44,7 @@ fun EditableTextCell(
     label: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    placeholder: String? = null,
     textStyle: TextStyle = TextStyle(fontSize = 13.sp, color = CoffeeText),
     singleLine: Boolean = true
 ) {
@@ -63,7 +64,7 @@ fun EditableTextCell(
     ) {
         if (value.isBlank()) {
             Text(
-                text = "—",
+                text = placeholder ?: "—",
                 style = textStyle.copy(color = CoffeeTextMuted)
             )
         } else {

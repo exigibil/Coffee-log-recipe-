@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import com.example.data.variety.CoffeeVarietyManager
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -66,6 +67,7 @@ fun AddCoffeeDialog(
         originCountry: String,
         originZone: String,
         farm: String,
+        altitude: String,
         process: String,
         variety: String,
         notes: String
@@ -88,6 +90,7 @@ fun AddCoffeeDialog(
     var originCountry by remember { mutableStateOf("") }
     var originZone by remember { mutableStateOf("") }
     var farm by remember { mutableStateOf("") }
+    var altitude by remember { mutableStateOf("") }
     var process by remember { mutableStateOf("Washed") }
     var variety by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
@@ -260,15 +263,15 @@ fun AddCoffeeDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Origin split into Origin Country and Zone/County
+                // Origin split into Origin Country, Region, and Altitude on the same line
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "ORIGIN COUNTRY",
-                            fontSize = 10.sp,
+                            text = "COUNTRY",
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             color = CoffeeTextMuted,
                             letterSpacing = 0.5.sp
@@ -277,16 +280,17 @@ fun AddCoffeeDialog(
                         OutlinedTextField(
                             value = originCountry,
                             onValueChange = { originCountry = it },
-                            placeholder = { Text("e.g. Ethiopia", color = CoffeeTextMuted) },
+                            placeholder = { Text("Ethiopia", color = CoffeeTextMuted, fontSize = 11.sp) },
                             modifier = Modifier.fillMaxWidth().testTag("input_origin_country"),
                             singleLine = true,
+                            textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
                             colors = coffeeTextFieldColors()
                         )
                     }
-                    Column(modifier = Modifier.weight(1.2f)) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "REGION",
-                            fontSize = 10.sp,
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             color = CoffeeTextMuted,
                             letterSpacing = 0.5.sp
@@ -295,9 +299,29 @@ fun AddCoffeeDialog(
                         OutlinedTextField(
                             value = originZone,
                             onValueChange = { originZone = it },
-                            placeholder = { Text("e.g. Sidamo, Huila, Pijao", color = CoffeeTextMuted) },
+                            placeholder = { Text("Sidamo", color = CoffeeTextMuted, fontSize = 11.sp) },
                             modifier = Modifier.fillMaxWidth().testTag("input_origin_zone"),
                             singleLine = true,
+                            textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
+                            colors = coffeeTextFieldColors()
+                        )
+                    }
+                    Column(modifier = Modifier.weight(0.9f)) {
+                        Text(
+                            text = "ALTITUDE",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeTextMuted,
+                            letterSpacing = 0.5.sp
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        OutlinedTextField(
+                            value = altitude,
+                            onValueChange = { altitude = it },
+                            placeholder = { Text("1800m", color = CoffeeTextMuted, fontSize = 11.sp) },
+                            modifier = Modifier.fillMaxWidth().testTag("input_origin_altitude"),
+                            singleLine = true,
+                            textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
                             colors = coffeeTextFieldColors()
                         )
                     }
@@ -434,7 +458,7 @@ fun AddCoffeeDialog(
                             selectedRoaster.trim().ifBlank { "Unlabeled" }
                         }
                         val stdVariety = CoffeeVarietyManager.standardizeVariety(variety, context)
-                        onConfirm(effectiveRoaster, trimmedName, originCountry.trim(), originZone.trim(), farm.trim(), process.trim(), stdVariety, notes.trim())
+                        onConfirm(effectiveRoaster, trimmedName, originCountry.trim(), originZone.trim(), farm.trim(), altitude.trim(), process.trim(), stdVariety, notes.trim())
                     }
                 },
                 modifier = Modifier.testTag("btn_save_new_coffee"),

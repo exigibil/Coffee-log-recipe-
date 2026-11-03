@@ -12,6 +12,7 @@ data class ParsedLensResult(
     val originCountry: String = "",
     val originZone: String = "", // Represents Region
     val farm: String = "",
+    val altitude: String = "",
     val origin: String = "",
     val process: String = "",
     val variety: String = "",
@@ -630,6 +631,8 @@ object CoffeeLensParser {
             }
         }
 
+        val detectedAltitude = com.example.util.CoffeeDataScanner.extractAltitude(fullText).first
+
         return ParsedLensResult(
             rawText = text,
             roaster = detectedRoaster,
@@ -637,6 +640,7 @@ object CoffeeLensParser {
             originCountry = detectedCountry,
             originZone = detectedRegion,
             farm = detectedFarm,
+            altitude = detectedAltitude,
             origin = detectedOrigin,
             process = detectedProcess,
             variety = detectedVariety,

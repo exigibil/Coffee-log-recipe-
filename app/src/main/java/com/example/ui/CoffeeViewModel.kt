@@ -254,7 +254,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun matchQuery(cwr: CoffeeWithRecipes, q: String): Boolean {
         val c = cwr.coffee
-        if (SearchUtils.matchesAny(q, c.name, c.roaster, c.origin, c.process, c.variety, c.notes)) {
+        if (SearchUtils.matchesAny(q, c.name, c.roaster, c.origin, c.process, c.variety, c.notes, c.farm, c.altitude, c.displayCountry, c.displayZone)) {
             return true
         }
 
@@ -535,6 +535,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         originCountry: String,
         originZone: String,
         farm: String = "",
+        altitude: String = "",
         process: String,
         variety: String,
         notes: String
@@ -547,6 +548,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 originCountry = originCountry,
                 originZone = originZone,
                 farm = farm,
+                altitude = altitude,
                 process = process,
                 variety = variety,
                 notes = notes
@@ -570,7 +572,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         process: String,
         variety: String,
         notes: String
-    ) = addCoffee(roaster, name, originCountry, originZone, "", process, variety, notes)
+    ) = addCoffee(roaster, name, originCountry, originZone, "", "", process, variety, notes)
 
     fun addCoffee(roaster: String, name: String, origin: String, process: String, variety: String, notes: String) {
         viewModelScope.launch {
