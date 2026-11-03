@@ -155,7 +155,7 @@ fun CoffeeTableView(
                         // Altitude
                         Box(modifier = Modifier.width(100.dp).padding(horizontal = 4.dp)) {
                             EditableTextCell(
-                                value = c.altitude,
+                                value = if (c.altitude.isNotBlank()) c.altitude else c.displayAltitude,
                                 label = "Altitude",
                                 onValueChange = { onUpdateCoffeeField(c.id, "altitude", it) }
                             )

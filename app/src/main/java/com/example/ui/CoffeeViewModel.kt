@@ -63,6 +63,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         CoffeeVarietyManager.init(application)
+        viewModelScope.launch {
+            repository.scanAndNormalizeExistingDatabaseCoffees()
+        }
     }
 
     val allVarieties: StateFlow<List<String>> = CoffeeVarietyManager.allVarietiesFlow

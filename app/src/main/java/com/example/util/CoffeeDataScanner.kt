@@ -6,93 +6,179 @@ import com.example.data.local.entity.extractZone
 
 object CoffeeDataScanner {
 
-    // Regex to match altitude range or single value between 700 and 3000 meters / masl
-    // e.g., "1600–1800m", "1600 - 1800 m", "1600–1800 masl", "1750m", "2200 masl", "1500 meters"
-    private val ALTITUDE_PATTERN = Regex(
-        """(?i)(?:^|[\s,·(])(?:altitud[e]?\s*[:=-]?\s*|elev(?:ation)?\s*[:=-]?\s*)?(\b\d{3,4})\s*(?:m|masl|meters)?\s*(?:[-–—/]|to)\s*(\b\d{3,4})\s*(?:m\b|masl\b|meters\b|m\.a\.s\.l\b|\b)|(?i)(?:^|[\s,·(])(?:altitud[e]?\s*[:=-]?\s*|elev(?:ation)?\s*[:=-]?\s*)(\b\d{3,4})\s*(?:m\b|masl\b|meters\b|m\.a\.s\.l\b)"""
+    // Regex for altitude ranges (e.g. 1600–1800m, 2000-2200m, 1700–1950 masl, ~1650-1800m)
+    private val ALT_RANGE_REGEX = Regex(
+        """(?i)(?:altitud[e]?\s*[:=-]?\s*|elev(?:ation)?\s*[:=-]?\s*)?~?\s*(\b[7-9]\d{2}|[12]\d{3}|3000)\s*(?:m\b|masl\b|meters\b|m\.a\.s\.l\.?\b)?\s*(?:[-–—/]|to)\s*~?\s*(\b[7-9]\d{2}|[12]\d{3}|3000)\s*(?:m\b|masl\b|meters\b|m\.a\.s\.l\.?\b|\b)"""
     )
 
-    // Regex for labeled farm / producer / grower / washing station in notes or origin
+    // Regex for single altitude values (e.g. 2200m, 2050m, 1700m, 1750 masl, ~1650m, 2200masl, 1500 meters)
+    private val ALT_SINGLE_REGEX = Regex(
+        """(?i)(?:altitud[e]?\s*[:=-]?\s*|elev(?:ation)?\s*[:=-]?\s*)?~?\s*(\b[7-9]\d{2}|[12]\d{3}|3000)\s*(?:m\b|masl\b|meters\b|m\.a\.s\.l\.?\b)"""
+    )
+
+    // Regex for annotations often tagged inside origin/meters strings
+    private val LINE_NOTE_PATTERN = Regex(
+        """(?i)\s*\((?:Foundation line|Single Origin|Discovery line|Vision line|Vision,\s*200g|Vision|past feature lot)\)"""
+    )
+
+    // Regex for labeled farm / producer / grower / washing station
     private val LABELED_FARM_PATTERN = Regex(
-        """(?i)(?:^|[\s,;·])(?:farm\s*/\s*grower|farmer|farm|estate|grower|producer|producator|finca|hacienda|fazenda|washing\s+station|processing\s+station|micromill|beneficio|co-?operative)\s*[:=-]\s*([^.,;\n\r]+(?:Co-?operative|Wet Mill|Micromill|Mill|Estate|Farm|Group)?[^.,;\n\r]*)""",
+        """(?i)(?:^|[\s,;·])(?:farm\s*/\s*grower|farmer|farm|estate|grower|producer|producator|finca|hacienda|fazenda|washing\s+station|processing\s+station|micromill|wet\s+mill|beneficio|co-?operative)\s*[:=-]\s*([^.,;\n\r]+(?:Co-?operative|Wet Mill|Micromill|Mill|Estate|Farm|Group)?[^.,;\n\r]*)""",
         RegexOption.MULTILINE
     )
 
     // Regex for standalone Finca/Hacienda/Fazenda/Estate names
     private val STANDALONE_FARM_PATTERN = Regex(
-        """(?i)\b((?:Finca|Hacienda|Fazenda|Estate)\s+[A-Z][a-zA-Z0-9\s'-]+?)(?=[,.;·]|\s+(?:variety|process|notes|altitude)|\$)"""
+        """(?i)\b((?:Finca|Hacienda|Fazenda|Estate)\s+[A-Za-z0-9\s'-]+?)(?=[,.;·]|\s+(?:variety|process|notes|altitude)|\$)"""
     )
 
-    fun extractAltitude(text: String): Pair<String, String> {
-        if (text.isBlank()) return "" to text
+    // Regex for Washing station prefix
+    private val WASHING_STATION_PATTERN = Regex(
+        """(?i)\b((?:Washing\s+Station|Wet\s+Mill|Processing\s+Station)\s*[:=-]?\s*[A-Za-z0-9\s'-]+?)(?=[,.;·]|\s+(?:variety|process|notes|altitude)|\$)"""
+    )
 
-        val match = ALTITUDE_PATTERN.find(text) ?: return "" to text
-        val g1 = match.groups[1]?.value
-        val g2 = match.groups[2]?.value
-        val g3 = match.groups[3]?.value
-
-        var altResult = ""
-        if (!g1.isNullOrBlank() && !g2.isNullOrBlank()) {
-            val v1 = g1.toIntOrNull() ?: 0
-            val v2 = g2.toIntOrNull() ?: 0
-            if (v1 in 700..3000 || v2 in 700..3000) {
-                altResult = "${v1}–${v2}m"
-            }
-        } else if (!g3.isNullOrBlank()) {
-            val v3 = g3.toIntOrNull() ?: 0
-            if (v3 in 700..3000) {
-                altResult = "${v3}m"
-            }
-        }
-
-        if (altResult.isBlank()) return "" to text
-
-        // Clean out matched altitude substring from source text
-        var cleaned = text.removeRange(match.range).trim()
-        cleaned = cleanPunctuation(cleaned)
-        return altResult to cleaned
+    fun cleanLineNotes(text: String): String {
+        return text.replace(LINE_NOTE_PATTERN, "").trim()
     }
 
-    fun extractFarm(text: String): Pair<String, String> {
-        if (text.isBlank()) return "" to text
-
-        // 1. Try labeled farm pattern
-        val labeledMatch = LABELED_FARM_PATTERN.find(text)
-        if (labeledMatch != null) {
-            val farmName = labeledMatch.groupValues[1].trim()
-            if (farmName.isNotBlank() && farmName.length > 2) {
-                var cleaned = text.removeRange(labeledMatch.range).trim()
-                cleaned = cleanPunctuation(cleaned)
-                return farmName to cleaned
-            }
-        }
-
-        // 2. Try standalone farm pattern
-        val standaloneMatch = STANDALONE_FARM_PATTERN.find(text)
-        if (standaloneMatch != null) {
-            val farmName = standaloneMatch.groupValues[1].trim()
-            if (farmName.isNotBlank()) {
-                var cleaned = text.removeRange(standaloneMatch.range).trim()
-                cleaned = cleanPunctuation(cleaned)
-                return farmName to cleaned
-            }
-        }
-
-        return "" to text
-    }
-
-    private fun cleanPunctuation(s: String): String {
-        return s.replace(Regex("""^[,\s·\.\-]+"""), "")
-            .replace(Regex("""[,\s·\.\-]+$"""), "")
+    fun cleanPunctuation(s: String): String {
+        return s.replace(Regex("""^[,\s·\.\-~]+"""), "")
+            .replace(Regex("""[,\s·\.\-~]+$"""), "")
             .replace(Regex("""\s*,\s*,\s*"""), ", ")
             .replace(Regex("""\s+"""), " ")
             .trim()
     }
 
     /**
-     * Scans an existing CoffeeEntity.
-     * Moves any found altitude (700m - 3000m) into the `altitude` field and cleans the source field.
-     * Moves any found farm/farmer into the `farm` field (if empty) and cleans the source field.
+     * Checks if a string consists entirely of altitude/meters (e.g. "2200m", "2050m", "1700m (Foundation line)")
+     */
+    fun isMetersOrAltitude(text: String): Boolean {
+        val trimmed = cleanLineNotes(text).trim()
+        if (trimmed.isBlank()) return true
+        val altCleaned = trimmed.replace(Regex("""^[,\s·\.\-~]+"""), "").replace(Regex("""[,\s·\.\-~]+$"""), "").trim()
+        return altCleaned.matches(Regex("""(?i)^~?\s*\d{3,4}\s*(?:m\b|masl\b|meters\b|m\.a\.s\.l\.?\b)?\s*(?:[-–—/]|to)?\s*~?\s*\d{0,4}\s*(?:m\b|masl\b|meters\b|m\.a\.s\.l\.?\b)?$"""))
+    }
+
+    /**
+     * Extracts altitude from text and returns Pair(altitude, cleanedText)
+     */
+    fun extractAltitude(text: String): Pair<String, String> {
+        if (text.isBlank()) return "" to text
+
+        // 1. Try range match first
+        val rangeMatch = ALT_RANGE_REGEX.find(text)
+        if (rangeMatch != null) {
+            val v1 = rangeMatch.groups[1]?.value?.toIntOrNull() ?: 0
+            val v2 = rangeMatch.groups[2]?.value?.toIntOrNull() ?: 0
+            if (v1 in 700..3000 || v2 in 700..3000) {
+                val alt = "${v1}–${v2}m"
+                val cleaned = cleanPunctuation(cleanLineNotes(text.removeRange(rangeMatch.range)))
+                return alt to cleaned
+            }
+        }
+
+        // 2. Try single value match
+        val singleMatch = ALT_SINGLE_REGEX.find(text)
+        if (singleMatch != null) {
+            val v = singleMatch.groups[1]?.value?.toIntOrNull() ?: 0
+            if (v in 700..3000) {
+                val alt = "${v}m"
+                val cleaned = cleanPunctuation(cleanLineNotes(text.removeRange(singleMatch.range)))
+                return alt to cleaned
+            }
+        }
+
+        return "" to cleanPunctuation(cleanLineNotes(text))
+    }
+
+    /**
+     * Cleans altitude numbers and meter mentions out of a text string.
+     */
+    fun cleanAltitudeFromText(text: String): String {
+        if (isMetersOrAltitude(text)) return ""
+        val (alt, remaining) = extractAltitude(text)
+        return if (alt.isNotBlank()) cleanPunctuation(cleanLineNotes(remaining)) else cleanPunctuation(cleanLineNotes(text))
+    }
+
+    /**
+     * Extracts farm/producer/washing station name from text.
+     */
+    fun extractFarm(text: String): Pair<String, String> {
+        if (text.isBlank()) return "" to text
+
+        val labeledMatch = LABELED_FARM_PATTERN.find(text)
+        if (labeledMatch != null) {
+            val farmName = labeledMatch.groupValues[1].trim()
+            if (farmName.isNotBlank() && farmName.length > 2) {
+                val cleaned = cleanPunctuation(text.removeRange(labeledMatch.range))
+                return cleanPunctuation(farmName) to cleaned
+            }
+        }
+
+        val standaloneRegex = Regex("""(?i)\b((?:Finca|Hacienda|Fazenda|Estate|Washing\s+Station|Wet\s+Mill)\s*[:=-]?\s*[^,;·\n\r]+)""")
+        val standaloneMatch = standaloneRegex.find(text)
+        if (standaloneMatch != null) {
+            val farmName = standaloneMatch.groupValues[1].trim()
+            if (farmName.isNotBlank() && farmName.length > 2) {
+                val cleaned = cleanPunctuation(text.removeRange(standaloneMatch.range))
+                return cleanPunctuation(farmName) to cleaned
+            }
+        }
+
+        return "" to text
+    }
+
+    /**
+     * Derives a region name from the coffee name when region has no data.
+     * E.g. "Etiopia Bogalech" -> "Bogalech"
+     *      "Etiopia Idido" -> "Idido"
+     *      "Etiopia Kafa" -> "Kafa"
+     *      "Guatemala, Finca Las Brisas" -> "Finca Las Brisas"
+     *      "Finca Las Barias" -> "Finca Las Barias"
+     */
+    fun deriveRegionFromName(name: String, country: String): String {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) return ""
+
+        val countryPrefixes = listOf(
+            country,
+            "Ethiopia", "Etiopia",
+            "Colombia", "Columbia",
+            "Guatemala",
+            "Costa Rica",
+            "Kenya",
+            "Panama",
+            "Peru",
+            "Brazil", "Brasil",
+            "El Salvador",
+            "Honduras",
+            "Rwanda",
+            "Burundi",
+            "Uganda",
+            "Indonesia",
+            "Tanzania",
+            "Mexico",
+            "Ecuador"
+        ).filter { it.isNotBlank() }
+
+        var cleaned = trimmed
+        for (prefix in countryPrefixes) {
+            val pRegex = Regex("""(?i)^\s*${Regex.escape(prefix)}[\s,·:\-]+""")
+            if (pRegex.containsMatchIn(cleaned)) {
+                cleaned = cleaned.replace(pRegex, "").trim()
+                break
+            }
+        }
+
+        cleaned = cleanPunctuation(cleanLineNotes(cleaned))
+        return if (cleaned.isNotBlank() && !isMetersOrAltitude(cleaned)) cleaned else trimmed
+    }
+
+    /**
+     * Scans an existing CoffeeEntity:
+     * 1. Moves any found altitude (700m - 3000m) into the `altitude` field and cleans the source fields.
+     * 2. Moves any found farm/farmer into the `farm` field (if empty) and cleans the source fields.
+     * 3. If region has no data or was only meters, populates region with coffee name.
      */
     fun scanAndNormalize(coffee: CoffeeEntity): CoffeeEntity {
         var currentAltitude = coffee.altitude.trim()
@@ -103,97 +189,113 @@ object CoffeeDataScanner {
         var currentNotes = coffee.notes.trim()
         var currentName = coffee.name.trim()
 
-        // 1. Altitude Scan across fields if altitude is empty
+        if (currentCountry.isBlank()) {
+            currentCountry = extractCountry(currentOrigin)
+        }
+
+        // 1. Check if currentZone is just meters / altitude
+        if (isMetersOrAltitude(currentZone)) {
+            val (alt, _) = extractAltitude(currentZone)
+            if (alt.isNotBlank() && currentAltitude.isBlank()) {
+                currentAltitude = alt
+            }
+            currentZone = ""
+        }
+
+        // 2. Altitude Scan across fields if empty
         if (currentAltitude.isBlank()) {
-            // Check originZone first
-            val (altFromZone, cleanedZone) = extractAltitude(currentZone)
-            if (altFromZone.isNotBlank()) {
-                currentAltitude = altFromZone
-                currentZone = cleanedZone
+            val (altZone, cleanedZone) = extractAltitude(currentZone)
+            if (altZone.isNotBlank()) {
+                currentAltitude = altZone
+                currentZone = if (isMetersOrAltitude(cleanedZone)) "" else cleanedZone
             }
 
-            // Check origin
             if (currentAltitude.isBlank()) {
-                val (altFromOrigin, cleanedOrigin) = extractAltitude(currentOrigin)
-                if (altFromOrigin.isNotBlank()) {
-                    currentAltitude = altFromOrigin
+                val (altOrigin, cleanedOrigin) = extractAltitude(currentOrigin)
+                if (altOrigin.isNotBlank()) {
+                    currentAltitude = altOrigin
                     currentOrigin = cleanedOrigin
                 }
-            } else {
-                // If already found in zone, remove from origin too
-                val (_, cleanedOrigin) = extractAltitude(currentOrigin)
-                currentOrigin = cleanedOrigin
             }
 
-            // Check notes
             if (currentAltitude.isBlank()) {
-                val (altFromNotes, cleanedNotes) = extractAltitude(currentNotes)
-                if (altFromNotes.isNotBlank()) {
-                    currentAltitude = altFromNotes
+                val (altNotes, cleanedNotes) = extractAltitude(currentNotes)
+                if (altNotes.isNotBlank()) {
+                    currentAltitude = altNotes
                     currentNotes = cleanedNotes
                 }
-            } else {
-                val (_, cleanedNotes) = extractAltitude(currentNotes)
-                currentNotes = cleanedNotes
             }
 
-            // Check name
             if (currentAltitude.isBlank()) {
-                val (altFromName, cleanedName) = extractAltitude(currentName)
-                if (altFromName.isNotBlank()) {
-                    currentAltitude = altFromName
+                val (altName, cleanedName) = extractAltitude(currentName)
+                if (altName.isNotBlank()) {
+                    currentAltitude = altName
                     currentName = cleanedName
                 }
             }
-        } else {
-            // Even if altitude was present, clean any leftover duplicate altitude mentions from origin & zone
+        }
+
+        // Clean any leftover meters from currentZone & currentOrigin
+        if (currentAltitude.isNotBlank()) {
             val (_, cleanedZone) = extractAltitude(currentZone)
-            currentZone = cleanedZone
+            currentZone = if (isMetersOrAltitude(cleanedZone)) "" else cleanedZone
             val (_, cleanedOrigin) = extractAltitude(currentOrigin)
             currentOrigin = cleanedOrigin
         }
 
-        // 2. Farm Scan across fields if farm is empty
+        // 3. Farm Scan across fields if empty
         if (currentFarm.isBlank()) {
-            // Check notes for "Farmer: ...", "Farm: ...", "Grower: ...", etc.
-            val (farmFromNotes, cleanedNotes) = extractFarm(currentNotes)
-            if (farmFromNotes.isNotBlank()) {
-                currentFarm = farmFromNotes
+            val (farmNotes, cleanedNotes) = extractFarm(currentNotes)
+            if (farmNotes.isNotBlank()) {
+                currentFarm = farmNotes
                 currentNotes = cleanedNotes
             }
 
-            // Check originZone
             if (currentFarm.isBlank()) {
-                val (farmFromZone, cleanedZone) = extractFarm(currentZone)
-                if (farmFromZone.isNotBlank()) {
-                    currentFarm = farmFromZone
-                    currentZone = cleanedZone
+                val (farmZone, _) = extractFarm(currentZone)
+                if (farmZone.isNotBlank()) {
+                    currentFarm = farmZone
                 }
             }
 
-            // Check origin
             if (currentFarm.isBlank()) {
-                val (farmFromOrigin, cleanedOrigin) = extractFarm(currentOrigin)
-                if (farmFromOrigin.isNotBlank()) {
-                    currentFarm = farmFromOrigin
-                    currentOrigin = cleanedOrigin
+                val (farmOrigin, _) = extractFarm(currentOrigin)
+                if (farmOrigin.isNotBlank()) {
+                    currentFarm = farmOrigin
+                }
+            }
+
+            if (currentFarm.isBlank()) {
+                val (farmName, _) = extractFarm(currentName)
+                if (farmName.isNotBlank()) {
+                    currentFarm = farmName
                 }
             }
         }
 
-        // Recompute display country & zone if needed
-        val finalCountry = if (currentCountry.isNotBlank()) currentCountry else extractCountry(currentOrigin)
-        var finalZone = if (currentZone.isNotBlank()) currentZone else extractZone(currentOrigin)
-        
-        // Clean finalZone from remaining commas/whitespace
-        finalZone = cleanPunctuation(finalZone)
+        // 4. Region (Zone) Resolution
+        // If currentZone is blank or was meters or equals country:
+        var finalZone = cleanPunctuation(cleanLineNotes(currentZone))
+        if (finalZone.isBlank() || isMetersOrAltitude(finalZone) || finalZone.equals(currentCountry, ignoreCase = true)) {
+            val extracted = extractZone(currentOrigin)
+            val cleanedExtracted = cleanPunctuation(cleanLineNotes(extracted))
+            if (cleanedExtracted.isNotBlank() && !isMetersOrAltitude(cleanedExtracted) && !cleanedExtracted.equals(currentCountry, ignoreCase = true)) {
+                finalZone = cleanedExtracted
+            } else {
+                // If region has no data, put in region name the coffee name (e.g. Bogalech, Idido, Kafa, Finca Las Barias)
+                finalZone = deriveRegionFromName(currentName, currentCountry)
+            }
+        }
 
-        // Ensure origin is clean
+        // 5. Ensure country is set
+        val finalCountry = if (currentCountry.isNotBlank()) currentCountry else extractCountry(currentOrigin)
+
+        // 6. Build clean origin
         val finalOrigin = when {
             finalCountry.isNotBlank() && finalZone.isNotBlank() -> "$finalCountry · $finalZone"
             finalCountry.isNotBlank() -> finalCountry
             finalZone.isNotBlank() -> finalZone
-            else -> cleanPunctuation(currentOrigin)
+            else -> cleanPunctuation(cleanLineNotes(currentOrigin))
         }
 
         return coffee.copy(

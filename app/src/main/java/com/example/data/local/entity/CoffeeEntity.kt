@@ -31,9 +31,14 @@ fun extractZone(rawOrigin: String): String {
     if (after.isBlank()) return ""
     val candidate = after.split(",").firstOrNull { segment ->
         val s = segment.trim()
-        s.isNotBlank() && !s.matches(Regex(".*\\d+\\s*m.*"))
+        s.isNotBlank() && !com.example.util.CoffeeDataScanner.isMetersOrAltitude(s)
     }?.trim()
-    return if (!candidate.isNullOrBlank()) candidate else after.substringBefore(",").trim()
+    return if (!candidate.isNullOrBlank() && !com.example.util.CoffeeDataScanner.isMetersOrAltitude(candidate)) {
+        candidate
+    } else {
+        val beforeComma = after.substringBefore(",").trim()
+        if (!com.example.util.CoffeeDataScanner.isMetersOrAltitude(beforeComma)) beforeComma else ""
+    }
 }
 
 @Entity(tableName = "coffees")
@@ -83,7 +88,24 @@ data class CoffeeEntity(
 
     @get:Ignore
     val displayZone: String
-        get() = if (originZone.isNotBlank()) originZone else extractZone(origin)
+        get() {
+            val raw = if (originZone.isNotBlank()) originZone else extractZone(origin)
+            val cleaned = com.example.util.CoffeeDataScanner.cleanAltitudeFromText(raw)
+            return if (cleaned.isNotBlank() && !com.example.util.CoffeeDataScanner.isMetersOrAltitude(cleaned) && !cleaned.equals(displayCountry, ignoreCase = true)) {
+                cleaned
+            } else {
+                com.example.util.CoffeeDataScanner.deriveRegionFromName(name, displayCountry)
+            }
+        }
+
+    @get:Ignore
+    val displayAltitude: String
+        get() {
+            if (altitude.isNotBlank()) return altitude
+            val altFromOrigin = com.example.util.CoffeeDataScanner.extractAltitude(origin).first
+            if (altFromOrigin.isNotBlank()) return altFromOrigin
+            return com.example.util.CoffeeDataScanner.extractAltitude(originZone).first
+        }
 
     @get:Ignore
     val displayOrigin: String
@@ -100,7 +122,7 @@ data class CoffeeEntity(
 }
 
 val CoffeeEntity.region: String
-    get() = displayZone
+    get() = if (originZone.isNotBlank()) originZone else extractZone(origin)
 
 // Top-level property for backwards compatibility with tests importing originCountry
 val CoffeeEntity.originCountry: String

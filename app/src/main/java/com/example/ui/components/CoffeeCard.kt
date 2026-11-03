@@ -243,7 +243,7 @@ fun CoffeeCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     EditableTextCell(
-                        value = coffee.altitude,
+                        value = if (coffee.altitude.isNotBlank()) coffee.altitude else coffee.displayAltitude,
                         label = "Altitude",
                         placeholder = "e.g. 1800m",
                         onValueChange = { onUpdateCoffeeField(coffee.id, "altitude", it) },

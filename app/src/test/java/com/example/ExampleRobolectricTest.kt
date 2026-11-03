@@ -890,6 +890,70 @@ class ExampleRobolectricTest {
         assertTrue(com.example.util.SearchUtils.matches("Prajire", "prăjire"))
         assertTrue(com.example.util.SearchUtils.matches("Sidamo", "sidamo"))
     }
+
+    @Test
+    fun testAltitudeAndRegionExtractionFromSpecificCoffees() {
+        // 1. Bogalech with origin "Ethiopia · 2200m"
+        val rawBogalech = com.example.data.local.entity.CoffeeEntity(
+            id = "test-bogalech",
+            roaster = "Pressco",
+            name = "Etiopia Bogalech",
+            origin = "Ethiopia · 2200m",
+            process = "Natural",
+            variety = "74110",
+            notes = "Apricot"
+        )
+        val normalizedBogalech = com.example.util.CoffeeDataScanner.scanAndNormalize(rawBogalech)
+        assertEquals("2200m", normalizedBogalech.altitude)
+        assertEquals("Bogalech", normalizedBogalech.originZone)
+        assertEquals("Bogalech", normalizedBogalech.displayZone)
+        assertEquals("Ethiopia", normalizedBogalech.displayCountry)
+
+        // 2. Idido with origin "Ethiopia · 2050m"
+        val rawIdido = com.example.data.local.entity.CoffeeEntity(
+            id = "test-idido",
+            roaster = "Pressco",
+            name = "Etiopia Idido",
+            origin = "Ethiopia · 2050m",
+            process = "Natural",
+            variety = "Heirloom",
+            notes = "Berries"
+        )
+        val normalizedIdido = com.example.util.CoffeeDataScanner.scanAndNormalize(rawIdido)
+        assertEquals("2050m", normalizedIdido.altitude)
+        assertEquals("Idido", normalizedIdido.originZone)
+        assertEquals("Idido", normalizedIdido.displayZone)
+
+        // 3. Finca Las Barias with origin "Guatemala · 1700m (Foundation line)"
+        val rawFinca = com.example.data.local.entity.CoffeeEntity(
+            id = "test-finca",
+            roaster = "Dropshoot",
+            name = "Finca Las Barias",
+            origin = "Guatemala · 1700m (Foundation line)",
+            process = "Washed",
+            variety = "Catuai",
+            notes = "Plum, chocolate"
+        )
+        val normalizedFinca = com.example.util.CoffeeDataScanner.scanAndNormalize(rawFinca)
+        assertEquals("1700m", normalizedFinca.altitude)
+        assertEquals("Finca Las Barias", normalizedFinca.originZone)
+        assertEquals("Finca Las Barias", normalizedFinca.farm)
+
+        // 4. Etiopia Kafa with origin "Ethiopia · 2000–2200m (Single Origin)"
+        val rawKafa = com.example.data.local.entity.CoffeeEntity(
+            id = "test-kafa",
+            roaster = "Dropshoot",
+            name = "Etiopia Kafa",
+            origin = "Ethiopia · 2000–2200m (Single Origin)",
+            process = "Natural",
+            variety = "Heirloom",
+            notes = "Score ~85. Farmer: Israel Degfa."
+        )
+        val normalizedKafa = com.example.util.CoffeeDataScanner.scanAndNormalize(rawKafa)
+        assertEquals("2000–2200m", normalizedKafa.altitude)
+        assertEquals("Kafa", normalizedKafa.originZone)
+        assertEquals("Israel Degfa", normalizedKafa.farm)
+    }
 }
 
 
