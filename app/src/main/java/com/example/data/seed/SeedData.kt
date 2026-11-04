@@ -34,6 +34,7 @@ object SeedData {
         RoasterEntity(name = "Kintsu", bgHex = "#4A2E3D", textHex = "#F4E0EA", chipHex = "#8B3C6B", orderIndex = 12),
         RoasterEntity(name = "Maison du caffee", bgHex = "#3D4A2E", textHex = "#EEF4E0", chipHex = "#6B8B3C", orderIndex = 13),
         RoasterEntity(name = "Meron", bgHex = "#2E3D4A", textHex = "#E0EAF4", chipHex = "#3C6B8B", orderIndex = 14),
+        RoasterEntity(name = "MaiMu", bgHex = "#5A3D2E", textHex = "#F4EDE0", chipHex = "#8B603C", orderIndex = 15)
     )
 
     fun getInitialCoffeesWithRecipes(): List<CoffeeWithRecipes> = rawInitialCoffeesWithRecipes.map { cwr ->
@@ -212,7 +213,7 @@ object SeedData {
                 id = "c20",
                 roaster = "Guido",
                 name = "Bule Hora",
-                origin = "Ethiopia · Oromia, Guji Zone, 1850–2150m",
+                origin = "Ethiopia · Oromia, Guji, 1850–2150m",
                 process = "Washed",
                 variety = "Badessa, Wolichu, Kudhume, 74110, 74158, 74112",
                 notes = "Watermelon, chamomile, apricot. Grower: Gedeo & Oromo groups."
@@ -293,7 +294,7 @@ object SeedData {
                 id = "c3",
                 roaster = "Mabo",
                 name = "Bench Maji",
-                origin = "Ethiopia · Bench Maji Zone, 1900–2000m",
+                origin = "Ethiopia · Bench Maji, 1900–2000m",
                 process = "Washed",
                 variety = "Heirloom",
                 notes = "Green tea, apricot, high body, high sweetness"
@@ -536,7 +537,7 @@ object SeedData {
                 id = "c16",
                 roaster = "Mabo",
                 name = "Awata Mesina",
-                origin = "Ethiopia · Guji Adola, 1800–1900m",
+                origin = "Ethiopia · Guji, 1800–1900m",
                 process = "Natural",
                 variety = "Heirloom",
                 notes = "Apricot, rose, bergamot, dried strawberry, mango, jasmine, honey"
@@ -779,7 +780,7 @@ object SeedData {
                 id = "c28",
                 roaster = "Guido",
                 name = "Kercha",
-                origin = "Ethiopia · Guji Zone, 1900–2050m",
+                origin = "Ethiopia · Guji, 1900–2050m",
                 process = "Natural/Dry",
                 variety = "Heirloom",
                 notes = "Orange, red wine, caramel. Grower: Small Holder Farmers."
@@ -833,7 +834,7 @@ object SeedData {
                 id = "c30",
                 roaster = "Guido",
                 name = "Gure Kesso",
-                origin = "Ethiopia · Gera, Jimma Zone, 2100–2150m",
+                origin = "Ethiopia · Gera, Jimma, 2100–2150m",
                 process = "Washed",
                 variety = "Predominantly JARC 74112",
                 notes = "Chamomile, clementine, yogurt cake."
@@ -860,7 +861,7 @@ object SeedData {
                 id = "c31",
                 roaster = "Guido",
                 name = "Nesru",
-                origin = "Ethiopia · Jimma Zone, Oromia, 1950–2000m",
+                origin = "Ethiopia · Jimma, Oromia, 1950–2000m",
                 process = "Natural",
                 variety = "JARC 74110",
                 notes = "Raspberry, fig, candied mango. Farmer: Nesru Aba Nura."

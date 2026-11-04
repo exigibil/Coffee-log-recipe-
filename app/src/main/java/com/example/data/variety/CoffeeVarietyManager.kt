@@ -31,6 +31,7 @@ object CoffeeVarietyManager {
         "Maracaturra",
         "Maragogype",
         "Marsellesa",
+        "Milenio",
         "Moka (Mocha)",
         "Mundo Novo",
         "Obatã",

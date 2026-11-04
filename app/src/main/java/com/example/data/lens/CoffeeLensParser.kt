@@ -30,9 +30,16 @@ data class ParsedLensResult(
 
 object CoffeeLensParser {
 
+    private data class ExtractedRecipe(
+        val dose: String = "",
+        val grind: String = "",
+        val yield: String = "",
+        val time: String = ""
+    )
+
     private val KNOWN_ROASTERS = listOf(
-        "Morra Origini", "Morra", "Dropshoot", "Guido", "Mabo", "Corretto", "Manhattan",
-        "Nomonym", "Sloane", "Pressco", "Olivo Coffee Culture", "Arusha", "Suno",
+        "Morra Origini", "Morra", "Dropshoot", "Guido", "Mabo", "MaiMu", "MaiMu Coffee Roasters",
+        "Corretto", "Manhattan", "Nomonym", "Sloane", "Pressco", "Olivo Coffee Culture", "Arusha", "Suno",
         "Kintsu", "Maison du caffee", "Meron", "Unlabeled"
     )
 
@@ -105,6 +112,8 @@ object CoffeeLensParser {
             lowerFull.contains("celebrating good taste")
         ) {
             detectedRoaster = "Morra Origini"
+        } else if (lowerFull.contains("maimu") || lowerFull.contains("mai mu")) {
+            detectedRoaster = "MaiMu"
         } else if (lowerFull.contains("guido") ||
             lowerFull.contains("recomandam folosirea in primele") ||
             lowerFull.contains("recomandăm folosirea în primele") ||
@@ -150,9 +159,32 @@ object CoffeeLensParser {
                     !lower.contains("grind") && !lower.contains("time")
                 }
                 if (candidateLine != null) {
-                    detectedRoaster = candidateLine.trim()
+                    val lower = candidateLine.lowercase().trim()
+                    val isGenericPhrase = lower == "coffee roasters" || lower == "roasters" || lower == "coffee roaster" ||
+                        lower == "specialty coffee roasters" || lower == "coffee roastery" || lower == "roastery"
+                    if (isGenericPhrase) {
+                        val idx = lines.indexOf(candidateLine)
+                        if (idx > 0) {
+                            val prevLine = lines[idx - 1].trim()
+                            val prevLower = prevLine.lowercase()
+                            if (prevLine.length in 2..30 &&
+                                !prevLower.contains("coffee") && !prevLower.contains("origin") &&
+                                !prevLower.contains("notes") && !prevLower.contains("filter") && !prevLower.contains("espresso")
+                            ) {
+                                detectedRoaster = prevLine
+                            }
+                        }
+                    } else {
+                        detectedRoaster = candidateLine.trim()
+                    }
                 }
             }
+        }
+
+        if (detectedRoaster.equals("coffee roasters", ignoreCase = true) ||
+            detectedRoaster.equals("roasters", ignoreCase = true) ||
+            detectedRoaster.equals("roastery", ignoreCase = true)) {
+            detectedRoaster = ""
         }
 
         // 2. Process detection (Check headers and compound processes first to avoid truncating "Double Washed" or "Natural Anaerobic")
@@ -166,7 +198,11 @@ object CoffeeLensParser {
                 l.startsWith("processing:") || l.startsWith("process:") || l.startsWith("procesare:")
 
             if (isProcessHeader) {
-                val afterColon = lines[i].replace(Regex("""(?i)^(?:process(?:ing)?|procesare)(?:\s*/\s*procesare)?\s*[:=-]\s*"""), "").trim()
+                val hasOtherHeaders = l.contains("region") || l.contains("regiune") || l.contains("variet") || l.contains("altitud")
+                val afterColon = if (!hasOtherHeaders) {
+                    lines[i].replace(Regex("""(?i)^(?:process(?:ing)?|procesare)(?:\s*/\s*procesare)?\s*[:=-]\s*"""), "").trim()
+                } else ""
+
                 val candidateVal = if (afterColon.isNotBlank() &&
                     !afterColon.equals("processing", ignoreCase = true) &&
                     !afterColon.equals("process", ignoreCase = true) &&
@@ -180,8 +216,10 @@ object CoffeeLensParser {
                 if (candidateVal.isNotBlank()) {
                     // Match against known processes prioritizing multi-word
                     val matchedProcess = KNOWN_PROCESSES.firstOrNull { candidateVal.contains(it, ignoreCase = true) }
-                    detectedProcess = matchedProcess ?: candidateVal
-                    break
+                    if (matchedProcess != null) {
+                        detectedProcess = matchedProcess
+                        break
+                    }
                 }
             }
         }
@@ -269,45 +307,71 @@ object CoffeeLensParser {
             }
         }
 
+        fun isTableHeaderKeyword(s: String): Boolean {
+            val l = s.lowercase().trim()
+            return l.startsWith("processing") || l.startsWith("procesare") || l.startsWith("process") ||
+                l.startsWith("varietal") || l.startsWith("varietate") || l.startsWith("variety") ||
+                l.startsWith("altitud") || l.startsWith("altitude") || l.startsWith("grower") ||
+                l.startsWith("cultivator") || l.startsWith("producer") || l.startsWith("producator") ||
+                l.startsWith("farm") || l.startsWith("ferma") || l.startsWith("roast") || l.startsWith("profil") ||
+                l.contains(Regex("""\b(?:processing|procesare|process)\b"""))
+        }
+
         // 4b. Explicit Region header line: "Region: Sidamo", "Regiune: West Valley", "Zone / Zona: Guji"
-        if (detectedRegion.isBlank()) {
+        if (detectedRegion.isBlank() || isTableHeaderKeyword(detectedRegion)) {
             val regionHeaderPrefixRegex = Regex("""(?i)^(?:region|zone|county|regiune|zona)(?:\s*/\s*(?:regiune|region|zona|county))?\s*[:=-]?\s*(.*)""")
             for (i in lines.indices) {
                 val line = lines[i].trim()
                 val match = regionHeaderPrefixRegex.find(line)
                 if (match != null) {
                     var value = match.groupValues[1].trim()
+                    // Strip any trailing table column headers that were scanned on the same line
+                    // e.g. "PROCESSING / PROCESARE" or "VARIETAL / VARIETATE"
+                    value = value.replace(Regex("""(?i)\b(?:processing|procesare|process|variet\w*|altitud\w*|grower|cultivator|roast\w*|profil\w*).*"""), "").trim().trim('/', '-', ':', '·').trim()
+
                     if (value.isBlank() && i + 1 < lines.size) {
                         val nextLine = lines[i + 1].trim()
                         if (!nextLine.contains(":") && !nextLine.lowercase().startsWith("altitud")) {
-                            value = nextLine
+                            // On multi-column tables, next line might be: "Sidama, Aroresa Washed" or "Sidama, Aroresa"
+                            val candidate = nextLine.replace(Regex("""(?i)\b(?:washed|natural|honey|anaerobic|double washed|fully washed|thermal|milenio|geisha|bourbon|heirloom|\d{3,}\s*m\b).*"""), "").trim().trim(',', '-', '/', '·').trim()
+                            if (candidate.isNotBlank() && !isTableHeaderKeyword(candidate)) {
+                                value = candidate
+                            } else if (!isTableHeaderKeyword(nextLine)) {
+                                value = nextLine
+                            }
                         }
                     }
-                    if (value.isNotBlank()) {
-                        detectedRegion = value
+                    if (value.isNotBlank() && !isTableHeaderKeyword(value)) {
+                        detectedRegion = com.example.util.CoffeeDataScanner.cleanZoneWord(value)
                         break
                     }
                 }
             }
         }
 
-        // 4c. Match famous regions against our CoffeeCountries database if region is still blank
-        if (detectedRegion.isBlank()) {
-            val matchedReg = CoffeeCountries.matchRegionInText(fullText)
+        // 4c. Match country first if still not detected to provide proper scope for regions
+        if (detectedCountry.isBlank()) {
+            val matchedC = CoffeeCountries.matchCountryInText(fullText)
+            if (matchedC != null) {
+                detectedCountry = matchedC.first.canonicalName
+            }
+        }
+
+        // 4d. Match famous regions against our CoffeeCountries database with country scope
+        if (detectedRegion.isBlank() || isTableHeaderKeyword(detectedRegion)) {
+            val matchedReg = CoffeeCountries.matchRegionInText(fullText, detectedCountry.ifBlank { null })
             if (matchedReg != null) {
-                detectedRegion = matchedReg.first
+                detectedRegion = com.example.util.CoffeeDataScanner.cleanZoneWord(matchedReg.first)
                 if (detectedCountry.isBlank()) {
                     detectedCountry = matchedReg.second.canonicalName
                 }
             }
         }
 
-        // 4d. Match country if still not detected
-        if (detectedCountry.isBlank()) {
-            val matchedC = CoffeeCountries.matchCountryInText(fullText)
-            if (matchedC != null) {
-                detectedCountry = matchedC.first.canonicalName
-            }
+        // Ensure Zone keyword is stripped from any detected region and reject invalid table headers
+        detectedRegion = com.example.util.CoffeeDataScanner.cleanZoneWord(detectedRegion)
+        if (isTableHeaderKeyword(detectedRegion)) {
+            detectedRegion = ""
         }
 
         val detectedOrigin = if (detectedCountry.isNotBlank() && detectedRegion.isNotBlank()) {
@@ -399,20 +463,13 @@ object CoffeeLensParser {
         var detectedTime = ""
         var detectedGrind = ""
 
-        // 6a. Handwritten slash-delimited recipe pattern:
-        // e.g. "18.2 / 4.3 / 40ml / 32 sec", "18.2/4.3/40ml/ 32 sec"
-        val slashRecipeRegex = Regex("""(?i)(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*/\s*(\d{1,2}(?:\.\d{1,2})?)\s*/\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?(?:\s*/\s*|\s+)(\d{1,3})\s*(?:s|sec|seconds)?""")
-        val slashMatch = slashRecipeRegex.find(fullText)
-        if (slashMatch != null) {
-            val d = slashMatch.groupValues[1].toDoubleOrNull()
-            val g = slashMatch.groupValues[2].toDoubleOrNull()
-            val y = slashMatch.groupValues[3].toDoubleOrNull()
-            val t = slashMatch.groupValues[4].toDoubleOrNull()
-
-            if (d != null && d in 14.0..24.0) detectedDose = slashMatch.groupValues[1]
-            if (g != null && g in 0.1..19.0) detectedGrind = slashMatch.groupValues[2]
-            if (y != null && y in 25.0..65.0) detectedYield = slashMatch.groupValues[3]
-            if (t != null && t in 18.0..50.0) detectedTime = slashMatch.groupValues[4]
+        // 6a. Try handwritten or slash-delimited 4-tuple recipe first
+        val hwRecipe = extractHandwrittenOrSlashRecipe(fullText)
+        if (hwRecipe != null) {
+            detectedDose = hwRecipe.dose
+            detectedGrind = hwRecipe.grind
+            detectedYield = hwRecipe.yield
+            detectedTime = hwRecipe.time
         }
 
         // 6b. Explicit labeled recipe patterns if not fully detected
@@ -440,56 +497,58 @@ object CoffeeLensParser {
         if (detectedGrind.isEmpty()) detectedGrind = extractMatchingNumber(grindPattern, 0.1, 19.0)
 
         // 6c. Fallback candidate numbers if still missing
-        val numberRegex = Regex("""(\d+(?:\.\d+)?)""")
-        val foundNumbers = numberRegex.findAll(fullText).mapNotNull {
-            it.value.toDoubleOrNull()
-        }.toList()
+        if (hwRecipe == null) {
+            val numberRegex = Regex("""(\d+(?:\.\d+)?)""")
+            val foundNumbers = numberRegex.findAll(fullText).mapNotNull {
+                it.value.toDoubleOrNull()
+            }.toList()
 
-        val usedValues = mutableSetOf<String>()
-        if (detectedDose.isNotEmpty()) usedValues.add(detectedDose)
-        if (detectedYield.isNotEmpty()) usedValues.add(detectedYield)
-        if (detectedTime.isNotEmpty()) usedValues.add(detectedTime)
-        if (detectedGrind.isNotEmpty()) usedValues.add(detectedGrind)
+            val usedValues = mutableSetOf<String>()
+            if (detectedDose.isNotEmpty()) usedValues.add(detectedDose)
+            if (detectedYield.isNotEmpty()) usedValues.add(detectedYield)
+            if (detectedTime.isNotEmpty()) usedValues.add(detectedTime)
+            if (detectedGrind.isNotEmpty()) usedValues.add(detectedGrind)
 
-        if (detectedDose.isEmpty()) {
-            val candidate = foundNumbers.firstOrNull { it in 16.0..22.0 && !usedValues.contains(it.toString()) }
-            if (candidate != null) {
-                val str = if (candidate % 1.0 == 0.0) candidate.toInt().toString() else candidate.toString()
-                detectedDose = str
-                usedValues.add(str)
+            if (detectedDose.isEmpty()) {
+                val candidate = foundNumbers.firstOrNull { it in 16.0..22.0 && !usedValues.contains(it.toString()) }
+                if (candidate != null) {
+                    val str = if (candidate % 1.0 == 0.0) candidate.toInt().toString() else candidate.toString()
+                    detectedDose = str
+                    usedValues.add(str)
+                }
             }
-        }
 
-        if (detectedYield.isEmpty()) {
-            val candidate = foundNumbers.firstOrNull { it in 30.0..50.0 && !usedValues.contains(it.toString()) }
-            if (candidate != null) {
-                val str = if (candidate % 1.0 == 0.0) candidate.toInt().toString() else candidate.toString()
-                detectedYield = str
-                usedValues.add(str)
+            if (detectedYield.isEmpty()) {
+                val candidate = foundNumbers.firstOrNull { it in 30.0..50.0 && !usedValues.contains(it.toString()) }
+                if (candidate != null) {
+                    val str = if (candidate % 1.0 == 0.0) candidate.toInt().toString() else candidate.toString()
+                    detectedYield = str
+                    usedValues.add(str)
+                }
             }
-        }
 
-        if (detectedTime.isEmpty()) {
-            val candidate = foundNumbers.firstOrNull { num ->
-                val str = if (num % 1.0 == 0.0) num.toInt().toString() else num.toString()
-                num in 23.0..40.0 && !usedValues.contains(str)
+            if (detectedTime.isEmpty()) {
+                val candidate = foundNumbers.firstOrNull { num ->
+                    val str = if (num % 1.0 == 0.0) num.toInt().toString() else num.toString()
+                    num in 23.0..40.0 && !usedValues.contains(str)
+                }
+                if (candidate != null) {
+                    val str = if (candidate % 1.0 == 0.0) candidate.toInt().toString() else candidate.toString()
+                    detectedTime = str
+                    usedValues.add(str)
+                }
             }
-            if (candidate != null) {
-                val str = if (candidate % 1.0 == 0.0) candidate.toInt().toString() else candidate.toString()
-                detectedTime = str
-                usedValues.add(str)
-            }
-        }
 
-        if (detectedGrind.isEmpty()) {
-            val candidate = foundNumbers.firstOrNull { num ->
-                val str = if (num % 1.0 == 0.0) num.toInt().toString() else num.toString()
-                num in 0.5..15.0 && !usedValues.contains(str)
-            }
-            if (candidate != null) {
-                val str = if (candidate % 1.0 == 0.0) candidate.toInt().toString() else candidate.toString()
-                detectedGrind = str
-                usedValues.add(str)
+            if (detectedGrind.isEmpty()) {
+                val candidate = foundNumbers.firstOrNull { num ->
+                    val str = if (num % 1.0 == 0.0) num.toInt().toString() else num.toString()
+                    num in 0.5..15.0 && !usedValues.contains(str)
+                }
+                if (candidate != null) {
+                    val str = if (candidate % 1.0 == 0.0) candidate.toInt().toString() else candidate.toString()
+                    detectedGrind = str
+                    usedValues.add(str)
+                }
             }
         }
 
@@ -572,6 +631,8 @@ object CoffeeLensParser {
             !l.contains("origine:") && !l.contains("origin:") &&
             (detectedRoaster.isEmpty() || !cleaned.equals(detectedRoaster, ignoreCase = true)) &&
             !allRoasterCandidates.any { cleaned.contains(it, ignoreCase = true) } &&
+            !l.contains("maimu") && !l.contains("mai mu") &&
+            !isTableHeaderKeyword(cleaned) &&
             !l.contains("roasters") && !l.contains("roastery") &&
             !l.contains("roasting profile") && !l.contains("profil prajire") && !l.contains("tip de prajire") && !l.contains("tip de prăjire") &&
             !l.equals("omni") && !l.equals("espresso") && !l.equals("filter") && !l.contains("medium roast") &&
@@ -655,6 +716,76 @@ object CoffeeLensParser {
             machine = "",
             roast = "Espresso"
         )
+    }
+
+    private fun extractHandwrittenOrSlashRecipe(fullText: String): ExtractedRecipe? {
+        val normalized = fullText.replace(Regex("""(?i)\b(?:soe|soc|seg|scc)\b"""), "sec")
+
+        // 1. Regex patterns for espresso recipes with slashes and optional intervening background words (e.g. EXPLORE)
+        val regexPatterns = listOf(
+            Regex("""(?i)(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\]\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:[/|\\](?:\s*[A-Za-z]{2,12}\s*)?[/|\\]|\s*[A-Za-z]{2,12}\s*[/|\\]|[/|\\])\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\]?\s*(\d{1,3})\s*(?:s|sec|seconds)?"""),
+            Regex("""(?i)(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\]?\s*(\d{1,3})\s*(?:s|sec|seconds)?"""),
+            Regex("""(?i)(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s+(\d{1,3})\s*(?:s|sec|seconds)?""")
+        )
+
+        for (p in regexPatterns) {
+            val m = p.find(normalized)
+            if (m != null) {
+                val d = m.groupValues[1].toDoubleOrNull()
+                val g = m.groupValues[2].toDoubleOrNull()
+                val y = m.groupValues[3].toDoubleOrNull()
+                val t = m.groupValues[4].toDoubleOrNull()
+
+                if (d != null && d in 14.0..24.0 &&
+                    g != null && g in 0.1..19.0 &&
+                    y != null && y in 25.0..65.0 &&
+                    t != null && t in 18.0..55.0
+                ) {
+                    return ExtractedRecipe(
+                        dose = m.groupValues[1],
+                        grind = m.groupValues[2],
+                        yield = m.groupValues[3],
+                        time = m.groupValues[4]
+                    )
+                }
+            }
+        }
+
+        // 2. Proximity token scanner: find 4 sequential numbers within a span of 75 chars that fall into espresso ranges
+        val numMatches = Regex("""\b(\d{1,2}(?:\.\d{1,2})?|\d{3})\b""").findAll(normalized).toList()
+        for (i in 0 until numMatches.size - 3) {
+            val m1 = numMatches[i]
+            val m2 = numMatches[i + 1]
+            val m3 = numMatches[i + 2]
+            val m4 = numMatches[i + 3]
+
+            val spanStart = m1.range.first
+            val spanEnd = m4.range.last
+            if (spanEnd - spanStart <= 75) {
+                val d = m1.value.toDoubleOrNull()
+                val g = m2.value.toDoubleOrNull()
+                val y = m3.value.toDoubleOrNull()
+                val t = m4.value.toDoubleOrNull()
+
+                if (d != null && d in 14.0..24.0 &&
+                    g != null && g in 0.1..19.0 &&
+                    y != null && y in 25.0..65.0 &&
+                    t != null && t in 18.0..55.0
+                ) {
+                    val spanText = normalized.substring(spanStart, spanEnd).lowercase()
+                    if (spanText.contains("/") || spanText.contains("\\") || spanText.contains("ml") || spanText.contains("sec") || spanText.contains("s")) {
+                        return ExtractedRecipe(
+                            dose = m1.value,
+                            grind = m2.value,
+                            yield = m3.value,
+                            time = m4.value
+                        )
+                    }
+                }
+            }
+        }
+
+        return null
     }
 
     /**

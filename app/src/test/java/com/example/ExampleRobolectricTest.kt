@@ -43,7 +43,7 @@ class ExampleRobolectricTest {
         val seedCoffees = SeedData.getInitialCoffeesWithRecipes()
         val seedRoasters = SeedData.getInitialRoasters()
         assertEquals(61, seedCoffees.size)
-        assertEquals(15, seedRoasters.size)
+        assertEquals(16, seedRoasters.size)
         assertTrue(seedRoasters.any { it.name == "Guido" })
         assertTrue(seedRoasters.any { it.name == "Mabo" })
         assertTrue(seedRoasters.any { it.name == "Dropshoot" })
@@ -953,6 +953,106 @@ class ExampleRobolectricTest {
         assertEquals("2000–2200m", normalizedKafa.altitude)
         assertEquals("Kafa", normalizedKafa.originZone)
         assertEquals("Israel Degfa", normalizedKafa.farm)
+    }
+
+    @Test
+    fun testMaiMuLabelAndHandwrittenRecipeParsing() {
+        val maimuText = """
+            MaiMu
+            coffee roasters
+            Helsar de Zarcero
+            Costa Rica
+            Natural
+            Milenio
+            1600-1800m
+            18,2 / 3 / 40ml / 32 sec
+        """.trimIndent()
+
+        val parsed = CoffeeLensParser.parse(maimuText)
+        assertEquals("MaiMu", parsed.roaster)
+        assertEquals("Helsar de Zarcero", parsed.name)
+        assertEquals("Costa Rica", parsed.originCountry)
+        assertEquals("Zarcero", parsed.originZone)
+        assertEquals("Natural", parsed.process)
+        assertEquals("Milenio", parsed.variety)
+        assertEquals("1600–1800m", parsed.altitude)
+        assertEquals("18.2", parsed.dose)
+        assertEquals("3", parsed.grindSetting)
+        assertEquals("40", parsed.yieldMl)
+        assertEquals("32", parsed.time)
+    }
+
+    @Test
+    fun testGuidoLabelAndHandwrittenRecipeWithBackgroundInterveningWord() {
+        val guidoText = """
+            Guido
+            ARORESA
+            Ethiopia
+            REGION / REGIUNE PROCESSING / PROCESARE
+            Sidama, Aroresa Washed
+            VARIETAL / VARIETATE ALTITUDE / ALTITUDINE
+            Heirloom 1800-2200m
+            Smallholder Farmers
+            PAPAYA PASSION FRUIT GRAPEFRUIT
+            18,2 / 6,8 / EXPLORE / 40ml / 30 sec
+        """.trimIndent()
+
+        val parsed = CoffeeLensParser.parse(guidoText)
+        assertEquals("Guido", parsed.roaster)
+        assertEquals("ARORESA", parsed.name)
+        assertEquals("Ethiopia", parsed.originCountry)
+        assertEquals("Sidama, Aroresa", parsed.originZone)
+        assertTrue(!parsed.originZone.contains("PROCESSING", ignoreCase = true))
+        assertEquals("Washed", parsed.process)
+        assertEquals("Heirloom", parsed.variety)
+        assertEquals("1800–2200m", parsed.altitude)
+        assertEquals("Smallholder Farmers", parsed.farm)
+        assertEquals("18.2", parsed.dose)
+        assertEquals("6.8", parsed.grindSetting)
+        assertEquals("40", parsed.yieldMl)
+        assertEquals("30", parsed.time)
+    }
+
+    @Test
+    fun testZoneKeywordStrippingFromRegions() {
+        // "Guji Zone" -> "Guji", "Guji Adola" -> "Guji"
+        val gujiZone = com.example.util.CoffeeDataScanner.cleanZoneWord("Guji Zone")
+        assertEquals("Guji", gujiZone)
+
+        val gujiAdola = com.example.util.CoffeeDataScanner.cleanZoneWord("Guji Adola")
+        assertEquals("Guji", gujiAdola)
+
+        val gujiCommaAdola = com.example.util.CoffeeDataScanner.cleanZoneWord("Guji, Adola")
+        assertEquals("Guji", gujiCommaAdola)
+
+        val adolaOnly = com.example.util.CoffeeDataScanner.cleanZoneWord("Adola")
+        assertEquals("Guji", adolaOnly)
+
+        val jimmaZone = com.example.util.CoffeeDataScanner.cleanZoneWord("Jimma Zone")
+        assertEquals("Jimma", jimmaZone)
+
+        val oromiaGujiZone = com.example.util.CoffeeDataScanner.cleanZoneWord("Oromia, Guji Zone")
+        assertEquals("Oromia, Guji", oromiaGujiZone)
+
+        val oromiaGujiAdola = com.example.util.CoffeeDataScanner.cleanZoneWord("Oromia, Guji Adola")
+        assertEquals("Oromia, Guji", oromiaGujiAdola)
+
+        // CoffeeEntity displayZone & extractZone
+        val entity = com.example.data.local.entity.CoffeeEntity(
+            id = "test-guji",
+            roaster = "Dropshoot",
+            name = "Awata Mesina",
+            originCountry = "Ethiopia",
+            originZone = "Guji Adola",
+            process = "Natural",
+            variety = "Heirloom",
+            notes = "Floral"
+        )
+        assertEquals("Guji", entity.displayZone)
+
+        val scanned = com.example.util.CoffeeDataScanner.scanAndNormalize(entity)
+        assertEquals("Guji", scanned.originZone)
+        assertEquals("Ethiopia · Guji", scanned.origin)
     }
 }
 

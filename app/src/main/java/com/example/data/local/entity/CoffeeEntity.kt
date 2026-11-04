@@ -33,12 +33,13 @@ fun extractZone(rawOrigin: String): String {
         val s = segment.trim()
         s.isNotBlank() && !com.example.util.CoffeeDataScanner.isMetersOrAltitude(s)
     }?.trim()
-    return if (!candidate.isNullOrBlank() && !com.example.util.CoffeeDataScanner.isMetersOrAltitude(candidate)) {
+    val rawCandidate = if (!candidate.isNullOrBlank() && !com.example.util.CoffeeDataScanner.isMetersOrAltitude(candidate)) {
         candidate
     } else {
         val beforeComma = after.substringBefore(",").trim()
         if (!com.example.util.CoffeeDataScanner.isMetersOrAltitude(beforeComma)) beforeComma else ""
     }
+    return com.example.util.CoffeeDataScanner.cleanZoneWord(rawCandidate)
 }
 
 @Entity(tableName = "coffees")
@@ -91,11 +92,12 @@ data class CoffeeEntity(
         get() {
             val raw = if (originZone.isNotBlank()) originZone else extractZone(origin)
             val cleaned = com.example.util.CoffeeDataScanner.cleanAltitudeFromText(raw)
-            return if (cleaned.isNotBlank() && !com.example.util.CoffeeDataScanner.isMetersOrAltitude(cleaned) && !cleaned.equals(displayCountry, ignoreCase = true)) {
+            val result = if (cleaned.isNotBlank() && !com.example.util.CoffeeDataScanner.isMetersOrAltitude(cleaned) && !cleaned.equals(displayCountry, ignoreCase = true)) {
                 cleaned
             } else {
                 com.example.util.CoffeeDataScanner.deriveRegionFromName(name, displayCountry)
             }
+            return com.example.util.CoffeeDataScanner.cleanZoneWord(result)
         }
 
     @get:Ignore

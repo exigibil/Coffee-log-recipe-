@@ -83,8 +83,8 @@ object CoffeeCountries {
             canonicalName = "Costa Rica",
             aliases = emptyList(),
             famousRegions = listOf(
-                "Tarrazu", "Tarrazú", "Central Valley", "West Valley", "Brunca",
-                "Tres Rios", "Tres Ríos", "Orosi", "Turrialba", "Guanacaste"
+                "Tarrazu", "Tarrazú", "Zarcero", "Naranjo", "Central Valley", "West Valley", "Brunca",
+                "Tres Rios", "Tres Ríos", "Orosi", "Turrialba", "Guanacaste", "Alajuela", "Sabanilla"
             )
         ),
         CoffeeCountryInfo(
@@ -263,9 +263,21 @@ object CoffeeCountries {
     }
 
     /**
-     * Looks for a known region in text.
+     * Looks for a known region in text, optionally prioritizing or scoping to a given country.
      */
-    fun matchRegionInText(fullText: String): Pair<String, CoffeeCountryInfo>? {
+    fun matchRegionInText(fullText: String, countryScope: String? = null): Pair<String, CoffeeCountryInfo>? {
+        if (!countryScope.isNullOrBlank()) {
+            val targetCountry = findCountry(countryScope)
+            if (targetCountry != null) {
+                for (region in targetCountry.famousRegions) {
+                    val regex = Regex("""(?i)\b${Regex.escape(region)}\b""")
+                    val match = regex.find(fullText)
+                    if (match != null) {
+                        return region to targetCountry
+                    }
+                }
+            }
+        }
         for (country in COUNTRIES) {
             for (region in country.famousRegions) {
                 val regex = Regex("""(?i)\b${Regex.escape(region)}\b""")

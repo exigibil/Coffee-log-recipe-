@@ -50,6 +50,29 @@ object CoffeeDataScanner {
     }
 
     /**
+     * Removes the redundant word "zone" or "zona" and normalizes "Guji Adola" to "Guji".
+     * E.g. "Guji Zone" -> "Guji"
+     *      "Guji Adola" -> "Guji"
+     *      "Adola, Guji" -> "Guji"
+     *      "Jimma Zone" -> "Jimma"
+     *      "Oromia, Guji Zone" -> "Oromia, Guji"
+     *      "Oromia, Guji Adola" -> "Oromia, Guji"
+     */
+    fun cleanZoneWord(text: String): String {
+        if (text.isBlank()) return ""
+        var cleaned = text
+            .replace(Regex("""(?i)\bguji\s*[,·\-/~]?\s*adola\b"""), "Guji")
+            .replace(Regex("""(?i)\badola\s*[,·\-/~]?\s*guji\b"""), "Guji")
+            .replace(Regex("""(?i)\b(?:zone|zona)\b"""), "")
+
+        if (cleaned.trim().equals("Adola", ignoreCase = true)) {
+            cleaned = "Guji"
+        }
+
+        return cleanPunctuation(cleaned)
+    }
+
+    /**
      * Checks if a string consists entirely of altitude/meters (e.g. "2200m", "2050m", "1700m (Foundation line)")
      */
     fun isMetersOrAltitude(text: String): Boolean {
@@ -289,14 +312,15 @@ object CoffeeDataScanner {
 
         // 5. Ensure country is set
         val finalCountry = if (currentCountry.isNotBlank()) currentCountry else extractCountry(currentOrigin)
+        finalZone = cleanZoneWord(finalZone)
 
         // 6. Build clean origin
-        val finalOrigin = when {
+        val finalOrigin = cleanZoneWord(when {
             finalCountry.isNotBlank() && finalZone.isNotBlank() -> "$finalCountry · $finalZone"
             finalCountry.isNotBlank() -> finalCountry
             finalZone.isNotBlank() -> finalZone
             else -> cleanPunctuation(cleanLineNotes(currentOrigin))
-        }
+        })
 
         return coffee.copy(
             name = currentName,
