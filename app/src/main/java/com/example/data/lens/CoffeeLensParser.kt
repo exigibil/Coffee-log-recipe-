@@ -21,6 +21,8 @@ data class ParsedLensResult(
     val yieldMl: String = "",
     val time: String = "",
     val grindSetting: String = "",
+    val waterTemp: String = "",
+    val passportUrl: String = "",
     val grinder: String = "",
     val grinderType: String = "Original",
     val grinderUpgrade: String = "",
@@ -94,8 +96,11 @@ object CoffeeLensParser {
     ): ParsedLensResult {
         if (text.isBlank()) return ParsedLensResult()
 
-        // Normalize decimal commas in numbers (e.g. "18,2" -> "18.2", "6,8" -> "6.8")
-        val normalizedText = text.replace(Regex("""(?<=\d),(?=\d)"""), ".")
+        // Normalize decimal commas and handwriting punctuation in numbers (e.g. "18,2" -> "18.2", "18, 2" -> "18.2", "6,8" -> "6.8")
+        val normalizedText = text
+            .replace(Regex("""(?<=\d)\s*[,.']\s*(?=\d)"""), ".")
+            .replace(Regex("""(?i)(?<=\d)\s*(?:soe|soc|seg|scc|so)\b"""), " sec")
+            .replace(Regex("""(?i)(?<=\d)\s*(?:me|ne|nl|md)\b"""), " ml")
         val lines = normalizedText.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val fullText = normalizedText.replace("\n", " ")
 
@@ -498,8 +503,15 @@ object CoffeeLensParser {
 
         // 6c. Fallback candidate numbers if still missing
         if (hwRecipe == null) {
-            val numberRegex = Regex("""(\d+(?:\.\d+)?)""")
-            val foundNumbers = numberRegex.findAll(fullText).mapNotNull {
+            // Strip roast dates, net weights, altitudes, barcodes before looking for orphan numbers
+            val textWithoutNoise = fullText
+                .replace(Regex("""\b\d{2}\.\d{2}\.\d{4}\b"""), " ") // dates
+                .replace(Regex("""\b\d{3,4}\s*m\b"""), " ") // altitudes
+                .replace(Regex("""\b(?:250|500|1000)\s*g\b"""), " ") // package size
+                .replace(Regex("""\b\d{6,}\b"""), " ") // barcodes
+
+            val numberRegex = Regex("""(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)(?![\d.])""")
+            val foundNumbers = numberRegex.findAll(textWithoutNoise).mapNotNull {
                 it.value.toDoubleOrNull()
             }.toList()
 
@@ -550,6 +562,33 @@ object CoffeeLensParser {
                     usedValues.add(str)
                 }
             }
+        }
+
+        // 6d. Water temperature detection (e.g. 93°C, 92°C, 94C, temp: 93°C)
+        var detectedWaterTemp = ""
+        val tempRegex = Regex("""(?i)(?:water\s*temp(?:erature)?|temperatura|temp)\s*[:=]?\s*(\d{2}(?:\.\d)?)\s*(?:°\s*C|°|C\b)?""")
+        val tempMatch = tempRegex.find(fullText)
+        if (tempMatch != null) {
+            val v = tempMatch.groupValues[1].toDoubleOrNull()
+            if (v != null && v in 80.0..100.0) {
+                detectedWaterTemp = "${tempMatch.groupValues[1]}°C"
+            }
+        }
+        if (detectedWaterTemp.isEmpty()) {
+            val standaloneTemp = Regex("""(?<![\d.])(8[5-9]|9[0-9]|100)\s*(?:°\s*C|°C|°)\b""").find(fullText)
+            if (standaloneTemp != null) {
+                val num = standaloneTemp.groupValues[1]
+                detectedWaterTemp = "$num°C"
+            }
+        }
+
+        // 6e. Passport / roaster website link
+        var detectedPassportUrl = ""
+        val urlRegex = Regex("""(?i)\b(https?://[^\s]+|(?:www\.)?[a-zA-Z0-9-]+\.(?:ro|com|coffee|org)/[^\s]*)""")
+        val urlMatch = urlRegex.find(fullText)
+        if (urlMatch != null) {
+            val raw = urlMatch.groupValues[1]
+            detectedPassportUrl = if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) raw else "https://$raw"
         }
 
         // 7. Tasting notes extraction (Covering English and Romanian)
@@ -710,6 +749,8 @@ object CoffeeLensParser {
             yieldMl = detectedYield,
             time = detectedTime,
             grindSetting = detectedGrind,
+            waterTemp = detectedWaterTemp,
+            passportUrl = detectedPassportUrl,
             grinder = "",
             grinderType = grinderType,
             grinderUpgrade = grinderUpgrade,
@@ -719,13 +760,17 @@ object CoffeeLensParser {
     }
 
     private fun extractHandwrittenOrSlashRecipe(fullText: String): ExtractedRecipe? {
-        val normalized = fullText.replace(Regex("""(?i)\b(?:soe|soc|seg|scc)\b"""), "sec")
+        // Step 1: Normalize decimal points and handwriting typos
+        var normalized = fullText
+            .replace(Regex("""(?<=\d)\s*[,.']\s*(?=\d)"""), ".")
+            .replace(Regex("""(?i)(?<=\d)\s*(?:soe|soc|seg|scc|so)\b"""), " sec")
+            .replace(Regex("""(?i)(?<=\d)\s*(?:me|ne|nl|md)\b"""), " ml")
 
-        // 1. Regex patterns for espresso recipes with slashes and optional intervening background words (e.g. EXPLORE)
+        // Step 2: Regex patterns for espresso recipes with slashes and optional intervening background words (e.g. EXPLORE)
         val regexPatterns = listOf(
-            Regex("""(?i)(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\]\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:[/|\\](?:\s*[A-Za-z]{2,12}\s*)?[/|\\]|\s*[A-Za-z]{2,12}\s*[/|\\]|[/|\\])\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\]?\s*(\d{1,3})\s*(?:s|sec|seconds)?"""),
-            Regex("""(?i)(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\]?\s*(\d{1,3})\s*(?:s|sec|seconds)?"""),
-            Regex("""(?i)(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s+(\d{1,3})\s*(?:s|sec|seconds)?""")
+            Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:[/|\\:–\-](?:\s*[A-Za-z0-9]{2,12}\s*)?[/|\\:–\-]|[/|\\:–\-]?\s*[A-Za-z0-9]{2,12}\s*[/|\\:–\-]|[/|\\:–\-])\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\:–\-]?\s*(\d{1,3})\s*(?:sec|soe|s)?"""),
+            Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\:–\-]?\s*(\d{1,3})\s*(?:sec|soe|s)?"""),
+            Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s+(\d{1,3})\s*(?:sec|soe|s)?""")
         )
 
         for (p in regexPatterns) {
@@ -751,8 +796,8 @@ object CoffeeLensParser {
             }
         }
 
-        // 2. Proximity token scanner: find 4 sequential numbers within a span of 75 chars that fall into espresso ranges
-        val numMatches = Regex("""\b(\d{1,2}(?:\.\d{1,2})?|\d{3})\b""").findAll(normalized).toList()
+        // Step 3: Proximity token scanner using lookaround (avoids \b failing on 40ml and 32soe)
+        val numMatches = Regex("""(?<![\d.])(\d{1,2}(?:\.\d{1,2})?|\d{3})(?![\d.])""").findAll(normalized).toList()
         for (i in 0 until numMatches.size - 3) {
             val m1 = numMatches[i]
             val m2 = numMatches[i + 1]
@@ -761,7 +806,7 @@ object CoffeeLensParser {
 
             val spanStart = m1.range.first
             val spanEnd = m4.range.last
-            if (spanEnd - spanStart <= 75) {
+            if (spanEnd - spanStart <= 120) {
                 val d = m1.value.toDoubleOrNull()
                 val g = m2.value.toDoubleOrNull()
                 val y = m3.value.toDoubleOrNull()
@@ -773,7 +818,10 @@ object CoffeeLensParser {
                     t != null && t in 18.0..55.0
                 ) {
                     val spanText = normalized.substring(spanStart, spanEnd).lowercase()
-                    if (spanText.contains("/") || spanText.contains("\\") || spanText.contains("ml") || spanText.contains("sec") || spanText.contains("s")) {
+                    if (spanText.contains("/") || spanText.contains("\\") || spanText.contains("|") ||
+                        spanText.contains("ml") || spanText.contains("sec") || spanText.contains("soe") ||
+                        spanText.contains("s") || spanText.contains("g") || spanText.contains("-")
+                    ) {
                         return ExtractedRecipe(
                             dose = m1.value,
                             grind = m2.value,
@@ -799,7 +847,10 @@ object CoffeeLensParser {
     ): List<ParsedLensResult> {
         if (text.isBlank()) return emptyList()
 
-        val normalizedText = text.replace(Regex("""(?<=\d),(?=\d)"""), ".")
+        val normalizedText = text
+            .replace(Regex("""(?<=\d)\s*[,.']\s*(?=\d)"""), ".")
+            .replace(Regex("""(?i)(?<=\d)\s*(?:soe|soc|seg|scc|so)\b"""), " sec")
+            .replace(Regex("""(?i)(?<=\d)\s*(?:me|ne|nl|md)\b"""), " ml")
         val lines = normalizedText.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
         val labelSplitIndices = mutableListOf<Int>()

@@ -726,6 +726,21 @@ fun RecipeBlock(
                 )
             }
 
+            if (recipe.waterTemp.isNotBlank()) {
+                Spacer(modifier = Modifier.height(3.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    RecipeParamCell(
+                        label = "WATER TEMP",
+                        value = recipe.waterTemp,
+                        onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "waterTemp", it) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(3.dp))
 
             // Personal Memo (Recipe Notes) Field with 200 character limit

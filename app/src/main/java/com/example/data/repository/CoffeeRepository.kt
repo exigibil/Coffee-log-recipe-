@@ -35,6 +35,18 @@ data class MergeStats(
     val roastersAdded: Int = 0
 )
 
+data class NormalizationSnapshot(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val timestamp: Long = System.currentTimeMillis(),
+    val coffeeId: String,
+    val coffeeName: String,
+    val roaster: String,
+    val before: CoffeeEntity,
+    val after: CoffeeEntity,
+    val changesSummary: String,
+    val isReverted: Boolean = false
+)
+
 class CoffeeRepository(
     private val coffeeDao: CoffeeDao,
     private val roasterDao: RoasterDao,
@@ -42,6 +54,9 @@ class CoffeeRepository(
 ) {
     val allCoffees: Flow<List<CoffeeWithRecipes>> = coffeeDao.getAllCoffees()
     val allRoasters: Flow<List<RoasterEntity>> = roasterDao.getAllRoasters()
+
+    private val _normalizationHistory = kotlinx.coroutines.flow.MutableStateFlow<List<NormalizationSnapshot>>(emptyList())
+    val normalizationHistory: kotlinx.coroutines.flow.StateFlow<List<NormalizationSnapshot>> = _normalizationHistory
 
     init {
         coroutineScope.launch {
@@ -63,14 +78,58 @@ class CoffeeRepository(
         }
     }
 
-    suspend fun scanAndNormalizeExistingDatabaseCoffees() = withContext(Dispatchers.IO) {
+    suspend fun scanAndNormalizeExistingDatabaseCoffees(): List<NormalizationSnapshot> = withContext(Dispatchers.IO) {
         val existing = coffeeDao.getAllCoffeesList()
+        val newSnapshots = mutableListOf<NormalizationSnapshot>()
         existing.forEach { cwr ->
             val scanned = com.example.util.CoffeeDataScanner.scanAndNormalize(cwr.coffee)
             if (scanned != cwr.coffee) {
+                val changes = mutableListOf<String>()
+                if (scanned.altitude != cwr.coffee.altitude) {
+                    changes.add("Altitude: '${cwr.coffee.altitude.ifBlank { "None" }}' → '${scanned.altitude}'")
+                }
+                if (scanned.farm != cwr.coffee.farm) {
+                    changes.add("Farm: '${cwr.coffee.farm.ifBlank { "None" }}' → '${scanned.farm}'")
+                }
+                if (scanned.originZone != cwr.coffee.originZone) {
+                    changes.add("Region: '${cwr.coffee.originZone.ifBlank { "None" }}' → '${scanned.originZone}'")
+                }
+                if (scanned.name != cwr.coffee.name) {
+                    changes.add("Name: '${cwr.coffee.name}' → '${scanned.name}'")
+                }
+                val summary = changes.joinToString(" • ")
+
+                val snapshot = NormalizationSnapshot(
+                    coffeeId = cwr.coffee.id,
+                    coffeeName = cwr.coffee.name,
+                    roaster = cwr.coffee.roaster,
+                    before = cwr.coffee,
+                    after = scanned,
+                    changesSummary = summary
+                )
+                newSnapshots.add(snapshot)
                 coffeeDao.updateCoffee(scanned)
             }
         }
+        if (newSnapshots.isNotEmpty()) {
+            _normalizationHistory.value = (newSnapshots + _normalizationHistory.value).distinctBy { it.coffeeId }
+        }
+        newSnapshots
+    }
+
+    suspend fun revertNormalization(snapshotId: String) = withContext(Dispatchers.IO) {
+        val snapshot = _normalizationHistory.value.find { it.id == snapshotId } ?: return@withContext
+        coffeeDao.updateCoffee(snapshot.before)
+        _normalizationHistory.value = _normalizationHistory.value.map {
+            if (it.id == snapshotId) it.copy(isReverted = true) else it
+        }
+    }
+
+    suspend fun revertAllNormalizations() = withContext(Dispatchers.IO) {
+        _normalizationHistory.value.filter { !it.isReverted }.forEach { snapshot ->
+            coffeeDao.updateCoffee(snapshot.before)
+        }
+        _normalizationHistory.value = _normalizationHistory.value.map { it.copy(isReverted = true) }
     }
 
     suspend fun syncRoastersWithCoffees(): List<RoasterEntity> = withContext(Dispatchers.IO) {
@@ -313,6 +372,7 @@ class CoffeeRepository(
             "yieldMl" -> targetRecipe.copy(yieldMl = value)
             "time" -> targetRecipe.copy(time = value)
             "grindSetting" -> targetRecipe.copy(grindSetting = value)
+            "waterTemp" -> targetRecipe.copy(waterTemp = value)
             "roast" -> targetRecipe.copy(roast = value)
             "notes" -> targetRecipe.copy(notes = value)
             "isPublic" -> targetRecipe.copy(isPublic = value.toBoolean())
@@ -358,6 +418,7 @@ class CoffeeRepository(
             originCountry = newCountry,
             originZone = newZone,
             farm = if (result.farm.isNotBlank()) result.farm else currentCoffee.farm,
+            altitude = if (result.altitude.isNotBlank()) result.altitude else currentCoffee.altitude,
             origin = newOrigin,
             process = result.process.ifBlank { currentCoffee.process },
             variety = if (result.variety.isNotBlank()) {
@@ -410,6 +471,7 @@ class CoffeeRepository(
                     yieldMl = result.yieldMl,
                     time = result.time,
                     grindSetting = result.grindSetting,
+                    waterTemp = result.waterTemp,
                     roast = result.roast.ifBlank { "Espresso" },
                     notes = result.notes,
                     orderIndex = cwr.recipes.size

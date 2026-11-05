@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.content.Intent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
@@ -166,13 +168,17 @@ fun CoffeeLensDialog(
             scannedPhotoUris = uris
             isProcessingOcr = true
             val collectedTexts = mutableListOf<String>()
+            var foundBarcodeUrl = ""
             var processedCount = 0
 
             fun checkComplete() {
                 if (processedCount >= uris.size) {
                     val combined = collectedTexts.filter { it.isNotBlank() }.joinToString("\n\n")
                     rawText = combined
-                    parsedResult = runParse(combined)
+                    val parsed = runParse(combined)
+                    parsedResult = if (foundBarcodeUrl.isNotBlank() && parsed.passportUrl.isBlank()) {
+                        parsed.copy(passportUrl = foundBarcodeUrl)
+                    } else parsed
                     isProcessingOcr = false
                     val photoCountStr = if (uris.size == 1) "1 photo" else "${uris.size} photos"
                     Toast.makeText(context, "Scanned $photoCountStr with OCR ✓", Toast.LENGTH_SHORT).show()
@@ -180,11 +186,14 @@ fun CoffeeLensDialog(
             }
 
             uris.forEach { uri ->
-                cameraHelper.scanTextFromUri(
+                cameraHelper.scanTextAndBarcodeFromUri(
                     uri = uri,
-                    onSuccess = { recognizedText ->
+                    onSuccess = { recognizedText, barcodeUrl ->
                         synchronized(collectedTexts) {
                             collectedTexts.add(recognizedText)
+                            if (barcodeUrl.isNotBlank() && foundBarcodeUrl.isBlank()) {
+                                foundBarcodeUrl = barcodeUrl
+                            }
                         }
                         processedCount++
                         checkComplete()
@@ -520,51 +529,86 @@ fun CoffeeLensDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Single Label Photo(s) Upload Button (Select 1 or 2 photos)
-                Button(
-                    onClick = {
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
+                // Sleek, compact Photo Upload Card (Select 1 or 2 photos)
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("btn_lens_pick_photos"),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (scannedPhotoUris.isNotEmpty()) CoffeePrimary.copy(alpha = 0.15f) else CoffeeSurfaceVariant
-                    ),
-                    border = if (scannedPhotoUris.isNotEmpty()) androidx.compose.foundation.BorderStroke(1.dp, CoffeePrimary) else null
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (scannedPhotoUris.isNotEmpty()) Icons.Default.Check else Icons.Default.PhotoLibrary,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = if (scannedPhotoUris.isNotEmpty()) CoffeePrimary else CoffeeText
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = when {
-                                    isProcessingOcr -> "Reading label text with OCR…"
-                                    scannedPhotoUris.size == 1 -> "1 Photo Scanned ✓ (Tap to change)"
-                                    scannedPhotoUris.size >= 2 -> "${scannedPhotoUris.size} Photos Scanned ✓ (Tap to change)"
-                                    else -> "Upload Label Photo(s) — Select 1 or 2 Photos"
-                                },
-                                color = if (scannedPhotoUris.isNotEmpty()) CoffeePrimary else CoffeeText,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
+                        .background(
+                            if (scannedPhotoUris.isNotEmpty()) CoffeePrimary.copy(alpha = 0.12f) else CoffeeSurfaceVariant,
+                            RoundedCornerShape(10.dp)
+                        )
+                        .border(
+                            1.dp,
+                            if (scannedPhotoUris.isNotEmpty()) CoffeePrimary else CoffeeBorder,
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "OCR auto-extracts roaster, name, country, region, altitude, farm & recipe",
-                            color = CoffeeTextMuted,
-                            fontSize = 10.sp
-                        )
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                        .testTag("btn_lens_pick_photos")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .background(
+                                        if (scannedPhotoUris.isNotEmpty()) CoffeePrimary else CoffeeBackground,
+                                        RoundedCornerShape(8.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (scannedPhotoUris.isNotEmpty()) Icons.Default.Check else Icons.Default.PhotoLibrary,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = if (scannedPhotoUris.isNotEmpty()) CoffeeBackground else CoffeePrimary
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = when {
+                                        isProcessingOcr -> "Reading label & QR code…"
+                                        scannedPhotoUris.size == 1 -> "1 Label Photo Loaded"
+                                        scannedPhotoUris.size >= 2 -> "${scannedPhotoUris.size} Label Photos Loaded"
+                                        else -> "Upload Label Photo(s)"
+                                    },
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (scannedPhotoUris.isNotEmpty()) CoffeePrimary else CoffeeText
+                                )
+                                Text(
+                                    text = if (scannedPhotoUris.isNotEmpty()) "Tap to change • OCR & QR scan ready" else "Select 1 or 2 photos • OCR & QR scan",
+                                    fontSize = 11.sp,
+                                    color = CoffeeTextMuted
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .background(CoffeeBackground.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                                .border(1.dp, CoffeeBorder, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = if (scannedPhotoUris.isNotEmpty()) "Change" else "Browse",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (scannedPhotoUris.isNotEmpty()) CoffeePrimary else CoffeeTextSecondary
+                            )
+                        }
                     }
                 }
 
@@ -762,6 +806,69 @@ fun CoffeeLensDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
+                // Digital Bean Passport (from QR Code or URL)
+                if (parsedResult.passportUrl.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(CoffeePrimary.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                            .border(1.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .testTag("card_bean_passport")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.QrCodeScanner,
+                                    contentDescription = null,
+                                    tint = CoffeePrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = "Digital Bean Passport",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CoffeePrimary
+                                    )
+                                    Text(
+                                        text = parsedResult.passportUrl,
+                                        fontSize = 10.sp,
+                                        color = CoffeeTextMuted,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Button(
+                                onClick = {
+                                    try {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(parsedResult.passportUrl))
+                                        context.startActivity(intent)
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, "Cannot open passport link", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text("Open Link", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = CoffeeBackground)
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
                 // Extracted Numeric Parameters
                 Text(
                     text = "EXTRACTED RECIPE NUMBERS",
@@ -815,6 +922,16 @@ fun CoffeeLensDialog(
                         OutlinedTextField(
                             value = parsedResult.grindSetting,
                             onValueChange = { parsedResult = parsedResult.copy(grindSetting = it) },
+                            singleLine = true,
+                            colors = coffeeTextFieldColors()
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("WATER TEMP", fontSize = 9.sp, color = CoffeeTextMuted)
+                        OutlinedTextField(
+                            value = parsedResult.waterTemp,
+                            onValueChange = { parsedResult = parsedResult.copy(waterTemp = it) },
+                            placeholder = { Text("e.g. 93°C", color = CoffeeTextMuted, fontSize = 11.sp) },
                             singleLine = true,
                             colors = coffeeTextFieldColors()
                         )

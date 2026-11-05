@@ -22,6 +22,9 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.BarcodeScanner
+import com.google.mlkit.vision.barcode.common.Barcode
 import java.io.InputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -29,6 +32,7 @@ import java.util.concurrent.Executors
 class CameraHelper(private val context: Context) {
 
     private val recognizer: TextRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    private val barcodeScanner: BarcodeScanner = BarcodeScanning.getClient()
     private val cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
     private var cameraProvider: ProcessCameraProvider? = null
@@ -121,11 +125,47 @@ class CameraHelper(private val context: Context) {
         onSuccess: (String) -> Unit,
         onError: (Exception) -> Unit
     ) {
+        scanTextAndBarcodeFromUri(
+            uri = uri,
+            onSuccess = { text, _ -> onSuccess(text) },
+            onError = onError
+        )
+    }
+
+    /**
+     * Scan both OCR text and QR code / barcode from an image Uri.
+     */
+    fun scanTextAndBarcodeFromUri(
+        uri: Uri,
+        onSuccess: (text: String, barcodeUrl: String) -> Unit,
+        onError: (Exception) -> Unit
+    ) {
         try {
             val image = InputImage.fromFilePath(context, uri)
             recognizer.process(image)
                 .addOnSuccessListener { visionText ->
-                    onSuccess(visionText.text)
+                    val text = visionText.text
+                    barcodeScanner.process(image)
+                        .addOnSuccessListener { barcodes ->
+                            var foundUrl = ""
+                            for (barcode in barcodes) {
+                                val url = barcode.url?.url ?: barcode.rawValue
+                                if (!url.isNullOrBlank()) {
+                                    val trimmed = url.trim()
+                                    if (trimmed.startsWith("http://", ignoreCase = true) ||
+                                        trimmed.startsWith("https://", ignoreCase = true) ||
+                                        trimmed.contains(".ro") || trimmed.contains(".com") || trimmed.contains(".coffee")
+                                    ) {
+                                        foundUrl = trimmed
+                                        break
+                                    }
+                                }
+                            }
+                            onSuccess(text, foundUrl)
+                        }
+                        .addOnFailureListener {
+                            onSuccess(text, "")
+                        }
                 }
                 .addOnFailureListener { e ->
                     Log.e("CameraHelper", "OCR failed for image Uri", e)
@@ -204,5 +244,6 @@ class CameraHelper(private val context: Context) {
         stopCamera()
         cameraExecutor.shutdown()
         recognizer.close()
+        barcodeScanner.close()
     }
 }

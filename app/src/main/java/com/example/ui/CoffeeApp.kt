@@ -117,6 +117,7 @@ import com.example.ui.dialogs.CommunityRecipesDialog
 import com.example.ui.dialogs.EspressoCompassDialog
 import com.example.ui.dialogs.InfoMenuDialog
 import com.example.ui.dialogs.ExportFileViewerDialog
+import com.example.ui.dialogs.NormalizationHistoryDialog
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
@@ -173,8 +174,10 @@ fun CoffeeApp(
     val copyModalText by viewModel.copyModalText.collectAsStateWithLifecycle()
     val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
     val sortAscending by viewModel.sortAscending.collectAsStateWithLifecycle()
+    val normalizationHistory by viewModel.normalizationHistory.collectAsStateWithLifecycle()
 
     var isRoasterFilterDialogOpen by remember { mutableStateOf(false) }
+    var isNormalizationHistoryOpen by remember { mutableStateOf(false) }
     var sortDropdownExpanded by remember { mutableStateOf(false) }
     var isEspressoCompassOpen by remember { mutableStateOf(false) }
     var isInfoMenuOpen by remember { mutableStateOf(false) }
@@ -1278,6 +1281,11 @@ fun CoffeeApp(
                 viewModel.isStorageSettingsOpen.value = false
                 viewModel.isExportViewerOpen.value = true
             },
+            onOpenNormalizationHistory = {
+                viewModel.isSettingsOpen.value = false
+                viewModel.isStorageSettingsOpen.value = false
+                isNormalizationHistoryOpen = true
+            },
             onResetDatabase = {
                 viewModel.resetToSeedData()
             },
@@ -1285,6 +1293,15 @@ fun CoffeeApp(
                 viewModel.isSettingsOpen.value = false
                 viewModel.isStorageSettingsOpen.value = false
             }
+        )
+    }
+
+    if (isNormalizationHistoryOpen) {
+        NormalizationHistoryDialog(
+            history = normalizationHistory,
+            onRevertItem = { viewModel.revertNormalization(it) },
+            onRevertAll = { viewModel.revertAllNormalizations() },
+            onDismiss = { isNormalizationHistoryOpen = false }
         )
     }
 

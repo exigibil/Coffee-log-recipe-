@@ -537,7 +537,7 @@ object SeedData {
                 id = "c16",
                 roaster = "Mabo",
                 name = "Awata Mesina",
-                origin = "Ethiopia · Guji, 1800–1900m",
+                origin = "Ethiopia · Guji Adola, 1800–1900m",
                 process = "Natural",
                 variety = "Heirloom",
                 notes = "Apricot, rose, bergamot, dried strawberry, mango, jasmine, honey"

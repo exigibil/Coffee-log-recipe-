@@ -1015,18 +1015,12 @@ class ExampleRobolectricTest {
 
     @Test
     fun testZoneKeywordStrippingFromRegions() {
-        // "Guji Zone" -> "Guji", "Guji Adola" -> "Guji"
+        // "Guji Zone" -> "Guji", "Guji Adola" -> "Guji Adola" (village Adola preserved)
         val gujiZone = com.example.util.CoffeeDataScanner.cleanZoneWord("Guji Zone")
         assertEquals("Guji", gujiZone)
 
         val gujiAdola = com.example.util.CoffeeDataScanner.cleanZoneWord("Guji Adola")
-        assertEquals("Guji", gujiAdola)
-
-        val gujiCommaAdola = com.example.util.CoffeeDataScanner.cleanZoneWord("Guji, Adola")
-        assertEquals("Guji", gujiCommaAdola)
-
-        val adolaOnly = com.example.util.CoffeeDataScanner.cleanZoneWord("Adola")
-        assertEquals("Guji", adolaOnly)
+        assertEquals("Guji Adola", gujiAdola)
 
         val jimmaZone = com.example.util.CoffeeDataScanner.cleanZoneWord("Jimma Zone")
         assertEquals("Jimma", jimmaZone)
@@ -1034,16 +1028,13 @@ class ExampleRobolectricTest {
         val oromiaGujiZone = com.example.util.CoffeeDataScanner.cleanZoneWord("Oromia, Guji Zone")
         assertEquals("Oromia, Guji", oromiaGujiZone)
 
-        val oromiaGujiAdola = com.example.util.CoffeeDataScanner.cleanZoneWord("Oromia, Guji Adola")
-        assertEquals("Oromia, Guji", oromiaGujiAdola)
-
         // CoffeeEntity displayZone & extractZone
         val entity = com.example.data.local.entity.CoffeeEntity(
             id = "test-guji",
             roaster = "Dropshoot",
-            name = "Awata Mesina",
+            name = "Guji Adola",
             originCountry = "Ethiopia",
-            originZone = "Guji Adola",
+            originZone = "Guji Zone",
             process = "Natural",
             variety = "Heirloom",
             notes = "Floral"
@@ -1053,6 +1044,138 @@ class ExampleRobolectricTest {
         val scanned = com.example.util.CoffeeDataScanner.scanAndNormalize(entity)
         assertEquals("Guji", scanned.originZone)
         assertEquals("Ethiopia · Guji", scanned.origin)
+
+        // Adola as village in Guji Adola coffee
+        val adolaCoffee = com.example.data.local.entity.CoffeeEntity(
+            id = "test-adola",
+            roaster = "Mabo",
+            name = "Awata Mesina",
+            origin = "Ethiopia · Guji Adola, 1800–1900m",
+            process = "Natural",
+            variety = "Heirloom",
+            notes = "Floral"
+        )
+        val scannedAdola = com.example.util.CoffeeDataScanner.scanAndNormalize(adolaCoffee)
+        assertEquals("Guji Adola", scannedAdola.originZone)
+        assertEquals("1800–1900m", scannedAdola.altitude)
+    }
+
+    @Test
+    fun testHandwrittenRecipeExtractionMaiMuWithSoeAndMl() {
+        // User photo: 20261103_211950_5115b60f.jpg
+        // Contains handwritten: 18,2 / 3 / 40ml / 32 soe
+        val labelText = """
+            MaiMu
+            coffee roasters
+            Helsar de Zarcero
+            Costa Rica
+            Natural
+            Milenio
+            1600-1800m
+            250g
+            18,2 / 3 / 40ml / 32 soe
+        """.trimIndent()
+
+        val parsed = CoffeeLensParser.parse(labelText)
+        assertEquals("MaiMu", parsed.roaster)
+        assertEquals("Helsar de Zarcero", parsed.name)
+        assertEquals("Costa Rica", parsed.originCountry)
+        assertEquals("Zarcero", parsed.originZone)
+        assertEquals("1600–1800m", parsed.altitude)
+        assertEquals("Natural", parsed.process)
+        assertEquals("Milenio", parsed.variety)
+        assertEquals("18.2", parsed.dose)
+        assertEquals("3", parsed.grindSetting)
+        assertEquals("40", parsed.yieldMl)
+        assertEquals("32", parsed.time)
+    }
+
+    @Test
+    fun testHandwrittenRecipeExtractionGuidoWithExploreAndComma() {
+        // User photo: 20261029_203034_3c18f5cf.jpg
+        // Contains handwritten: 18,2 / 6,8 / 40ml / 30 sec written across EXPLORE
+        val labelText = """
+            Guido
+            ARORESA
+            Ethiopia
+            Sidama, Aroresa Washed
+            Heirloom 1800-2200m
+            Smallholder Farmers
+            18,2 / 6,8 / EXPLORE / 40ml / 30 sec
+        """.trimIndent()
+
+        val parsed = CoffeeLensParser.parse(labelText)
+        assertEquals("Guido", parsed.roaster)
+        assertEquals("ARORESA", parsed.name)
+        assertEquals("18.2", parsed.dose)
+        assertEquals("6.8", parsed.grindSetting)
+        assertEquals("40", parsed.yieldMl)
+        assertEquals("30", parsed.time)
+    }
+
+    @Test
+    fun testWaterTemperatureExtraction() {
+        val labelWithTemp = """
+            Dropshoot
+            Bombe
+            Ethiopia
+            Natural
+            Dose 18.5g Yield 42ml Time 28s Grind 2.2
+            Water Temp: 93°C
+        """.trimIndent()
+
+        val parsed = CoffeeLensParser.parse(labelWithTemp)
+        assertEquals("93°C", parsed.waterTemp)
+        assertEquals("18.5", parsed.dose)
+        assertEquals("42", parsed.yieldMl)
+    }
+
+    @Test
+    fun testDigitalPassportUrlExtraction() {
+        val labelWithPassport = """
+            MaiMu Coffee Roasters
+            Costa Rica Helsar
+            https://maimu.ro/product/helsar-de-zarcero
+        """.trimIndent()
+
+        val parsed = CoffeeLensParser.parse(labelWithPassport)
+        assertEquals("https://maimu.ro/product/helsar-de-zarcero", parsed.passportUrl)
+    }
+
+    @Test
+    fun testDatabaseNormalizationHistoryAndRevert() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java).build()
+        val repo = CoffeeRepository(db.coffeeDao(), db.roasterDao(), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job()))
+
+        val coffee = CoffeeEntity(
+            id = "test-undo-1",
+            roaster = "Morra Origini",
+            name = "Idido",
+            origin = "Ethiopia",
+            originCountry = "Ethiopia",
+            originZone = "2000m", // meters in region
+            altitude = "",
+            process = "Washed",
+            variety = "Heirloom",
+            notes = "Floral"
+        )
+        db.coffeeDao().insertCoffee(coffee)
+
+        // Run normalization
+        val snapshots = repo.scanAndNormalizeExistingDatabaseCoffees()
+        assertEquals(1, snapshots.size)
+        val snapshot = snapshots[0]
+        assertEquals("2000m", snapshot.after.altitude)
+
+        val updatedInDb = db.coffeeDao().getCoffeeById("test-undo-1")?.coffee
+        assertEquals("2000m", updatedInDb?.altitude)
+
+        // Revert normalization
+        repo.revertNormalization(snapshot.id)
+        val revertedInDb = db.coffeeDao().getCoffeeById("test-undo-1")?.coffee
+        assertEquals("", revertedInDb?.altitude)
+        assertEquals("2000m", revertedInDb?.originZone)
     }
 }
 

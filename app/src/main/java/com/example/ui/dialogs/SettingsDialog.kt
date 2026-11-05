@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
@@ -92,6 +93,7 @@ fun SettingsDialog(
     onSignOutRequested: () -> Unit,
     onOpenExportImport: () -> Unit,
     onOpenShareSync: () -> Unit = {},
+    onOpenNormalizationHistory: () -> Unit = {},
     onResetDatabase: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
@@ -536,6 +538,24 @@ fun SettingsDialog(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Export / Import", color = CoffeeText, fontSize = 12.sp)
                     }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onOpenNormalizationHistory()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("btn_settings_normalization_history"),
+                    shape = RoundedCornerShape(8.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                ) {
+                    Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(15.dp), tint = CoffeePrimary)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Extraction History & Undo Log", color = CoffeeText, fontSize = 12.sp)
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))

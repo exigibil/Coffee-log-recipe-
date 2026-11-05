@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.example.ui.components.FastScroller
-import com.example.ui.components.lazyListScrollbar
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
@@ -290,9 +289,7 @@ fun CommunityRecipesDialog(
                     ) {
                         LazyColumn(
                             state = communityListState,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .lazyListScrollbar(communityListState),
+                            modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(top = 2.dp, bottom = 84.dp, end = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {

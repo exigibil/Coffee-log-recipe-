@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [CoffeeEntity::class, RecipeEntity::class, RoasterEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class CoffeeDatabase : RoomDatabase() {
@@ -32,13 +32,19 @@ abstract class CoffeeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE recipes ADD COLUMN waterTemp TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getDatabase(context: Context): CoffeeDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     CoffeeDatabase::class.java,
                     "coffee_log.db"
-                ).addMigrations(MIGRATION_5_6)
+                ).addMigrations(MIGRATION_5_6, MIGRATION_6_7)
                 .fallbackToDestructiveMigration().build()
                 INSTANCE = instance
                 instance

@@ -50,26 +50,16 @@ object CoffeeDataScanner {
     }
 
     /**
-     * Removes the redundant word "zone" or "zona" and normalizes "Guji Adola" to "Guji".
+     * Removes the redundant word "zone" or "zona" from region/zone names while preserving village/sub-region names.
      * E.g. "Guji Zone" -> "Guji"
-     *      "Guji Adola" -> "Guji"
-     *      "Adola, Guji" -> "Guji"
      *      "Jimma Zone" -> "Jimma"
      *      "Oromia, Guji Zone" -> "Oromia, Guji"
-     *      "Oromia, Guji Adola" -> "Oromia, Guji"
+     *      "Guji Adola" -> "Guji Adola" (Adola is a village/woreda in Guji and is preserved)
      */
     fun cleanZoneWord(text: String): String {
         if (text.isBlank()) return ""
-        var cleaned = text
-            .replace(Regex("""(?i)\bguji\s*[,·\-/~]?\s*adola\b"""), "Guji")
-            .replace(Regex("""(?i)\badola\s*[,·\-/~]?\s*guji\b"""), "Guji")
-            .replace(Regex("""(?i)\b(?:zone|zona)\b"""), "")
-
-        if (cleaned.trim().equals("Adola", ignoreCase = true)) {
-            cleaned = "Guji"
-        }
-
-        return cleanPunctuation(cleaned)
+        val withoutZone = text.replace(Regex("""(?i)\b(?:zone|zona)\b"""), "")
+        return cleanPunctuation(withoutZone)
     }
 
     /**

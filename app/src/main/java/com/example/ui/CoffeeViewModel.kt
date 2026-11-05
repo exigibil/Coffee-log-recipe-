@@ -70,6 +70,26 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     val allVarieties: StateFlow<List<String>> = CoffeeVarietyManager.allVarietiesFlow
 
+    val normalizationHistory: StateFlow<List<com.example.data.repository.NormalizationSnapshot>> = repository.normalizationHistory
+
+    fun revertNormalization(snapshotId: String) {
+        viewModelScope.launch {
+            repository.revertNormalization(snapshotId)
+        }
+    }
+
+    fun revertAllNormalizations() {
+        viewModelScope.launch {
+            repository.revertAllNormalizations()
+        }
+    }
+
+    fun scanAndNormalizeDatabase() {
+        viewModelScope.launch {
+            repository.scanAndNormalizeExistingDatabaseCoffees()
+        }
+    }
+
     fun addCustomVariety(name: String): String {
         return CoffeeVarietyManager.addCustomVariety(getApplication(), name)
     }
@@ -724,6 +744,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 yieldMl = result.yieldMl,
                 time = result.time,
                 grindSetting = result.grindSetting,
+                waterTemp = result.waterTemp,
                 roast = result.roast,
                 notes = result.notes
             )
@@ -733,6 +754,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 originCountry = result.originCountry,
                 originZone = result.originZone,
                 farm = result.farm,
+                altitude = result.altitude,
                 origin = result.origin,
                 process = result.process,
                 variety = result.variety,
