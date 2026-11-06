@@ -1177,6 +1177,138 @@ class ExampleRobolectricTest {
         assertEquals("", revertedInDb?.altitude)
         assertEquals("2000m", revertedInDb?.originZone)
     }
+
+    @Test
+    fun testMeronColombiaLasMariasLabelExtraction() {
+        // User scanned text:
+        // MEROM
+        // Colombiu
+        // Las Marias
+        // Rio Dulce Gesha
+        // rutctie|HeErt
+        val scannedText = """
+            MEROM
+            Colombiu
+            Las Marias
+            Rio Dulce Gesha
+            rutctie|HeErt
+        """.trimIndent()
+
+        val parsed = CoffeeLensParser.parse(scannedText)
+        assertEquals("Meron", parsed.roaster)
+        assertEquals("Colombia", parsed.originCountry)
+        assertEquals("Las Marias", parsed.farm)
+        assertEquals("Colombia · Las Marias", parsed.origin)
+        assertEquals("Rio Dulce Gesha", parsed.name)
+        assertEquals("Geisha (Gesha)", parsed.variety)
+    }
+
+    @Test
+    fun testHandwrittenRecipesVariations() {
+        // Test slash-separated recipe 18.2/3/40/32
+        val label1 = "MaiMu\nHelsar de Zarcero\n18.2/3/40/32"
+        val p1 = CoffeeLensParser.parse(label1)
+        assertEquals("18.2", p1.dose)
+        assertEquals("3", p1.grindSetting)
+        assertEquals("40", p1.yieldMl)
+        assertEquals("32", p1.time)
+
+        // Test Guido 18.2/6/40/30
+        val label2 = "Guido\nARORESA\n18.2/6/40/30"
+        val p2 = CoffeeLensParser.parse(label2)
+        assertEquals("18.2", p2.dose)
+        assertEquals("6", p2.grindSetting)
+        assertEquals("40", p2.yieldMl)
+        assertEquals("30", p2.time)
+
+        // Test comma decimal 18,2/6,8/40/30
+        val label3 = "Guido\nARORESA\n18,2/6,8/40/30"
+        val p3 = CoffeeLensParser.parse(label3)
+        assertEquals("18.2", p3.dose)
+        assertEquals("6.8", p3.grindSetting)
+        assertEquals("40", p3.yieldMl)
+        assertEquals("30", p3.time)
+
+        // Test OCR missing decimal: 182/3/40/32
+        val label4 = "MaiMu\n182/3/40/32"
+        val p4 = CoffeeLensParser.parse(label4)
+        assertEquals("18.2", p4.dose)
+        assertEquals("3", p4.grindSetting)
+        assertEquals("40", p4.yieldMl)
+        assertEquals("32", p4.time)
+
+        // Test 3-tuple recipe: 18/36/28
+        val label5 = "Mabo\nSidamo\n18/36/28"
+        val p5 = CoffeeLensParser.parse(label5)
+        assertEquals("18", p5.dose)
+        assertEquals("36", p5.yieldMl)
+        assertEquals("28", p5.time)
+    }
+
+    @Test
+    fun testMultilingualTranslationsInLabels() {
+        // Romanian label with Rețetă and Procesare: Naturală
+        val roLabel = """
+            Guido
+            Origine: Columbia
+            Fermă: Las Marias
+            Procesare: Naturală
+            Varietate: Milenio
+            Rețetă: 18.2 / 3 / 40 / 32
+        """.trimIndent()
+        val pRo = CoffeeLensParser.parse(roLabel)
+        assertEquals("Guido", pRo.roaster)
+        assertEquals("Colombia", pRo.originCountry)
+        assertEquals("Las Marias", pRo.farm)
+        assertEquals("Natural", pRo.process)
+        assertEquals("Milenio", pRo.variety)
+        assertEquals("18.2", pRo.dose)
+        assertEquals("3", pRo.grindSetting)
+        assertEquals("40", pRo.yieldMl)
+        assertEquals("32", pRo.time)
+
+        // Spanish label with País de origen, Finca, Proceso: Lavado
+        val esLabel = """
+            Dropshoot
+            País de origen: Colombia
+            Finca: Las Nubes
+            Proceso: Lavado
+            Variedad: Geisha
+            Dosis: 18.5g
+            Molienda: 6.5
+            Rendimiento: 40ml
+            Tiempo: 30s
+        """.trimIndent()
+        val pEs = CoffeeLensParser.parse(esLabel)
+        assertEquals("Dropshoot", pEs.roaster)
+        assertEquals("Colombia", pEs.originCountry)
+        assertEquals("Las Nubes", pEs.farm)
+        assertEquals("Washed", pEs.process)
+        assertEquals("Geisha (Gesha)", pEs.variety)
+        assertEquals("18.5", pEs.dose)
+        assertEquals("6.5", pEs.grindSetting)
+        assertEquals("40", pEs.yieldMl)
+        assertEquals("30", pEs.time)
+
+        // French label with Traitement: Lavé, Recette: 18 / 36 / 28
+        val frLabel = """
+            Mabo
+            Pays d'origine: Ethiopie
+            Région: Yirgacheffe
+            Traitement: Lavé
+            Variété: Heirloom
+            Recette: 18 / 36 / 28
+        """.trimIndent()
+        val pFr = CoffeeLensParser.parse(frLabel)
+        assertEquals("Mabo", pFr.roaster)
+        assertEquals("Ethiopia", pFr.originCountry)
+        assertEquals("Yirgacheffe", pFr.originZone)
+        assertEquals("Washed", pFr.process)
+        assertEquals("Heirloom", pFr.variety)
+        assertEquals("18", pFr.dose)
+        assertEquals("36", pFr.yieldMl)
+        assertEquals("28", pFr.time)
+    }
 }
 
 

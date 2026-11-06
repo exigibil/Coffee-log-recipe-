@@ -14,7 +14,7 @@ object CoffeeCountries {
         // Africa
         CoffeeCountryInfo(
             canonicalName = "Ethiopia",
-            aliases = listOf("Etiopia", "Aethiopia"),
+            aliases = listOf("Etiopia", "Aethiopia", "Éthiopie", "Ethiopie", "Äthiopien", "Athiopien", "Etiopía"),
             famousRegions = listOf(
                 "Sidamo", "Sidama", "Yirgacheffe", "Guji", "Bensa", "Aroresa",
                 "Kochere", "Jimma", "Limu", "Harrar", "Kaffa", "Gedeb", "Uraga",
@@ -89,7 +89,7 @@ object CoffeeCountries {
         ),
         CoffeeCountryInfo(
             canonicalName = "Guatemala",
-            aliases = emptyList(),
+            aliases = listOf("Guatimala"),
             famousRegions = listOf(
                 "Antigua", "Huehuetenango", "Coban", "Cobán", "Atitlan", "Atitlán",
                 "Fraijanes", "San Marcos", "Acatenango", "Oriente"
@@ -110,7 +110,7 @@ object CoffeeCountries {
         ),
         CoffeeCountryInfo(
             canonicalName = "El Salvador",
-            aliases = emptyList(),
+            aliases = listOf("Salvador"),
             famousRegions = listOf(
                 "Santa Ana", "Apaneca-Ilamatepec", "Alotepec-Metapan",
                 "El Balsamo", "Tecapa-Chinameca", "Cacahuatique"
@@ -145,7 +145,7 @@ object CoffeeCountries {
         // South America
         CoffeeCountryInfo(
             canonicalName = "Colombia",
-            aliases = listOf("Columbia"),
+            aliases = listOf("Columbia", "Colombiu", "Columbiu", "Colombie", "Colômbia", "Kolumbien"),
             famousRegions = listOf(
                 "Huila", "Pijao", "Antioquia", "Cauca", "Tolima", "Nariño", "Narino",
                 "Quindio", "Quindío", "Santander", "Caldas", "Risaralda",
@@ -154,7 +154,7 @@ object CoffeeCountries {
         ),
         CoffeeCountryInfo(
             canonicalName = "Brazil",
-            aliases = listOf("Brasil", "Brazilia"),
+            aliases = listOf("Brasil", "Brazilia", "Brasilia", "Brésil", "Bresil", "Brasilien"),
             famousRegions = listOf(
                 "Cerrado Mineiro", "Sul de Minas", "Mogiana", "Alta Mogiana",
                 "Espirito Santo", "Espírito Santo", "Matas de Minas", "Bahia",

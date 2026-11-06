@@ -42,7 +42,7 @@ object CoffeeLensParser {
     private val KNOWN_ROASTERS = listOf(
         "Morra Origini", "Morra", "Dropshoot", "Guido", "Mabo", "MaiMu", "MaiMu Coffee Roasters",
         "Corretto", "Manhattan", "Nomonym", "Sloane", "Pressco", "Olivo Coffee Culture", "Arusha", "Suno",
-        "Kintsu", "Maison du caffee", "Meron", "Unlabeled"
+        "Kintsu", "Maison du caffee", "Meron", "Merom", "Unlabeled"
     )
 
     // Compound & multi-word processes listed first so they are never truncated to single words
@@ -86,6 +86,49 @@ object CoffeeLensParser {
         "pecan", "cashew", "nutty", "pistachio", "fistic"
     )
 
+    fun normalizeMultilingualText(text: String): String {
+        var result = text
+            .replace(Regex("""(?<=\d)\s*[,.']\s*(?=\d)"""), ".")
+            .replace(Regex("""(?i)(?<=\d)\s*(?:soe|soc|seg|scc|so)\b"""), " sec")
+            .replace(Regex("""(?i)(?<=\d)\s*(?:me|ne|nl|md)\b"""), " ml")
+
+        // Normalize 3-digit handwriting dose without dot (e.g. 182 / -> 18.2 /)
+        result = result.replace(Regex("""\b(1[4-9]\d|2[0-3]\d)\s*(?=[/|\\:–\-])""")) { match ->
+            val v = match.groupValues[1]
+            "${v.substring(0, 2)}.${v.substring(2)}"
+        }
+
+        // Multilingual translations for label parameters (Romanian, Spanish, French, German, Italian)
+        val translations = listOf(
+            Regex("""(?iU)\b(?:rețetă|reteta|retete|rutctie|receta|recette|rezept|ricetta)\b""") to "recipe",
+            Regex("""(?iU)\b(?:extracție|extractie|extracie|extracción|extraccion|extraktion|estrazione)\b""") to "extraction",
+            Regex("""(?iU)\b(?:măcinătură|macinatura|măcinare|macinare|molienda|mouture|mahlung|mahlgrad)\b""") to "grind",
+            Regex("""(?iU)\b(?:timp|secunde|durata|durată|tiempo|segundos|temps|secondes|zeit|sekunden|tempo|secondi)\b""") to "time",
+            Regex("""(?iU)\b(?:doză|doza|dosis|dosi)\b""") to "dose",
+            Regex("""(?iU)\b(?:cantitate|lichid|rezultat|rendimiento|rendement|ertrag)\b""") to "yield",
+            Regex("""(?iU)\b(?:temperatură|temperatura|température|temperatur)\b""") to "temperature",
+            Regex("""(?iU)\b(?:spălată|spalata|spălat|spalat|lavado|lavada|lavé|lave|lavée|gewaschen|lavato)\b""") to "Washed",
+            Regex("""(?iU)\b(?:naturală|naturala|naturale|naturel|naturelle|natürlich|naturlich)\b""") to "Natural",
+            Regex("""(?iU)\b(?:anaerobică|anaerobica|anaeróbico|anaerobico|anaérobie|anaerobie)\b""") to "Anaerobic",
+            Regex("""(?iU)\b(?:fermentație termică|fermentatie termica|fermentación térmica|fermentacion termica)\b""") to "Thermal Fermentation",
+            Regex("""(?iU)\b(?:șoc termic|soc termic)\b""") to "Thermal Shock",
+            Regex("""(?iU)\b(?:țară de origine|tara de origine|país de origen|pais de origen|pays d'origine|herkunftsland|ursprung|paese d'origine)\b""") to "country of origin",
+            Regex("""(?iU)\b(?:origine|origen|herkunft)\b""") to "origin",
+            Regex("""(?iU)\b(?:regiune|zonă|zona|región|region|région|gebiet|regione)\b""") to "region",
+            Regex("""(?iU)\b(?:producător|producator|cultivator|cultivatori|productor|cultivador|agricultores|producteur|cultivateur|erzeuger|produzent|kaffeebauer|produttore|coltivatore)\b""") to "producer",
+            Regex("""(?iU)\b(?:fermă|ferma|ferme|bauernhof|fattoria)\b""") to "farm",
+            Regex("""(?iU)\b(?:varietate|varietal|variedad|variété|variete|variétal|varietat|varietät|sorte|varietà|varieta)\b""") to "variety",
+            Regex("""(?iU)\b(?:altitudine|înălțime|inaltime|altitud|altura|hauteur|höhe|hohe|anbauhöhe|anbauhohe|altezza)\b""") to "altitude",
+            Regex("""(?iU)\b(?:tasting notes|arome|gust|sabores|perfil de sabor|saveurs|profil aromatique|geschmack|aromen|sapori|aromi)\b""") to "notes"
+        )
+
+        for ((pattern, replacement) in translations) {
+            result = result.replace(pattern, replacement)
+        }
+
+        return result
+    }
+
     /**
      * Parses single OCR text into a ParsedLensResult.
      */
@@ -96,11 +139,7 @@ object CoffeeLensParser {
     ): ParsedLensResult {
         if (text.isBlank()) return ParsedLensResult()
 
-        // Normalize decimal commas and handwriting punctuation in numbers (e.g. "18,2" -> "18.2", "18, 2" -> "18.2", "6,8" -> "6.8")
-        val normalizedText = text
-            .replace(Regex("""(?<=\d)\s*[,.']\s*(?=\d)"""), ".")
-            .replace(Regex("""(?i)(?<=\d)\s*(?:soe|soc|seg|scc|so)\b"""), " sec")
-            .replace(Regex("""(?i)(?<=\d)\s*(?:me|ne|nl|md)\b"""), " ml")
+        val normalizedText = normalizeMultilingualText(text)
         val lines = normalizedText.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val fullText = normalizedText.replace("\n", " ")
 
@@ -119,6 +158,8 @@ object CoffeeLensParser {
             detectedRoaster = "Morra Origini"
         } else if (lowerFull.contains("maimu") || lowerFull.contains("mai mu")) {
             detectedRoaster = "MaiMu"
+        } else if (lowerFull.contains("meron") || lowerFull.contains("merom")) {
+            detectedRoaster = allRoasterCandidates.find { it.equals("Meron", ignoreCase = true) } ?: "Meron"
         } else if (lowerFull.contains("guido") ||
             lowerFull.contains("recomandam folosirea in primele") ||
             lowerFull.contains("recomandăm folosirea în primele") ||
@@ -242,8 +283,13 @@ object CoffeeLensParser {
 
         // 3. Variety detection
         val extractedVarieties = CoffeeVarietyManager.scanAndExtractVarieties(fullText)
-        var detectedVariety = if (extractedVarieties.isNotEmpty()) {
-            extractedVarieties.joinToString(", ")
+        val filteredVarieties = extractedVarieties.filter { v ->
+            if (v.equals("Colombia", ignoreCase = true)) {
+                fullText.contains(Regex("""(?i)\b(?:variety|variet\w*)\s*[:=-]?\s*colombia\b"""))
+            } else true
+        }
+        var detectedVariety = if (filteredVarieties.isNotEmpty()) {
+            filteredVarieties.joinToString(", ")
         } else {
             ""
         }
@@ -379,19 +425,15 @@ object CoffeeLensParser {
             detectedRegion = ""
         }
 
-        val detectedOrigin = if (detectedCountry.isNotBlank() && detectedRegion.isNotBlank()) {
-            "$detectedCountry · $detectedRegion"
-        } else detectedCountry.ifBlank { detectedRegion }
-
         // 4e. Farm / Estate / Producer / Grower detection
         var detectedFarm = ""
-        val farmHeaders = listOf("farm", "estate", "fazenda", "hacienda", "producer", "producator", "finca", "grower", "cultivator", "ferma")
+        val farmHeaders = listOf("farm", "estate", "fazenda", "hacienda", "producer", "producator", "finca", "grower", "cultivator", "ferma", "ferme", "bauernhof")
 
         for (i in lines.indices) {
             val line = lines[i].trim()
             val lower = line.lowercase()
 
-            val prefixMatch = Regex("""(?i)^(?:grower|cultivator|farm|estate|producer|producator|finca|fazenda|hacienda|ferma)(?:\s*/\s*(?:cultivator|grower|estate|producer|producator|ferma))?\s*[:=-]?\s+(.+)""").find(line)
+            val prefixMatch = Regex("""(?i)^(?:grower|cultivator|farm|estate|producer|producator|finca|fazenda|hacienda|ferma|ferme|bauernhof)(?:\s*/\s*(?:cultivator|grower|estate|producer|producator|ferma|farm))?\s*[:=-]?\s+(.+)""").find(line)
             if (prefixMatch != null) {
                 val value = prefixMatch.groupValues[1].trim()
                 if (value.isNotBlank() && !farmHeaders.any { it.equals(value, ignoreCase = true) }) {
@@ -404,7 +446,8 @@ object CoffeeLensParser {
             val matchesFarmHeader = farmHeaders.any { cleanedHeader == it } ||
                 cleanedHeader == "grower / cultivator" || cleanedHeader == "cultivator / grower" ||
                 cleanedHeader == "farm / estate" || cleanedHeader == "farm / producer" ||
-                cleanedHeader == "producer / farm" || cleanedHeader == "ferma / producator"
+                cleanedHeader == "producer / farm" || cleanedHeader == "ferma / producator" ||
+                cleanedHeader == "farm / ferma"
 
             if (matchesFarmHeader) {
                 if (i + 1 < lines.size) {
@@ -412,15 +455,14 @@ object CoffeeLensParser {
                     val nextLower = nextLine.lowercase()
                     if (nextLine.isNotBlank() &&
                         !farmHeaders.contains(nextLower) &&
-                        !nextLower.contains("varietal") &&
-                        !nextLower.contains("varietate") &&
+                        !nextLower.contains("variet") &&
                         !nextLower.contains("region") &&
                         !nextLower.contains("regiune") &&
                         !nextLower.contains("processing") &&
                         !nextLower.contains("procesare") &&
                         !nextLower.contains("altitude") &&
                         !nextLower.contains("altitudine") &&
-                        !nextLower.contains("roasting") &&
+                        !nextLower.contains("roast") &&
                         !nextLower.contains("profil")
                     ) {
                         detectedFarm = nextLine
@@ -429,11 +471,18 @@ object CoffeeLensParser {
                 }
             }
 
-            if ((lower.startsWith("finca ") || lower.startsWith("hacienda ") || lower.startsWith("fazenda ") ||
+            val isLatinFarmOrEstate = lower.startsWith("finca ") || lower.startsWith("hacienda ") ||
+                lower.startsWith("fazenda ") || lower.startsWith("sitio ") || lower.startsWith("sítio ") ||
+                lower.startsWith("las ") || lower.startsWith("los ") || lower.startsWith("el ") ||
+                lower.startsWith("la ") || lower.startsWith("san ") || lower.startsWith("santa ") ||
+                lower.startsWith("monte ") || lower.startsWith("villa ") || lower.startsWith("rancho ") ||
                 lower.startsWith("smallholder ") || lower.contains("cooperative") || lower.contains("co-operative") ||
-                (lower.contains(" estate") && !lower.contains("real estate"))) &&
-                !lower.contains("roasters") && !lower.contains("roastery") &&
-                !lower.contains("notes") && !lower.contains("dose") && !lower.contains("yield")
+                lower.contains("washing station") || (lower.contains(" estate") && !lower.contains("real estate"))
+
+            if (isLatinFarmOrEstate &&
+                !lower.contains("roaster") && !lower.contains("roastery") &&
+                !lower.contains("notes") && !lower.contains("dose") && !lower.contains("yield") &&
+                !lower.contains("grind") && !lower.contains("time")
             ) {
                 detectedFarm = line.replace(Regex("""(?i)^(?:farm|estate|producer|grower|cultivator)\s*[:=-]?\s*"""), "").trim()
                 break
@@ -445,6 +494,12 @@ object CoffeeLensParser {
             detectedFarm.equals("cultivator", ignoreCase = true)) {
             detectedFarm = ""
         }
+
+        val detectedOrigin = if (detectedCountry.isNotBlank() && detectedRegion.isNotBlank()) {
+            "$detectedCountry · $detectedRegion"
+        } else if (detectedCountry.isNotBlank() && detectedFarm.isNotBlank()) {
+            "$detectedCountry · $detectedFarm"
+        } else detectedCountry.ifBlank { detectedRegion.ifBlank { detectedFarm } }
 
         // 5. Grinder Upgrade detection
         var grinderType = "Original"
@@ -686,6 +741,7 @@ object CoffeeLensParser {
             !l.contains("grind") && !l.contains("time") &&
             !l.contains("recomandam") &&
             !l.equals(detectedCountry, ignoreCase = true) &&
+            CoffeeCountries.findCountry(cleaned) == null &&
             !l.equals(detectedRegion, ignoreCase = true) &&
             !l.equals(detectedFarm, ignoreCase = true) &&
             !l.equals(detectedNotes, ignoreCase = true) &&
@@ -699,6 +755,7 @@ object CoffeeLensParser {
                 firstWords.size <= 2 &&
                 !first.lowercase().contains("bourbon") &&
                 !first.lowercase().contains("geisha") &&
+                !first.lowercase().contains("gesha") &&
                 !first.lowercase().contains("caturra") &&
                 !first.lowercase().contains("catuai") &&
                 candidateNameLines[1].split(" ").size <= 2 &&
@@ -706,6 +763,7 @@ object CoffeeLensParser {
                 !candidateNameLines[1].lowercase().contains("fermentation") &&
                 (candidateNameLines[1].lowercase().contains("bourbon") ||
                  candidateNameLines[1].lowercase().contains("geisha") ||
+                 candidateNameLines[1].lowercase().contains("gesha") ||
                  candidateNameLines[1].lowercase().contains("caturra") ||
                  candidateNameLines[1].lowercase().contains("catuai"))
             ) {
@@ -760,17 +818,28 @@ object CoffeeLensParser {
     }
 
     private fun extractHandwrittenOrSlashRecipe(fullText: String): ExtractedRecipe? {
-        // Step 1: Normalize decimal points and handwriting typos
+        // Step 1: Normalize decimal points, handwriting typos, and units
         var normalized = fullText
             .replace(Regex("""(?<=\d)\s*[,.']\s*(?=\d)"""), ".")
             .replace(Regex("""(?i)(?<=\d)\s*(?:soe|soc|seg|scc|so)\b"""), " sec")
             .replace(Regex("""(?i)(?<=\d)\s*(?:me|ne|nl|md)\b"""), " ml")
 
-        // Step 2: Regex patterns for espresso recipes with slashes and optional intervening background words (e.g. EXPLORE)
+        // Normalize 3-digit handwriting dose without dot (e.g. 182 / -> 18.2 /)
+        normalized = normalized.replace(Regex("""\b(1[4-9]\d|2[0-3]\d)\s*(?=[/|\\:–\-])""")) { match ->
+            val v = match.groupValues[1]
+            "${v.substring(0, 2)}.${v.substring(2)}"
+        }
+
+        // Step 2: Comprehensive regex patterns for 4-tuple espresso recipes (Dose / Grind / Yield / Time)
         val regexPatterns = listOf(
+            // With intervening background words (e.g. 18.2 / 6.8 / EXPLORE / 40ml / 30 sec)
             Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:[/|\\:–\-](?:\s*[A-Za-z0-9]{2,12}\s*)?[/|\\:–\-]|[/|\\:–\-]?\s*[A-Za-z0-9]{2,12}\s*[/|\\:–\-]|[/|\\:–\-])\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\:–\-]?\s*(\d{1,3})\s*(?:sec|soe|s)?"""),
-            Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\:–\-]?\s*(\d{1,3})\s*(?:sec|soe|s)?"""),
-            Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s+(\d{1,3})\s*(?:sec|soe|s)?""")
+            // Standard 4-tuple with slashes, dashes, colons or pipes: 18.2/3/40/32 or 18.2 / 3 / 40 / 32
+            Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\:–\-]\s*(\d{1,3})\s*(?:sec|soe|s)?"""),
+            // 4-tuple with trailing space before time: 18.2/3/40 32
+            Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s+(\d{1,3})\s*(?:sec|soe|s)?"""),
+            // 4-tuple space separated following recipe or extraction: recipe: 18.2 3 40 32
+            Regex("""(?i)(?:recipe|extraction|reteta|receta|recette|rezept|rutctie)[:=|\s]+(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-\s]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-\s]\s*(\d{1,3}(?:\.\d{1,2})?)\s*[/|\\:–\-\s]\s*(\d{1,3})""")
         )
 
         for (p in regexPatterns) {
@@ -796,7 +865,7 @@ object CoffeeLensParser {
             }
         }
 
-        // Step 3: Proximity token scanner using lookaround (avoids \b failing on 40ml and 32soe)
+        // Step 3: Proximity token scanner using lookaround
         val numMatches = Regex("""(?<![\d.])(\d{1,2}(?:\.\d{1,2})?|\d{3})(?![\d.])""").findAll(normalized).toList()
         for (i in 0 until numMatches.size - 3) {
             val m1 = numMatches[i]
@@ -819,8 +888,9 @@ object CoffeeLensParser {
                 ) {
                     val spanText = normalized.substring(spanStart, spanEnd).lowercase()
                     if (spanText.contains("/") || spanText.contains("\\") || spanText.contains("|") ||
+                        spanText.contains(":") || spanText.contains("-") ||
                         spanText.contains("ml") || spanText.contains("sec") || spanText.contains("soe") ||
-                        spanText.contains("s") || spanText.contains("g") || spanText.contains("-")
+                        spanText.contains("s") || spanText.contains("g")
                     ) {
                         return ExtractedRecipe(
                             dose = m1.value,
@@ -830,6 +900,26 @@ object CoffeeLensParser {
                         )
                     }
                 }
+            }
+        }
+
+        // Step 4: 3-tuple espresso recipes (Dose / Yield / Time, e.g. 18 / 36 / 28 or 18.2 / 40 / 30)
+        val threeTupleRegex = Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\:–\-]\s*(\d{1,3})\s*(?:sec|soe|s)?""")
+        val threeMatch = threeTupleRegex.find(normalized)
+        if (threeMatch != null) {
+            val d = threeMatch.groupValues[1].toDoubleOrNull()
+            val y = threeMatch.groupValues[2].toDoubleOrNull()
+            val t = threeMatch.groupValues[3].toDoubleOrNull()
+            if (d != null && d in 14.0..24.0 &&
+                y != null && y in 25.0..65.0 &&
+                t != null && t in 18.0..55.0
+            ) {
+                return ExtractedRecipe(
+                    dose = threeMatch.groupValues[1],
+                    grind = "",
+                    yield = threeMatch.groupValues[2],
+                    time = threeMatch.groupValues[3]
+                )
             }
         }
 
