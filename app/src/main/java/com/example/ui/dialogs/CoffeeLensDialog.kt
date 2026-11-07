@@ -56,7 +56,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -160,6 +164,8 @@ fun CoffeeLensDialog(
         }
     }
 
+    val scope = rememberCoroutineScope()
+
     // Single unified photo picker for 1 or 2 label photos
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(2)
@@ -167,42 +173,37 @@ fun CoffeeLensDialog(
         if (uris.isNotEmpty()) {
             scannedPhotoUris = uris
             isProcessingOcr = true
-            val collectedTexts = mutableListOf<String>()
-            var foundBarcodeUrl = ""
-            var processedCount = 0
+            scope.launch {
+                val collectedTexts = mutableListOf<String>()
+                var foundBarcodeUrl = ""
 
-            fun checkComplete() {
-                if (processedCount >= uris.size) {
-                    val combined = collectedTexts.filter { it.isNotBlank() }.joinToString("\n\n")
-                    rawText = combined
-                    val parsed = runParse(combined)
-                    parsedResult = if (foundBarcodeUrl.isNotBlank() && parsed.passportUrl.isBlank()) {
-                        parsed.copy(passportUrl = foundBarcodeUrl)
-                    } else parsed
-                    isProcessingOcr = false
-                    val photoCountStr = if (uris.size == 1) "1 photo" else "${uris.size} photos"
-                    Toast.makeText(context, "Scanned $photoCountStr with OCR ✓", Toast.LENGTH_SHORT).show()
-                }
-            }
-
-            uris.forEach { uri ->
-                cameraHelper.scanTextAndBarcodeFromUri(
-                    uri = uri,
-                    onSuccess = { recognizedText, barcodeUrl ->
-                        synchronized(collectedTexts) {
-                            collectedTexts.add(recognizedText)
+                // Process each photo sequentially on background thread to prevent OOM
+                withContext(Dispatchers.IO) {
+                    for (uri in uris) {
+                        try {
+                            val (recognizedText, barcodeUrl) = cameraHelper.scanTextAndBarcodeFromUriAwait(uri)
+                            if (recognizedText.isNotBlank()) {
+                                collectedTexts.add(recognizedText)
+                            }
                             if (barcodeUrl.isNotBlank() && foundBarcodeUrl.isBlank()) {
                                 foundBarcodeUrl = barcodeUrl
                             }
+                        } catch (t: Throwable) {
+                            Log.e("CoffeeLensDialog", "Error scanning photo $uri", t)
                         }
-                        processedCount++
-                        checkComplete()
-                    },
-                    onError = {
-                        processedCount++
-                        checkComplete()
                     }
-                )
+                }
+
+                // Update UI state safely on Dispatchers.Main
+                val combined = collectedTexts.filter { it.isNotBlank() }.joinToString("\n\n")
+                rawText = combined
+                val parsed = runParse(combined)
+                parsedResult = if (foundBarcodeUrl.isNotBlank() && parsed.passportUrl.isBlank()) {
+                    parsed.copy(passportUrl = foundBarcodeUrl)
+                } else parsed
+                isProcessingOcr = false
+                val photoCountStr = if (uris.size == 1) "1 photo" else "${uris.size} photos"
+                Toast.makeText(context, "Scanned $photoCountStr with OCR ✓", Toast.LENGTH_SHORT).show()
             }
         }
     }
