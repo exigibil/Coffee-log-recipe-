@@ -132,6 +132,33 @@ fun CoffeeLensDialog(
         return CoffeeLensParser.parse(text, knownRoasterNames, allCoffees)
     }
 
+    fun mergeParsedResult(current: ParsedLensResult, incoming: ParsedLensResult): ParsedLensResult {
+        return current.copy(
+            rawText = if (incoming.rawText.length > current.rawText.length) incoming.rawText else current.rawText,
+            roaster = incoming.roaster.ifBlank { current.roaster },
+            name = incoming.name.ifBlank { current.name },
+            originCountry = incoming.originCountry.ifBlank { current.originCountry },
+            originZone = incoming.originZone.ifBlank { current.originZone },
+            farm = incoming.farm.ifBlank { current.farm },
+            altitude = incoming.altitude.ifBlank { current.altitude },
+            origin = incoming.origin.ifBlank { current.origin },
+            process = incoming.process.ifBlank { current.process },
+            variety = incoming.variety.ifBlank { current.variety },
+            notes = incoming.notes.ifBlank { current.notes },
+            dose = incoming.dose.ifBlank { current.dose },
+            yieldMl = incoming.yieldMl.ifBlank { current.yieldMl },
+            time = incoming.time.ifBlank { current.time },
+            grindSetting = incoming.grindSetting.ifBlank { current.grindSetting },
+            waterTemp = incoming.waterTemp.ifBlank { current.waterTemp },
+            passportUrl = incoming.passportUrl.ifBlank { current.passportUrl },
+            grinder = incoming.grinder.ifBlank { current.grinder },
+            grinderType = if (incoming.grinderType != "Original") incoming.grinderType else current.grinderType,
+            grinderUpgrade = incoming.grinderUpgrade.ifBlank { current.grinderUpgrade },
+            machine = incoming.machine.ifBlank { current.machine },
+            roast = if (incoming.roast != "Espresso") incoming.roast else current.roast
+        )
+    }
+
     // Auto-detect matching coffee in library if present
     val autoMatchedCoffee = remember(parsedResult.name, parsedResult.roaster, allCoffees) {
         allCoffees.firstOrNull { cwr ->
@@ -177,33 +204,33 @@ fun CoffeeLensDialog(
                 val collectedTexts = mutableListOf<String>()
                 var foundBarcodeUrl = ""
 
-                // Process each photo sequentially on background thread to prevent OOM
-                withContext(Dispatchers.IO) {
-                    for (uri in uris) {
-                        try {
-                            val (recognizedText, barcodeUrl) = cameraHelper.scanTextAndBarcodeFromUriAwait(uri)
-                            if (recognizedText.isNotBlank()) {
-                                collectedTexts.add(recognizedText)
-                            }
-                            if (barcodeUrl.isNotBlank() && foundBarcodeUrl.isBlank()) {
-                                foundBarcodeUrl = barcodeUrl
-                            }
-                        } catch (t: Throwable) {
-                            Log.e("CoffeeLensDialog", "Error scanning photo $uri", t)
+                for (uri in uris) {
+                    try {
+                        val (recognizedText, barcodeUrl) = cameraHelper.scanTextAndBarcodeFromUriAwait(uri)
+                        if (recognizedText.isNotBlank()) {
+                            collectedTexts.add(recognizedText)
                         }
+                        if (barcodeUrl.isNotBlank() && foundBarcodeUrl.isBlank()) {
+                            foundBarcodeUrl = barcodeUrl
+                        }
+                    } catch (t: Throwable) {
+                        Log.e("CoffeeLensDialog", "Error scanning photo $uri", t)
                     }
                 }
 
-                // Update UI state safely on Dispatchers.Main
                 val combined = collectedTexts.filter { it.isNotBlank() }.joinToString("\n\n")
-                rawText = combined
-                val parsed = runParse(combined)
-                parsedResult = if (foundBarcodeUrl.isNotBlank() && parsed.passportUrl.isBlank()) {
-                    parsed.copy(passportUrl = foundBarcodeUrl)
-                } else parsed
+                if (combined.isNotBlank()) {
+                    rawText = combined
+                    val parsed = runParse(combined)
+                    parsedResult = if (foundBarcodeUrl.isNotBlank() && parsed.passportUrl.isBlank()) {
+                        parsed.copy(passportUrl = foundBarcodeUrl)
+                    } else parsed
+                    val photoCountStr = if (uris.size == 1) "1 photo" else "${uris.size} photos"
+                    Toast.makeText(context, "Scanned $photoCountStr with OCR ✓", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "No text detected on selected photo(s)", Toast.LENGTH_SHORT).show()
+                }
                 isProcessingOcr = false
-                val photoCountStr = if (uris.size == 1) "1 photo" else "${uris.size} photos"
-                Toast.makeText(context, "Scanned $photoCountStr with OCR ✓", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -439,8 +466,11 @@ fun CoffeeLensDialog(
                                     lifecycleOwner = lifecycleOwner,
                                     previewView = previewView,
                                     onTextRecognized = { text ->
-                                        rawText = text
-                                        parsedResult = runParse(text)
+                                        if (text.isNotBlank()) {
+                                            rawText = text
+                                            val newParsed = runParse(text)
+                                            parsedResult = mergeParsedResult(parsedResult, newParsed)
+                                        }
                                     },
                                     onError = {
                                         Log.e("CoffeeLens", "Camera error", it)

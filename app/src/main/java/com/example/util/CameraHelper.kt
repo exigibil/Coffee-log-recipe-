@@ -3,7 +3,6 @@ package com.example.util
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.ExifInterface
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -26,13 +25,10 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-
-data class SafeBitmapResult(val bitmap: Bitmap, val rotationDegrees: Int)
+import kotlin.coroutines.resume
 
 class CameraHelper(private val context: Context) {
 
@@ -124,180 +120,52 @@ class CameraHelper(private val context: Context) {
     }
 
     /**
-     * Safely decodes a Uri into a downscaled Bitmap (max dimension 1600px)
-     * and reads EXIF rotation metadata to prevent OutOfMemoryError crashes on high-res camera photos.
+     * Obtains an InputImage from a Uri safely.
+     * Tries ML Kit's native fromFilePath first, which handles all formats and EXIF data.
+     * If an OutOfMemoryError or exception occurs on massive camera files, falls back to downsampling.
      */
-    fun loadSafeBitmapFromUri(uri: Uri, maxDimension: Int = 1600): SafeBitmapResult? {
-        return try {
-            // 1. Read bounds only (uses near-zero memory)
-            val boundsOptions = BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, boundsOptions)
-            } ?: return null
-
-            val rawWidth = boundsOptions.outWidth
-            val rawHeight = boundsOptions.outHeight
-            if (rawWidth <= 0 || rawHeight <= 0) return null
-
-            // 2. Calculate inSampleSize (power of 2) to scale down high-resolution camera photos
-            var inSampleSize = 1
-            val maxRaw = maxOf(rawWidth, rawHeight)
-            while (maxRaw / (inSampleSize * 2) >= maxDimension) {
-                inSampleSize *= 2
-            }
-
-            // 3. Decode downscaled bitmap safely
-            val decodeOptions = BitmapFactory.Options().apply {
-                this.inSampleSize = inSampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            val decodedBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOptions)
-            } ?: return null
-
-            // 4. Read EXIF orientation to keep phone camera photos right-side up
-            var rotationDegrees = 0
-            try {
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    val exif = ExifInterface(stream)
-                    val orientation = exif.getAttributeInt(
-                        ExifInterface.TAG_ORIENTATION,
-                        ExifInterface.ORIENTATION_NORMAL
-                    )
-                    rotationDegrees = when (orientation) {
-                        ExifInterface.ORIENTATION_ROTATE_90 -> 90
-                        ExifInterface.ORIENTATION_ROTATE_180 -> 180
-                        ExifInterface.ORIENTATION_ROTATE_270 -> 270
-                        else -> 0
-                    }
-                }
-            } catch (t: Throwable) {
-                Log.w("CameraHelper", "Could not read EXIF orientation from $uri", t)
-            }
-
-            SafeBitmapResult(decodedBitmap, rotationDegrees)
-        } catch (t: Throwable) {
-            Log.e("CameraHelper", "Failed to decode Uri safely: $uri", t)
-            null
-        }
-    }
-
-    private suspend fun suspendTextRecognition(bitmap: Bitmap, rotationDegrees: Int): String =
-        suspendCancellableCoroutine { cont ->
-            try {
-                val image = InputImage.fromBitmap(bitmap, rotationDegrees)
-                recognizer.process(image)
-                    .addOnSuccessListener { visionText ->
-                        if (cont.isActive) cont.resume(visionText.text, onCancellation = null)
-                    }
-                    .addOnFailureListener { e ->
-                        Log.w("CameraHelper", "OCR failed", e)
-                        if (cont.isActive) cont.resume("", onCancellation = null)
-                    }
-            } catch (t: Throwable) {
-                Log.e("CameraHelper", "Error in suspendTextRecognition", t)
-                if (cont.isActive) cont.resume("", onCancellation = null)
-            }
-        }
-
-    private suspend fun suspendBarcodeScanning(bitmap: Bitmap, rotationDegrees: Int): String =
-        suspendCancellableCoroutine { cont ->
-            try {
-                val image = InputImage.fromBitmap(bitmap, rotationDegrees)
-                barcodeScanner.process(image)
-                    .addOnSuccessListener { barcodes ->
-                        var foundUrl = ""
-                        for (barcode in barcodes) {
-                            val url = barcode.url?.url ?: barcode.rawValue
-                            if (!url.isNullOrBlank()) {
-                                val trimmed = url.trim()
-                                if (trimmed.startsWith("http://", ignoreCase = true) ||
-                                    trimmed.startsWith("https://", ignoreCase = true) ||
-                                    trimmed.contains(".ro") || trimmed.contains(".com") || trimmed.contains(".coffee")
-                                ) {
-                                    foundUrl = trimmed
-                                    break
-                                }
-                            }
-                        }
-                        if (cont.isActive) cont.resume(foundUrl, onCancellation = null)
-                    }
-                    .addOnFailureListener { e ->
-                        Log.w("CameraHelper", "Barcode scanning failed", e)
-                        if (cont.isActive) cont.resume("", onCancellation = null)
-                    }
-            } catch (t: Throwable) {
-                Log.e("CameraHelper", "Error in suspendBarcodeScanning", t)
-                if (cont.isActive) cont.resume("", onCancellation = null)
-            }
-        }
-
-    /**
-     * Suspend function to scan text and QR code URL sequentially without memory spikes or thread deadlocks.
-     */
-    suspend fun scanTextAndBarcodeFromUriAwait(uri: Uri): Pair<String, String> = withContext(Dispatchers.IO) {
-        var loadedBitmap: Bitmap? = null
+    private fun getInputImageFromUri(uri: Uri): InputImage? {
+        // 1. Try standard ML Kit loader first
         try {
-            val safeResult = loadSafeBitmapFromUri(uri, maxDimension = 1600) ?: return@withContext Pair("", "")
-            loadedBitmap = safeResult.bitmap
-            val rotation = safeResult.rotationDegrees
-
-            val text = suspendTextRecognition(safeResult.bitmap, rotation)
-            val barcodeUrl = suspendBarcodeScanning(safeResult.bitmap, rotation)
-            Pair(text, barcodeUrl)
+            return InputImage.fromFilePath(context, uri)
+        } catch (oom: OutOfMemoryError) {
+            Log.w("CameraHelper", "OutOfMemoryError in fromFilePath, attempting downscaled fallback for $uri", oom)
         } catch (t: Throwable) {
-            Log.e("CameraHelper", "scanTextAndBarcodeFromUriAwait failed for $uri", t)
-            Pair("", "")
-        } finally {
-            try {
-                if (loadedBitmap != null && !loadedBitmap.isRecycled) {
-                    loadedBitmap.recycle()
-                }
-            } catch (_: Throwable) {}
+            Log.w("CameraHelper", "fromFilePath failed ($t), attempting downscaled fallback for $uri")
         }
-    }
 
-    /**
-     * Suspend function to safely scan text from an image Uri sequentially.
-     */
-    suspend fun scanTextFromUriAwait(uri: Uri): String = withContext(Dispatchers.IO) {
-        var loadedBitmap: Bitmap? = null
+        // 2. Safe downsampled fallback using file descriptor
         try {
-            val safeResult = loadSafeBitmapFromUri(uri, maxDimension = 1600) ?: return@withContext ""
-            loadedBitmap = safeResult.bitmap
-            suspendTextRecognition(safeResult.bitmap, safeResult.rotationDegrees)
-        } catch (t: Throwable) {
-            Log.e("CameraHelper", "scanTextFromUriAwait failed for $uri", t)
-            ""
-        } finally {
-            try {
-                if (loadedBitmap != null && !loadedBitmap.isRecycled) {
-                    loadedBitmap.recycle()
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                val fd = pfd.fileDescriptor
+                val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFileDescriptor(fd, null, boundsOptions)
+
+                val rawMax = maxOf(boundsOptions.outWidth, boundsOptions.outHeight)
+                var inSampleSize = 1
+                while (rawMax / (inSampleSize * 2) >= 1600) {
+                    inSampleSize *= 2
                 }
-            } catch (_: Throwable) {}
+
+                val decodeOptions = BitmapFactory.Options().apply {
+                    this.inSampleSize = inSampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                val bitmap = BitmapFactory.decodeFileDescriptor(fd, null, decodeOptions)
+                if (bitmap != null) {
+                    return InputImage.fromBitmap(bitmap, 0)
+                }
+            }
+        } catch (t: Throwable) {
+            Log.e("CameraHelper", "Downscaled fallback failed for $uri", t)
         }
+
+        return null
     }
 
     /**
-     * Scan text from an image Uri with safe downsampling and callback on main thread.
-     */
-    fun scanTextFromUri(
-        uri: Uri,
-        onSuccess: (String) -> Unit,
-        onError: (Throwable) -> Unit
-    ) {
-        scanTextAndBarcodeFromUri(
-            uri = uri,
-            onSuccess = { text, _ -> onSuccess(text) },
-            onError = onError
-        )
-    }
-
-    /**
-     * Scan both OCR text and QR code / barcode from an image Uri with safe downsampling.
-     * All callbacks are dispatched on the main UI thread.
+     * Scan both OCR text and QR code / barcode from an image Uri.
+     * Executed on a background thread and results dispatched to the main UI thread.
      */
     fun scanTextAndBarcodeFromUri(
         uri: Uri,
@@ -305,22 +173,17 @@ class CameraHelper(private val context: Context) {
         onError: (Throwable) -> Unit
     ) {
         cameraExecutor.execute {
-            var loadedBitmap: Bitmap? = null
             try {
-                val safeResult = loadSafeBitmapFromUri(uri, maxDimension = 1600)
-                if (safeResult == null) {
-                    mainHandler.post { onError(IllegalArgumentException("Could not load image from Uri")) }
+                val image = getInputImageFromUri(uri)
+                if (image == null) {
+                    mainHandler.post { onError(IllegalArgumentException("Unable to decode photo")) }
                     return@execute
                 }
-                loadedBitmap = safeResult.bitmap
-                val rotation = safeResult.rotationDegrees
 
-                val textImage = InputImage.fromBitmap(safeResult.bitmap, rotation)
-                recognizer.process(textImage)
+                recognizer.process(image)
                     .addOnSuccessListener { visionText ->
                         val text = visionText.text
-                        val barcodeImage = InputImage.fromBitmap(safeResult.bitmap, rotation)
-                        barcodeScanner.process(barcodeImage)
+                        barcodeScanner.process(image)
                             .addOnSuccessListener { barcodes ->
                                 var foundUrl = ""
                                 for (barcode in barcodes) {
@@ -336,32 +199,69 @@ class CameraHelper(private val context: Context) {
                                         }
                                     }
                                 }
-                                try {
-                                    if (loadedBitmap != null && !loadedBitmap.isRecycled) loadedBitmap.recycle()
-                                } catch (_: Throwable) {}
                                 mainHandler.post { onSuccess(text, foundUrl) }
                             }
                             .addOnFailureListener {
-                                try {
-                                    if (loadedBitmap != null && !loadedBitmap.isRecycled) loadedBitmap.recycle()
-                                } catch (_: Throwable) {}
                                 mainHandler.post { onSuccess(text, "") }
                             }
                     }
                     .addOnFailureListener { e ->
-                        try {
-                            if (loadedBitmap != null && !loadedBitmap.isRecycled) loadedBitmap.recycle()
-                        } catch (_: Throwable) {}
+                        Log.e("CameraHelper", "OCR failed for image Uri", e)
                         mainHandler.post { onError(e) }
                     }
             } catch (t: Throwable) {
-                try {
-                    if (loadedBitmap != null && !loadedBitmap.isRecycled) loadedBitmap.recycle()
-                } catch (_: Throwable) {}
+                Log.e("CameraHelper", "Failed to process photo from Uri", t)
                 mainHandler.post { onError(t) }
             }
         }
     }
+
+    /**
+     * Scan text from an image Uri with callback on main thread.
+     */
+    fun scanTextFromUri(
+        uri: Uri,
+        onSuccess: (String) -> Unit,
+        onError: (Throwable) -> Unit
+    ) {
+        scanTextAndBarcodeFromUri(
+            uri = uri,
+            onSuccess = { text, _ -> onSuccess(text) },
+            onError = onError
+        )
+    }
+
+    /**
+     * Suspend function to scan text and QR code URL sequentially without thread conflicts or OOM.
+     */
+    suspend fun scanTextAndBarcodeFromUriAwait(uri: Uri): Pair<String, String> =
+        suspendCancellableCoroutine { cont ->
+            scanTextAndBarcodeFromUri(
+                uri = uri,
+                onSuccess = { text, url ->
+                    if (cont.isActive) cont.resume(Pair(text, url))
+                },
+                onError = { _ ->
+                    if (cont.isActive) cont.resume(Pair("", ""))
+                }
+            )
+        }
+
+    /**
+     * Suspend function to safely scan text from an image Uri sequentially.
+     */
+    suspend fun scanTextFromUriAwait(uri: Uri): String =
+        suspendCancellableCoroutine { cont ->
+            scanTextFromUri(
+                uri = uri,
+                onSuccess = { text ->
+                    if (cont.isActive) cont.resume(text)
+                },
+                onError = { _ ->
+                    if (cont.isActive) cont.resume("")
+                }
+            )
+        }
 
     /**
      * Scan text from a Bitmap object.
