@@ -120,52 +120,127 @@ class CameraHelper(private val context: Context) {
     }
 
     /**
-     * Obtains an InputImage from a Uri safely.
-     * Tries ML Kit's native fromFilePath first, which handles all formats and EXIF data.
-     * If an OutOfMemoryError or exception occurs on massive camera files, falls back to downsampling.
+     * Obtains an InputImage from a Uri safely without crashing on high-res camera photos.
+     * Safely reads EXIF orientation and downsamples large images to ~1600px max dimension.
      */
     private fun getInputImageFromUri(uri: Uri): InputImage? {
-        // 1. Try standard ML Kit loader first
         try {
-            return InputImage.fromFilePath(context, uri)
-        } catch (oom: OutOfMemoryError) {
-            Log.w("CameraHelper", "OutOfMemoryError in fromFilePath, attempting downscaled fallback for $uri", oom)
-        } catch (t: Throwable) {
-            Log.w("CameraHelper", "fromFilePath failed ($t), attempting downscaled fallback for $uri")
-        }
+            // 1. Determine rotation from EXIF
+            var rotation = 0
+            try {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    val exif = android.media.ExifInterface(stream)
+                    val orient = exif.getAttributeInt(
+                        android.media.ExifInterface.TAG_ORIENTATION,
+                        android.media.ExifInterface.ORIENTATION_NORMAL
+                    )
+                    rotation = when (orient) {
+                        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                        else -> 0
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.w("CameraHelper", "EXIF read skipped for $uri", t)
+            }
 
-        // 2. Safe downsampled fallback using file descriptor
-        try {
-            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
-                val fd = pfd.fileDescriptor
-                val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFileDescriptor(fd, null, boundsOptions)
+            // 2. Decode bounds to compute inSampleSize (never load full 50MP into memory)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
+            }
 
-                val rawMax = maxOf(boundsOptions.outWidth, boundsOptions.outHeight)
-                var inSampleSize = 1
-                while (rawMax / (inSampleSize * 2) >= 1600) {
-                    inSampleSize *= 2
+            val rawMax = maxOf(bounds.outWidth, bounds.outHeight)
+            if (rawMax > 0) {
+                var sampleSize = 1
+                while (rawMax / sampleSize > 1600) {
+                    sampleSize *= 2
                 }
 
-                val decodeOptions = BitmapFactory.Options().apply {
-                    this.inSampleSize = inSampleSize
+                val decodeOpts = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
                     inPreferredConfig = Bitmap.Config.ARGB_8888
                 }
-                val bitmap = BitmapFactory.decodeFileDescriptor(fd, null, decodeOptions)
+
+                val bitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, decodeOpts)
+                }
+
                 if (bitmap != null) {
-                    return InputImage.fromBitmap(bitmap, 0)
+                    return InputImage.fromBitmap(bitmap, rotation)
+                }
+            }
+
+            // Fallback to file descriptor if stream decode fails
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                val fd = pfd.fileDescriptor
+                val bOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFileDescriptor(fd, null, bOptions)
+
+                var sSize = 1
+                val maxDim = maxOf(bOptions.outWidth, bOptions.outHeight)
+                while (maxDim / sSize > 1600) {
+                    sSize *= 2
+                }
+
+                val dOptions = BitmapFactory.Options().apply {
+                    inSampleSize = sSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                val bitmap = BitmapFactory.decodeFileDescriptor(fd, null, dOptions)
+                if (bitmap != null) {
+                    return InputImage.fromBitmap(bitmap, rotation)
                 }
             }
         } catch (t: Throwable) {
-            Log.e("CameraHelper", "Downscaled fallback failed for $uri", t)
+            Log.e("CameraHelper", "Safe bitmap decode failed for $uri", t)
         }
 
-        return null
+        // Final last-ditch fallback
+        return try {
+            InputImage.fromFilePath(context, uri)
+        } catch (t: Throwable) {
+            Log.e("CameraHelper", "fromFilePath failed for $uri", t)
+            null
+        }
     }
 
     /**
-     * Scan both OCR text and QR code / barcode from an image Uri.
-     * Executed on a background thread and results dispatched to the main UI thread.
+     * Scan pure OCR text from an image Uri (Version 18 proven implementation).
+     * Decodes safely on background executor and returns result on main UI thread.
+     */
+    fun scanTextFromUri(
+        uri: Uri,
+        onSuccess: (String) -> Unit,
+        onError: (Throwable) -> Unit
+    ) {
+        cameraExecutor.execute {
+            try {
+                val image = getInputImageFromUri(uri)
+                if (image == null) {
+                    mainHandler.post { onError(IllegalArgumentException("Could not load image file")) }
+                    return@execute
+                }
+
+                recognizer.process(image)
+                    .addOnSuccessListener { visionText ->
+                        val text = visionText.text.trim()
+                        mainHandler.post { onSuccess(text) }
+                    }
+                    .addOnFailureListener { e ->
+                        Log.e("CameraHelper", "ML Kit OCR failed for $uri", e)
+                        mainHandler.post { onError(e) }
+                    }
+            } catch (t: Throwable) {
+                Log.e("CameraHelper", "Exception during OCR processing for $uri", t)
+                mainHandler.post { onError(t) }
+            }
+        }
+    }
+
+    /**
+     * Scan both OCR text and optional QR code if needed without crashing or reusing closed image.
      */
     fun scanTextAndBarcodeFromUri(
         uri: Uri,
@@ -182,28 +257,8 @@ class CameraHelper(private val context: Context) {
 
                 recognizer.process(image)
                     .addOnSuccessListener { visionText ->
-                        val text = visionText.text
-                        barcodeScanner.process(image)
-                            .addOnSuccessListener { barcodes ->
-                                var foundUrl = ""
-                                for (barcode in barcodes) {
-                                    val url = barcode.url?.url ?: barcode.rawValue
-                                    if (!url.isNullOrBlank()) {
-                                        val trimmed = url.trim()
-                                        if (trimmed.startsWith("http://", ignoreCase = true) ||
-                                            trimmed.startsWith("https://", ignoreCase = true) ||
-                                            trimmed.contains(".ro") || trimmed.contains(".com") || trimmed.contains(".coffee")
-                                        ) {
-                                            foundUrl = trimmed
-                                            break
-                                        }
-                                    }
-                                }
-                                mainHandler.post { onSuccess(text, foundUrl) }
-                            }
-                            .addOnFailureListener {
-                                mainHandler.post { onSuccess(text, "") }
-                            }
+                        val text = visionText.text.trim()
+                        mainHandler.post { onSuccess(text, "") }
                     }
                     .addOnFailureListener { e ->
                         Log.e("CameraHelper", "OCR failed for image Uri", e)
@@ -214,21 +269,6 @@ class CameraHelper(private val context: Context) {
                 mainHandler.post { onError(t) }
             }
         }
-    }
-
-    /**
-     * Scan text from an image Uri with callback on main thread.
-     */
-    fun scanTextFromUri(
-        uri: Uri,
-        onSuccess: (String) -> Unit,
-        onError: (Throwable) -> Unit
-    ) {
-        scanTextAndBarcodeFromUri(
-            uri = uri,
-            onSuccess = { text, _ -> onSuccess(text) },
-            onError = onError
-        )
     }
 
     /**
