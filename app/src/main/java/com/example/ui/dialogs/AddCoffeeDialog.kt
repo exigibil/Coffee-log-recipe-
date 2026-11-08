@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CameraAlt
@@ -327,6 +328,73 @@ fun AddCoffeeDialog(
                     }
                 }
 
+                // Origin Quick-Fill Chips from World of Coffee Knowledge
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf("Ethiopia", "Colombia", "Kenya", "Costa Rica", "Guatemala", "Panama", "Brazil").forEach { cName ->
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    if (originCountry.equals(cName, ignoreCase = true)) CoffeePrimary.copy(alpha = 0.2f) else CoffeeBackground,
+                                    RoundedCornerShape(999.dp)
+                                )
+                                .border(1.dp, if (originCountry.equals(cName, ignoreCase = true)) CoffeePrimary else CoffeeBorder, RoundedCornerShape(999.dp))
+                                .clickable {
+                                    originCountry = cName
+                                    if (originCountry.equals("Ethiopia", true) && altitude.isBlank()) altitude = "1800–2200m"
+                                    if (originCountry.equals("Kenya", true) && altitude.isBlank()) altitude = "1600–1900m"
+                                }
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(text = cName, fontSize = 10.sp, color = if (originCountry.equals(cName, true)) CoffeePrimary else CoffeeTextSecondary)
+                        }
+                    }
+                }
+
+                // Dynamic Region Chips based on selected Country
+                val regionSuggestions = when {
+                    originCountry.contains("Ethiopia", true) -> listOf("Yirgacheffe" to "1750–2200m", "Sidamo" to "1500–2200m", "Guji" to "1800–2300m", "Limu" to "1400–1900m")
+                    originCountry.contains("Colombia", true) -> listOf("Huila" to "1250–2000m", "Nariño" to "1500–2300m", "Antioquia" to "1300–1900m", "Tolima" to "1400–2100m")
+                    originCountry.contains("Kenya", true) -> listOf("Nyeri" to "1600–2000m", "Kirinyaga" to "1500–1900m", "Kiambu" to "1500–1800m")
+                    originCountry.contains("Costa", true) -> listOf("Tarrazu" to "1200–1900m", "West Valley" to "1200–1700m", "Central Valley" to "1000–1400m")
+                    originCountry.contains("Guatemala", true) -> listOf("Antigua" to "1500–1700m", "Huehuetenango" to "1500–2000m", "Cobán" to "1300–1500m")
+                    originCountry.contains("Panama", true) -> listOf("Boquete" to "1200–1800m", "Volcán" to "1200–1800m")
+                    else -> emptyList()
+                }
+
+                if (regionSuggestions.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        regionSuggestions.forEach { (reg, alt) ->
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        if (originZone.equals(reg, true)) CoffeePrimary.copy(alpha = 0.2f) else CoffeeBackground,
+                                        RoundedCornerShape(999.dp)
+                                    )
+                                    .border(1.dp, if (originZone.equals(reg, true)) CoffeePrimary else CoffeeBorder, RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        originZone = reg
+                                        if (altitude.isBlank()) altitude = alt
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(text = reg, fontSize = 10.sp, color = if (originZone.equals(reg, true)) CoffeePrimary else CoffeeTextSecondary)
+                            }
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Farm / Estate / Producer
@@ -371,6 +439,25 @@ fun AddCoffeeDialog(
                             singleLine = true,
                             colors = coffeeTextFieldColors()
                         )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            listOf("Washed", "Natural", "Honey", "Anaerobic").forEach { pName ->
+                                Box(
+                                    modifier = Modifier
+                                        .background(if (process.equals(pName, true)) CoffeePrimary.copy(alpha = 0.2f) else CoffeeBackground, RoundedCornerShape(999.dp))
+                                        .border(1.dp, if (process.equals(pName, true)) CoffeePrimary else CoffeeBorder, RoundedCornerShape(999.dp))
+                                        .clickable { process = pName }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(text = pName, fontSize = 9.sp, color = if (process.equals(pName, true)) CoffeePrimary else CoffeeTextSecondary)
+                                }
+                            }
+                        }
                     }
 
                     Column(modifier = Modifier.weight(1f)) {
@@ -417,6 +504,27 @@ fun AddCoffeeDialog(
                             singleLine = true,
                             colors = coffeeTextFieldColors()
                         )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            listOf("Heirloom", "Geisha", "Bourbon", "Caturra", "Catuai", "SL28", "Pacamara").forEach { vName ->
+                                Box(
+                                    modifier = Modifier
+                                        .background(if (variety.contains(vName, true)) CoffeePrimary.copy(alpha = 0.2f) else CoffeeBackground, RoundedCornerShape(999.dp))
+                                        .border(1.dp, if (variety.contains(vName, true)) CoffeePrimary else CoffeeBorder, RoundedCornerShape(999.dp))
+                                        .clickable {
+                                            variety = if (variety.isBlank()) vName else "$variety, $vName"
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(text = vName, fontSize = 9.sp, color = if (variety.contains(vName, true)) CoffeePrimary else CoffeeTextSecondary)
+                                }
+                            }
+                        }
                     }
                 }
 

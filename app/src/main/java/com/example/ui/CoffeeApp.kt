@@ -1341,6 +1341,7 @@ fun CoffeeApp(
 
     if (isWorldAtlasOpen) {
         WorldAtlasDialog(
+            viewModel = viewModel,
             onDismiss = { isWorldAtlasOpen = false }
         )
     }

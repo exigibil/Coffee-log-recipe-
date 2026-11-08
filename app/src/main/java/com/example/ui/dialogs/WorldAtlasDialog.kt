@@ -19,13 +19,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -60,6 +68,10 @@ import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
 
+import com.example.ui.CoffeeViewModel
+import com.example.data.local.entity.CoffeeKnowledgeEntity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 enum class AtlasTab {
     ORIGINS,
     VARIETIES,
@@ -69,6 +81,7 @@ enum class AtlasTab {
 
 @Composable
 fun WorldAtlasDialog(
+    viewModel: CoffeeViewModel? = null,
     onDismiss: () -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(AtlasTab.ORIGINS) }
@@ -89,18 +102,21 @@ fun WorldAtlasDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp)
+                    .padding(14.dp)
             ) {
-                // Header
+                // Header with prominent unclipped Close Button
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(34.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(CoffeePrimary.copy(alpha = 0.15f)),
                             contentAlignment = Alignment.Center
@@ -109,50 +125,68 @@ fun WorldAtlasDialog(
                                 imageVector = Icons.Default.MenuBook,
                                 contentDescription = null,
                                 tint = CoffeePrimary,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(10.dp))
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "World Atlas of Coffee",
-                                fontSize = 17.sp,
+                                text = "World of Coffee",
+                                fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = CoffeeText
+                                color = CoffeeText,
+                                maxLines = 1
                             )
                             Text(
-                                text = "By James Hoffmann • 2nd Edition Knowledge Base",
-                                fontSize = 11.sp,
-                                color = CoffeePrimary
+                                text = "Source: The World Atlas of Coffee (James Hoffmann)",
+                                fontSize = 10.sp,
+                                color = CoffeePrimary,
+                                maxLines = 1
                             )
                         }
                     }
 
-                    IconButton(
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    // Prominent Top Close Button
+                    Surface(
                         onClick = onDismiss,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .testTag("btn_close_world_atlas")
+                        shape = RoundedCornerShape(8.dp),
+                        color = CoffeeSurfaceVariant,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder),
+                        modifier = Modifier.testTag("btn_close_world_atlas")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close Atlas",
-                            tint = CoffeeTextSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close World of Coffee",
+                                tint = CoffeeText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Close",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CoffeeText
+                            )
+                        }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Navigation Tabs
+                // Navigation Tabs: Origins, Varieties, Process, Science (Single clean row, no duplicate search row)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
                         .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
                         .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     AtlasTabPill(
                         title = "Origins",
@@ -188,7 +222,7 @@ fun WorldAtlasDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 HorizontalDivider(color = CoffeeBorder)
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -204,6 +238,32 @@ fun WorldAtlasDialog(
                         AtlasTab.PROCESSING -> ProcessingTabContent()
                         AtlasTab.BREW_SCIENCE -> BrewScienceTabContent()
                     }
+                }
+
+                // Bottom Close Button for effortless closing
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .testTag("btn_bottom_close_atlas"),
+                    colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = CoffeeBackground
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Close World of Coffee",
+                        color = CoffeeBackground,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
                 }
             }
         }
@@ -391,6 +451,35 @@ private fun VarietiesTabContent() {
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item {
+            // Educational Overview: How Coffee Cultivars Mutate & Evolve
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(1.dp, CoffeePrimary.copy(alpha = 0.6f), RoundedCornerShape(10.dp)),
+                colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = "🧬 How Coffee Varieties Mutate & Evolve",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeePrimary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "• Spontaneous Mutations: Natural genetic shifts in plant biology produced single-gene mutations like Bourbon (from Typica) with higher sweetness, Caturra & Pacas (compact dwarf mutations), and Maragogype (giant elephant bean).\n" +
+                               "• Natural & Artificial Hybrids: Mundo Novo formed naturally when Typica and Bourbon crossed in Brazil. Breeders then created Catuai by crossing Caturra x Mundo Novo, and Pacamara by crossing Pacas x Maragogype.\n" +
+                               "• Disease Resistance: Timor Hybrid (Híbrido de Timor, Arabica x Robusta cross) provided genetics for rust-resistant lines like Castillo, Catimor, and Colombia.",
+                        fontSize = 11.sp,
+                        color = CoffeeTextSecondary,
+                        lineHeight = 16.sp
+                    )
+                }
+            }
+        }
+
         items(WorldAtlasOfCoffeeRepository.VARIETIES) { variety ->
             VarietyCard(variety)
         }
@@ -477,6 +566,36 @@ private fun ProcessingTabContent() {
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(1.dp, CoffeePrimary.copy(alpha = 0.6f), RoundedCornerShape(10.dp)),
+                colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = "☕ How Post-Harvest Processing Shapes the Cup",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeePrimary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "The seed (coffee bean) sits inside skin, fruit pulp, sticky pectin mucilage, and parchment. How and when these layers are removed determines the chemical development of acidity, sweetness, and mouthfeel:\n" +
+                               "• Washed: Mucilage stripped before drying → sparkling clarity, vibrant acidity, terroir transparency.\n" +
+                               "• Natural: Dried whole in fruit → heavy body, intense fruit sweetness, boozy berry notes.\n" +
+                               "• Honey: Mucilage partially retained → honey sweetness, velvety stone fruit, balanced acidity.\n" +
+                               "• Wet-Hulled: Dried without parchment at high moisture → deep syrupy body, earthy spice, low acid.",
+                        fontSize = 11.sp,
+                        color = CoffeeTextSecondary,
+                        lineHeight = 16.sp
+                    )
+                }
+            }
+        }
+
         items(WorldAtlasOfCoffeeRepository.PROCESSING_METHODS) { method ->
             Card(
                 modifier = Modifier
@@ -540,21 +659,21 @@ private fun ProcessingTabContent() {
 private fun BrewScienceTabContent() {
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(WorldAtlasOfCoffeeRepository.BREW_SCIENCE) { guide ->
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .border(1.dp, CoffeeBorder, RoundedCornerShape(10.dp)),
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp)),
                 colors = CardDefaults.cardColors(containerColor = CoffeeSurface)
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
+                Column(modifier = Modifier.padding(10.dp)) {
                     Text(
                         text = guide.method,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         color = CoffeeText
                     )
                     Spacer(modifier = Modifier.height(4.dp))
@@ -562,21 +681,40 @@ private fun BrewScienceTabContent() {
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(CoffeeSurfaceVariant, RoundedCornerShape(6.dp))
-                            .padding(8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(text = "Ratio: ${guide.brewRatio}", fontSize = 10.sp, color = CoffeePrimary, fontWeight = FontWeight.Bold)
-                        Text(text = "Temp: ${guide.waterTemp}", fontSize = 10.sp, color = CoffeeTextSecondary)
+                        Text(text = "Ratio: ${guide.brewRatio}", fontSize = 11.sp, color = CoffeePrimary, fontWeight = FontWeight.Bold)
+                        Text(text = "Temp: ${guide.waterTemp}", fontSize = 11.sp, color = CoffeeTextSecondary)
                     }
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    guide.keySteps.forEachIndexed { idx, step ->
-                        Text(
-                            text = "${idx + 1}. $step",
-                            fontSize = 10.sp,
-                            color = CoffeeText,
-                            lineHeight = 14.sp
-                        )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        guide.keySteps.forEachIndexed { idx, step ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Text(
+                                    text = "${idx + 1}.",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CoffeePrimary,
+                                    modifier = Modifier.width(18.dp)
+                                )
+                                Text(
+                                    text = step,
+                                    fontSize = 11.sp,
+                                    color = CoffeeText,
+                                    lineHeight = 15.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
@@ -584,13 +722,14 @@ private fun BrewScienceTabContent() {
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(CoffeePrimary.copy(alpha = 0.1f), RoundedCornerShape(6.dp))
-                            .padding(8.dp)
+                            .padding(7.dp)
                     ) {
                         Text(
-                            text = "💡 James Hoffmann Pro Tip: ${guide.proTips}",
+                            text = "💡 Pro Tip: ${guide.proTips}",
                             fontSize = 10.sp,
                             color = CoffeePrimary,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 14.sp
                         )
                     }
                 }
@@ -598,3 +737,6 @@ private fun BrewScienceTabContent() {
         }
     }
 }
+
+
+

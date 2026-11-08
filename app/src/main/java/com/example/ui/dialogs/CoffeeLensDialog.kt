@@ -88,6 +88,8 @@ import com.example.ui.theme.CoffeeTextSecondary
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Tune
 import com.example.util.CameraHelper
 
 import com.example.data.local.entity.RoasterEntity
@@ -121,6 +123,7 @@ fun CoffeeLensDialog(
 
     var scannedPhotoUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var isProcessingOcr by remember { mutableStateOf(false) }
+    var isEditOverlayOpen by remember { mutableStateOf(false) }
 
     val knownRoasterNames = remember(allCoffees, allRoasters) {
         val fromCoffees = allCoffees.map { it.coffee.roaster }.filter { it.isNotBlank() }
@@ -227,6 +230,7 @@ fun CoffeeLensDialog(
                     } else parsed
                     val photoCountStr = if (uris.size == 1) "1 photo" else "${uris.size} photos"
                     Toast.makeText(context, "Scanned $photoCountStr with OCR ✓", Toast.LENGTH_SHORT).show()
+                    isEditOverlayOpen = true
                 } else {
                     Toast.makeText(context, "No text detected on selected photo(s)", Toast.LENGTH_SHORT).show()
                 }
@@ -704,13 +708,43 @@ fun CoffeeLensDialog(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Detected Fields Card
-                Text(
-                    text = "DETECTED COFFEE & RECIPE",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeePrimary,
-                    letterSpacing = 0.5.sp
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "DETECTED COFFEE & RECIPE",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeePrimary,
+                        letterSpacing = 0.5.sp
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .background(CoffeePrimary.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
+                            .border(1.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                            .clickable { isEditOverlayOpen = true }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("btn_open_ocr_edit_overlay"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit Fields Overlay",
+                            tint = CoffeePrimary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Edit Overlay",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeePrimary
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(6.dp))
 
                 // Roaster & Coffee Name
@@ -1035,6 +1069,265 @@ fun CoffeeLensDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
+                Text("Cancel", color = CoffeeTextSecondary)
+            }
+        }
+    )
+
+    if (isEditOverlayOpen) {
+        OcrEditResultOverlayDialog(
+            currentResult = parsedResult,
+            onApply = { corrected ->
+                parsedResult = corrected
+                isEditOverlayOpen = false
+            },
+            onDismiss = { isEditOverlayOpen = false }
+        )
+    }
+}
+
+@Composable
+fun OcrEditResultOverlayDialog(
+    currentResult: ParsedLensResult,
+    onApply: (ParsedLensResult) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var editName by remember(currentResult.name) { mutableStateOf(currentResult.name) }
+    var editRoaster by remember(currentResult.roaster) { mutableStateOf(currentResult.roaster) }
+    var editOriginCountry by remember(currentResult.originCountry) { mutableStateOf(currentResult.originCountry) }
+    var editOriginZone by remember(currentResult.originZone) { mutableStateOf(currentResult.originZone) }
+    var editFarm by remember(currentResult.farm) { mutableStateOf(currentResult.farm) }
+    var editVariety by remember(currentResult.variety) { mutableStateOf(currentResult.variety) }
+    var editProcess by remember(currentResult.process) { mutableStateOf(currentResult.process) }
+    var editAltitude by remember(currentResult.altitude) { mutableStateOf(currentResult.altitude) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CoffeeSurface,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .background(CoffeePrimary.copy(alpha = 0.15f), RoundedCornerShape(8.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = null,
+                        tint = CoffeePrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "Correct Scanned Fields",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeText
+                    )
+                    Text(
+                        text = "Verify Name, Origin, Farm and details",
+                        fontSize = 11.sp,
+                        color = CoffeePrimary
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Info Box
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
+                        .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+                        .padding(8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = null,
+                            tint = CoffeePrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Tap any field to correct optical recognition mistakes before adding to your log.",
+                            fontSize = 11.sp,
+                            color = CoffeeTextSecondary,
+                            lineHeight = 15.sp
+                        )
+                    }
+                }
+
+                // 1. Coffee Name (Primary correction target)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text("COFFEE NAME", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeePrimary)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        placeholder = { Text("e.g. Kagumo, Condor, Geisha", color = CoffeeTextMuted) },
+                        modifier = Modifier.fillMaxWidth().testTag("ocr_edit_name"),
+                        singleLine = true,
+                        colors = coffeeTextFieldColors()
+                    )
+                }
+
+                // 2. Roaster
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text("ROASTER", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    OutlinedTextField(
+                        value = editRoaster,
+                        onValueChange = { editRoaster = it },
+                        placeholder = { Text("e.g. Guido, Mabo, Arusha", color = CoffeeTextMuted) },
+                        modifier = Modifier.fillMaxWidth().testTag("ocr_edit_roaster"),
+                        singleLine = true,
+                        colors = coffeeTextFieldColors()
+                    )
+                }
+
+                // 3. Origin (Country, Region, Altitude)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1.2f)) {
+                        Text("ORIGIN COUNTRY", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeePrimary)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        OutlinedTextField(
+                            value = editOriginCountry,
+                            onValueChange = { editOriginCountry = it },
+                            placeholder = { Text("e.g. Kenya, Colombia", color = CoffeeTextMuted) },
+                            modifier = Modifier.fillMaxWidth().testTag("ocr_edit_country"),
+                            singleLine = true,
+                            colors = coffeeTextFieldColors()
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("REGION / ZONE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        OutlinedTextField(
+                            value = editOriginZone,
+                            onValueChange = { editOriginZone = it },
+                            placeholder = { Text("e.g. Kirinyaga, Huila", color = CoffeeTextMuted) },
+                            modifier = Modifier.fillMaxWidth().testTag("ocr_edit_zone"),
+                            singleLine = true,
+                            colors = coffeeTextFieldColors()
+                        )
+                    }
+                }
+
+                // 4. Farm / Estate / Producer
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text("FARM / ESTATE / PRODUCER", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeePrimary)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    OutlinedTextField(
+                        value = editFarm,
+                        onValueChange = { editFarm = it },
+                        placeholder = { Text("e.g. Finca El Paraiso, Hacienda La Esmeralda", color = CoffeeTextMuted) },
+                        modifier = Modifier.fillMaxWidth().testTag("ocr_edit_farm"),
+                        singleLine = true,
+                        colors = coffeeTextFieldColors()
+                    )
+                }
+
+                // 5. Variety & Process
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("VARIETY", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        OutlinedTextField(
+                            value = editVariety,
+                            onValueChange = { editVariety = it },
+                            placeholder = { Text("SL28, Bourbon, Caturra", color = CoffeeTextMuted) },
+                            modifier = Modifier.fillMaxWidth().testTag("ocr_edit_variety"),
+                            singleLine = true,
+                            colors = coffeeTextFieldColors()
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("PROCESS", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        OutlinedTextField(
+                            value = editProcess,
+                            onValueChange = { editProcess = it },
+                            placeholder = { Text("Washed, Natural, Honey", color = CoffeeTextMuted) },
+                            modifier = Modifier.fillMaxWidth().testTag("ocr_edit_process"),
+                            singleLine = true,
+                            colors = coffeeTextFieldColors()
+                        )
+                    }
+                }
+
+                // 6. Altitude
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text("ALTITUDE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    OutlinedTextField(
+                        value = editAltitude,
+                        onValueChange = { editAltitude = it },
+                        placeholder = { Text("e.g. 1750m, 1600-1800m", color = CoffeeTextMuted) },
+                        modifier = Modifier.fillMaxWidth().testTag("ocr_edit_altitude"),
+                        singleLine = true,
+                        colors = coffeeTextFieldColors()
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val fullOrigin = if (editOriginCountry.isNotBlank() && editOriginZone.isNotBlank()) {
+                        "$editOriginCountry · $editOriginZone"
+                    } else editOriginCountry.ifBlank { editOriginZone }
+
+                    val updated = currentResult.copy(
+                        name = editName.trim(),
+                        roaster = editRoaster.trim(),
+                        originCountry = editOriginCountry.trim(),
+                        originZone = editOriginZone.trim(),
+                        origin = fullOrigin.trim(),
+                        farm = editFarm.trim(),
+                        variety = editVariety.trim(),
+                        process = editProcess.trim(),
+                        altitude = editAltitude.trim()
+                    )
+                    onApply(updated)
+                },
+                modifier = Modifier.testTag("btn_ocr_edit_apply"),
+                colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = CoffeeBackground
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Apply Corrections",
+                    color = CoffeeBackground,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("btn_ocr_edit_cancel")
+            ) {
                 Text("Cancel", color = CoffeeTextSecondary)
             }
         }

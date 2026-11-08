@@ -180,7 +180,7 @@ fun InfoMenuDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = "World Atlas of Coffee",
+                                        text = "Coffee Knowledge & Varieties",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 15.sp,
                                         color = CoffeeText,
@@ -195,20 +195,20 @@ fun InfoMenuDialog(
                                                 RoundedCornerShape(4.dp)
                                             )
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = "HOFFMANN",
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = CoffeePrimary,
-                                            softWrap = false,
-                                            maxLines = 1
-                                        )
-                                    }
+                                        ) {
+                                            Text(
+                                                text = "ATLAS GUIDE",
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = CoffeePrimary,
+                                                softWrap = false,
+                                                maxLines = 1
+                                            )
+                                        }
                                 }
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
-                                    text = "Origins, varieties, processing & brewing science from James Hoffmann's definitive book",
+                                    text = "Learn how coffee varieties mutate, how processing methods work, and origin terroir profiles (Source: World Atlas of Coffee)",
                                     fontSize = 12.sp,
                                     color = CoffeeTextMuted,
                                     lineHeight = 16.sp

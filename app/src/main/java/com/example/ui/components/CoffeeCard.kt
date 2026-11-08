@@ -21,10 +21,13 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -45,10 +48,16 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.entity.CoffeeKnowledgeEntity
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.data.local.CoffeeDatabase
+import com.example.ui.dialogs.CoffeeKnowledgeDetailDialog
 import com.example.ui.dialogs.VarietySelectorDialog
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
@@ -78,6 +87,9 @@ fun CoffeeCard(
     var recipeToDelete by remember { mutableStateOf<String?>(null) }
     var roasterDropdownExpanded by remember { mutableStateOf(false) }
     var showVarietySelector by remember { mutableStateOf(false) }
+    var activeKnowledgeDetail by remember { mutableStateOf<CoffeeKnowledgeEntity?>(null) }
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     Box(
         modifier = modifier
@@ -179,14 +191,94 @@ fun CoffeeCard(
 
             Spacer(modifier = Modifier.height(3.dp))
 
-            // Coffee Name
-            EditableTextCell(
-                value = coffee.name,
-                label = "Coffee Name",
-                onValueChange = { onUpdateCoffeeField(coffee.id, "name", it) },
+            // Coffee Name + Info Button Row
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CoffeeText)
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                EditableTextCell(
+                    value = coffee.name,
+                    label = "Coffee Name",
+                    onValueChange = { onUpdateCoffeeField(coffee.id, "name", it) },
+                    modifier = Modifier.weight(1f),
+                    textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CoffeeText)
+                )
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                // Info Button in the coffee name row
+                Surface(
+                    onClick = {
+                        coroutineScope.launch {
+                            val dao = CoffeeDatabase.getDatabase(context).coffeeKnowledgeDao()
+                            val matchVariety = if (coffee.variety.isNotBlank()) dao.findMatchingVariety(coffee.variety) else null
+                            val matchRegion = if (coffee.displayZone.isNotBlank()) dao.findMatchingRegion(coffee.displayZone) else null
+                            val matchCountry = if (coffee.displayCountry.isNotBlank()) dao.getOriginByCountry(coffee.displayCountry) else null
+                            val matchOrigin = matchRegion ?: matchCountry
+
+                            val fullDetails = buildString {
+                                if (matchOrigin != null) {
+                                    append("ORIGIN & TERROIR (${coffee.displayCountry} · ${coffee.displayZone}):\n")
+                                    append(matchOrigin.details)
+                                    append("\n\n")
+                                }
+                                if (matchVariety != null) {
+                                    append("VARIETY & BOTANY (${coffee.variety}):\n")
+                                    append(matchVariety.details)
+                                }
+                                if (matchOrigin == null && matchVariety == null) {
+                                    append("Coffee: ${coffee.name}\nRoaster: ${coffee.roaster}\nOrigin: ${coffee.displayOrigin}\nVariety: ${coffee.variety}\nProcess: ${coffee.process}\nAltitude: ${coffee.altitude}")
+                                }
+                            }
+
+                            val combinedProfile = if (coffee.notes.isNotBlank()) {
+                                coffee.notes + (if (matchOrigin?.cupProfile?.isNotBlank() == true) " | Terroir: ${matchOrigin.cupProfile}" else "")
+                            } else {
+                                matchOrigin?.cupProfile ?: matchVariety?.cupProfile ?: ""
+                            }
+
+                            activeKnowledgeDetail = CoffeeKnowledgeEntity(
+                                id = "info_card_${coffee.id}",
+                                category = if (matchVariety != null) "VARIETY" else "ORIGIN",
+                                title = coffee.name,
+                                subtitle = "${coffee.displayCountry.ifBlank { "Coffee" }} · ${coffee.displayZone.ifBlank { coffee.process }} (${coffee.variety.ifBlank { "Specialty" }})",
+                                details = fullDetails.trim(),
+                                cupProfile = combinedProfile.trim(),
+                                country = coffee.displayCountry,
+                                region = coffee.displayZone,
+                                altitude = if (coffee.altitude.isNotBlank()) coffee.altitude else (matchOrigin?.altitude ?: ""),
+                                harvestSeason = matchOrigin?.harvestSeason ?: "",
+                                lineage = matchVariety?.lineage ?: "",
+                                isFavorite = matchVariety?.isFavorite ?: matchOrigin?.isFavorite ?: false
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(6.dp),
+                    color = CoffeeSurfaceVariant,
+                    border = BorderStroke(1.dp, CoffeeBorder),
+                    modifier = Modifier.testTag("btn_coffee_info_${coffee.id}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = "Coffee Info",
+                            tint = CoffeePrimary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Info",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeePrimary
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(3.dp))
 
@@ -319,7 +411,7 @@ fun CoffeeCard(
                             color = CoffeePrimary,
                             modifier = Modifier
                                 .clickable { showVarietySelector = true }
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                                .padding(horizontal = 2.dp, vertical = 1.dp)
                                 .testTag("select_variety_btn_${coffee.id}")
                         )
                     }
@@ -508,6 +600,19 @@ fun CoffeeCard(
                 onUpdateCoffeeField(coffee.id, "variety", selected)
                 showVarietySelector = false
             }
+        )
+    }
+
+    if (activeKnowledgeDetail != null) {
+        CoffeeKnowledgeDetailDialog(
+            knowledge = activeKnowledgeDetail!!,
+            onToggleFavorite = { id, fav ->
+                coroutineScope.launch {
+                    CoffeeDatabase.getDatabase(context).coffeeKnowledgeDao().updateFavorite(id, !fav)
+                    activeKnowledgeDetail = activeKnowledgeDetail!!.copy(isFavorite = !fav)
+                }
+            },
+            onDismiss = { activeKnowledgeDetail = null }
         )
     }
 }
