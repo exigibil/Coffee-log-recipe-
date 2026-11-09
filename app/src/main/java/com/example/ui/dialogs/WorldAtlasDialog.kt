@@ -240,31 +240,7 @@ fun WorldAtlasDialog(
                     }
                 }
 
-                // Bottom Close Button for effortless closing
-                Spacer(modifier = Modifier.height(8.dp))
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(42.dp)
-                        .testTag("btn_bottom_close_atlas"),
-                    colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = CoffeeBackground
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Close World of Coffee",
-                        color = CoffeeBackground,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    )
-                }
+
             }
         }
     }

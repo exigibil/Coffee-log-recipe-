@@ -1,6 +1,7 @@
 package com.example.ui.dialogs
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
@@ -13,7 +14,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,27 +28,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import android.content.Intent
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FlashOff
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,9 +47,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -75,6 +61,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.lens.CoffeeLensParser
 import com.example.data.lens.ParsedLensResult
+import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.components.CameraScannerOverlay
 import com.example.ui.theme.CoffeeBackground
@@ -85,17 +72,16 @@ import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Tune
 import com.example.util.CameraHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-import com.example.data.local.entity.RoasterEntity
-
-enum class LensMode { ADD_NEW, UPDATE_EXISTING }
-
+/**
+ * Version 17 Clean & Stable Coffee Lens Scanner.
+ * Allows instant live CameraX OCR scanning and single-tap gallery photo upload
+ * with on-device ML Kit text recognition and direct in-place editing.
+ */
 @Composable
 fun CoffeeLensDialog(
     allCoffees: List<CoffeeWithRecipes> = emptyList(),
@@ -106,24 +92,19 @@ fun CoffeeLensDialog(
     onSave: ((ParsedLensResult) -> Unit)? = null,
     onOpenBatchScan: (() -> Unit)? = null
 ) {
-    val handleSaveNew = onSave ?: onSaveNew
+    val handleSave = onSave ?: onSaveNew
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
 
     val cameraHelper = remember { CameraHelper(context) }
     var isLiveCameraActive by remember { mutableStateOf(false) }
     var isTorchEnabled by remember { mutableStateOf(false) }
 
-    var lensMode by remember { mutableStateOf(LensMode.ADD_NEW) }
-    var selectedCoffeeId by remember { mutableStateOf<String?>(null) }
-    var isSelectCoffeePickerOpen by remember { mutableStateOf(false) }
-
     var rawText by remember { mutableStateOf("") }
     var parsedResult by remember { mutableStateOf(ParsedLensResult()) }
-
-    var scannedPhotoUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var selectedPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var isProcessingOcr by remember { mutableStateOf(false) }
-    var isEditOverlayOpen by remember { mutableStateOf(false) }
 
     val knownRoasterNames = remember(allCoffees, allRoasters) {
         val fromCoffees = allCoffees.map { it.coffee.roaster }.filter { it.isNotBlank() }
@@ -135,55 +116,13 @@ fun CoffeeLensDialog(
         return CoffeeLensParser.parse(text, knownRoasterNames, allCoffees)
     }
 
-    fun mergeParsedResult(current: ParsedLensResult, incoming: ParsedLensResult): ParsedLensResult {
-        return current.copy(
-            rawText = if (incoming.rawText.length > current.rawText.length) incoming.rawText else current.rawText,
-            roaster = incoming.roaster.ifBlank { current.roaster },
-            name = incoming.name.ifBlank { current.name },
-            originCountry = incoming.originCountry.ifBlank { current.originCountry },
-            originZone = incoming.originZone.ifBlank { current.originZone },
-            farm = incoming.farm.ifBlank { current.farm },
-            altitude = incoming.altitude.ifBlank { current.altitude },
-            origin = incoming.origin.ifBlank { current.origin },
-            process = incoming.process.ifBlank { current.process },
-            variety = incoming.variety.ifBlank { current.variety },
-            notes = incoming.notes.ifBlank { current.notes },
-            dose = incoming.dose.ifBlank { current.dose },
-            yieldMl = incoming.yieldMl.ifBlank { current.yieldMl },
-            time = incoming.time.ifBlank { current.time },
-            grindSetting = incoming.grindSetting.ifBlank { current.grindSetting },
-            waterTemp = incoming.waterTemp.ifBlank { current.waterTemp },
-            passportUrl = incoming.passportUrl.ifBlank { current.passportUrl },
-            grinder = incoming.grinder.ifBlank { current.grinder },
-            grinderType = if (incoming.grinderType != "Original") incoming.grinderType else current.grinderType,
-            grinderUpgrade = incoming.grinderUpgrade.ifBlank { current.grinderUpgrade },
-            machine = incoming.machine.ifBlank { current.machine },
-            roast = if (incoming.roast != "Espresso") incoming.roast else current.roast
-        )
-    }
-
-    // Auto-detect matching coffee in library if present
-    val autoMatchedCoffee = remember(parsedResult.name, parsedResult.roaster, allCoffees) {
-        allCoffees.firstOrNull { cwr ->
-            val nameMatch = parsedResult.name.isNotBlank() && cwr.coffee.name.contains(parsedResult.name, ignoreCase = true)
-            val roasterMatch = parsedResult.roaster.isNotBlank() && cwr.coffee.roaster.equals(parsedResult.roaster, ignoreCase = true)
-            nameMatch && roasterMatch
-        } ?: allCoffees.firstOrNull { cwr ->
-            parsedResult.name.isNotBlank() && cwr.coffee.name.contains(parsedResult.name, ignoreCase = true)
-        }
-    }
-
-    val activeSelectedCoffee = remember(selectedCoffeeId, autoMatchedCoffee, allCoffees) {
-        allCoffees.find { it.coffee.id == selectedCoffeeId } ?: autoMatchedCoffee ?: allCoffees.firstOrNull()
-    }
-
     DisposableEffect(Unit) {
         onDispose {
             cameraHelper.shutdown()
         }
     }
 
-    // Permission launcher for CameraX live scanning
+    // Camera permission launcher
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -194,38 +133,27 @@ fun CoffeeLensDialog(
         }
     }
 
-    val scope = rememberCoroutineScope()
-
-    // Isolate ML Kit text recognition logic from photo capture/upload flow in background Coroutine
+    // Proven Version 17 Photo Picker flow with isolated background OCR
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            scannedPhotoUris = listOf(uri)
+            selectedPhotoUri = uri
             isProcessingOcr = true
             scope.launch(Dispatchers.IO) {
                 try {
-                    // Dedicated try-catch block specifically for image buffer decoding & ML Kit OCR
-                    val recognizedText = try {
-                        cameraHelper.scanTextFromUriAwait(uri)
-                    } catch (imageBufferEx: Throwable) {
-                        Log.e("CoffeeLensDialog", "Image buffer OCR processing failed for $uri", imageBufferEx)
-                        ""
-                    }
-
+                    val recognized = cameraHelper.scanTextFromUriAwait(uri)
                     withContext(Dispatchers.Main) {
-                        if (recognizedText.isNotBlank()) {
-                            rawText = recognizedText
-                            val parsed = runParse(recognizedText)
-                            parsedResult = parsed
-                            Toast.makeText(context, "Coffee label recognized with OCR ✓", Toast.LENGTH_SHORT).show()
-                            isEditOverlayOpen = true
+                        if (recognized.isNotBlank()) {
+                            rawText = recognized
+                            parsedResult = runParse(recognized)
+                            Toast.makeText(context, "Coffee label recognized ✓", Toast.LENGTH_SHORT).show()
                         } else {
-                            Toast.makeText(context, "No text detected on selected photo", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "No text detected on photo", Toast.LENGTH_SHORT).show()
                         }
                     }
                 } catch (t: Throwable) {
-                    Log.e("CoffeeLensDialog", "OCR processing flow failed", t)
+                    Log.e("CoffeeLensDialog", "OCR scan failed", t)
                     withContext(Dispatchers.Main) {
                         Toast.makeText(context, "Unable to read photo: ${t.localizedMessage ?: "Unknown error"}", Toast.LENGTH_SHORT).show()
                     }
@@ -258,7 +186,7 @@ fun CoffeeLensDialog(
                         color = CoffeeText
                     )
                     Text(
-                        text = "Scan label to add new or update existing coffee",
+                        text = "Scan label to automatically detect recipe and origins",
                         fontSize = 11.sp,
                         color = CoffeeTextSecondary
                     )
@@ -271,196 +199,14 @@ fun CoffeeLensDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
-                // Mode Toggle: Add New vs Update Existing
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
-                        .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .background(
-                                if (lensMode == LensMode.ADD_NEW) CoffeePrimary else Color.Transparent,
-                                RoundedCornerShape(6.dp)
-                            )
-                            .clickable { lensMode = LensMode.ADD_NEW }
-                            .padding(vertical = 8.dp)
-                            .testTag("tab_lens_add_new"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "+ Add New",
-                            color = if (lensMode == LensMode.ADD_NEW) CoffeeBackground else CoffeeText,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .background(
-                                if (lensMode == LensMode.UPDATE_EXISTING) CoffeePrimary else Color.Transparent,
-                                RoundedCornerShape(6.dp)
-                            )
-                            .clickable {
-                                lensMode = LensMode.UPDATE_EXISTING
-                                if (selectedCoffeeId == null && autoMatchedCoffee != null) {
-                                    selectedCoffeeId = autoMatchedCoffee.coffee.id
-                                }
-                            }
-                            .padding(vertical = 8.dp)
-                            .testTag("tab_lens_update_existing"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "↻ Update Existing",
-                            color = if (lensMode == LensMode.UPDATE_EXISTING) CoffeeBackground else CoffeeText,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // If Update Existing is selected, show existing coffee picker & recipe rule explanation
-                if (lensMode == LensMode.UPDATE_EXISTING) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Column {
-                            Text(
-                                text = "SELECT COFFEE TO UPDATE",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CoffeePrimary,
-                                letterSpacing = 0.5.sp
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(CoffeeBackground, RoundedCornerShape(8.dp))
-                                    .border(1.dp, CoffeePrimary, RoundedCornerShape(8.dp))
-                                    .clickable { isSelectCoffeePickerOpen = true }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                                    .testTag("dropdown_select_coffee_to_update"),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = activeSelectedCoffee?.let { "${it.coffee.roaster} - ${it.coffee.name}" } ?: "Select coffee to update…",
-                                        color = CoffeeText,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = activeSelectedCoffee?.let {
-                                            "Current: ${it.coffee.displayOrigin.ifBlank { "No origin" }} · ${it.recipes.size} existing recipe(s)"
-                                        } ?: "Tap to search and select from ${allCoffees.size} coffees",
-                                        color = if (activeSelectedCoffee != null) CoffeeTextSecondary else CoffeePrimary,
-                                        fontSize = 11.sp,
-                                        maxLines = 1
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .background(CoffeePrimary.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Search,
-                                        contentDescription = "Search coffees",
-                                        tint = CoffeePrimary,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Search", fontSize = 11.sp, color = CoffeePrimary, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-
-                    if (isSelectCoffeePickerOpen) {
-                        SelectCoffeeToUpdateDialog(
-                            allCoffees = allCoffees,
-                            selectedCoffeeId = selectedCoffeeId ?: activeSelectedCoffee?.coffee?.id,
-                            onSelectCoffee = { id ->
-                                selectedCoffeeId = id
-                            },
-                            onDismiss = { isSelectCoffeePickerOpen = false }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Recipe Rule Explanation Notice
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(CoffeeBackground, RoundedCornerShape(8.dp))
-                            .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
-                            .padding(8.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.Top) {
-                            Icon(Icons.Default.Info, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Recipe Rule: If scanned parameters (grams, yield, time, grind) match an existing recipe for this coffee, the recipe is not updated. If parameters are different, a new recipe will be posted in this coffee container.",
-                                fontSize = 11.sp,
-                                color = CoffeeTextSecondary,
-                                lineHeight = 15.sp
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                }
-
-                // Rule Explanation Card
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(color = CoffeeSurfaceVariant, shape = RoundedCornerShape(8.dp))
-                        .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(8.dp))
-                        .padding(10.dp)
-                ) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Active Label Extraction Rules",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CoffeePrimary
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text("• 16 – 20: Grams (Dose)", fontSize = 11.sp, color = CoffeeTextSecondary)
-                        Text("• 30 – 45: Milliliters (Yield)", fontSize = 11.sp, color = CoffeeTextSecondary)
-                        Text("• 23 – 40: Seconds (Brew time)", fontSize = 11.sp, color = CoffeeTextSecondary)
-                        Text("• 0.1 – 19: Grind settings (Standard / Upgraded)", fontSize = 11.sp, color = CoffeeTextSecondary)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Live CameraX Scanner Viewfinder with Interactive Overlay
+                // Live Camera Viewfinder
                 AnimatedVisibility(visible = isLiveCameraActive) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(350.dp)
-                            .background(Color.Black, RoundedCornerShape(14.dp))
-                            .border(1.dp, CoffeePrimary, RoundedCornerShape(14.dp))
+                            .height(320.dp)
+                            .background(Color.Black, RoundedCornerShape(12.dp))
+                            .border(1.dp, CoffeePrimary, RoundedCornerShape(12.dp))
                     ) {
                         AndroidView(
                             factory = { ctx ->
@@ -472,7 +218,24 @@ fun CoffeeLensDialog(
                                         if (text.isNotBlank()) {
                                             rawText = text
                                             val newParsed = runParse(text)
-                                            parsedResult = mergeParsedResult(parsedResult, newParsed)
+                                            parsedResult = parsedResult.copy(
+                                                rawText = text,
+                                                roaster = newParsed.roaster.ifBlank { parsedResult.roaster },
+                                                name = newParsed.name.ifBlank { parsedResult.name },
+                                                originCountry = newParsed.originCountry.ifBlank { parsedResult.originCountry },
+                                                originZone = newParsed.originZone.ifBlank { parsedResult.originZone },
+                                                farm = newParsed.farm.ifBlank { parsedResult.farm },
+                                                altitude = newParsed.altitude.ifBlank { parsedResult.altitude },
+                                                origin = newParsed.origin.ifBlank { parsedResult.origin },
+                                                process = newParsed.process.ifBlank { parsedResult.process },
+                                                variety = newParsed.variety.ifBlank { parsedResult.variety },
+                                                notes = newParsed.notes.ifBlank { parsedResult.notes },
+                                                dose = newParsed.dose.ifBlank { parsedResult.dose },
+                                                yieldMl = newParsed.yieldMl.ifBlank { parsedResult.yieldMl },
+                                                time = newParsed.time.ifBlank { parsedResult.time },
+                                                grindSetting = newParsed.grindSetting.ifBlank { parsedResult.grindSetting },
+                                                waterTemp = newParsed.waterTemp.ifBlank { parsedResult.waterTemp }
+                                            )
                                         }
                                     },
                                     onError = {
@@ -494,12 +257,7 @@ fun CoffeeLensDialog(
                             onSaveToLog = {
                                 isLiveCameraActive = false
                                 cameraHelper.stopCamera()
-                                if (lensMode == LensMode.UPDATE_EXISTING && (selectedCoffeeId != null || activeSelectedCoffee != null)) {
-                                    val targetId = selectedCoffeeId ?: activeSelectedCoffee!!.coffee.id
-                                    onUpdateExisting(targetId, parsedResult)
-                                } else {
-                                    handleSaveNew(parsedResult)
-                                }
+                                handleSave(parsedResult)
                             },
                             onOpenDetails = {
                                 isLiveCameraActive = false
@@ -515,10 +273,10 @@ fun CoffeeLensDialog(
                 }
 
                 if (isLiveCameraActive) {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                 }
 
-                // Action Buttons: Live Camera & Dual Photo Upload
+                // Action Buttons: Live Camera & Upload Photo
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -538,7 +296,12 @@ fun CoffeeLensDialog(
                             containerColor = if (isLiveCameraActive) CoffeeSurfaceVariant else CoffeePrimary
                         )
                     ) {
-                        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp), tint = if (isLiveCameraActive) CoffeePrimary else CoffeeBackground)
+                        Icon(
+                            imageVector = Icons.Default.CameraAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = if (isLiveCameraActive) CoffeePrimary else CoffeeBackground
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = if (isLiveCameraActive) "Stop Camera" else "Live Camera",
@@ -548,141 +311,36 @@ fun CoffeeLensDialog(
                         )
                     }
 
-                    if (onOpenBatchScan != null) {
-                        Button(
-                            onClick = onOpenBatchScan,
-                            modifier = Modifier.weight(1f).testTag("btn_lens_switch_batch"),
-                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant)
-                        ) {
-                            Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeePrimary)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Batch Upload", color = CoffeePrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Sleek, compact Photo Upload Card (Select 1 or 2 photos)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            if (scannedPhotoUris.isNotEmpty()) CoffeePrimary.copy(alpha = 0.12f) else CoffeeSurfaceVariant,
-                            RoundedCornerShape(10.dp)
-                        )
-                        .border(
-                            1.dp,
-                            if (scannedPhotoUris.isNotEmpty()) CoffeePrimary else CoffeeBorder,
-                            RoundedCornerShape(10.dp)
-                        )
-                        .clickable {
+                    Button(
+                        onClick = {
                             photoPickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
-                        }
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
-                        .testTag("btn_lens_pick_photos")
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        },
+                        modifier = Modifier.weight(1f).testTag("btn_lens_pick_photos"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (selectedPhotoUri != null) CoffeePrimary.copy(alpha = 0.2f) else CoffeeSurfaceVariant
+                        )
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .background(
-                                        if (scannedPhotoUris.isNotEmpty()) CoffeePrimary else CoffeeBackground,
-                                        RoundedCornerShape(8.dp)
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (scannedPhotoUris.isNotEmpty()) Icons.Default.Check else Icons.Default.PhotoLibrary,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = if (scannedPhotoUris.isNotEmpty()) CoffeeBackground else CoffeePrimary
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = when {
-                                        isProcessingOcr -> "Reading label with OCR…"
-                                        scannedPhotoUris.isNotEmpty() -> "Label Photo Loaded"
-                                        else -> "Upload Label Photo"
-                                    },
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (scannedPhotoUris.isNotEmpty()) CoffeePrimary else CoffeeText
-                                )
-                                Text(
-                                    text = if (scannedPhotoUris.isNotEmpty()) "Tap to change • OCR ready" else "Select label photo • Instant ML Kit OCR",
-                                    fontSize = 11.sp,
-                                    color = CoffeeTextMuted
-                                )
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .background(CoffeeBackground.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
-                                .border(1.dp, CoffeeBorder, RoundedCornerShape(6.dp))
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = if (scannedPhotoUris.isNotEmpty()) "Change" else "Browse",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = if (scannedPhotoUris.isNotEmpty()) CoffeePrimary else CoffeeTextSecondary
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.PhotoLibrary,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = CoffeePrimary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isProcessingOcr) "Reading…" else if (selectedPhotoUri != null) "Change Photo" else "Upload Photo",
+                            color = CoffeePrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Sample Label Presets carousel
-                Text(
-                    text = "SAMPLE LABEL PRESETS",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeeTextMuted,
-                    letterSpacing = 0.5.sp
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    SamplePresetChip("Guido Kenya (18.2g, 40ml, 27s, 1.2)") {
-                        rawText = "Guido Coffee Roasters\nKenya Kagumo\nOrigin: Kenya · Kirinyaga 1600–1800m\nProcess: Washed · Variety: SL28, SL34\nNotes: Almond, blackberry, pomegranate\nDose: 18.2g Yield: 40ml Time: 27s Grind: 1.2"
-                        parsedResult = runParse(rawText)
-                    }
-                    SamplePresetChip("Mabo Condor (18.2g, 40ml, 35s, 1.1)") {
-                        rawText = "Mabo Condor Project\nColombia · Tolima/Huila 1700m\nWashed Caturra, Castillo\nVanilla, caramel, orange, mandarin\n18.2g, 40ml, 35s, grind 1.1"
-                        parsedResult = runParse(rawText)
-                    }
-                    SamplePresetChip("Upgraded Diego (18.2g, 6.5 SSP burrs)") {
-                        rawText = "Guido Diego Bermudez\nColombia Cauca 1800m\nThermal Shock Castillo\nRaspberry, grenadine\nUpgraded SSP burrs\n18.2g, 40ml, 6.5 grind"
-                        parsedResult = runParse(rawText)
-                    }
-                    SamplePresetChip("Arusha Rwanda (18.2g, 23s, 6 grind)") {
-                        rawText = "Arusha Roastery\nRwanda Musozi 1900m\nNatural Red Bourbon\nStrawberry, pomelo\n18.2g, 40ml, 23s, 6 grind"
-                        parsedResult = runParse(rawText)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Raw Label Text input / editor
+                // Raw Scanned Text Field
                 Text(
                     text = "SCANNED LABEL TEXT",
                     fontSize = 10.sp,
@@ -698,54 +356,25 @@ fun CoffeeLensDialog(
                         parsedResult = runParse(it)
                     },
                     modifier = Modifier.fillMaxWidth().testTag("input_lens_text"),
-                    minLines = 3,
-                    maxLines = 5,
+                    placeholder = { Text("Label text will appear here…", color = CoffeeTextMuted, fontSize = 12.sp) },
+                    minLines = 2,
+                    maxLines = 4,
                     colors = coffeeTextFieldColors()
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Detected Fields Card
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "DETECTED COFFEE & RECIPE",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeePrimary,
-                        letterSpacing = 0.5.sp
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .background(CoffeePrimary.copy(alpha = 0.15f), RoundedCornerShape(6.dp))
-                            .border(1.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                            .clickable { isEditOverlayOpen = true }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .testTag("btn_open_ocr_edit_overlay"),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Edit Fields Overlay",
-                            tint = CoffeePrimary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Edit Overlay",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CoffeePrimary
-                        )
-                    }
-                }
+                // Detected Coffee & Recipe Header
+                Text(
+                    text = "DETECTED COFFEE & RECIPE",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeePrimary,
+                    letterSpacing = 0.5.sp
+                )
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Roaster & Coffee Name
+                // Roaster & Name
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -755,17 +384,17 @@ fun CoffeeLensDialog(
                         OutlinedTextField(
                             value = parsedResult.roaster,
                             onValueChange = { parsedResult = parsedResult.copy(roaster = it) },
-                            placeholder = { Text("e.g. Roaster", color = CoffeeTextMuted) },
+                            placeholder = { Text("Roaster", color = CoffeeTextMuted) },
                             singleLine = true,
                             colors = coffeeTextFieldColors()
                         )
                     }
-                    Column(modifier = Modifier.weight(1.5f)) {
+                    Column(modifier = Modifier.weight(1.4f)) {
                         Text("NAME", fontSize = 9.sp, color = CoffeeTextMuted)
                         OutlinedTextField(
                             value = parsedResult.name,
                             onValueChange = { parsedResult = parsedResult.copy(name = it) },
-                            placeholder = { Text("e.g. Coffee name", color = CoffeeTextMuted) },
+                            placeholder = { Text("Coffee name", color = CoffeeTextMuted) },
                             singleLine = true,
                             colors = coffeeTextFieldColors()
                         )
@@ -774,7 +403,7 @@ fun CoffeeLensDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Origin split into Country, Region, and Altitude on the same line
+                // Country, Region, Altitude
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -834,7 +463,7 @@ fun CoffeeLensDialog(
                     OutlinedTextField(
                         value = parsedResult.farm,
                         onValueChange = { parsedResult = parsedResult.copy(farm = it) },
-                        placeholder = { Text("e.g. Finca El Paraiso, Hacienda La Esmeralda", color = CoffeeTextMuted) },
+                        placeholder = { Text("Finca / Estate / Farmer", color = CoffeeTextMuted) },
                         singleLine = true,
                         colors = coffeeTextFieldColors()
                     )
@@ -869,7 +498,7 @@ fun CoffeeLensDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Digital Bean Passport (from QR Code or URL)
+                // Digital Bean Passport (if detected)
                 if (parsedResult.passportUrl.isNotBlank()) {
                     Box(
                         modifier = Modifier
@@ -877,7 +506,6 @@ fun CoffeeLensDialog(
                             .background(CoffeePrimary.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
                             .border(1.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                             .padding(horizontal = 10.dp, vertical = 8.dp)
-                            .testTag("card_bean_passport")
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -892,33 +520,23 @@ fun CoffeeLensDialog(
                                     imageVector = Icons.Default.QrCodeScanner,
                                     contentDescription = null,
                                     tint = CoffeePrimary,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Column {
-                                    Text(
-                                        text = "Digital Bean Passport",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = CoffeePrimary
-                                    )
-                                    Text(
-                                        text = parsedResult.passportUrl,
-                                        fontSize = 10.sp,
-                                        color = CoffeeTextMuted,
-                                        maxLines = 1,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                    )
-                                }
+                                Text(
+                                    text = parsedResult.passportUrl,
+                                    fontSize = 11.sp,
+                                    color = CoffeeText,
+                                    maxLines = 1
+                                )
                             }
-                            Spacer(modifier = Modifier.width(6.dp))
                             Button(
                                 onClick = {
                                     try {
                                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(parsedResult.passportUrl))
                                         context.startActivity(intent)
-                                    } catch (e: Exception) {
-                                        Toast.makeText(context, "Cannot open passport link", Toast.LENGTH_SHORT).show()
+                                    } catch (_: Exception) {
+                                        Toast.makeText(context, "Cannot open link", Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
@@ -932,9 +550,9 @@ fun CoffeeLensDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                // Extracted Numeric Parameters
+                // Extracted Recipe Parameters
                 Text(
-                    text = "EXTRACTED RECIPE NUMBERS",
+                    text = "EXTRACTED RECIPE PARAMETERS",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     color = CoffeePrimary
@@ -946,7 +564,7 @@ fun CoffeeLensDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("DOSE (16–20g)", fontSize = 9.sp, color = CoffeeTextMuted)
+                        Text("DOSE (g)", fontSize = 9.sp, color = CoffeeTextMuted)
                         OutlinedTextField(
                             value = parsedResult.dose,
                             onValueChange = { parsedResult = parsedResult.copy(dose = it) },
@@ -955,7 +573,7 @@ fun CoffeeLensDialog(
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("YIELD (30–45ml)", fontSize = 9.sp, color = CoffeeTextMuted)
+                        Text("YIELD (ml)", fontSize = 9.sp, color = CoffeeTextMuted)
                         OutlinedTextField(
                             value = parsedResult.yieldMl,
                             onValueChange = { parsedResult = parsedResult.copy(yieldMl = it) },
@@ -964,7 +582,7 @@ fun CoffeeLensDialog(
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("TIME (23–40s)", fontSize = 9.sp, color = CoffeeTextMuted)
+                        Text("TIME (s)", fontSize = 9.sp, color = CoffeeTextMuted)
                         OutlinedTextField(
                             value = parsedResult.time,
                             onValueChange = { parsedResult = parsedResult.copy(time = it) },
@@ -981,7 +599,7 @@ fun CoffeeLensDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("GRIND (0.1–19)", fontSize = 9.sp, color = CoffeeTextMuted)
+                        Text("GRIND", fontSize = 9.sp, color = CoffeeTextMuted)
                         OutlinedTextField(
                             value = parsedResult.grindSetting,
                             onValueChange = { parsedResult = parsedResult.copy(grindSetting = it) },
@@ -990,11 +608,11 @@ fun CoffeeLensDialog(
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("WATER TEMP", fontSize = 9.sp, color = CoffeeTextMuted)
+                        Text("TEMP", fontSize = 9.sp, color = CoffeeTextMuted)
                         OutlinedTextField(
                             value = parsedResult.waterTemp,
                             onValueChange = { parsedResult = parsedResult.copy(waterTemp = it) },
-                            placeholder = { Text("e.g. 93°C", color = CoffeeTextMuted, fontSize = 11.sp) },
+                            placeholder = { Text("93°C", color = CoffeeTextMuted, fontSize = 11.sp) },
                             singleLine = true,
                             colors = coffeeTextFieldColors()
                         )
@@ -1027,7 +645,7 @@ fun CoffeeLensDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Notes
+                // Tasting Notes
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text("TASTING NOTES", fontSize = 9.sp, color = CoffeeTextMuted)
                     OutlinedTextField(
@@ -1044,22 +662,13 @@ fun CoffeeLensDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (lensMode == LensMode.UPDATE_EXISTING) {
-                        val targetId = selectedCoffeeId ?: activeSelectedCoffee?.coffee?.id
-                        if (targetId != null) {
-                            onUpdateExisting(targetId, parsedResult)
-                        } else {
-                            handleSaveNew(parsedResult)
-                        }
-                    } else {
-                        handleSaveNew(parsedResult)
-                    }
+                    handleSave(parsedResult)
                 },
                 modifier = Modifier.testTag("btn_lens_add_confirm"),
                 colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary)
             ) {
                 Text(
-                    text = if (lensMode == LensMode.UPDATE_EXISTING) "Update Coffee & Recipe" else "Add as New Coffee",
+                    text = "Add Coffee to Log",
                     color = CoffeeBackground,
                     fontWeight = FontWeight.Bold
                 )
@@ -1071,281 +680,5 @@ fun CoffeeLensDialog(
             }
         }
     )
-
-    if (isEditOverlayOpen) {
-        OcrEditResultOverlayDialog(
-            currentResult = parsedResult,
-            onApply = { corrected ->
-                parsedResult = corrected
-                isEditOverlayOpen = false
-            },
-            onDismiss = { isEditOverlayOpen = false }
-        )
-    }
 }
 
-@Composable
-fun OcrEditResultOverlayDialog(
-    currentResult: ParsedLensResult,
-    onApply: (ParsedLensResult) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var editName by remember(currentResult.name) { mutableStateOf(currentResult.name) }
-    var editRoaster by remember(currentResult.roaster) { mutableStateOf(currentResult.roaster) }
-    var editOriginCountry by remember(currentResult.originCountry) { mutableStateOf(currentResult.originCountry) }
-    var editOriginZone by remember(currentResult.originZone) { mutableStateOf(currentResult.originZone) }
-    var editFarm by remember(currentResult.farm) { mutableStateOf(currentResult.farm) }
-    var editVariety by remember(currentResult.variety) { mutableStateOf(currentResult.variety) }
-    var editProcess by remember(currentResult.process) { mutableStateOf(currentResult.process) }
-    var editAltitude by remember(currentResult.altitude) { mutableStateOf(currentResult.altitude) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CoffeeSurface,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .background(CoffeePrimary.copy(alpha = 0.15f), RoundedCornerShape(8.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = null,
-                        tint = CoffeePrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = "Correct Scanned Fields",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeeText
-                    )
-                    Text(
-                        text = "Verify Name, Origin, Farm and details",
-                        fontSize = 11.sp,
-                        color = CoffeePrimary
-                    )
-                }
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Info Box
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
-                        .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
-                        .padding(8.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = null,
-                            tint = CoffeePrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Tap any field to correct optical recognition mistakes before adding to your log.",
-                            fontSize = 11.sp,
-                            color = CoffeeTextSecondary,
-                            lineHeight = 15.sp
-                        )
-                    }
-                }
-
-                // 1. Coffee Name (Primary correction target)
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("COFFEE NAME", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeePrimary)
-                    Spacer(modifier = Modifier.height(2.dp))
-                    OutlinedTextField(
-                        value = editName,
-                        onValueChange = { editName = it },
-                        placeholder = { Text("e.g. Kagumo, Condor, Geisha", color = CoffeeTextMuted) },
-                        modifier = Modifier.fillMaxWidth().testTag("ocr_edit_name"),
-                        singleLine = true,
-                        colors = coffeeTextFieldColors()
-                    )
-                }
-
-                // 2. Roaster
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("ROASTER", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
-                    Spacer(modifier = Modifier.height(2.dp))
-                    OutlinedTextField(
-                        value = editRoaster,
-                        onValueChange = { editRoaster = it },
-                        placeholder = { Text("e.g. Guido, Mabo, Arusha", color = CoffeeTextMuted) },
-                        modifier = Modifier.fillMaxWidth().testTag("ocr_edit_roaster"),
-                        singleLine = true,
-                        colors = coffeeTextFieldColors()
-                    )
-                }
-
-                // 3. Origin (Country, Region, Altitude)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1.2f)) {
-                        Text("ORIGIN COUNTRY", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeePrimary)
-                        Spacer(modifier = Modifier.height(2.dp))
-                        OutlinedTextField(
-                            value = editOriginCountry,
-                            onValueChange = { editOriginCountry = it },
-                            placeholder = { Text("e.g. Kenya, Colombia", color = CoffeeTextMuted) },
-                            modifier = Modifier.fillMaxWidth().testTag("ocr_edit_country"),
-                            singleLine = true,
-                            colors = coffeeTextFieldColors()
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("REGION / ZONE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
-                        Spacer(modifier = Modifier.height(2.dp))
-                        OutlinedTextField(
-                            value = editOriginZone,
-                            onValueChange = { editOriginZone = it },
-                            placeholder = { Text("e.g. Kirinyaga, Huila", color = CoffeeTextMuted) },
-                            modifier = Modifier.fillMaxWidth().testTag("ocr_edit_zone"),
-                            singleLine = true,
-                            colors = coffeeTextFieldColors()
-                        )
-                    }
-                }
-
-                // 4. Farm / Estate / Producer
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("FARM / ESTATE / PRODUCER", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeePrimary)
-                    Spacer(modifier = Modifier.height(2.dp))
-                    OutlinedTextField(
-                        value = editFarm,
-                        onValueChange = { editFarm = it },
-                        placeholder = { Text("e.g. Finca El Paraiso, Hacienda La Esmeralda", color = CoffeeTextMuted) },
-                        modifier = Modifier.fillMaxWidth().testTag("ocr_edit_farm"),
-                        singleLine = true,
-                        colors = coffeeTextFieldColors()
-                    )
-                }
-
-                // 5. Variety & Process
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("VARIETY", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
-                        Spacer(modifier = Modifier.height(2.dp))
-                        OutlinedTextField(
-                            value = editVariety,
-                            onValueChange = { editVariety = it },
-                            placeholder = { Text("SL28, Bourbon, Caturra", color = CoffeeTextMuted) },
-                            modifier = Modifier.fillMaxWidth().testTag("ocr_edit_variety"),
-                            singleLine = true,
-                            colors = coffeeTextFieldColors()
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("PROCESS", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
-                        Spacer(modifier = Modifier.height(2.dp))
-                        OutlinedTextField(
-                            value = editProcess,
-                            onValueChange = { editProcess = it },
-                            placeholder = { Text("Washed, Natural, Honey", color = CoffeeTextMuted) },
-                            modifier = Modifier.fillMaxWidth().testTag("ocr_edit_process"),
-                            singleLine = true,
-                            colors = coffeeTextFieldColors()
-                        )
-                    }
-                }
-
-                // 6. Altitude
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text("ALTITUDE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
-                    Spacer(modifier = Modifier.height(2.dp))
-                    OutlinedTextField(
-                        value = editAltitude,
-                        onValueChange = { editAltitude = it },
-                        placeholder = { Text("e.g. 1750m, 1600-1800m", color = CoffeeTextMuted) },
-                        modifier = Modifier.fillMaxWidth().testTag("ocr_edit_altitude"),
-                        singleLine = true,
-                        colors = coffeeTextFieldColors()
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val fullOrigin = if (editOriginCountry.isNotBlank() && editOriginZone.isNotBlank()) {
-                        "$editOriginCountry · $editOriginZone"
-                    } else editOriginCountry.ifBlank { editOriginZone }
-
-                    val updated = currentResult.copy(
-                        name = editName.trim(),
-                        roaster = editRoaster.trim(),
-                        originCountry = editOriginCountry.trim(),
-                        originZone = editOriginZone.trim(),
-                        origin = fullOrigin.trim(),
-                        farm = editFarm.trim(),
-                        variety = editVariety.trim(),
-                        process = editProcess.trim(),
-                        altitude = editAltitude.trim()
-                    )
-                    onApply(updated)
-                },
-                modifier = Modifier.testTag("btn_ocr_edit_apply"),
-                colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = CoffeeBackground
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Apply Corrections",
-                    color = CoffeeBackground,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("btn_ocr_edit_cancel")
-            ) {
-                Text("Cancel", color = CoffeeTextSecondary)
-            }
-        }
-    )
-}
-
-@Composable
-fun SamplePresetChip(text: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .background(color = CoffeeBackground, shape = RoundedCornerShape(999.dp))
-            .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(999.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-    ) {
-        Text(
-            text = text,
-            color = CoffeePrimary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
-}

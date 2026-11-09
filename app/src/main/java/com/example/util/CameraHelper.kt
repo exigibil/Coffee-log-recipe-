@@ -213,6 +213,12 @@ class CameraHelper(private val context: Context) {
         cameraExecutor.execute {
             try {
                 val image = getInputImageFromUri(uri)
+                    ?: try {
+                        InputImage.fromFilePath(context, uri)
+                    } catch (e: Throwable) {
+                        null
+                    }
+
                 if (image == null) {
                     mainHandler.post { onError(IllegalArgumentException("Could not load image file")) }
                     return@execute

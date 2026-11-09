@@ -197,7 +197,7 @@ fun CoffeeApp(
                 containerColor = CoffeePrimary,
                 contentColor = CoffeeBackground,
                 modifier = Modifier
-                    .padding(bottom = navBarPadding)
+                    .padding(end = 32.dp, bottom = navBarPadding + 8.dp)
                     .testTag("fab_lens_scanner")
             ) {
                 Row(
