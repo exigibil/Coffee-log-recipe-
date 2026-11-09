@@ -85,6 +85,7 @@ data class BatchScannedItem(
     var originCountry: String = "",
     var originZone: String = "",
     var farm: String = "",
+    var altitude: String = "",
     var process: String = "Washed",
     var variety: String = "",
     var dose: String = "18.2",
@@ -108,6 +109,7 @@ data class BatchScannedItem(
             originCountry = originCountry,
             originZone = originZone,
             farm = farm,
+            altitude = altitude,
             process = process,
             variety = variety,
             dose = dose,
@@ -174,6 +176,7 @@ fun BatchLensDialog(
                                 originCountry = parsed.originCountry,
                                 originZone = parsed.originZone,
                                 farm = parsed.farm,
+                                altitude = parsed.altitude,
                                 process = parsed.process.ifBlank { "Washed" },
                                 variety = parsed.variety,
                                 dose = parsed.dose.ifBlank { "18.2" },
@@ -221,6 +224,7 @@ fun BatchLensDialog(
                                 originCountry = parsed.originCountry,
                                 originZone = parsed.originZone,
                                 farm = parsed.farm,
+                                altitude = parsed.altitude,
                                 process = parsed.process.ifBlank { "Washed" },
                                 variety = parsed.variety,
                                 dose = parsed.dose.ifBlank { "18.2" },
@@ -469,6 +473,9 @@ fun BatchLensDialog(
                                 Box(modifier = Modifier.width(120.dp).padding(horizontal = 4.dp)) {
                                     Text("FARM / ESTATE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
                                 }
+                                Box(modifier = Modifier.width(90.dp).padding(horizontal = 4.dp)) {
+                                    Text("ALTITUDE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
+                                }
                                 Box(modifier = Modifier.width(100.dp).padding(horizontal = 4.dp)) {
                                     Text("PROCESS", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
                                 }
@@ -558,6 +565,15 @@ fun BatchLensDialog(
                                                 value = item.farm,
                                                 label = "Farm",
                                                 onValueChange = { batchItems[index] = item.copy(farm = it) }
+                                            )
+                                        }
+
+                                        // Altitude
+                                        Box(modifier = Modifier.width(90.dp).padding(horizontal = 4.dp)) {
+                                            EditableTextCell(
+                                                value = item.altitude,
+                                                label = "Altitude",
+                                                onValueChange = { batchItems[index] = item.copy(altitude = it) }
                                             )
                                         }
 

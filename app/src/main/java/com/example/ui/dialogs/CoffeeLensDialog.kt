@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.AlertDialog
@@ -103,7 +104,7 @@ fun CoffeeLensDialog(
 
     var rawText by remember { mutableStateOf("") }
     var parsedResult by remember { mutableStateOf(ParsedLensResult()) }
-    var selectedPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedPhotoUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var isProcessingOcr by remember { mutableStateOf(false) }
 
     val knownRoasterNames = remember(allCoffees, allRoasters) {
@@ -133,29 +134,42 @@ fun CoffeeLensDialog(
         }
     }
 
-    // Proven Version 17 Photo Picker flow with isolated background OCR
+    // Dual-photo picker flow: Upload 1 or 2 photos (front and back of bag) for a single coffee
     val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            selectedPhotoUri = uri
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 2)
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            selectedPhotoUris = uris
             isProcessingOcr = true
             scope.launch(Dispatchers.IO) {
                 try {
-                    val recognized = cameraHelper.scanTextFromUriAwait(uri)
+                    val texts = uris.mapNotNull { uri ->
+                        try {
+                            cameraHelper.scanTextFromUriAwait(uri)
+                        } catch (e: Exception) {
+                            Log.e("CoffeeLensDialog", "Error scanning URI $uri", e)
+                            null
+                        }
+                    }
+                    val combined = texts.filter { it.isNotBlank() }.joinToString("\n\n--- Back / Side Label ---\n\n")
                     withContext(Dispatchers.Main) {
-                        if (recognized.isNotBlank()) {
-                            rawText = recognized
-                            parsedResult = runParse(recognized)
-                            Toast.makeText(context, "Coffee label recognized ✓", Toast.LENGTH_SHORT).show()
+                        if (combined.isNotBlank()) {
+                            rawText = combined
+                            parsedResult = runParse(combined)
+                            val toastMsg = if (uris.size > 1) {
+                                "Scanned 2 photos (Front & Back) ✓"
+                            } else {
+                                "Coffee label recognized ✓"
+                            }
+                            Toast.makeText(context, toastMsg, Toast.LENGTH_SHORT).show()
                         } else {
-                            Toast.makeText(context, "No text detected on photo", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "No text detected on photo(s)", Toast.LENGTH_SHORT).show()
                         }
                     }
                 } catch (t: Throwable) {
                     Log.e("CoffeeLensDialog", "OCR scan failed", t)
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "Unable to read photo: ${t.localizedMessage ?: "Unknown error"}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Unable to read photos: ${t.localizedMessage ?: "Unknown error"}", Toast.LENGTH_SHORT).show()
                     }
                 } finally {
                     withContext(Dispatchers.Main) {
@@ -319,7 +333,7 @@ fun CoffeeLensDialog(
                         },
                         modifier = Modifier.weight(1f).testTag("btn_lens_pick_photos"),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (selectedPhotoUri != null) CoffeePrimary.copy(alpha = 0.2f) else CoffeeSurfaceVariant
+                            containerColor = if (selectedPhotoUris.isNotEmpty()) CoffeePrimary.copy(alpha = 0.2f) else CoffeeSurfaceVariant
                         )
                     ) {
                         Icon(
@@ -330,7 +344,34 @@ fun CoffeeLensDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (isProcessingOcr) "Reading…" else if (selectedPhotoUri != null) "Change Photo" else "Upload Photo",
+                            text = if (isProcessingOcr) "Reading…"
+                                   else if (selectedPhotoUris.size > 1) "2 Photos ✓"
+                                   else if (selectedPhotoUris.size == 1) "1 Photo Loaded"
+                                   else "Upload 1–2 Photos",
+                            color = CoffeePrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+
+                if (onOpenBatchScan != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Button(
+                        onClick = onOpenBatchScan,
+                        modifier = Modifier.fillMaxWidth().testTag("btn_lens_batch_scan"),
+                        colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Layers,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = CoffeePrimary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Batch Upload (Many Photos / Bags)",
                             color = CoffeePrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp

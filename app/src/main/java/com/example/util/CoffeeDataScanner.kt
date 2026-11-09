@@ -6,14 +6,14 @@ import com.example.data.local.entity.extractZone
 
 object CoffeeDataScanner {
 
-    // Regex for altitude ranges (e.g. 1600–1800m, 2000-2200m, 1700–1950 masl, ~1650-1800m)
+    // Regex for altitude ranges (e.g. 1600–1800m, 2000-2200m, 1700–1950 masl, ~1650-1800m, Altitudine: 1800-2000m)
     private val ALT_RANGE_REGEX = Regex(
-        """(?i)(?:altitud[e]?\s*[:=-]?\s*|elev(?:ation)?\s*[:=-]?\s*)?~?\s*(\b[7-9]\d{2}|[12]\d{3}|3000)\s*(?:m\b|masl\b|meters\b|m\.a\.s\.l\.?\b)?\s*(?:[-–—/]|to)\s*~?\s*(\b[7-9]\d{2}|[12]\d{3}|3000)\s*(?:m\b|masl\b|meters\b|m\.a\.s\.l\.?\b|\b)"""
+        """(?i)(?:altitud[e]?|altitudine|altura|alt\b|elev(?:ation)?|inaltime|înălțime|anbauh[öo]he)?\s*[:=-]?\s*~?\s*(\b[7-9]\d{2}|[12]\d{3}|3000)\s*(?:m\b|masl\b|msnm\b|meters\b|metri\b|m\.a\.s\.l\.?\b|m\.\b)?\s*(?:[-–—/]|to)\s*~?\s*(\b[7-9]\d{2}|[12]\d{3}|3000)\s*(?:m\b|masl\b|msnm\b|meters\b|metri\b|m\.a\.s\.l\.?\b|m\.\b|\b)"""
     )
 
-    // Regex for single altitude values (e.g. 2200m, 2050m, 1700m, 1750 masl, ~1650m, 2200masl, 1500 meters)
+    // Regex for single altitude values (e.g. 2200m, 2050m, 1700m, 1750 masl, Altitudine: 1850m, Altitudine: 1850)
     private val ALT_SINGLE_REGEX = Regex(
-        """(?i)(?:altitud[e]?\s*[:=-]?\s*|elev(?:ation)?\s*[:=-]?\s*)?~?\s*(\b[7-9]\d{2}|[12]\d{3}|3000)\s*(?:m\b|masl\b|meters\b|m\.a\.s\.l\.?\b)"""
+        """(?i)(?:altitud[e]?|altitudine|altura|alt\b|elev(?:ation)?|inaltime|înălțime|anbauh[öo]he)\s*[:=-]?\s*~?\s*(\b[7-9]\d{2}|[12]\d{3}|3000)\s*(?:m\b|masl\b|msnm\b|meters\b|metri\b|m\.a\.s\.l\.?\b|m\.\b|\b)|(?i)~?\s*(\b[7-9]\d{2}|[12]\d{3}|3000)\s*(?:m\b|masl\b|msnm\b|meters\b|metri\b|m\.a\.s\.l\.?\b|m\.\b)"""
     )
 
     // Regex for annotations often tagged inside origin/meters strings
@@ -23,7 +23,7 @@ object CoffeeDataScanner {
 
     // Regex for labeled farm / producer / grower / washing station
     private val LABELED_FARM_PATTERN = Regex(
-        """(?i)(?:^|[\s,;·])(?:farm\s*/\s*grower|farmer|farm|estate|grower|producer|producator|finca|hacienda|fazenda|washing\s+station|processing\s+station|micromill|wet\s+mill|beneficio|co-?operative)\s*[:=-]\s*([^.,;\n\r]+(?:Co-?operative|Wet Mill|Micromill|Mill|Estate|Farm|Group)?[^.,;\n\r]*)""",
+        """(?i)(?:^|[\s,;·])(?:farm\s*/\s*grower|farmer|fermier|farm|ferma|estate|grower|producer|producator|finca|hacienda|fazenda|washing\s+station|processing\s+station|statie\s+de\s+(?:spalare|procesare)|micromill|wet\s+mill|mill|beneficio|co-?operative|cooperativa|co-?op)\s*[:=-]\s*([^.,;\n\r]+(?:Co-?operative|Cooperativa|Wet Mill|Micromill|Mill|Estate|Farm|Group)?[^.,;\n\r]*)""",
         RegexOption.MULTILINE
     )
 
@@ -93,7 +93,8 @@ object CoffeeDataScanner {
         // 2. Try single value match
         val singleMatch = ALT_SINGLE_REGEX.find(text)
         if (singleMatch != null) {
-            val v = singleMatch.groups[1]?.value?.toIntOrNull() ?: 0
+            val vStr = singleMatch.groups[1]?.value ?: singleMatch.groups[2]?.value
+            val v = vStr?.toIntOrNull() ?: 0
             if (v in 700..3000) {
                 val alt = "${v}m"
                 val cleaned = cleanPunctuation(cleanLineNotes(text.removeRange(singleMatch.range)))
