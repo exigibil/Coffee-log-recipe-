@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -62,67 +61,11 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     val allRoasters: StateFlow<List<RoasterEntity>> = repository.allRoasters
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val knowledgeDao = database.coffeeKnowledgeDao()
-
     init {
         CoffeeVarietyManager.init(application)
         viewModelScope.launch {
             repository.scanAndNormalizeExistingDatabaseCoffees()
-            com.example.data.atlas.CoffeeKnowledgeSeeder.seedKnowledgeIfNeeded(knowledgeDao)
         }
-    }
-
-    // Coffee Knowledge Search & Favorites State
-    private val _knowledgeSearchQuery = MutableStateFlow("")
-    val knowledgeSearchQuery: StateFlow<String> = _knowledgeSearchQuery.asStateFlow()
-
-    private val _knowledgeCategoryFilter = MutableStateFlow("") // "", "ORIGIN", "VARIETY", "PROCESS"
-    val knowledgeCategoryFilter: StateFlow<String> = _knowledgeCategoryFilter.asStateFlow()
-
-    private val _knowledgeOnlyFavorites = MutableStateFlow(false)
-    val knowledgeOnlyFavorites: StateFlow<Boolean> = _knowledgeOnlyFavorites.asStateFlow()
-
-    val searchedKnowledge = combine(
-        _knowledgeSearchQuery,
-        _knowledgeCategoryFilter,
-        _knowledgeOnlyFavorites
-    ) { query, category, favoritesOnly ->
-        Triple(query, category, favoritesOnly)
-    }.flatMapLatest { (query, category, favoritesOnly) ->
-        knowledgeDao.searchKnowledgeFlow(query.trim(), category, favoritesOnly)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    fun setKnowledgeSearchQuery(query: String) {
-        _knowledgeSearchQuery.value = query
-    }
-
-    fun setKnowledgeCategoryFilter(cat: String) {
-        _knowledgeCategoryFilter.value = cat
-    }
-
-    fun toggleKnowledgeFavoritesOnly() {
-        _knowledgeOnlyFavorites.value = !_knowledgeOnlyFavorites.value
-    }
-
-    fun toggleKnowledgeFavorite(id: String, currentStatus: Boolean) {
-        viewModelScope.launch {
-            knowledgeDao.updateFavorite(id, !currentStatus)
-        }
-    }
-
-    suspend fun findKnowledgeForVariety(variety: String): com.example.data.local.entity.CoffeeKnowledgeEntity? {
-        return knowledgeDao.findMatchingVariety(variety.trim())
-    }
-
-    suspend fun findKnowledgeForRegionOrCountry(region: String, country: String): com.example.data.local.entity.CoffeeKnowledgeEntity? {
-        if (region.isNotBlank()) {
-            val regMatch = knowledgeDao.findMatchingRegion(region.trim())
-            if (regMatch != null) return regMatch
-        }
-        if (country.isNotBlank()) {
-            return knowledgeDao.getOriginByCountry(country.trim())
-        }
-        return null
     }
 
     val allVarieties: StateFlow<List<String>> = CoffeeVarietyManager.allVarietiesFlow

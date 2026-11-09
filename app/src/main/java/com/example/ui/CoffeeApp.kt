@@ -116,7 +116,6 @@ import com.example.ui.dialogs.ShareSyncDialog
 import com.example.ui.dialogs.CommunityRecipesDialog
 import com.example.ui.dialogs.EspressoCompassDialog
 import com.example.ui.dialogs.InfoMenuDialog
-import com.example.ui.dialogs.WorldAtlasDialog
 import com.example.ui.dialogs.ExportFileViewerDialog
 import com.example.ui.dialogs.NormalizationHistoryDialog
 import com.example.ui.theme.CoffeeBackground
@@ -181,7 +180,6 @@ fun CoffeeApp(
     var isNormalizationHistoryOpen by remember { mutableStateOf(false) }
     var sortDropdownExpanded by remember { mutableStateOf(false) }
     var isEspressoCompassOpen by remember { mutableStateOf(false) }
-    var isWorldAtlasOpen by remember { mutableStateOf(false) }
     var isInfoMenuOpen by remember { mutableStateOf(false) }
     var exportInitialFormat by remember { mutableStateOf("CSV") }
 
@@ -197,7 +195,7 @@ fun CoffeeApp(
                 containerColor = CoffeePrimary,
                 contentColor = CoffeeBackground,
                 modifier = Modifier
-                    .padding(end = 32.dp, bottom = navBarPadding + 8.dp)
+                    .padding(bottom = navBarPadding)
                     .testTag("fab_lens_scanner")
             ) {
                 Row(
@@ -1075,7 +1073,7 @@ fun CoffeeApp(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .fillMaxHeight()
-                            .padding(bottom = navBarPadding)
+                            .padding(bottom = navBarPadding + 80.dp)
                     )
                 }
             } else {
@@ -1325,10 +1323,6 @@ fun CoffeeApp(
             onOpenEspressoCompass = {
                 isInfoMenuOpen = false
                 isEspressoCompassOpen = true
-            },
-            onOpenWorldAtlas = {
-                isInfoMenuOpen = false
-                isWorldAtlasOpen = true
             }
         )
     }
@@ -1336,13 +1330,6 @@ fun CoffeeApp(
     if (isEspressoCompassOpen) {
         EspressoCompassDialog(
             onDismiss = { isEspressoCompassOpen = false }
-        )
-    }
-
-    if (isWorldAtlasOpen) {
-        WorldAtlasDialog(
-            viewModel = viewModel,
-            onDismiss = { isWorldAtlasOpen = false }
         )
     }
 }

@@ -42,12 +42,7 @@ object CoffeeLensParser {
     private val KNOWN_ROASTERS = listOf(
         "Morra Origini", "Morra", "Dropshoot", "Guido", "Mabo", "MaiMu", "MaiMu Coffee Roasters",
         "Corretto", "Manhattan", "Nomonym", "Sloane", "Pressco", "Olivo Coffee Culture", "Arusha", "Suno",
-        "Kintsu", "Maison du caffee", "Meron", "Merom", "Bob Coffee Lab", "Origo", "Orygyns", "Yume",
-        "Claro", "HotSpot", "Mad Goat", "Bandit", "Artisan", "Kafune", "Dabov", "The Barn", "Tim Wendelboe",
-        "La Cabra", "Square Mile", "April", "Onyx", "Sey", "Dak", "Friedhats", "Drop Coffee",
-        "Fuglen", "Colonna", "Coffee Collective", "Five Elephant", "Bonanza", "Hasbean", "Coffee Island",
-        "Barshaker", "Cozy Coffee", "Kuma", "Spiller", "Mocambo", "Tchibo", "Julius Meinl", "Illy",
-        "Lavazza", "Starbucks", "Nespresso", "Bazzara", "Pellini", "Kaffa", "Unlabeled"
+        "Kintsu", "Maison du caffee", "Meron", "Merom", "Unlabeled"
     )
 
     // Compound & multi-word processes listed first so they are never truncated to single words
@@ -196,46 +191,37 @@ object CoffeeLensParser {
             }
         }
 
-        // 1c. Explicit roaster line prefix check (e.g. "Roaster: Mabo", "Prajitorie: Guido", "Prajit de: Claro", "Roasted by: Origo")
+        // 1c. Explicit roaster line prefix check (e.g. "Roaster: Mabo")
         if (detectedRoaster.isEmpty()) {
-            val explicitRoaster = lines.firstOrNull { it.contains(Regex("""(?i)^(?:roaster|roastery|prajitorie|prăjitorie|prajit\s+de|prăjit\s+de|roasted\s+by|brand)(?:\s*/\s*(?:prajitorie|prăjitorie|roaster))?\s*[:=-]""")) }
+            val explicitRoaster = lines.firstOrNull { it.contains(Regex("""(?i)^roaster\s*[:=-]""")) }
             if (explicitRoaster != null) {
-                detectedRoaster = explicitRoaster.replace(Regex("""(?i)^(?:roaster|roastery|prajitorie|prăjitorie|prajit\s+de|prăjit\s+de|roasted\s+by|brand)(?:\s*/\s*(?:prajitorie|prăjitorie|roaster))?\s*[:=-]\s*"""), "").trim()
+                detectedRoaster = explicitRoaster.replace(Regex("""(?i)^roaster\s*[:=-]\s*"""), "").trim()
             } else {
-                // Check if top lines match a known roaster candidate directly
-                val earlyMatch = lines.take(3).firstOrNull { line ->
-                    val cl = line.trim()
-                    allRoasterCandidates.any { it.equals(cl, ignoreCase = true) }
+                val candidateLine = lines.firstOrNull { line ->
+                    val lower = line.lowercase()
+                    (lower.contains("roasters") || lower.contains("roastery") || lower.contains("roaster") ||
+                     lower.contains("coffee co") || lower.contains("specialty coffee")) &&
+                    !lower.contains("notes") && !lower.contains("dose") && !lower.contains("yield") &&
+                    !lower.contains("grind") && !lower.contains("time")
                 }
-                if (earlyMatch != null) {
-                    detectedRoaster = allRoasterCandidates.first { it.equals(earlyMatch.trim(), ignoreCase = true) }
-                } else {
-                    val candidateLine = lines.firstOrNull { line ->
-                        val lower = line.lowercase()
-                        (lower.contains("roasters") || lower.contains("roastery") || lower.contains("roaster") ||
-                         lower.contains("coffee co") || lower.contains("specialty coffee") || lower.contains("coffee lab")) &&
-                        !lower.contains("notes") && !lower.contains("dose") && !lower.contains("yield") &&
-                        !lower.contains("grind") && !lower.contains("time")
-                    }
-                    if (candidateLine != null) {
-                        val lower = candidateLine.lowercase().trim()
-                        val isGenericPhrase = lower == "coffee roasters" || lower == "roasters" || lower == "coffee roaster" ||
-                            lower == "specialty coffee roasters" || lower == "coffee roastery" || lower == "roastery" || lower == "coffee lab"
-                        if (isGenericPhrase) {
-                            val idx = lines.indexOf(candidateLine)
-                            if (idx > 0) {
-                                val prevLine = lines[idx - 1].trim()
-                                val prevLower = prevLine.lowercase()
-                                if (prevLine.length in 2..30 &&
-                                    !prevLower.contains("coffee") && !prevLower.contains("origin") &&
-                                    !prevLower.contains("notes") && !prevLower.contains("filter") && !prevLower.contains("espresso")
-                                ) {
-                                    detectedRoaster = prevLine
-                                }
+                if (candidateLine != null) {
+                    val lower = candidateLine.lowercase().trim()
+                    val isGenericPhrase = lower == "coffee roasters" || lower == "roasters" || lower == "coffee roaster" ||
+                        lower == "specialty coffee roasters" || lower == "coffee roastery" || lower == "roastery"
+                    if (isGenericPhrase) {
+                        val idx = lines.indexOf(candidateLine)
+                        if (idx > 0) {
+                            val prevLine = lines[idx - 1].trim()
+                            val prevLower = prevLine.lowercase()
+                            if (prevLine.length in 2..30 &&
+                                !prevLower.contains("coffee") && !prevLower.contains("origin") &&
+                                !prevLower.contains("notes") && !prevLower.contains("filter") && !prevLower.contains("espresso")
+                            ) {
+                                detectedRoaster = prevLine
                             }
-                        } else {
-                            detectedRoaster = candidateLine.trim()
                         }
+                    } else {
+                        detectedRoaster = candidateLine.trim()
                     }
                 }
             }
@@ -243,8 +229,7 @@ object CoffeeLensParser {
 
         if (detectedRoaster.equals("coffee roasters", ignoreCase = true) ||
             detectedRoaster.equals("roasters", ignoreCase = true) ||
-            detectedRoaster.equals("roastery", ignoreCase = true) ||
-            detectedRoaster.equals("coffee lab", ignoreCase = true)) {
+            detectedRoaster.equals("roastery", ignoreCase = true)) {
             detectedRoaster = ""
         }
 
@@ -442,18 +427,13 @@ object CoffeeLensParser {
 
         // 4e. Farm / Estate / Producer / Grower detection
         var detectedFarm = ""
-        val farmHeaders = listOf(
-            "farm", "farmer", "ferma", "fermier", "estate", "fazenda", "hacienda",
-            "producer", "producator", "finca", "grower", "cultivator", "ferme", "bauernhof",
-            "washing station", "statie de spalare", "statie de procesare", "beneficio",
-            "cooperative", "cooperativa", "micromill", "wet mill"
-        )
+        val farmHeaders = listOf("farm", "estate", "fazenda", "hacienda", "producer", "producator", "finca", "grower", "cultivator", "ferma", "ferme", "bauernhof")
 
         for (i in lines.indices) {
             val line = lines[i].trim()
             val lower = line.lowercase()
 
-            val prefixMatch = Regex("""(?i)^(?:grower|cultivator|farm|farmer|ferma|fermier|estate|producer|producator|finca|fazenda|hacienda|beneficio|washing\s+station|statie\s+de\s+(?:spalare|procesare)|micromill|wet\s+mill|mill|co-?operative|cooperativa|co-?op)(?:\s*/\s*(?:cultivator|grower|estate|producer|producator|ferma|farm|farmer|fermier))?\s*[:=-]?\s*(.+)""").find(line)
+            val prefixMatch = Regex("""(?i)^(?:grower|cultivator|farm|estate|producer|producator|finca|fazenda|hacienda|ferma|ferme|bauernhof)(?:\s*/\s*(?:cultivator|grower|estate|producer|producator|ferma|farm))?\s*[:=-]?\s+(.+)""").find(line)
             if (prefixMatch != null) {
                 val value = prefixMatch.groupValues[1].trim()
                 if (value.isNotBlank() && !farmHeaders.any { it.equals(value, ignoreCase = true) }) {
@@ -467,8 +447,7 @@ object CoffeeLensParser {
                 cleanedHeader == "grower / cultivator" || cleanedHeader == "cultivator / grower" ||
                 cleanedHeader == "farm / estate" || cleanedHeader == "farm / producer" ||
                 cleanedHeader == "producer / farm" || cleanedHeader == "ferma / producator" ||
-                cleanedHeader == "farm / ferma" || cleanedHeader == "farmer / fermier" ||
-                cleanedHeader == "producer / producator"
+                cleanedHeader == "farm / ferma"
 
             if (matchesFarmHeader) {
                 if (i + 1 < lines.size) {
@@ -497,16 +476,15 @@ object CoffeeLensParser {
                 lower.startsWith("las ") || lower.startsWith("los ") || lower.startsWith("el ") ||
                 lower.startsWith("la ") || lower.startsWith("san ") || lower.startsWith("santa ") ||
                 lower.startsWith("monte ") || lower.startsWith("villa ") || lower.startsWith("rancho ") ||
-                lower.startsWith("smallholder ") || lower.startsWith("beneficio ") || lower.contains("cooperative") ||
-                lower.contains("co-operative") || lower.contains("cooperativa") || lower.contains("washing station") ||
-                lower.contains("wet mill") || lower.contains("micromill") || (lower.contains(" estate") && !lower.contains("real estate"))
+                lower.startsWith("smallholder ") || lower.contains("cooperative") || lower.contains("co-operative") ||
+                lower.contains("washing station") || (lower.contains(" estate") && !lower.contains("real estate"))
 
             if (isLatinFarmOrEstate &&
                 !lower.contains("roaster") && !lower.contains("roastery") &&
                 !lower.contains("notes") && !lower.contains("dose") && !lower.contains("yield") &&
                 !lower.contains("grind") && !lower.contains("time")
             ) {
-                detectedFarm = line.replace(Regex("""(?i)^(?:farm|farmer|ferma|fermier|estate|producer|producator|grower|cultivator|finca|beneficio|washing\s+station)\s*[:=-]?\s*"""), "").trim()
+                detectedFarm = line.replace(Regex("""(?i)^(?:farm|estate|producer|grower|cultivator)\s*[:=-]?\s*"""), "").trim()
                 break
             }
         }
@@ -811,81 +789,7 @@ object CoffeeLensParser {
             }
         }
 
-        var finalAltitude = com.example.util.CoffeeDataScanner.extractAltitude(fullText).first
-
-        // Fallback 1: Scan individual lines containing altitude/altitudine/altura keywords
-        if (finalAltitude.isBlank()) {
-            val altLine = lines.firstOrNull { it.contains(Regex("""(?i)\b(?:altitud\w*|altura|elev\w*|inaltime|înălțime)\b""")) }
-            if (altLine != null) {
-                finalAltitude = com.example.util.CoffeeDataScanner.extractAltitude(altLine).first
-            }
-        }
-
-        // Fallback 2: Cross-check with World Atlas Database by Region and Country
-        if (finalAltitude.isBlank()) {
-            if (detectedRegion.isNotBlank()) {
-                val matchedOrigin = com.example.data.atlas.WorldAtlasOfCoffeeRepository.ORIGINS.firstOrNull { origin ->
-                    origin.regions.any { reg ->
-                        reg.name.contains(detectedRegion, ignoreCase = true) ||
-                        detectedRegion.contains(reg.name, ignoreCase = true)
-                    }
-                }
-                if (matchedOrigin != null) {
-                    val matchedReg = matchedOrigin.regions.firstOrNull { reg ->
-                        reg.name.contains(detectedRegion, ignoreCase = true) ||
-                        detectedRegion.contains(reg.name, ignoreCase = true)
-                    }
-                    if (matchedReg != null && matchedReg.altitude.isNotBlank()) {
-                        finalAltitude = matchedReg.altitude
-                    }
-                    if (detectedCountry.isBlank()) {
-                        detectedCountry = matchedOrigin.country
-                    }
-                }
-            }
-
-            if (finalAltitude.isBlank() && detectedCountry.isNotBlank()) {
-                val matchedOrigin = com.example.data.atlas.WorldAtlasOfCoffeeRepository.ORIGINS.firstOrNull {
-                    it.country.equals(detectedCountry, ignoreCase = true)
-                }
-                if (matchedOrigin != null && matchedOrigin.typicalAltitude.isNotBlank()) {
-                    finalAltitude = matchedOrigin.typicalAltitude
-                }
-            }
-        }
-
-        // Fallback 3: Cross-check existing coffees / seed database for altitude
-        if (finalAltitude.isBlank()) {
-            val match = existingCoffees.firstOrNull { cwr ->
-                (detectedRegion.isNotBlank() && cwr.coffee.originZone.contains(detectedRegion, ignoreCase = true) && cwr.coffee.altitude.isNotBlank()) ||
-                (detectedFarm.isNotBlank() && cwr.coffee.farm.contains(detectedFarm, ignoreCase = true) && cwr.coffee.altitude.isNotBlank())
-            }
-            if (match != null) {
-                finalAltitude = match.coffee.altitude
-            }
-        }
-
-        // If variety is still blank, cross-reference detectedCountry with WorldAtlasOfCoffeeRepository
-        if (detectedVariety.isBlank() && detectedCountry.isNotBlank()) {
-            val matchedOrigin = com.example.data.atlas.WorldAtlasOfCoffeeRepository.ORIGINS.firstOrNull {
-                it.country.equals(detectedCountry, ignoreCase = true)
-            }
-            if (matchedOrigin != null) {
-                for (v in matchedOrigin.commonVarieties) {
-                    if (fullText.contains(Regex("""(?i)\b${Regex.escape(v)}\b"""))) {
-                        detectedVariety = v
-                        break
-                    }
-                }
-            }
-        }
-
-        // Update origin with the clean country and region
-        val finalOrigin = if (detectedCountry.isNotBlank() && detectedRegion.isNotBlank()) {
-            "$detectedCountry · $detectedRegion"
-        } else if (detectedCountry.isNotBlank() && detectedFarm.isNotBlank()) {
-            "$detectedCountry · $detectedFarm"
-        } else detectedCountry.ifBlank { detectedRegion.ifBlank { detectedFarm } }
+        val detectedAltitude = com.example.util.CoffeeDataScanner.extractAltitude(fullText).first
 
         return ParsedLensResult(
             rawText = text,
@@ -894,8 +798,8 @@ object CoffeeLensParser {
             originCountry = detectedCountry,
             originZone = detectedRegion,
             farm = detectedFarm,
-            altitude = finalAltitude,
-            origin = finalOrigin,
+            altitude = detectedAltitude,
+            origin = detectedOrigin,
             process = detectedProcess,
             variety = detectedVariety,
             notes = detectedNotes,

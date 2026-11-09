@@ -28,7 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [34])
 class ExampleRobolectricTest {
 
     @Test
@@ -1308,79 +1308,6 @@ class ExampleRobolectricTest {
         assertEquals("18", pFr.dose)
         assertEquals("36", pFr.yieldMl)
         assertEquals("28", pFr.time)
-    }
-
-    @Test
-    fun testOcrAltitudeExtractionAndAtlasCrossCheck() {
-        // Test explicit altitude without unit after colon
-        val labelAltColon = """
-            Bob Coffee Lab
-            Ethiopia Sidamo
-            Altitudine: 1850
-            Varietate: 74110 & 74112
-            Procesare: Washed
-            Fermier: Tadesse
-        """.trimIndent()
-        val p1 = CoffeeLensParser.parse(labelAltColon)
-        assertEquals("Bob Coffee Lab", p1.roaster)
-        assertEquals("1850m", p1.altitude)
-        assertEquals("Ethiopia", p1.originCountry)
-        assertEquals("Sidamo", p1.originZone)
-        assertTrue(p1.variety.contains("74110"))
-        assertTrue(p1.variety.contains("74112"))
-        assertEquals("Tadesse", p1.farm)
-
-        // Test Atlas cross-reference when altitude is missing on label but Region is known
-        val labelNoAlt = """
-            Origo
-            Guji Natural
-            Regiune: Guji
-            Note: peach, mango
-        """.trimIndent()
-        val p2 = CoffeeLensParser.parse(labelNoAlt)
-        assertEquals("Origo", p2.roaster)
-        assertEquals("Ethiopia", p2.originCountry) // Inferred from Guji in Atlas
-        assertEquals("Guji", p2.originZone)
-        assertEquals("1,900 – 2,300m", p2.altitude) // Cross-referenced from World Atlas of Coffee!
-    }
-
-    @Test
-    fun testDualPhotoFrontAndBackTextMerge() {
-        // Front label photo
-        val frontPhotoText = """
-            Bob Coffee Lab
-            CHELCHEL
-            Filter Roast
-        """.trimIndent()
-
-        // Back label photo
-        val backPhotoText = """
-            Origin: Ethiopia
-            Region: Yirgacheffe
-            Washing Station: Chelchel CWS
-            Altitude: 1950 - 2200m
-            Variety: Dega, Kurume
-            Process: Washed
-            Tasting Notes: Jasmine, bergamot, peach
-            Recipe: 18g in, 40ml out, 27 sec
-        """.trimIndent()
-
-        // Merged together as done in CoffeeLensDialog for 2 photos
-        val combined = "$frontPhotoText\n\n--- Back / Side Label ---\n\n$backPhotoText"
-        val parsed = CoffeeLensParser.parse(combined)
-
-        assertEquals("Bob Coffee Lab", parsed.roaster)
-        assertEquals("CHELCHEL", parsed.name)
-        assertEquals("Ethiopia", parsed.originCountry)
-        assertEquals("Yirgacheffe", parsed.originZone)
-        assertEquals("Chelchel CWS", parsed.farm)
-        assertEquals("1950–2200m", parsed.altitude)
-        assertTrue(parsed.variety.contains("Dega"))
-        assertTrue(parsed.variety.contains("Kurume"))
-        assertEquals("Washed", parsed.process)
-        assertEquals("18", parsed.dose)
-        assertEquals("40", parsed.yieldMl)
-        assertEquals("27", parsed.time)
     }
 }
 

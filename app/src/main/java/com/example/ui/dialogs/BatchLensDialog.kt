@@ -1,7 +1,6 @@
 package com.example.ui.dialogs
 
 import android.net.Uri
-import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -85,7 +84,6 @@ data class BatchScannedItem(
     var originCountry: String = "",
     var originZone: String = "",
     var farm: String = "",
-    var altitude: String = "",
     var process: String = "Washed",
     var variety: String = "",
     var dose: String = "18.2",
@@ -109,7 +107,6 @@ data class BatchScannedItem(
             originCountry = originCountry,
             originZone = originZone,
             farm = farm,
-            altitude = altitude,
             process = process,
             variety = variety,
             dose = dose,
@@ -156,46 +153,39 @@ fun BatchLensDialog(
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
 
         scope.launch {
-            try {
-                isScanning = true
-                totalScanningCount = uris.size
-                currentScanningIndex = 0
-                scanningStatusText = "Scanning ${uris.size} photos..."
+            isScanning = true
+            totalScanningCount = uris.size
+            currentScanningIndex = 0
+            scanningStatusText = "Scanning ${uris.size} photos..."
 
-                for ((idx, uri) in uris.withIndex()) {
-                    currentScanningIndex = idx + 1
-                    scanProgress = (idx + 1).toFloat() / uris.size
+            for ((idx, uri) in uris.withIndex()) {
+                currentScanningIndex = idx + 1
+                scanProgress = (idx + 1).toFloat() / uris.size
 
-                    val recognized = cameraHelper.scanTextFromUriAwait(uri)
-                    if (recognized.isNotBlank()) {
-                        val parsed = CoffeeLensParser.parse(recognized, knownRoasters, allCoffees)
-                        batchItems.add(
-                            BatchScannedItem(
-                                roaster = parsed.roaster.ifBlank { "Unlabeled" },
-                                name = parsed.name.ifBlank { "Scanned Coffee #${batchItems.size + 1}" },
-                                originCountry = parsed.originCountry,
-                                originZone = parsed.originZone,
-                                farm = parsed.farm,
-                                altitude = parsed.altitude,
-                                process = parsed.process.ifBlank { "Washed" },
-                                variety = parsed.variety,
-                                dose = parsed.dose.ifBlank { "18.2" },
-                                yieldMl = parsed.yieldMl.ifBlank { "40" },
-                                time = parsed.time.ifBlank { "28" },
-                                grindSetting = parsed.grindSetting.ifBlank { "1.2" },
-                                notes = parsed.notes
-                            )
+                val recognized = cameraHelper.scanTextFromUriAwait(uri)
+                if (recognized.isNotBlank()) {
+                    val parsed = CoffeeLensParser.parse(recognized, knownRoasters, allCoffees)
+                    batchItems.add(
+                        BatchScannedItem(
+                            roaster = parsed.roaster.ifBlank { "Unlabeled" },
+                            name = parsed.name.ifBlank { "Scanned Coffee #${batchItems.size + 1}" },
+                            originCountry = parsed.originCountry,
+                            originZone = parsed.originZone,
+                            farm = parsed.farm,
+                            process = parsed.process.ifBlank { "Washed" },
+                            variety = parsed.variety,
+                            dose = parsed.dose.ifBlank { "18.2" },
+                            yieldMl = parsed.yieldMl.ifBlank { "40" },
+                            time = parsed.time.ifBlank { "28" },
+                            grindSetting = parsed.grindSetting.ifBlank { "1.2" },
+                            notes = parsed.notes
                         )
-                    }
+                    )
                 }
-
-                Toast.makeText(context, "Scanned ${batchItems.size} coffees from photos", Toast.LENGTH_SHORT).show()
-            } catch (t: Throwable) {
-                Log.e("BatchLensDialog", "Error in batch photo scanning", t)
-                Toast.makeText(context, "Error processing photos", Toast.LENGTH_SHORT).show()
-            } finally {
-                isScanning = false
             }
+
+            isScanning = false
+            Toast.makeText(context, "Scanned ${batchItems.size} coffees from photos", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -206,46 +196,40 @@ fun BatchLensDialog(
         if (uri == null) return@rememberLauncherForActivityResult
 
         scope.launch {
-            try {
-                isScanning = true
-                totalScanningCount = 1
-                currentScanningIndex = 1
-                scanProgress = 0.4f
-                scanningStatusText = "Scanning multi-label image..."
+            isScanning = true
+            totalScanningCount = 1
+            currentScanningIndex = 1
+            scanProgress = 0.4f
+            scanningStatusText = "Scanning multi-label image..."
 
-                val recognized = cameraHelper.scanTextFromUriAwait(uri)
-                if (recognized.isNotBlank()) {
-                    val parsedList = CoffeeLensParser.parseMultipleLabels(recognized, knownRoasters, allCoffees)
-                    parsedList.forEach { parsed ->
-                        batchItems.add(
-                            BatchScannedItem(
-                                roaster = parsed.roaster.ifBlank { "Unlabeled" },
-                                name = parsed.name.ifBlank { "Scanned Coffee #${batchItems.size + 1}" },
-                                originCountry = parsed.originCountry,
-                                originZone = parsed.originZone,
-                                farm = parsed.farm,
-                                altitude = parsed.altitude,
-                                process = parsed.process.ifBlank { "Washed" },
-                                variety = parsed.variety,
-                                dose = parsed.dose.ifBlank { "18.2" },
-                                yieldMl = parsed.yieldMl.ifBlank { "40" },
-                                time = parsed.time.ifBlank { "28" },
-                                grindSetting = parsed.grindSetting.ifBlank { "1.2" },
-                                notes = parsed.notes
-                            )
+            val recognized = cameraHelper.scanTextFromUriAwait(uri)
+            if (recognized.isNotBlank()) {
+                val parsedList = CoffeeLensParser.parseMultipleLabels(recognized, knownRoasters, allCoffees)
+                parsedList.forEach { parsed ->
+                    batchItems.add(
+                        BatchScannedItem(
+                            roaster = parsed.roaster.ifBlank { "Unlabeled" },
+                            name = parsed.name.ifBlank { "Scanned Coffee #${batchItems.size + 1}" },
+                            originCountry = parsed.originCountry,
+                            originZone = parsed.originZone,
+                            farm = parsed.farm,
+                            process = parsed.process.ifBlank { "Washed" },
+                            variety = parsed.variety,
+                            dose = parsed.dose.ifBlank { "18.2" },
+                            yieldMl = parsed.yieldMl.ifBlank { "40" },
+                            time = parsed.time.ifBlank { "28" },
+                            grindSetting = parsed.grindSetting.ifBlank { "1.2" },
+                            notes = parsed.notes
                         )
-                    }
-                    Toast.makeText(context, "Detected ${parsedList.size} labels from photo", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(context, "No text recognized in image", Toast.LENGTH_SHORT).show()
+                    )
                 }
-            } catch (t: Throwable) {
-                Log.e("BatchLensDialog", "Error scanning multi-label image", t)
-                Toast.makeText(context, "Error processing photo", Toast.LENGTH_SHORT).show()
-            } finally {
-                scanProgress = 1f
-                isScanning = false
+                Toast.makeText(context, "Detected ${parsedList.size} labels from photo", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "No text recognized in image", Toast.LENGTH_SHORT).show()
             }
+
+            scanProgress = 1f
+            isScanning = false
         }
     }
 
@@ -473,9 +457,6 @@ fun BatchLensDialog(
                                 Box(modifier = Modifier.width(120.dp).padding(horizontal = 4.dp)) {
                                     Text("FARM / ESTATE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
                                 }
-                                Box(modifier = Modifier.width(90.dp).padding(horizontal = 4.dp)) {
-                                    Text("ALTITUDE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
-                                }
                                 Box(modifier = Modifier.width(100.dp).padding(horizontal = 4.dp)) {
                                     Text("PROCESS", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = CoffeeTextMuted)
                                 }
@@ -565,15 +546,6 @@ fun BatchLensDialog(
                                                 value = item.farm,
                                                 label = "Farm",
                                                 onValueChange = { batchItems[index] = item.copy(farm = it) }
-                                            )
-                                        }
-
-                                        // Altitude
-                                        Box(modifier = Modifier.width(90.dp).padding(horizontal = 4.dp)) {
-                                            EditableTextCell(
-                                                value = item.altitude,
-                                                label = "Altitude",
-                                                onValueChange = { batchItems[index] = item.copy(altitude = it) }
                                             )
                                         }
 

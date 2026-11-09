@@ -8,9 +8,6 @@ import kotlinx.coroutines.flow.asStateFlow
 object CoffeeVarietyManager {
 
     val STANDARD_VARIETIES: List<String> = listOf(
-        "74110",
-        "74112",
-        "74140",
         "Aramosa",
         "Batian",
         "Bonifieur",
@@ -22,7 +19,6 @@ object CoffeeVarietyManager {
         "Centroamericano (H1)",
         "Chiroso",
         "Colombia",
-        "Dega",
         "Heirloom",
         "Eugenioides",
         "Excelsa",
@@ -30,7 +26,6 @@ object CoffeeVarietyManager {
         "Java",
         "K7",
         "Kona",
-        "Kurume",
         "Laurina",
         "Longberry",
         "Maracaturra",
@@ -56,7 +51,6 @@ object CoffeeVarietyManager {
         "Tabi",
         "Tekisic",
         "Typica",
-        "Wolisho",
         "Wush Wush"
     )
 
@@ -206,19 +200,11 @@ object CoffeeVarietyManager {
 
         val matches = mutableListOf<VarietyMatch>()
 
-        // 1. Direct candidate matching
         for (v in sortedCandidates) {
             val key = when (v) {
                 "Geisha (Gesha)" -> "geisha|gesha"
                 "Moka (Mocha)" -> "moka|mocha"
                 "Centroamericano (H1)" -> "centroamericano|\\bh1\\b"
-                "SL28" -> "sl[\\s-]?28"
-                "SL34" -> "sl[\\s-]?34"
-                "S795" -> "s[\\s-]?795"
-                "74110" -> "(?:jarc\\s*)?74110"
-                "74112" -> "(?:jarc\\s*)?74112"
-                "74140" -> "(?:jarc\\s*)?74140"
-                "Heirloom" -> "(?:ethiopian\\s+)?heirloom(?:\\s+varieties)?"
                 else -> Regex.escape(v.lowercase())
             }
             val regex = Regex("""(?i)\b($key)\b""")
@@ -227,18 +213,6 @@ object CoffeeVarietyManager {
                 matches.add(VarietyMatch(v, match.range.first))
             }
         }
-
-        // 2. Check alias map for any variations not captured
-        for ((aliasKey, canonical) in ALIAS_MAP) {
-            val regex = Regex("""(?i)\b${Regex.escape(aliasKey)}\b""")
-            val match = regex.find(lowerText)
-            if (match != null) {
-                if (matches.none { it.variety.equals(canonical, ignoreCase = true) }) {
-                    matches.add(VarietyMatch(canonical, match.range.first))
-                }
-            }
-        }
-
         return matches.sortedBy { it.index }.map { it.variety }.distinct()
     }
 
