@@ -290,7 +290,7 @@ fun CommunityRecipesDialog(
                         LazyColumn(
                             state = communityListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 2.dp, bottom = 84.dp, end = 8.dp),
+                            contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp, end = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(publicRecipes, key = { it.id }) { recipe ->
@@ -318,7 +318,7 @@ fun CommunityRecipesDialog(
                             modifier = Modifier
                                 .align(androidx.compose.ui.Alignment.TopEnd)
                                 .fillMaxHeight()
-                                .padding(bottom = 84.dp)
+                                .padding(bottom = 4.dp)
                         )
                     }
                 }

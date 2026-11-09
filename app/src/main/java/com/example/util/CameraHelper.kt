@@ -197,13 +197,8 @@ class CameraHelper(private val context: Context) {
             Log.e("CameraHelper", "Safe bitmap decode failed for $uri", t)
         }
 
-        // Final last-ditch fallback
-        return try {
-            InputImage.fromFilePath(context, uri)
-        } catch (t: Throwable) {
-            Log.e("CameraHelper", "fromFilePath failed for $uri", t)
-            null
-        }
+        // Return null safely if image could not be loaded as downsampled bitmap
+        return null
     }
 
     /**

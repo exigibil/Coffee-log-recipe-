@@ -677,16 +677,46 @@ private fun BrewScienceTabContent() {
                         color = CoffeeText
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(CoffeeSurfaceVariant, RoundedCornerShape(6.dp))
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Text(text = "Ratio: ${guide.brewRatio}", fontSize = 11.sp, color = CoffeePrimary, fontWeight = FontWeight.Bold)
-                        Text(text = "Temp: ${guide.waterTemp}", fontSize = 11.sp, color = CoffeeTextSecondary)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Ratio: ",
+                                fontSize = 11.sp,
+                                color = CoffeePrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = guide.brewRatio,
+                                fontSize = 11.sp,
+                                color = CoffeeText,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Temp: ",
+                                fontSize = 11.sp,
+                                color = CoffeePrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = guide.waterTemp,
+                                fontSize = 11.sp,
+                                color = CoffeeTextSecondary
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
 

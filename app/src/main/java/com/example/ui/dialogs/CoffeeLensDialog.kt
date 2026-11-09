@@ -196,45 +196,44 @@ fun CoffeeLensDialog(
 
     val scope = rememberCoroutineScope()
 
-    // Single unified photo picker for 1 or 2 label photos
+    // Isolate ML Kit text recognition logic from photo capture/upload flow in background Coroutine
     val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(2)
-    ) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) {
-            scannedPhotoUris = uris
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scannedPhotoUris = listOf(uri)
             isProcessingOcr = true
-            scope.launch {
-                val collectedTexts = mutableListOf<String>()
-                var foundBarcodeUrl = ""
+            scope.launch(Dispatchers.IO) {
+                try {
+                    // Dedicated try-catch block specifically for image buffer decoding & ML Kit OCR
+                    val recognizedText = try {
+                        cameraHelper.scanTextFromUriAwait(uri)
+                    } catch (imageBufferEx: Throwable) {
+                        Log.e("CoffeeLensDialog", "Image buffer OCR processing failed for $uri", imageBufferEx)
+                        ""
+                    }
 
-                for (uri in uris) {
-                    try {
-                        val (recognizedText, barcodeUrl) = cameraHelper.scanTextAndBarcodeFromUriAwait(uri)
+                    withContext(Dispatchers.Main) {
                         if (recognizedText.isNotBlank()) {
-                            collectedTexts.add(recognizedText)
+                            rawText = recognizedText
+                            val parsed = runParse(recognizedText)
+                            parsedResult = parsed
+                            Toast.makeText(context, "Coffee label recognized with OCR ✓", Toast.LENGTH_SHORT).show()
+                            isEditOverlayOpen = true
+                        } else {
+                            Toast.makeText(context, "No text detected on selected photo", Toast.LENGTH_SHORT).show()
                         }
-                        if (barcodeUrl.isNotBlank() && foundBarcodeUrl.isBlank()) {
-                            foundBarcodeUrl = barcodeUrl
-                        }
-                    } catch (t: Throwable) {
-                        Log.e("CoffeeLensDialog", "Error scanning photo $uri", t)
+                    }
+                } catch (t: Throwable) {
+                    Log.e("CoffeeLensDialog", "OCR processing flow failed", t)
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "Unable to read photo: ${t.localizedMessage ?: "Unknown error"}", Toast.LENGTH_SHORT).show()
+                    }
+                } finally {
+                    withContext(Dispatchers.Main) {
+                        isProcessingOcr = false
                     }
                 }
-
-                val combined = collectedTexts.filter { it.isNotBlank() }.joinToString("\n\n")
-                if (combined.isNotBlank()) {
-                    rawText = combined
-                    val parsed = runParse(combined)
-                    parsedResult = if (foundBarcodeUrl.isNotBlank() && parsed.passportUrl.isBlank()) {
-                        parsed.copy(passportUrl = foundBarcodeUrl)
-                    } else parsed
-                    val photoCountStr = if (uris.size == 1) "1 photo" else "${uris.size} photos"
-                    Toast.makeText(context, "Scanned $photoCountStr with OCR ✓", Toast.LENGTH_SHORT).show()
-                    isEditOverlayOpen = true
-                } else {
-                    Toast.makeText(context, "No text detected on selected photo(s)", Toast.LENGTH_SHORT).show()
-                }
-                isProcessingOcr = false
             }
         }
     }
@@ -614,17 +613,16 @@ fun CoffeeLensDialog(
                             Column {
                                 Text(
                                     text = when {
-                                        isProcessingOcr -> "Reading label & QR code…"
-                                        scannedPhotoUris.size == 1 -> "1 Label Photo Loaded"
-                                        scannedPhotoUris.size >= 2 -> "${scannedPhotoUris.size} Label Photos Loaded"
-                                        else -> "Upload Label Photo(s)"
+                                        isProcessingOcr -> "Reading label with OCR…"
+                                        scannedPhotoUris.isNotEmpty() -> "Label Photo Loaded"
+                                        else -> "Upload Label Photo"
                                     },
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (scannedPhotoUris.isNotEmpty()) CoffeePrimary else CoffeeText
                                 )
                                 Text(
-                                    text = if (scannedPhotoUris.isNotEmpty()) "Tap to change • OCR & QR scan ready" else "Select 1 or 2 photos • OCR & QR scan",
+                                    text = if (scannedPhotoUris.isNotEmpty()) "Tap to change • OCR ready" else "Select label photo • Instant ML Kit OCR",
                                     fontSize = 11.sp,
                                     color = CoffeeTextMuted
                                 )

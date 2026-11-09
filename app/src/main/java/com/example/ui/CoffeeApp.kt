@@ -1075,7 +1075,7 @@ fun CoffeeApp(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .fillMaxHeight()
-                            .padding(bottom = navBarPadding + 80.dp)
+                            .padding(bottom = navBarPadding)
                     )
                 }
             } else {
