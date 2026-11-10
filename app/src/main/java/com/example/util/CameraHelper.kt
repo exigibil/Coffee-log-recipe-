@@ -28,6 +28,8 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import java.io.InputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.coroutines.resume
+import android.media.ExifInterface
 
 class CameraHelper(private val context: Context) {
 
@@ -118,12 +120,78 @@ class CameraHelper(private val context: Context) {
     }
 
     /**
+     * Safely load and downsample image from Uri to prevent OutOfMemoryError on modern 48MP+ cameras,
+     * while respecting EXIF orientation metadata so text is not sideways.
+     */
+    private fun createSafeInputImage(uri: Uri): InputImage? {
+        return try {
+            val rotationDegrees = try {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    val exif = ExifInterface(stream)
+                    when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                        ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                        ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                        ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                        else -> 0
+                    }
+                } ?: 0
+            } catch (t: Throwable) {
+                0
+            }
+
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
+            }
+            val w = bounds.outWidth
+            val h = bounds.outHeight
+            if (w <= 0 || h <= 0) {
+                return try {
+                    InputImage.fromFilePath(context, uri)
+                } catch (t: Throwable) {
+                    null
+                }
+            }
+
+            var sampleSize = 1
+            val maxDim = 1600
+            while ((w / sampleSize) > maxDim || (h / sampleSize) > maxDim) {
+                sampleSize *= 2
+            }
+
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            val bitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, opts)
+            }
+            if (bitmap != null) {
+                InputImage.fromBitmap(bitmap, rotationDegrees)
+            } else {
+                try {
+                    InputImage.fromFilePath(context, uri)
+                } catch (t: Throwable) {
+                    null
+                }
+            }
+        } catch (t: Throwable) {
+            Log.e("CameraHelper", "Error preparing safe InputImage from uri: $uri", t)
+            try {
+                InputImage.fromFilePath(context, uri)
+            } catch (t2: Throwable) {
+                null
+            }
+        }
+    }
+
+    /**
      * Scan text from an image Uri (e.g. selected from Photo Picker or Gallery).
      */
     fun scanTextFromUri(
         uri: Uri,
         onSuccess: (String) -> Unit,
-        onError: (Exception) -> Unit
+        onError: (Throwable) -> Unit
     ) {
         scanTextAndBarcodeFromUri(
             uri = uri,
@@ -133,15 +201,19 @@ class CameraHelper(private val context: Context) {
     }
 
     /**
-     * Scan both OCR text and QR code / barcode from an image Uri.
+     * Scan both OCR text and QR code / barcode from an image Uri with OOM protection.
      */
     fun scanTextAndBarcodeFromUri(
         uri: Uri,
         onSuccess: (text: String, barcodeUrl: String) -> Unit,
-        onError: (Exception) -> Unit
+        onError: (Throwable) -> Unit
     ) {
         try {
-            val image = InputImage.fromFilePath(context, uri)
+            val image = createSafeInputImage(uri)
+            if (image == null) {
+                onError(Exception("Unable to decode image from selected photo"))
+                return
+            }
             recognizer.process(image)
                 .addOnSuccessListener { visionText ->
                     val text = visionText.text
@@ -171,29 +243,78 @@ class CameraHelper(private val context: Context) {
                     Log.e("CameraHelper", "OCR failed for image Uri", e)
                     onError(e)
                 }
-        } catch (e: Exception) {
-            Log.e("CameraHelper", "Failed to load image from Uri", e)
-            onError(e)
+        } catch (t: Throwable) {
+            Log.e("CameraHelper", "Failed to load image from Uri", t)
+            onError(t)
         }
     }
 
     /**
-     * Suspend function to scan text from an image Uri sequentially.
+     * Suspend function to scan text from an image Uri sequentially with OOM protection.
      */
     suspend fun scanTextFromUriAwait(uri: Uri): String = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
         try {
-            val image = InputImage.fromFilePath(context, uri)
+            val image = createSafeInputImage(uri)
+            if (image == null) {
+                if (cont.isActive) cont.resume("")
+                return@suspendCancellableCoroutine
+            }
             recognizer.process(image)
                 .addOnSuccessListener { visionText ->
-                    if (cont.isActive) cont.resume(visionText.text, onCancellation = null)
+                    if (cont.isActive) cont.resume(visionText.text)
                 }
                 .addOnFailureListener { e ->
                     Log.w("CameraHelper", "Batch OCR failed for Uri", e)
-                    if (cont.isActive) cont.resume("", onCancellation = null)
+                    if (cont.isActive) cont.resume("")
                 }
-        } catch (e: Exception) {
-            Log.w("CameraHelper", "Failed to process Uri in coroutine", e)
-            if (cont.isActive) cont.resume("", onCancellation = null)
+        } catch (t: Throwable) {
+            Log.w("CameraHelper", "Failed to process Uri in coroutine", t)
+            if (cont.isActive) cont.resume("")
+        }
+    }
+
+    /**
+     * Suspend function to safely scan both text and barcode from an image Uri sequentially with OOM protection.
+     */
+    suspend fun scanTextAndBarcodeFromUriAwait(uri: Uri): Pair<String, String> = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+        try {
+            val image = createSafeInputImage(uri)
+            if (image == null) {
+                if (cont.isActive) cont.resume(Pair("", ""))
+                return@suspendCancellableCoroutine
+            }
+            recognizer.process(image)
+                .addOnSuccessListener { visionText ->
+                    val text = visionText.text
+                    barcodeScanner.process(image)
+                        .addOnSuccessListener { barcodes ->
+                            var foundUrl = ""
+                            for (barcode in barcodes) {
+                                val url = barcode.url?.url ?: barcode.rawValue
+                                if (!url.isNullOrBlank()) {
+                                    val trimmed = url.trim()
+                                    if (trimmed.startsWith("http://", ignoreCase = true) ||
+                                        trimmed.startsWith("https://", ignoreCase = true) ||
+                                        trimmed.contains(".ro") || trimmed.contains(".com") || trimmed.contains(".coffee")
+                                    ) {
+                                        foundUrl = trimmed
+                                        break
+                                    }
+                                }
+                            }
+                            if (cont.isActive) cont.resume(Pair(text, foundUrl))
+                        }
+                        .addOnFailureListener {
+                            if (cont.isActive) cont.resume(Pair(text, ""))
+                        }
+                }
+                .addOnFailureListener { e ->
+                    Log.w("CameraHelper", "OCR failed for Uri: $uri", e)
+                    if (cont.isActive) cont.resume(Pair("", ""))
+                }
+        } catch (t: Throwable) {
+            Log.w("CameraHelper", "Error in scanTextAndBarcodeFromUriAwait", t)
+            if (cont.isActive) cont.resume(Pair("", ""))
         }
     }
 

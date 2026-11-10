@@ -115,6 +115,7 @@ import com.example.ui.dialogs.ManageRoastersDialog
 import com.example.ui.dialogs.ShareSyncDialog
 import com.example.ui.dialogs.CommunityRecipesDialog
 import com.example.ui.dialogs.EspressoCompassDialog
+import com.example.ui.dialogs.CoffeeKnowledgeDialog
 import com.example.ui.dialogs.InfoMenuDialog
 import com.example.ui.dialogs.ExportFileViewerDialog
 import com.example.ui.dialogs.NormalizationHistoryDialog
@@ -180,6 +181,7 @@ fun CoffeeApp(
     var isNormalizationHistoryOpen by remember { mutableStateOf(false) }
     var sortDropdownExpanded by remember { mutableStateOf(false) }
     var isEspressoCompassOpen by remember { mutableStateOf(false) }
+    var isCoffeeKnowledgeOpen by remember { mutableStateOf(false) }
     var isInfoMenuOpen by remember { mutableStateOf(false) }
     var exportInitialFormat by remember { mutableStateOf("CSV") }
 
@@ -190,17 +192,18 @@ fun CoffeeApp(
         modifier = modifier.fillMaxSize(),
         containerColor = CoffeeBackground,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { viewModel.isLensOpen.value = true },
                 containerColor = CoffeePrimary,
                 contentColor = CoffeeBackground,
                 modifier = Modifier
-                    .padding(bottom = navBarPadding.coerceAtLeast(10.dp) + 6.dp, end = 4.dp)
+                    .padding(bottom = navBarPadding.coerceAtLeast(8.dp) + 8.dp)
                     .testTag("fab_lens_scanner")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(imageVector = Icons.Default.CameraAlt, contentDescription = "Lens Scan")
@@ -1324,10 +1327,20 @@ fun CoffeeApp(
     if (isInfoMenuOpen) {
         InfoMenuDialog(
             onDismiss = { isInfoMenuOpen = false },
+            onOpenCoffeeKnowledge = {
+                isInfoMenuOpen = false
+                isCoffeeKnowledgeOpen = true
+            },
             onOpenEspressoCompass = {
                 isInfoMenuOpen = false
                 isEspressoCompassOpen = true
             }
+        )
+    }
+
+    if (isCoffeeKnowledgeOpen) {
+        CoffeeKnowledgeDialog(
+            onDismiss = { isCoffeeKnowledgeOpen = false }
         )
     }
 

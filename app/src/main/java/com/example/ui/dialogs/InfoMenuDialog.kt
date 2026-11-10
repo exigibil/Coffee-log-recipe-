@@ -18,11 +18,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalCafe
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -54,6 +56,7 @@ import com.example.ui.theme.CoffeeTextSecondary
 @Composable
 fun InfoMenuDialog(
     onDismiss: () -> Unit,
+    onOpenCoffeeKnowledge: () -> Unit,
     onOpenEspressoCompass: () -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -106,7 +109,7 @@ fun InfoMenuDialog(
                                 color = CoffeeText
                             )
                             Text(
-                                text = "Guides, extraction rules & reference",
+                                text = "Encyclopedia, extraction rules & reference",
                                 fontSize = 12.sp,
                                 color = CoffeeTextMuted
                             )
@@ -139,15 +142,97 @@ fun InfoMenuDialog(
                         .verticalScroll(scrollState),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // 1. Featured Menu Item: Espresso Taste Compass
+                    // 1. Featured Action: Coffee Knowledge (Encyclopedia)
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .border(1.5.dp, CoffeePrimary, RoundedCornerShape(12.dp))
+                            .clickable { onOpenCoffeeKnowledge() }
+                            .testTag("btn_menu_coffee_knowledge"),
+                        colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(CoffeePrimary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoStories,
+                                    contentDescription = null,
+                                    tint = CoffeeBackground,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "Coffee Knowledge",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        color = CoffeeText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .background(
+                                                CoffeePrimary.copy(alpha = 0.2f),
+                                                RoundedCornerShape(4.dp)
+                                            )
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "ENCYCLOPEDIA",
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = CoffeePrimary,
+                                            softWrap = false,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "Origins, Varieties, Processing & Brewing Science with full ratios & recipes",
+                                    fontSize = 12.sp,
+                                    color = CoffeeTextMuted,
+                                    lineHeight = 16.sp
+                                )
+                            }
+
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = "Open Coffee Knowledge",
+                                tint = CoffeePrimary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+
+                    // 2. Featured Menu Item: Espresso Taste Compass
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, CoffeeBorder, RoundedCornerShape(12.dp))
                             .clickable { onOpenEspressoCompass() }
                             .testTag("btn_menu_espresso_compass"),
-                        colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant)
+                        colors = CardDefaults.cardColors(containerColor = CoffeeSurface)
                     ) {
                         Row(
                             modifier = Modifier
@@ -159,14 +244,14 @@ fun InfoMenuDialog(
                                 modifier = Modifier
                                     .size(44.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(CoffeePrimary),
+                                    .background(CoffeePrimary.copy(alpha = 0.2f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Explore,
                                     contentDescription = null,
-                                    tint = CoffeeBackground,
-                                    modifier = Modifier.size(26.dp)
+                                    tint = CoffeePrimary,
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
 
@@ -183,8 +268,7 @@ fun InfoMenuDialog(
                                         fontSize = 15.sp,
                                         color = CoffeeText,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Box(
                                         modifier = Modifier
@@ -195,7 +279,7 @@ fun InfoMenuDialog(
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Text(
-                                            text = "GUIDE",
+                                            text = "DIAL-IN",
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = CoffeePrimary,
@@ -222,7 +306,7 @@ fun InfoMenuDialog(
                         }
                     }
 
-                    // 2. Brew Ratio Reference Card
+                    // 3. Quick Reference: Standard Brew Ratios
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -250,13 +334,15 @@ fun InfoMenuDialog(
 
                             BrewRatioRow(name = "Ristretto", ratio = "1 : 1 — 1 : 1.5", desc = "Rich, heavy body, reduced acidity")
                             Spacer(modifier = Modifier.height(6.dp))
-                            BrewRatioRow(name = "Normale", ratio = "1 : 2 — 1 : 2.5", desc = "Standard espresso, balanced sweet & sour")
+                            BrewRatioRow(name = "Espresso Normale", ratio = "1 : 2 — 1 : 2.5", desc = "Standard espresso, balanced sweet & sour")
                             Spacer(modifier = Modifier.height(6.dp))
                             BrewRatioRow(name = "Lungo", ratio = "1 : 3 — 1 : 4", desc = "High extraction, lighter body, tea-like")
+                            Spacer(modifier = Modifier.height(6.dp))
+                            BrewRatioRow(name = "Filter / V60", ratio = "1 : 16.6 (60g/L)", desc = "Bright clarity, sparkling fruit acidity")
                         }
                     }
 
-                    // 3. Dial-in Quick Rules
+                    // 4. Dial-in Golden Rules
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -293,101 +379,9 @@ fun InfoMenuDialog(
                             )
                         }
                     }
-
-                    // 4. Bourbon Varieties Details (Red, Yellow, Pink, Orange)
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "🌱",
-                                    fontSize = 16.sp
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Bourbon Coffee Varieties",
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = CoffeeText
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            BourbonVarietyRow(
-                                title = "Red Bourbon (Classic)",
-                                colorDot = androidx.compose.ui.graphics.Color(0xFFE53935),
-                                description = "The foundational natural mutation from Réunion Island. Known for high sweetness, buttery body, complex caramel, and balanced stone fruit acidity."
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            BourbonVarietyRow(
-                                title = "Yellow Bourbon",
-                                colorDot = androidx.compose.ui.graphics.Color(0xFFFDD835),
-                                description = "Ripens bright yellow due to a recessive gene pair (first noted in Brazil ~1930). Cherished for bright citrus sweetness, floral jasmine notes, clean crisp finish, and creamy body."
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            BourbonVarietyRow(
-                                title = "Pink Bourbon",
-                                colorDot = androidx.compose.ui.graphics.Color(0xFFFF80AB),
-                                description = "Rare Colombian variety (Huila) with distinct elongated beans. Prized in specialty competitions for striking floral jasmine, pink grapefruit, papaya, and Geisha-like elegance."
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            BourbonVarietyRow(
-                                title = "Orange Bourbon",
-                                colorDot = androidx.compose.ui.graphics.Color(0xFFFB8C00),
-                                description = "Naturally occurring cross between Red and Yellow Bourbon. Offers apricot, honey, sweet orange blossoms, and delicate peach sweetness."
-                            )
-                        }
-                    }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun BourbonVarietyRow(
-    title: String,
-    colorDot: androidx.compose.ui.graphics.Color,
-    description: String
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
-            .padding(10.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .background(colorDot, androidx.compose.foundation.shape.CircleShape)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = title,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                color = CoffeeText
-            )
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = description,
-            fontSize = 11.sp,
-            color = CoffeeTextSecondary,
-            lineHeight = 15.sp
-        )
     }
 }
 

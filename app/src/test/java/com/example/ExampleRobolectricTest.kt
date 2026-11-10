@@ -1309,6 +1309,16 @@ class ExampleRobolectricTest {
         assertEquals("36", pFr.yieldMl)
         assertEquals("28", pFr.time)
     }
+
+    @Test
+    fun testCoffeeKnowledgeTabs() {
+        val tabs = com.example.ui.dialogs.KnowledgeTab.values()
+        assertEquals(4, tabs.size)
+        assertEquals("ORIGINS", tabs[0].name)
+        assertEquals("VARIETIES", tabs[1].name)
+        assertEquals("PROCESSING", tabs[2].name)
+        assertEquals("SCIENCE", tabs[3].name)
+    }
 }
 
 
