@@ -228,6 +228,14 @@ class FirestoreCoffeeRepository(
         }
     }
 
+    suspend fun deletePublicRecipe(recipeId: String) {
+        try {
+            db.collection("public_recipes").document(recipeId).delete().await()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to delete public recipe: $recipeId", e)
+        }
+    }
+
     suspend fun saveRoaster(userId: String, roaster: RoasterEntity) {
         val docRef = db.collection("users").document(userId)
             .collection("roasters").document(roaster.name)

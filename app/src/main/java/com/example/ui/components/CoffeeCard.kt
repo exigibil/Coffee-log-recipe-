@@ -142,9 +142,10 @@ fun CoffeeCard(
                     }
                 }
 
-                // Card Actions: Copy all recipes, Delete coffee
+                // Card Actions: Copy all recipes, Delete coffee (with padding to the right away from scroll field)
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.padding(end = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
@@ -175,6 +176,46 @@ fun CoffeeCard(
                         )
                     }
                 }
+            }
+
+            // Confirm Delete Whole Coffee Bar (placed UP near the top delete button)
+            if (showDeleteConfirm) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(color = Color(0xFF3E2323), shape = RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Delete \"${coffee.name}\"?",
+                        color = Color(0xFFF4D8D8),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(
+                            onClick = {
+                                showDeleteConfirm = false
+                                onDeleteCoffee(coffee.id)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeDanger)
+                        ) {
+                            Text("Delete", color = Color.White, fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { showDeleteConfirm = false },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CoffeeTextSecondary),
+                            border = ButtonDefaults.outlinedButtonBorder.copy(brush = androidx.compose.ui.graphics.SolidColor(CoffeeBorder))
+                        ) {
+                            Text("Cancel", fontSize = 12.sp)
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
             }
 
             Spacer(modifier = Modifier.height(3.dp))
@@ -419,45 +460,6 @@ fun CoffeeCard(
                 )
             }
 
-            // Confirm Delete Whole Coffee Bar
-            if (showDeleteConfirm) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(color = Color(0xFF3E2323), shape = RoundedCornerShape(8.dp))
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Delete \"${coffee.name}\"?",
-                        color = Color(0xFFF4D8D8),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Button(
-                            onClick = {
-                                showDeleteConfirm = false
-                                onDeleteCoffee(coffee.id)
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeDanger)
-                        ) {
-                            Text("Delete", color = Color.White, fontSize = 12.sp)
-                        }
-                        OutlinedButton(
-                            onClick = { showDeleteConfirm = false },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CoffeeTextSecondary),
-                            border = ButtonDefaults.outlinedButtonBorder.copy(brush = androidx.compose.ui.graphics.SolidColor(CoffeeBorder))
-                        ) {
-                            Text("Cancel", fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-
             // Confirm Delete Single Recipe Bar
             if (recipeToDelete != null) {
                 Spacer(modifier = Modifier.height(10.dp))
@@ -470,7 +472,7 @@ fun CoffeeCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Remove this grinder's recipe?",
+                        text = "Do you want to delete this recipe?",
                         color = Color(0xFFF4D8D8),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -485,7 +487,7 @@ fun CoffeeCard(
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = CoffeeDanger)
                         ) {
-                            Text("Remove", color = Color.White, fontSize = 12.sp)
+                            Text("Delete", color = Color.White, fontSize = 12.sp)
                         }
                         OutlinedButton(
                             onClick = { recipeToDelete = null },
@@ -588,8 +590,11 @@ fun RecipeBlock(
                     }
                 }
 
-                // Public/Private Community Toggle + Copy/Delete
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // Public/Private Community Toggle + Copy/Delete (padded away from scrollbar)
+                Row(
+                    modifier = Modifier.padding(end = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
                         modifier = Modifier
                             .background(

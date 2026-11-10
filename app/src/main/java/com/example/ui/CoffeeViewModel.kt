@@ -850,6 +850,13 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun deleteCommunityRecipe(publicRecipe: com.example.data.model.PublicRecipe) {
+        viewModelScope.launch {
+            _publicRecipes.value = _publicRecipes.value.filter { it.id != publicRecipe.id }
+            firestoreRepo?.deletePublicRecipe(publicRecipe.id)
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         cleanupFirestoreSync?.invoke()

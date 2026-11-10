@@ -293,9 +293,101 @@ fun InfoMenuDialog(
                             )
                         }
                     }
+
+                    // 4. Bourbon Varieties Details (Red, Yellow, Pink, Orange)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "🌱",
+                                    fontSize = 16.sp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Bourbon Coffee Varieties",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    color = CoffeeText
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            BourbonVarietyRow(
+                                title = "Red Bourbon (Classic)",
+                                colorDot = androidx.compose.ui.graphics.Color(0xFFE53935),
+                                description = "The foundational natural mutation from Réunion Island. Known for high sweetness, buttery body, complex caramel, and balanced stone fruit acidity."
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            BourbonVarietyRow(
+                                title = "Yellow Bourbon",
+                                colorDot = androidx.compose.ui.graphics.Color(0xFFFDD835),
+                                description = "Ripens bright yellow due to a recessive gene pair (first noted in Brazil ~1930). Cherished for bright citrus sweetness, floral jasmine notes, clean crisp finish, and creamy body."
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            BourbonVarietyRow(
+                                title = "Pink Bourbon",
+                                colorDot = androidx.compose.ui.graphics.Color(0xFFFF80AB),
+                                description = "Rare Colombian variety (Huila) with distinct elongated beans. Prized in specialty competitions for striking floral jasmine, pink grapefruit, papaya, and Geisha-like elegance."
+                            )
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            BourbonVarietyRow(
+                                title = "Orange Bourbon",
+                                colorDot = androidx.compose.ui.graphics.Color(0xFFFB8C00),
+                                description = "Naturally occurring cross between Red and Yellow Bourbon. Offers apricot, honey, sweet orange blossoms, and delicate peach sweetness."
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BourbonVarietyRow(
+    title: String,
+    colorDot: androidx.compose.ui.graphics.Color,
+    description: String
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
+            .padding(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .background(colorDot, androidx.compose.foundation.shape.CircleShape)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = title,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                color = CoffeeText
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = description,
+            fontSize = 11.sp,
+            color = CoffeeTextSecondary,
+            lineHeight = 15.sp
+        )
     }
 }
 

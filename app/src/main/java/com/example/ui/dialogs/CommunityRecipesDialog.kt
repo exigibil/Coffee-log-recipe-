@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -67,6 +68,11 @@ import com.example.ui.theme.CoffeeSuccess
 import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
 
@@ -76,6 +82,7 @@ fun CommunityRecipesDialog(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     onImportRecipe: (PublicRecipe) -> Unit,
+    onDeleteRecipe: ((PublicRecipe) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -217,6 +224,18 @@ fun CommunityRecipesDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
+                // Filter out unrecognized test data
+                val cleanRecipes = remember(publicRecipes) {
+                    publicRecipes.filter { r ->
+                        val isTest = r.coffeeName.contains("test", ignoreCase = true) ||
+                                     r.roaster.contains("test", ignoreCase = true) ||
+                                     r.authorName.contains("test", ignoreCase = true) ||
+                                     r.notes.contains("test data", ignoreCase = true) ||
+                                     r.coffeeName.equals("Test Coffee", ignoreCase = true)
+                        !isTest
+                    }
+                }
+
                 // Results count and info badge
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -224,7 +243,7 @@ fun CommunityRecipesDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${publicRecipes.size} recipes available",
+                        text = "${cleanRecipes.size} recipes available",
                         fontSize = 11.sp,
                         color = CoffeeTextMuted,
                         fontWeight = FontWeight.Medium
@@ -247,7 +266,7 @@ fun CommunityRecipesDialog(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // Recipes List or Empty State
-                if (publicRecipes.isEmpty()) {
+                if (cleanRecipes.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -290,10 +309,10 @@ fun CommunityRecipesDialog(
                         LazyColumn(
                             state = communityListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 2.dp, bottom = 84.dp, end = 8.dp),
+                            contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp, end = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(publicRecipes, key = { it.id }) { recipe ->
+                            items(cleanRecipes, key = { it.id }) { recipe ->
                                 CommunityRecipeCard(
                                     recipe = recipe,
                                     isImported = importedRecipeId == recipe.id,
@@ -301,24 +320,27 @@ fun CommunityRecipesDialog(
                                         importedRecipeId = recipe.id
                                         onImportRecipe(recipe)
                                         Toast.makeText(context, "Added \"${recipe.coffeeName}\" to your Coffee Log!", Toast.LENGTH_SHORT).show()
-                                    }
+                                    },
+                                    onDelete = if (onDeleteRecipe != null) {
+                                        { onDeleteRecipe(recipe) }
+                                    } else null
                                 )
                             }
                         }
 
                         FastScroller(
                             state = communityListState,
-                            itemCount = publicRecipes.size,
+                            itemCount = cleanRecipes.size,
                             getSectionTitle = { index ->
-                                if (index in publicRecipes.indices) {
-                                    val r = publicRecipes[index]
+                                if (index in cleanRecipes.indices) {
+                                    val r = cleanRecipes[index]
                                     r.roaster.ifBlank { r.coffeeName }
                                 } else ""
                             },
                             modifier = Modifier
                                 .align(androidx.compose.ui.Alignment.TopEnd)
                                 .fillMaxHeight()
-                                .padding(bottom = 84.dp)
+                                .padding(bottom = 12.dp)
                         )
                     }
                 }
@@ -331,8 +353,11 @@ fun CommunityRecipesDialog(
 fun CommunityRecipeCard(
     recipe: PublicRecipe,
     isImported: Boolean,
-    onImport: () -> Unit
+    onImport: () -> Unit,
+    onDelete: (() -> Unit)? = null
 ) {
+    var showConfirmDelete by remember { mutableStateOf(false) }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -346,7 +371,7 @@ fun CommunityRecipeCard(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 9.dp)
         ) {
-            // Header: Roaster Badge on left, Author Badge on right
+            // Header: Roaster Badge on left, Author Badge & delete button on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -368,27 +393,85 @@ fun CommunityRecipeCard(
                     )
                 }
 
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .background(CoffeeBackground, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccountCircle,
+                            contentDescription = null,
+                            tint = CoffeePrimary,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = recipe.authorName,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = CoffeeTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (onDelete != null) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        IconButton(
+                            onClick = { showConfirmDelete = true },
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete recipe",
+                                tint = CoffeeDanger.copy(alpha = 0.8f),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (showConfirmDelete && onDelete != null) {
+                Spacer(modifier = Modifier.height(6.dp))
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .background(CoffeeBackground, RoundedCornerShape(999.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .fillMaxWidth()
+                        .background(Color(0xFF3E2323), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.AccountCircle,
-                        contentDescription = null,
-                        tint = CoffeePrimary,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = recipe.authorName,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = CoffeeTextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = "Do you want to delete this recipe?",
+                        color = Color(0xFFF4D8D8),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Button(
+                            onClick = {
+                                showConfirmDelete = false
+                                onDelete()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeDanger),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            shape = RoundedCornerShape(4.dp)
+                        ) {
+                            Text("Delete", fontSize = 10.sp, color = Color.White)
+                        }
+                        OutlinedButton(
+                            onClick = { showConfirmDelete = false },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            shape = RoundedCornerShape(4.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CoffeeTextSecondary)
+                        ) {
+                            Text("Cancel", fontSize = 10.sp)
+                        }
+                    }
                 }
             }
 

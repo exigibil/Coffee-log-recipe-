@@ -189,13 +189,14 @@ fun CoffeeApp(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = CoffeeBackground,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { viewModel.isLensOpen.value = true },
                 containerColor = CoffeePrimary,
                 contentColor = CoffeeBackground,
                 modifier = Modifier
-                    .padding(bottom = navBarPadding)
+                    .padding(bottom = navBarPadding.coerceAtLeast(10.dp) + 6.dp, end = 4.dp)
                     .testTag("fab_lens_scanner")
             ) {
                 Row(
@@ -1312,6 +1313,9 @@ fun CoffeeApp(
             onSearchQueryChange = { viewModel.setPublicRecipeSearchQuery(it) },
             onImportRecipe = { recipe ->
                 viewModel.importCommunityRecipe(recipe)
+            },
+            onDeleteRecipe = { recipe ->
+                viewModel.deleteCommunityRecipe(recipe)
             },
             onDismiss = { viewModel.isCommunityRecipesOpen.value = false }
         )
