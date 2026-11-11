@@ -193,14 +193,14 @@ fun CoffeeApp(
         modifier = modifier.fillMaxSize(),
         containerColor = CoffeeBackground,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
+        floatingActionButtonPosition = androidx.compose.material3.FabPosition.End,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { viewModel.isLensOpen.value = true },
                 containerColor = CoffeePrimary,
                 contentColor = CoffeeBackground,
                 modifier = Modifier
-                    .padding(bottom = navBarPadding.coerceAtLeast(8.dp) + 8.dp)
+                    .padding(end = 12.dp, bottom = navBarPadding.coerceAtLeast(8.dp) + 8.dp)
                     .testTag("fab_lens_scanner")
             ) {
                 Row(
@@ -1328,11 +1328,6 @@ fun CoffeeApp(
     if (isInfoMenuOpen) {
         InfoMenuDialog(
             onDismiss = { isInfoMenuOpen = false },
-            onOpenCoffeeAtlas = {
-                isInfoMenuOpen = false
-                knowledgeInitialTab = com.example.ui.dialogs.KnowledgeTab.ORIGINS
-                isCoffeeKnowledgeOpen = true
-            },
             onOpenCoffeeKnowledge = {
                 isInfoMenuOpen = false
                 knowledgeInitialTab = com.example.ui.dialogs.KnowledgeTab.ORIGINS

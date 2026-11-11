@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -233,12 +234,13 @@ fun CoffeeKnowledgeDialog(
 }
 
 // ==========================================
-// TAB 1: ORIGINS
+// TAB 1: ORIGINS (WORLD COFFEE ATLAS)
 // ==========================================
 
 data class CoffeeOriginData(
     val country: String,
     val flag: String,
+    val continent: String,
     val regions: String,
     val altitude: String,
     val harvest: String,
@@ -251,121 +253,247 @@ data class CoffeeOriginData(
 @Composable
 private fun OriginsTabContent() {
     var searchQuery by remember { mutableStateOf("") }
+    var selectedContinent by remember { mutableStateOf("All") }
     var expandedCountry by remember { mutableStateOf<String?>("Ethiopia") }
+
+    val continents = remember {
+        listOf("All", "Africa", "Latin America", "Asia & Pacific")
+    }
 
     val origins = remember {
         listOf(
             CoffeeOriginData(
                 country = "Ethiopia",
                 flag = "🇪🇹",
-                regions = "Yirgacheffe, Guji, Sidama, Harrar, Limu, Jimma",
+                continent = "Africa",
+                regions = "Yirgacheffe, Guji, Sidama, Harrar, Limu, Jimma, Kaffa",
                 altitude = "1,800 – 2,250m",
                 harvest = "November – February",
-                commonVarieties = "Regional Landraces / Indigenous Heirloom (Dega, Kurume, Wolisho)",
-                commonProcesses = "Washed & Natural (Raised African beds)",
-                cupProfile = "Intense white jasmine, bergamot, yellow peach, sparkling lemon zest, apricot, and clean black tea clarity.",
-                terroirNotes = "The botanical birthplace of Coffea Arabica. High plateaus with ancient forests and rich organic volcanic soils produce extremely dense, aromatic beans."
+                commonVarieties = "Regional Landraces / Indigenous Heirloom (Dega, Kurume, Wolisho, wild forest arabicas)",
+                commonProcesses = "Washed & Natural (Raised African drying beds)",
+                cupProfile = "Intense white jasmine floral, bergamot citrus, ripe yellow peach, apricot, honeysuckle sweetness, and sparkling lemon zest tea clarity.",
+                terroirNotes = "The botanical birthplace of Coffea Arabica. High-altitude plateaus with ancient ancestral shade forests and organic volcanic soils foster thousands of wild, genetically diverse forest varieties."
             ),
             CoffeeOriginData(
                 country = "Kenya",
                 flag = "🇰🇪",
-                regions = "Nyeri, Kirinyaga, Embu, Kiambu, Mt. Kenya slopes",
+                continent = "Africa",
+                regions = "Nyeri, Kirinyaga, Embu, Kiambu, Murang'a (slopes of Mt. Kenya & Aberdares)",
                 altitude = "1,600 – 2,100m",
-                harvest = "November – January (Main), June – August (Fly)",
+                harvest = "November – January (Main crop), June – August (Fly crop)",
                 commonVarieties = "SL-28, SL-34, Batian, Ruiru 11",
-                commonProcesses = "Double-washed (traditional Kenya 72-hour underwater soaking)",
-                cupProfile = "Vibrant blackcurrant, ruby grapefruit, sparkling phosphoric acidity, savory sweet complexity, and juicy mouthfeel.",
-                terroirNotes = "Rich red volcanic soils surrounding Mount Kenya. Famous for double-fermentation and soaking that produces unmatched clarity and sparkling phosphoric acidity."
+                commonProcesses = "Double-washed (traditional 72-hour wet fermentation and overnight soaking)",
+                cupProfile = "Vibrant blackcurrant, dark berry jam, ruby grapefruit, savory complexity, sparkling phosphoric acidity, and syrupy body.",
+                terroirNotes = "Iron-rich, deep red volcanic loam soils surrounding Mount Kenya. The iconic double-fermentation and clean mountain water soaking produce world-renowned brightness and cleanliness."
+            ),
+            CoffeeOriginData(
+                country = "Rwanda",
+                flag = "🇷🇼",
+                continent = "Africa",
+                regions = "Nyamasheke, Gisenyi, Lake Kivu, Huye, Southern Province",
+                altitude = "1,700 – 2,150m",
+                harvest = "March – July",
+                commonVarieties = "Red Bourbon, Jackson, Mibirizi",
+                commonProcesses = "Double Washed, Natural, Honey",
+                cupProfile = "Crisp red apple, dark red cherry, dried cranberry, black tea, wildflower honey, and delicate floral aroma.",
+                terroirNotes = "The 'Land of a Thousand Hills'. Very high elevations along the Albertine Rift with rich volcanic soils and meticulous community washing stations where cherries are sorted hand-by-hand."
+            ),
+            CoffeeOriginData(
+                country = "Burundi",
+                flag = "🇧🇮",
+                continent = "Africa",
+                regions = "Kayanza, Ngozi, Muyinga, Gitega",
+                altitude = "1,650 – 2,100m",
+                harvest = "April – July",
+                commonVarieties = "Red Bourbon, Jackson",
+                commonProcesses = "Fully Washed (Double Fermentation), Natural",
+                cupProfile = "Juicy stone fruit, sweet figs, pomegranate, spiced black tea, clean citric lime, and silky sweet mouthfeel.",
+                terroirNotes = "Dense network of smallholder farmers growing heirloom Bourbons on steep highland ridges. High altitude and cool nights preserve striking malic and citric acidity."
+            ),
+            CoffeeOriginData(
+                country = "Tanzania",
+                flag = "🇹🇿",
+                continent = "Africa",
+                regions = "Mount Kilimanjaro, Arusha, Mbeya, Tarime, Kigoma",
+                altitude = "1,400 – 2,000m",
+                harvest = "July – December",
+                commonVarieties = "Bourbon (N39), Kent, Blue Mountain selections",
+                commonProcesses = "Fully Washed",
+                cupProfile = "Bright blackberry, crisp cedar wood, black tea, sweet Meyer lemon, and round medium body.",
+                terroirNotes = "Diverse microclimates stretching from the volcanic slopes of Mount Kilimanjaro in the north to the rolling southern highlands of Mbeya. Famous for distinctive round Peaberry separations."
+            ),
+            CoffeeOriginData(
+                country = "Uganda",
+                flag = "🇺🇬",
+                continent = "Africa",
+                regions = "Mount Elgon (Bugisu), Rwenzori Mountains (Mountains of the Moon), West Nile",
+                altitude = "1,500 – 2,200m",
+                harvest = "October – February (Elgon), April – July (Fly)",
+                commonVarieties = "SL-14, SL-28, Bugisu Local, Catimor",
+                commonProcesses = "Washed, Natural",
+                cupProfile = "Dark dried fruits, prune, molasses, red currant, cocoa, and full syrupy body.",
+                terroirNotes = "Mount Elgon in eastern Uganda provides mineral-dense volcanic soils and high elevation. Investments in community processing have elevated Ugandan specialty Arabica onto the world stage."
             ),
             CoffeeOriginData(
                 country = "Colombia",
                 flag = "🇨🇴",
-                regions = "Huila, Cauca, Nariño, Tolima, Antioquia, Quindío, Santander",
+                continent = "South America",
+                regions = "Huila, Cauca, Nariño, Tolima, Antioquia, Santander, Quindío",
                 altitude = "1,400 – 2,150m",
                 harvest = "September – December (Main), April – June (Mitaca fly crop)",
-                commonVarieties = "Castillo, Caturra, Pink Bourbon, Red Bourbon, Colombia, Tabi, Geisha",
+                commonVarieties = "Castillo, Caturra, Pink Bourbon, Colombia, Tabi, Geisha",
                 commonProcesses = "Washed, Honey, Anaerobic Fermentations",
-                cupProfile = "Crisp red apple, panela raw cane sugar, caramel, milk chocolate, juicy stone fruit, and versatile balanced dial-in range.",
-                terroirNotes = "Three Andean mountain ranges create unique microclimates allowing continuous year-round harvests with dramatic diurnal temperature swings."
+                cupProfile = "Crisp red apple, panela raw cane sugar, sweet milk chocolate, juicy stone fruit, and balanced citric-malic acidity.",
+                terroirNotes = "Three Andean mountain ranges (cordilleras) carve diverse microclimates allowing year-round fresh harvests with cool mountain nights and rich volcanic and alluvial soils."
+            ),
+            CoffeeOriginData(
+                country = "Brazil",
+                flag = "🇧🇷",
+                continent = "South America",
+                regions = "Sul de Minas, Cerrado Mineiro, Mogiana, Matas de Minas, Espirito Santo",
+                altitude = "800 – 1,350m",
+                harvest = "May – September",
+                commonVarieties = "Yellow Bourbon, Red/Yellow Catuai, Mundo Novo, Topázio",
+                commonProcesses = "Natural, Pulped Natural (Cereja Descascada)",
+                cupProfile = "Dark chocolate fudge, roasted hazelnut, toasted almond, low malic acidity, heavy syrupy body, and thick crema.",
+                terroirNotes = "The world's largest producer. Expansive rolling terrain enables mechanical picking and vast sun-drying patios yielding exceptionally sweet, nutty profiles essential for classic espresso."
+            ),
+            CoffeeOriginData(
+                country = "Peru",
+                flag = "🇵🇪",
+                continent = "South America",
+                regions = "Cajamarca (Jaén, San Ignacio), Cusco, Junín, San Martín",
+                altitude = "1,300 – 2,050m",
+                harvest = "April – September",
+                commonVarieties = "Typica, Caturra, Bourbon, Pache, Catimor",
+                commonProcesses = "Fully Washed, Natural",
+                cupProfile = "Smooth milk chocolate, sweet toffee, vanilla cream, crisp red apple, and gentle balanced acidity.",
+                terroirNotes = "Grown primarily by smallholder indigenous families on the lush eastern slopes of the Andes. Shade-grown under diverse canopy trees with high prevalence of organic certification."
             ),
             CoffeeOriginData(
                 country = "Guatemala",
                 flag = "🇬🇹",
+                continent = "Latin America",
                 regions = "Antigua, Huehuetenango, Atitlán, Cobán, Fraijanes, San Marcos",
                 altitude = "1,400 – 2,000m",
                 harvest = "December – April",
                 commonVarieties = "Bourbon, Caturra, Catuai, Typica, Pacamara",
                 commonProcesses = "Washed",
-                cupProfile = "Dark cocoa, sweet toffee, crisp green apple, warm baking spices, and sweet orange zest.",
-                terroirNotes = "Volcanic mountain valleys with mineral-rich pumice soil. Antigua's valley is surrounded by three active volcanoes that shelter coffee from harsh frosts."
+                cupProfile = "Dark cocoa nibs, sweet toffee, green apple, warm cinnamon spice, and sweet orange peel.",
+                terroirNotes = "High volcanic valleys sheltered by active volcanic peaks. Antigua's mineral-rich pumice soils and Huehuetenango's dry hot winds from Mexico create exquisite sweetness and complex acidity."
             ),
             CoffeeOriginData(
                 country = "Costa Rica",
                 flag = "🇨🇷",
+                continent = "Latin America",
                 regions = "Tarrazú, West Valley, Central Valley, Brunca, Orosi",
                 altitude = "1,300 – 1,900m",
                 harvest = "December – March",
                 commonVarieties = "Caturra, Catuai, Villa Sarchi, Geisha, SL-28",
-                commonProcesses = "Honey (White, Yellow, Red, Black) & Washed",
+                commonProcesses = "Honey (White, Yellow, Red, Black), Washed, Natural",
                 cupProfile = "Honeydew melon, raw sugarcane, sweet apricot, yellow plum, clean silky body, and refined malic acidity.",
-                terroirNotes = "Pioneer of the micro-mill revolution, allowing family farms to process lots independently with precise mucilage retention and eco-friendly water management."
-            ),
-            CoffeeOriginData(
-                country = "Brazil",
-                flag = "🇧🇷",
-                regions = "Sul de Minas, Cerrado Mineiro, Mogiana, Matas de Minas, Espirito Santo",
-                altitude = "800 – 1,350m",
-                harvest = "May – September",
-                commonVarieties = "Yellow Bourbon, Mundo Novo, Red/Yellow Catuai, Topazio",
-                commonProcesses = "Natural, Pulped Natural (Cereja Descascada)",
-                cupProfile = "Dark chocolate fudge, roasted hazelnut, creamy peanut butter, low malic acidity, heavy syrupy body, and thick crema.",
-                terroirNotes = "World's largest coffee producer. Gentle rolling terrain enables modern mechanical picking and expansive sun-drying patios yielding deep sweet chocolate baselines."
+                terroirNotes = "Pioneer of the artisan micro-mill revolution, where small family farms control depulping and precise honey mucilage retention. Tarrazú valley produces world-class dense beans."
             ),
             CoffeeOriginData(
                 country = "Panama",
                 flag = "🇵🇦",
+                continent = "Latin America",
                 regions = "Boquete, Volcán, Renacimiento (Chiriquí Province)",
                 altitude = "1,500 – 2,050m",
                 harvest = "January – April",
                 commonVarieties = "Geisha (Gesha), Typica, Pacamara, Catuai",
-                commonProcesses = "Washed, Natural, Yeast Inoculation, Slow Dry",
-                cupProfile = "Extraordinary jasmine perfume, lemongrass, bergamot, white peach, mandarin blossom, and sparkling champagne finish.",
-                terroirNotes = "Slopes of Volcán Barú blessed with misty winds (bajareque) that slow cherry maturation, concentrating aromatic organic acids and floral precursors."
+                commonProcesses = "Washed, Natural, Anaerobic, Slow Dry",
+                cupProfile = "Extraordinary jasmine perfume, fresh bergamot, lemongrass, white peach, elderflower, and sparkling champagne finish.",
+                terroirNotes = "Microclimates on the slopes of Volcán Barú blessed with misty winds (bajareque) and cool cloud cover that slow cherry ripening, maximizing aromatics and organic acids."
             ),
             CoffeeOriginData(
-                country = "Rwanda & Burundi",
-                flag = "🇷🇼",
-                regions = "Kayanza, Ngozi (Burundi) · Nyamasheke, Gisenyi, Lake Kivu (Rwanda)",
-                altitude = "1,700 – 2,150m",
-                harvest = "March – July",
-                commonVarieties = "Red Bourbon, Jackson",
-                commonProcesses = "Double Washed, Natural",
-                cupProfile = "Black tea, dark red cherry, tart cranberry, sweet lime zest, and floral wildflower honey.",
-                terroirNotes = "The 'Land of a Thousand Hills'. Extremely high elevations, volcanic soils, and meticulous community washing stations where cherries are sorted hand-by-hand."
+                country = "El Salvador",
+                flag = "🇸🇻",
+                continent = "Latin America",
+                regions = "Santa Ana (Apaneca-Ilamatepec), Chalatenango, Usulután",
+                altitude = "1,200 – 1,850m",
+                harvest = "November – March",
+                commonVarieties = "Bourbon, Pacas, Pacamara, Orange Bourbon",
+                commonProcesses = "Washed, Honey, Natural",
+                cupProfile = "Brown sugar sweetness, chocolate fudge, dried apricot, sweet baking spices, and creamy buttery body.",
+                terroirNotes = "The birthplace of the Pacas and Pacamara cultivars. Over 60% of coffee land remains dedicated to traditional shade-grown heritage Bourbons on volcanic cordilleras."
+            ),
+            CoffeeOriginData(
+                country = "Honduras",
+                flag = "🇭🇳",
+                continent = "Latin America",
+                regions = "Santa Bárbara, Marcala, Copán, Comayagua, El Paraíso",
+                altitude = "1,300 – 1,900m",
+                harvest = "December – April",
+                commonVarieties = "Pacas, Caturra, Catuai, Bourbon, Lempira, Parainema",
+                commonProcesses = "Washed, Natural, Solar Drying on African beds",
+                cupProfile = "Sweet black cherry, dark toffee, tropical pineapple, bright peach acidity, and velvety body.",
+                terroirNotes = "The largest producer in Central America. Santa Bárbara's steep slopes and lake microclimates create pristine conditions for complex, fruit-forward specialty lots."
+            ),
+            CoffeeOriginData(
+                country = "Mexico",
+                flag = "🇲🇽",
+                continent = "Latin America",
+                regions = "Chiapas (Soconusco), Oaxaca (Pluma Hidalgo), Veracruz (Coatepec), Puebla",
+                altitude = "1,100 – 1,800m",
+                harvest = "November – March",
+                commonVarieties = "Typica, Bourbon, Maragogype, Caturra, Mundo Novo, Marsellesa",
+                commonProcesses = "Washed",
+                cupProfile = "Milk chocolate, roasted pecan, brown sugar, red apple, gentle citric acidity, and light-medium body.",
+                terroirNotes = "Cultivated largely by smallholder indigenous cooperatives under dense shade canopies. Oaxaca's Pluma Hidalgo and Chiapas' Sierra Madre mountains produce sweet, elegant coffees."
             ),
             CoffeeOriginData(
                 country = "Indonesia",
                 flag = "🇮🇩",
+                continent = "Asia & Pacific",
                 regions = "Sumatra (Aceh / Lake Toba), Java, Bali (Kintamani), Sulawesi (Toraja), Flores",
                 altitude = "1,100 – 1,750m",
                 harvest = "September – December & April – June",
-                commonVarieties = "Typica, Ateng, Tim Tim, Sigarar Utang",
-                commonProcesses = "Wet-Hulled (Giling Basah), Washed",
-                cupProfile = "Deep cedar wood, pipe tobacco, dark baker's chocolate, herbal spice, low acidity, and heavy viscous mouthfeel.",
-                terroirNotes = "Equatorial island volcanic soils and tropical humidity require Giling Basah processing, where parchment is hulled at 30% moisture to prevent spoilage."
+                commonVarieties = "Typica, Ateng, Tim Tim, Sigarar Utang, S795",
+                commonProcesses = "Wet-Hulled (Giling Basah), Washed, Natural",
+                cupProfile = "Deep cedar wood, pipe tobacco, dark cocoa, herbal spice, low acidity, and thick viscous mouthfeel.",
+                terroirNotes = "Equatorial volcanic islands with intense rainfall. The traditional Giling Basah method hulls wet parchment at 30% moisture to speed drying, creating iconic earthy depth."
+            ),
+            CoffeeOriginData(
+                country = "India",
+                flag = "🇮🇳",
+                continent = "Asia & Pacific",
+                regions = "Karnataka (Chikmagalur, Coorg, Baba Budan Giri), Kerala (Wayanad), Tamil Nadu",
+                altitude = "1,000 – 1,600m",
+                harvest = "November – February",
+                commonVarieties = "Kent, S795, Cauvery (Catimor), Selection 9",
+                commonProcesses = "Washed, Monsooned Malabar, Natural",
+                cupProfile = "Warm cardamom, clove, dark chocolate, sweet malt, mild acidity, and heavy creamy body.",
+                terroirNotes = "Historical home of coffee outside Africa (Baba Budan brought seven seeds from Yemen ~1670). Grown under dense two-tier shade trees intercropped with pepper, cardamom, and citrus."
+            ),
+            CoffeeOriginData(
+                country = "Papua New Guinea",
+                flag = "🇵🇬",
+                continent = "Asia & Pacific",
+                regions = "Wahgi Valley (Western Highlands), Eastern Highlands, Chimbu",
+                altitude = "1,400 – 2,050m",
+                harvest = "April – September",
+                commonVarieties = "Arusha, Bourbon, Blue Mountain (derived from Jamaica in the 1930s)",
+                commonProcesses = "Fully Washed",
+                cupProfile = "Tropical mango, sweet grapefruit, cane sugar, clean savory herbal notes, and velvety rich body.",
+                terroirNotes = "High, fertile valleys with pristine volcanic soil. Plantings originated from Jamaican Blue Mountain seeds brought in the 1930s, yielding sparkling sweetness and heavy mouthfeel."
             )
         )
     }
 
-    val filteredOrigins = remember(searchQuery, origins) {
-        if (searchQuery.isBlank()) origins
-        else {
-            origins.filter {
-                it.country.contains(searchQuery, ignoreCase = true) ||
-                it.regions.contains(searchQuery, ignoreCase = true) ||
-                it.commonVarieties.contains(searchQuery, ignoreCase = true) ||
-                it.cupProfile.contains(searchQuery, ignoreCase = true)
-            }
+    val filteredOrigins = remember(searchQuery, selectedContinent, origins) {
+        origins.filter { origin ->
+            val matchesContinent = selectedContinent == "All" ||
+                (selectedContinent == "Latin America" && (origin.continent == "Latin America" || origin.continent == "South America")) ||
+                origin.continent == selectedContinent
+
+            val matchesSearch = searchQuery.isBlank() ||
+                origin.country.contains(searchQuery, ignoreCase = true) ||
+                origin.regions.contains(searchQuery, ignoreCase = true) ||
+                origin.commonVarieties.contains(searchQuery, ignoreCase = true) ||
+                origin.cupProfile.contains(searchQuery, ignoreCase = true)
+
+            matchesContinent && matchesSearch
         }
     }
 
@@ -374,7 +502,7 @@ private fun OriginsTabContent() {
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("Search country, region, profile…", fontSize = 12.sp, color = CoffeeTextMuted) },
+            placeholder = { Text("Search country, region, profile, variety…", fontSize = 12.sp, color = CoffeeTextMuted) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = CoffeeTextMuted, modifier = Modifier.size(16.dp)) },
             singleLine = true,
             modifier = Modifier
@@ -391,6 +519,33 @@ private fun OriginsTabContent() {
             shape = RoundedCornerShape(10.dp)
         )
 
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Region Filter Chips
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(continents) { continent ->
+                val isSelected = selectedContinent == continent
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isSelected) CoffeePrimary else CoffeeSurface)
+                        .border(1.dp, if (isSelected) CoffeePrimary else CoffeeBorder, RoundedCornerShape(8.dp))
+                        .clickable { selectedContinent = continent }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = continent,
+                        fontSize = 11.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) CoffeeBackground else CoffeeText
+                    )
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(10.dp))
 
         LazyColumn(
@@ -405,14 +560,14 @@ private fun OriginsTabContent() {
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(
-                            text = "🌍 The Bean Belt & Terroir",
+                            text = "🌍 The Bean Belt, Altitude & Terroir",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = CoffeePrimary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "All specialty coffee is cultivated between 25°N and 30°S along the equator. Higher altitudes (1,400m+) cause cooler night temperatures, slowing cherry maturation and concentrating complex sugars and crisp organic acids. Mineral-rich volcanic soils provide potassium and magnesium, unlocking distinctive regional cup profiles.",
+                            text = "Specialty coffee is cultivated along the equatorial Bean Belt. Elevated farms (1,400m–2,200m) feature cooler mountain air, extending the cherry maturation period so complex sugars, organic fruit acids, and floral aromatics develop fully before harvest.",
                             fontSize = 11.sp,
                             color = CoffeeTextSecondary,
                             lineHeight = 16.sp
@@ -449,7 +604,7 @@ private fun OriginsTabContent() {
                                         color = CoffeeText
                                     )
                                     Text(
-                                        text = "Altitude: ${origin.altitude}",
+                                        text = "Altitude: ${origin.altitude} • ${origin.continent}",
                                         fontSize = 11.sp,
                                         color = CoffeePrimary
                                     )
@@ -472,7 +627,7 @@ private fun OriginsTabContent() {
                             InfoField(label = "🗓️ Harvest Cycle", value = origin.harvest)
                             InfoField(label = "🌱 Common Varieties", value = origin.commonVarieties)
                             InfoField(label = "💧 Traditional Processing", value = origin.commonProcesses)
-                            InfoField(label = "✨ Flavor Profile", value = origin.cupProfile, highlight = true)
+                            InfoField(label = "✨ Cup Profile", value = origin.cupProfile, highlight = true)
                             InfoField(label = "🌋 Terroir & Soil", value = origin.terroirNotes)
                         }
                     }
@@ -483,11 +638,13 @@ private fun OriginsTabContent() {
 }
 
 // ==========================================
-// TAB 2: VARIETIES
+// TAB 2: VARIETIES (SORTED FROM ORIGINS)
 // ==========================================
 
 data class VarietyData(
     val name: String,
+    val originRegion: String,
+    val originCategory: String,
     val lineage: String,
     val badge: String,
     val colorDot: Color,
@@ -498,176 +655,410 @@ data class VarietyData(
 
 @Composable
 private fun VarietiesTabContent() {
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedOriginCategory by remember { mutableStateOf("All Origins") }
+
+    val originFilters = remember {
+        listOf("All Origins", "Ethiopia", "Bourbon & Typica", "Latin America", "East Africa", "Asia & Hybrids")
+    }
+
+    // Varieties ordered sequentially by origin lineage:
+    // 1. Ethiopian Indigenous Heirlooms & Wild Forest
+    // 2. Ancestral Diaspora (Typica & Bourbon lineages)
+    // 3. Latin American Natural & Dwarf Mutations
+    // 4. East African Research Selections
+    // 5. Asia, India & Rust-Resistant Hybrids
     val varieties = remember {
         listOf(
+            // 1. ETHIOPIA (WILD ARABICA & INDIGENOUS LANDRACES)
             VarietyData(
-                name = "Red Bourbon",
-                lineage = "Natural mutation of Typica on Réunion (Bourbon) Island",
-                badge = "CLASSIC SWEETNESS",
-                colorDot = Color(0xFFE53935),
-                cupProfile = "High natural sweetness, complex caramel, stone fruits (plum, cherry), balanced malic acidity, and butterscotch finish.",
-                agronomicTraits = "Susceptible to coffee leaf rust (CLR) and nematodes. Medium bean size, broad leaves with green tips.",
-                historyDescription = "Brought by French missionaries from Yemen to Bourbon Island (now Réunion) in the early 1700s. Widely distributed across Latin America and East Africa as the foundation of specialty quality."
-            ),
-            VarietyData(
-                name = "Yellow Bourbon",
-                lineage = "Natural recessive mutation of Red Bourbon (Brazil ~1930)",
-                badge = "CITRUS & FLORAL",
-                colorDot = Color(0xFFFDD835),
-                cupProfile = "Vibrant citrus sweetness, delicate jasmine blossoms, crisp lemon verbena, creamy round body, and remarkably clean cup.",
-                agronomicTraits = "Ripens bright golden yellow due to homozygous recessive alleles. Easily sunburned if exposed to excessive radiation without shade.",
-                historyDescription = "First documented around 1930 in Pederneiras, São Paulo, Brazil. Highly celebrated across Brazil and Central America for exceptional sweetness and floral nuance in pulped natural lots."
-            ),
-            VarietyData(
-                name = "Pink Bourbon",
-                lineage = "Unique Colombian mutation / cross (Huila)",
-                badge = "EXOTIC & ELEGANT",
-                colorDot = Color(0xFFFF80AB),
-                cupProfile = "Striking pink grapefruit, white peach, jasmine, tropical papaya, sparkling champagne acidity, and tea-like floral delicacy.",
-                agronomicTraits = "Ripens to an unmistakable salmon-pink color. Cherries are elongated; trees have vigorous upward branches.",
-                historyDescription = "Discovered in the high mountains of San Adolfo, Acevedo in Huila, Colombia. Recent genetic testing indicates surprising Ethiopian landrace markers alongside Bourbon ancestry."
-            ),
-            VarietyData(
-                name = "Orange Bourbon",
-                lineage = "Spontaneous cross between Red and Yellow Bourbon",
-                badge = "HONEY & APRICOT",
-                colorDot = Color(0xFFFB8C00),
-                cupProfile = "Apricot, orange blossom, sweet honey nectar, milk chocolate, and smooth juicy balance.",
-                agronomicTraits = "Intermediate cherry coloration when Red and Yellow Bourbon are grown in close proximity. Stable when isolated.",
-                historyDescription = "Found in El Salvador, Colombia, and Brazil. Known for its pleasant harmony of Yellow Bourbon's floral brightness and Red Bourbon's rich syrupy body."
+                name = "Ethiopian Indigenous Heirloom",
+                originRegion = "Ethiopia (Indigenous Forest & Garden Landraces)",
+                originCategory = "Ethiopia",
+                lineage = "Wild Coffea Arabica landraces cultivated across Ethiopian forests and family plots",
+                badge = "ANCIENT HEIRLOOM",
+                colorDot = Color(0xFF8E24AA),
+                cupProfile = "Perfumed white jasmine, bergamot citrus, ripe peach, dried apricot, honeysuckle sweetness, and sparkling lemon tea clarity.",
+                agronomicTraits = "Incomparable genetic diversity; natural vigor under indigenous forest shade; exceptional response to high elevations (1,800m–2,250m).",
+                historyDescription = "Ethiopia is the sole botanical birthplace of Coffea Arabica. Rather than single cloned varieties, Ethiopian coffees represent thousands of distinct regional heirloom landraces (such as Kurume, Dega, Wolisho, and wild forest selections) cultivated by generations of smallholder families."
             ),
             VarietyData(
                 name = "Geisha (Gesha)",
-                lineage = "Wild Ethiopian landrace collected near Gesha mountain in 1931",
-                badge = "WORLD RECORD LOTS",
-                colorDot = Color(0xFF9C27B0),
-                cupProfile = "Unrivaled white jasmine, bergamot, lemongrass, elderflower, white peach, and silken tea body.",
-                agronomicTraits = "Very tall, slender tree with wide branch internodes and elongated leaves. Low cherry yield per hectare.",
-                historyDescription = "Collected in southwestern Ethiopia, taken to Costa Rica's CATIE in 1953, and planted in Boquete, Panama. Rediscovered in 2004 by the Peterson family at Hacienda La Esmeralda."
+                originRegion = "Ethiopia (Gori Gesha Forest) → Panama",
+                originCategory = "Ethiopia",
+                lineage = "Wild forest landrace collected from southwestern Ethiopia in 1931",
+                badge = "WORLD BENCHMARK FLORAL",
+                colorDot = Color(0xFFBA68C8),
+                cupProfile = "Unrivaled white jasmine bouquet, fresh bergamot, lemongrass, elderflower, white peach, mandarin orange, and champagne clarity.",
+                agronomicTraits = "Very tall, slender tree with elongated leaves and wide branch internodes. Demands high altitudes (1,600m+) and cool mountain mist; low cherry yield.",
+                historyDescription = "Collected in 1931 near the mountain forests of Gesha in Ethiopia, propagated in Tanzania and Costa Rica (CATIE), and later planted in Boquete, Panama. Rediscovered in 2004 by the Peterson family at Hacienda La Esmeralda, transforming specialty coffee expectations."
             ),
+
+            // 2. BOURBON & TYPICA FOUNDATION (RÉUNION ISLAND, YEMEN, COLOMBIA)
             VarietyData(
                 name = "Typica",
-                lineage = "Ancestral Arabica variety originating from southwestern Ethiopia",
+                originRegion = "Yemen & Early Dutch/French Diaspora",
+                originCategory = "Bourbon & Typica",
+                lineage = "Ancestral variety that formed the foundation of early global Arabica cultivation",
                 badge = "HERITAGE LINEAGE",
                 colorDot = Color(0xFF4CAF50),
-                cupProfile = "Exceptional cup cleanliness, gentle citric acidity, sweet toffee, floral hints, and refined mouthfeel.",
-                agronomicTraits = "Tall tree with bronze-tipped young leaves, low yield, highly susceptible to leaf rust.",
-                historyDescription = "The legendary single plant gifted to King Louis XIV of France in 1714 whose progeny populated the Caribbean, Central, and South America."
+                cupProfile = "Exceptional cup cleanliness, gentle sweet citric acidity, delicate floral top notes, toffee, and light-to-medium silky body.",
+                agronomicTraits = "Tall tree with bronze-tipped young shoots, long branches, elongated seeds, low yield, and high susceptibility to leaf rust.",
+                historyDescription = "Taken from Yemen to Java by the Dutch, then to Amsterdam Botanical Gardens in 1706. A descendant plant presented to King Louis XIV of France became the progenitor of nearly all historic coffee plantations across the Caribbean and Americas."
             ),
+            VarietyData(
+                name = "Red Bourbon",
+                originRegion = "Réunion (Bourbon) Island",
+                originCategory = "Bourbon & Typica",
+                lineage = "Natural mutation of ancestral Arabica on Bourbon Island",
+                badge = "CLASSIC SWEETNESS",
+                colorDot = Color(0xFFE53935),
+                cupProfile = "High natural sweetness, complex caramel, stone fruits (plum, black cherry), balanced malic acidity, and butterscotch finish.",
+                agronomicTraits = "Broad leaves with green tips, medium-to-high yields compared to Typica, vulnerable to coffee leaf rust and nematodes.",
+                historyDescription = "French missionaries introduced trees from Yemen to Île Bourbon (now Réunion) in 1715. The mutation developed denser fruit clusters and higher sweetness, later becoming the historic quality baseline across Latin America and East Africa."
+            ),
+            VarietyData(
+                name = "Yellow Bourbon",
+                originRegion = "Réunion Lineage → São Paulo, Brazil (1930)",
+                originCategory = "Bourbon & Typica",
+                lineage = "Natural recessive mutation of Red Bourbon documented in Pederneiras",
+                badge = "CITRUS & FLORAL",
+                colorDot = Color(0xFFFDD835),
+                cupProfile = "Vibrant citrus sweetness, sweet Meyer lemon, delicate honeysuckle blossoms, clean sugarcane, and creamy round body.",
+                agronomicTraits = "Ripens bright golden yellow due to homozygous recessive genetics; prone to sunburn without appropriate agroforestry shade canopy.",
+                historyDescription = "First documented around 1930 in São Paulo, Brazil. Extensively planted throughout Brazil and Central America for its distinct sweetness and floral brightness in pulped natural lots."
+            ),
+            VarietyData(
+                name = "Pink Bourbon",
+                originRegion = "Huila, Colombia (San Adolfo, Acevedo)",
+                originCategory = "Bourbon & Typica",
+                lineage = "Spontaneous mutation exhibiting surprising wild Ethiopian landrace genetic markers",
+                badge = "EXOTIC & PAPAYA",
+                colorDot = Color(0xFFFF80AB),
+                cupProfile = "Striking pink grapefruit, white peach, jasmine, tropical papaya, sparkling effervescence, and clean tea-like elegance.",
+                agronomicTraits = "Ripens to an unmistakable salmon-pink color; elongated cherries; vigorous branch architecture requiring high elevation.",
+                historyDescription = "Discovered in the high mountains of Acevedo, Huila, Colombia. Long presumed to be a simple Red x Yellow Bourbon cross, modern genetic testing revealed strong Ethiopian landrace markers, explaining its extraordinary floral complexity."
+            ),
+            VarietyData(
+                name = "Orange Bourbon",
+                originRegion = "El Salvador & Latin America",
+                originCategory = "Bourbon & Typica",
+                lineage = "Spontaneous natural cross between Red and Yellow Bourbon strains",
+                badge = "HONEY & APRICOT",
+                colorDot = Color(0xFFFB8C00),
+                cupProfile = "Ripe apricot, orange blossom, sweet wild honey nectar, milk chocolate, and smooth juicy balance.",
+                agronomicTraits = "Uniform orange cherries when cultivated in isolation; moderate disease susceptibility similar to parent Bourbons.",
+                historyDescription = "Documented across Central America, particularly on historic estate farms in Santa Ana, El Salvador. Celebrated for harmonizing Yellow Bourbon's floral brightness with Red Bourbon's rich syrupy body."
+            ),
+
+            // 3. LATIN AMERICAN CULTIVARS & MUTATIONS
             VarietyData(
                 name = "Caturra",
-                lineage = "Single-gene dwarf mutation of Red Bourbon (Brazil 1937)",
-                badge = "BRIGHT CITRIC",
+                originRegion = "Minas Gerais, Brazil → Central America",
+                originCategory = "Latin America",
+                lineage = "Single-gene dwarf mutation of Red Bourbon discovered in 1937",
+                badge = "COMPACT DWARF & BRIGHT",
                 colorDot = Color(0xFF29B6F6),
-                cupProfile = "Bright citric lemon acidity, crisp apple, light to medium body, and clean sugary sweetness.",
-                agronomicTraits = "Compact dwarf stature allows dense planting (up to 10,000 trees/ha), making hand picking faster and easier.",
-                historyDescription = "Discovered in Minas Gerais, Brazil. Revolutionized coffee agriculture across Colombia and Central America in the mid-20th century."
+                cupProfile = "Crisp citric acidity (lemon/lime), sweet red apple, light-to-medium clean body, and sweet cane sugar finish.",
+                agronomicTraits = "Compact dwarf stature enables dense planting (up to 10,000 trees/ha) and faster, more efficient hand picking.",
+                historyDescription = "Selected by the Instituto Agronômico de Campinas (IAC) in Brazil. Revolutionized coffee agriculture across Colombia and Central America in the mid-20th century."
             ),
             VarietyData(
-                name = "SL-28 & SL-34",
-                lineage = "Selected by Scott Agricultural Laboratories in Kenya (1935–1939)",
-                badge = "SIGNATURE BLACKCURRANT",
-                colorDot = Color(0xFFE91E63),
-                cupProfile = "Famous blackcurrant, dark berry jam, ruby grapefruit, savory complexity, and intense sparkling phosphoric acidity.",
-                agronomicTraits = "SL-28 thrives at high altitudes with exceptional drought tolerance; SL-34 exhibits dark bronze tips and handles heavy rain.",
-                historyDescription = "Bred for drought resistance in East Africa, they became the world benchmark for high-acid, deeply complex specialty filter coffees."
+                name = "Pacas",
+                originRegion = "Santa Ana, El Salvador (1949)",
+                originCategory = "Latin America",
+                lineage = "Spontaneous single-gene dwarf mutation of Bourbon identified on the Pacas family farm",
+                badge = "SWEET & BALANCED",
+                colorDot = Color(0xFF26A69A),
+                cupProfile = "Sweet milk chocolate, round citric notes, dried stone fruit, and smooth comforting caramel.",
+                agronomicTraits = "Compact bushy tree, highly resilient on rocky volcanic slopes and resistant to strong winds.",
+                historyDescription = "Discovered in 1949 by Fernando Alberto Pacas Figueroa in Santa Ana, El Salvador. Accounted for up to 25% of El Salvador's total coffee production and served as the parent of Pacamara."
+            ),
+            VarietyData(
+                name = "Villa Sarchi",
+                originRegion = "Alajuela, Costa Rica (1950s)",
+                originCategory = "Latin America",
+                lineage = "Natural dwarf mutation of Bourbon found near Sarchí village",
+                badge = "MALIC ACIDITY & APPLE",
+                colorDot = Color(0xFF66BB6A),
+                cupProfile = "Crisp green apple acidity, sweet grape, cane syrup sweetness, and silky refined body.",
+                agronomicTraits = "Compact stature, thrives in steep highland altitudes with strong resistance to gusty winds.",
+                historyDescription = "Identified in the 1950s near the craft village of Sarchí in the West Valley of Costa Rica. Thrives under organic and high-elevation conditions."
+            ),
+            VarietyData(
+                name = "Maragogype",
+                originRegion = "Bahia, Brazil (1870)",
+                originCategory = "Latin America",
+                lineage = "Spontaneous giant mutation of Typica discovered in Bahia",
+                badge = "ELEPHANT BEAN",
+                colorDot = Color(0xFF78909C),
+                cupProfile = "Delicate floral aromatics, sweet cedar, mild stone fruit, balanced soft acidity, and light body.",
+                agronomicTraits = "Enormous tree with giant leaves, elongated branch spacing, and massive seeds (elephant beans); low yield per hectare.",
+                historyDescription = "Discovered in 1870 near Maragogipe in Bahia, Brazil. Prized for its novelty size and as the parent of celebrated hybrids like Pacamara."
+            ),
+            VarietyData(
+                name = "Mundo Novo",
+                originRegion = "São Paulo, Brazil (1943)",
+                originCategory = "Latin America",
+                lineage = "Spontaneous natural hybrid between Typica (Sumatra) and Red Bourbon",
+                badge = "ROBUST BODY & COCOA",
+                colorDot = Color(0xFF8D6E63),
+                cupProfile = "Dark chocolate, roasted nuts, caramel, heavy syrupy body, and gentle sweet acidity.",
+                agronomicTraits = "Tall, vigorous tree with high cherry production and strong resistance to wind; late ripening.",
+                historyDescription = "Discovered in Mineiros do Tietê, São Paulo, in 1943. One of Brazil's most successful commercial varieties, balancing Typica sweetness with Bourbon productivity."
+            ),
+            VarietyData(
+                name = "Catuai",
+                originRegion = "Campinas, Brazil (1949/1972)",
+                originCategory = "Latin America",
+                lineage = "Artificial cross between Caturra (dwarf stature) and Mundo Novo (vigor)",
+                badge = "VERSATILE & SWEET",
+                colorDot = Color(0xFFFFB300),
+                cupProfile = "Sweet caramel, brown sugar, milk chocolate, toffee, and balanced citrus acidity.",
+                agronomicTraits = "Semi-dwarf stature with tenacious fruit retention against heavy rain and mechanical shaking; available in Red and Yellow forms.",
+                historyDescription = "Bred in 1949 by IAC in Brazil and released in 1972. Widely adopted across Brazil, Honduras, and Costa Rica for its dependable productivity and sweetness."
             ),
             VarietyData(
                 name = "Pacamara",
-                lineage = "Artificial cross of Pacas (Bourbon mutation) and Maragogype (Typica giant)",
-                badge = "SAVORY & COMPLEX",
-                colorDot = Color(0xFF8D6E63),
-                cupProfile = "Tamarind, tropical guava, floral notes, dark chocolate, baking spices, and distinct savory sweetness.",
-                agronomicTraits = "Massive bean size (Elephant beans). Requires careful roasting to ensure core heat penetration.",
-                historyDescription = "Created over 30 years of pedigree selection by the Salvadoran Institute for Coffee Research (ISIC) in El Salvador."
+                originRegion = "El Salvador (ISIC, 1958)",
+                originCategory = "Latin America",
+                lineage = "Artificial cross between Pacas (dwarf Bourbon) and Maragogype (giant Typica)",
+                badge = "SAVORY & GUAVA",
+                colorDot = Color(0xFF5D4037),
+                cupProfile = "Tropical guava, tamarind, dried red currant, baking spices, dark chocolate, and unique savory sweet complexity.",
+                agronomicTraits = "Intermediate stature with oversized elephant beans; requires skilled roast profiling to ensure complete core heat penetration.",
+                historyDescription = "Created through 30 years of pedigree selection by the Salvadoran Institute for Coffee Research (ISIC) in El Salvador. A perennial favorite in Cup of Excellence competitions worldwide."
+            ),
+
+            // 4. EAST AFRICAN RESEARCH SELECTIONS
+            VarietyData(
+                name = "SL-28 & SL-34",
+                originRegion = "Kenya (Scott Agricultural Laboratories, 1930s)",
+                originCategory = "East Africa",
+                lineage = "Selected in the 1930s by Scott Labs from drought-resistant East African Arabicas",
+                badge = "SIGNATURE BLACKCURRANT",
+                colorDot = Color(0xFFE91E63),
+                cupProfile = "Juicy blackcurrant, dark berry jam, ruby red grapefruit, sparkling phosphoric acidity, and winey savory complexity.",
+                agronomicTraits = "SL-28 thrives at high altitude with superior drought tolerance; SL-34 features dark bronze shoots and thrives in heavy rainfall.",
+                historyDescription = "Identified by Scott Agricultural Laboratories in Kenya during the 1930s. Regarded globally as the benchmark for vibrant East African acidity and complex berry profiles."
+            ),
+            VarietyData(
+                name = "Batian & Ruiru 11",
+                originRegion = "Kenya (Coffee Research Station, Ruiru)",
+                originCategory = "East Africa",
+                lineage = "Advanced backcrosses incorporating SL-28, SL-34, Rume Sudan, and Timor Hybrid",
+                badge = "RUST & DISEASE RESISTANT",
+                colorDot = Color(0xFF00ACC1),
+                cupProfile = "Ripe blackberry, citric lemon, dark chocolate, and clean balanced cup with SL-28 flavor traits.",
+                agronomicTraits = "Resistant to Coffee Leaf Rust (CLR) and Coffee Berry Disease (CBD); Ruiru 11 is compact, Batian is a tall true-breeding tree.",
+                historyDescription = "Bred in Ruiru, Kenya, to protect farmers against devastating fungal diseases while preserving the iconic Kenyan cup quality."
+            ),
+            VarietyData(
+                name = "Jackson & Mibirizi",
+                originRegion = "Rwanda & Burundi (Great Lakes)",
+                originCategory = "East Africa",
+                lineage = "Historical Bourbon-derived selections adapted to the Great Lakes rift valley",
+                badge = "BLACK TEA & CHERRY",
+                colorDot = Color(0xFFEC407A),
+                cupProfile = "Black tea, dark red cherry, tart cranberry, sweet lime zest, and floral wildflower honey.",
+                agronomicTraits = "Thrives on steep volcanic hillsides at 1,700m–2,100m in the Great Lakes region.",
+                historyDescription = "Introduced by missionaries in the early 20th century. Mibirizi was Rwanda's first variety, complemented by Jackson selections from India/Kenya, yielding pristine, tea-like Great Lakes cups."
+            ),
+
+            // 5. ASIA, INDIA & DISEASE-RESISTANT HYBRIDS
+            VarietyData(
+                name = "Kent",
+                originRegion = "Mysore, India (1920) → East Africa",
+                originCategory = "Asia & Hybrids",
+                lineage = "Single-tree selection of Typica exhibiting early rust resistance",
+                badge = "INDIAN HERITAGE",
+                colorDot = Color(0xFF43A047),
+                cupProfile = "Smooth baker's chocolate, mild spice, sweet hazelnut, and soft balanced acidity.",
+                agronomicTraits = "Tall tree with vigorous growth, initially resistant to early leaf rust races; widespread in India, Kenya, and Tanzania.",
+                historyDescription = "Selected by plantation owner L.P. Kent in 1920 on Doddengoodda Estate in Mysore, India. Spread to East Africa where it contributed to local cultivars like K7."
+            ),
+            VarietyData(
+                name = "S795 (Jember)",
+                originRegion = "Balehonnur, India (1940s) → Indonesia",
+                originCategory = "Asia & Hybrids",
+                lineage = "Cross between Kent and S288 (a natural Arabica x Coffea liberica hybrid)",
+                badge = "HERBAL SPICE & MAPLE",
+                colorDot = Color(0xFF3949AB),
+                cupProfile = "Rich cedar, warm baking spice, maple sweetness, brown sugar, and heavy syrup mouthfeel.",
+                agronomicTraits = "Strong rust resistance and high yield; known as 'Jember' in Indonesia where it is prized across Sumatra, Java, and Bali.",
+                historyDescription = "Bred by the Balehonnur Coffee Research Station in India in the 1940s and widely distributed to Indonesian growers, becoming an Indonesian specialty staple."
+            ),
+            VarietyData(
+                name = "Catimor & Sarchimor",
+                originRegion = "CIFC, Portugal → Worldwide",
+                originCategory = "Asia & Hybrids",
+                lineage = "Crosses of Hibrido de Timor (natural Arabica x Robusta) with Caturra or Villa Sarchi",
+                badge = "DISEASE IMMUNITY",
+                colorDot = Color(0xFF546E7A),
+                cupProfile = "Herbal spice, dark cocoa, walnut, rustic dark berry notes, and heavy full body.",
+                agronomicTraits = "High genetic resistance to many races of leaf rust; short compact stature and prolific cherry yields.",
+                historyDescription = "Bred in Oeiras, Portugal, at the Centro de Investigação das Ferrugens do Cafeeiro (CIFC) to safeguard coffee farming against global rust epidemics."
             )
         )
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
+    val filteredVarieties = remember(searchQuery, selectedOriginCategory, varieties) {
+        varieties.filter { variety ->
+            val matchesCategory = selectedOriginCategory == "All Origins" ||
+                variety.originCategory == selectedOriginCategory
+
+            val matchesSearch = searchQuery.isBlank() ||
+                variety.name.contains(searchQuery, ignoreCase = true) ||
+                variety.originRegion.contains(searchQuery, ignoreCase = true) ||
+                variety.lineage.contains(searchQuery, ignoreCase = true) ||
+                variety.cupProfile.contains(searchQuery, ignoreCase = true)
+
+            matchesCategory && matchesSearch
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Search Filter
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Search variety, origin, lineage, profile…", fontSize = 12.sp, color = CoffeeTextMuted) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = CoffeeTextMuted, modifier = Modifier.size(16.dp)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("varieties_search_input"),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = CoffeeSurface,
+                unfocusedContainerColor = CoffeeSurface,
+                focusedBorderColor = CoffeePrimary,
+                unfocusedBorderColor = CoffeeBorder,
+                focusedTextColor = CoffeeText,
+                unfocusedTextColor = CoffeeText
+            ),
+            shape = RoundedCornerShape(10.dp)
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Origin Filter Chips
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(originFilters) { originCat ->
+                val isSelected = selectedOriginCategory == originCat
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isSelected) CoffeePrimary else CoffeeSurface)
+                        .border(1.dp, if (isSelected) CoffeePrimary else CoffeeBorder, RoundedCornerShape(8.dp))
+                        .clickable { selectedOriginCategory = originCat }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
                     Text(
-                        text = "🧬 Botany & Arabica Lineage",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeePrimary
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Coffea Arabica is an allotetraploid plant (44 chromosomes) self-pollinating species, making genetic mutations like Bourbon and Typica true-breeding. Varieties dictate bean density, sugar content, and potential aromatic precursors that develop during roasting.",
+                        text = originCat,
                         fontSize = 11.sp,
-                        color = CoffeeTextSecondary,
-                        lineHeight = 16.sp
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) CoffeeBackground else CoffeeText
                     )
                 }
             }
         }
 
-        items(varieties) { variety ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
-                border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(modifier = Modifier.height(10.dp))
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = "🧬 Botany, Lineage & Origin Geography",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeePrimary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Coffea Arabica is a self-pollinating allotetraploid species (44 chromosomes). Below, varieties are sorted geographically from their evolutionary origin: starting in Ethiopia with wild indigenous heirlooms, through the ancestral Bourbon and Typica diaspora, Latin American dwarf mutations, East African research selections, and Asian disease-resistant hybrids.",
+                            fontSize = 11.sp,
+                            color = CoffeeTextSecondary,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+            }
+
+            items(filteredVarieties) { variety ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .background(variety.colorDot, CircleShape)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = variety.name,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = CoffeeText
+                                )
+                            }
+
                             Box(
                                 modifier = Modifier
-                                    .size(12.dp)
-                                    .background(variety.colorDot, CircleShape)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = variety.name,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = CoffeeText
-                            )
+                                    .background(CoffeeSurfaceVariant, RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = variety.badge,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CoffeePrimary
+                                )
+                            }
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .background(CoffeeSurfaceVariant, RoundedCornerShape(4.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = variety.badge,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CoffeePrimary
-                            )
-                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "📍 Origin: ${variety.originRegion}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CoffeePrimary
+                        )
+                        Text(
+                            text = "🧬 Lineage: ${variety.lineage}",
+                            fontSize = 11.sp,
+                            color = CoffeeTextMuted
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        HorizontalDivider(color = CoffeeBorder)
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        InfoField(label = "✨ Cup Profile", value = variety.cupProfile, highlight = true)
+                        InfoField(label = "🌾 Agronomy", value = variety.agronomicTraits)
+                        InfoField(label = "📖 Origin History", value = variety.historyDescription)
                     }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "🧬 Lineage: ${variety.lineage}",
-                        fontSize = 11.sp,
-                        color = CoffeeTextMuted
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    HorizontalDivider(color = CoffeeBorder)
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    InfoField(label = "✨ Cup Profile", value = variety.cupProfile, highlight = true)
-                    InfoField(label = "🌾 Agronomy", value = variety.agronomicTraits)
-                    InfoField(label = "📖 Origin History", value = variety.historyDescription)
                 }
             }
         }

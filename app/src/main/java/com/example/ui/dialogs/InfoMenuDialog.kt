@@ -61,7 +61,6 @@ import com.example.ui.theme.CoffeeTextSecondary
 @Composable
 fun InfoMenuDialog(
     onDismiss: () -> Unit,
-    onOpenCoffeeAtlas: () -> Unit,
     onOpenCoffeeKnowledge: () -> Unit,
     onOpenEspressoCompass: () -> Unit
 ) {
@@ -115,7 +114,7 @@ fun InfoMenuDialog(
                                 color = CoffeeText
                             )
                             Text(
-                                text = "Atlas, Encyclopedia & extraction guides",
+                                text = "Encyclopedia, origins & extraction guides",
                                 fontSize = 12.sp,
                                 color = CoffeeTextMuted
                             )
@@ -148,14 +147,14 @@ fun InfoMenuDialog(
                         .verticalScroll(scrollState),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // 1. Featured Button: The World Coffee Atlas (From 9.11)
+                    // 1. Featured Primary Guide: Coffee Knowledge (Encyclopedia & Atlas)
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .border(1.5.dp, CoffeePrimary, RoundedCornerShape(12.dp))
-                            .clickable { onOpenCoffeeAtlas() }
-                            .testTag("btn_menu_world_coffee_atlas"),
+                            .clickable { onOpenCoffeeKnowledge() }
+                            .testTag("btn_menu_coffee_knowledge"),
                         colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant)
                     ) {
                         Row(
@@ -172,92 +171,10 @@ fun InfoMenuDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Public,
+                                    imageVector = Icons.Default.AutoStories,
                                     contentDescription = null,
                                     tint = CoffeeBackground,
                                     modifier = Modifier.size(26.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = "World Coffee Atlas",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
-                                        color = CoffeeText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .background(
-                                                CoffeePrimary.copy(alpha = 0.2f),
-                                                RoundedCornerShape(4.dp)
-                                            )
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = "ATLAS",
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = CoffeePrimary,
-                                            softWrap = false,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = "Terroir, altitudes, varieties & origin flavor profiles",
-                                    fontSize = 12.sp,
-                                    color = CoffeeTextMuted,
-                                    lineHeight = 16.sp
-                                )
-                            }
-
-                            Icon(
-                                imageVector = Icons.Default.ChevronRight,
-                                contentDescription = "Open World Coffee Atlas",
-                                tint = CoffeePrimary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
-
-                    // 2. Featured Button: Coffee Knowledge (Encyclopedia)
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, CoffeeBorder, RoundedCornerShape(12.dp))
-                            .clickable { onOpenCoffeeKnowledge() }
-                            .testTag("btn_menu_coffee_knowledge"),
-                        colors = CardDefaults.cardColors(containerColor = CoffeeSurface)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(CoffeePrimary.copy(alpha = 0.2f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AutoStories,
-                                    contentDescription = null,
-                                    tint = CoffeePrimary,
-                                    modifier = Modifier.size(24.dp)
                                 )
                             }
 
@@ -285,7 +202,7 @@ fun InfoMenuDialog(
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Text(
-                                            text = "ENCYCLOPEDIA",
+                                            text = "ENCYCLOPEDIA & ATLAS",
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = CoffeePrimary,
@@ -296,7 +213,7 @@ fun InfoMenuDialog(
                                 }
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
-                                    text = "Origins, Varieties, Processing & Brewing Science with full ratios & recipes",
+                                    text = "Origins, Heirloom & botanical varieties, Processing & Brewing Science with exact ratios",
                                     fontSize = 12.sp,
                                     color = CoffeeTextMuted,
                                     lineHeight = 16.sp
@@ -312,7 +229,7 @@ fun InfoMenuDialog(
                         }
                     }
 
-                    // 3. Featured Button: Espresso Taste Compass
+                    // 2. Featured Button: Espresso Taste Compass
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
