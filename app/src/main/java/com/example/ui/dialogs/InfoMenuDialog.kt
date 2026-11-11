@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalCafe
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Card
@@ -34,6 +35,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +61,7 @@ import com.example.ui.theme.CoffeeTextSecondary
 @Composable
 fun InfoMenuDialog(
     onDismiss: () -> Unit,
+    onOpenCoffeeAtlas: () -> Unit,
     onOpenCoffeeKnowledge: () -> Unit,
     onOpenEspressoCompass: () -> Unit
 ) {
@@ -109,7 +115,7 @@ fun InfoMenuDialog(
                                 color = CoffeeText
                             )
                             Text(
-                                text = "Encyclopedia, extraction rules & reference",
+                                text = "Atlas, Encyclopedia & extraction guides",
                                 fontSize = 12.sp,
                                 color = CoffeeTextMuted
                             )
@@ -142,14 +148,14 @@ fun InfoMenuDialog(
                         .verticalScroll(scrollState),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // 1. Featured Action: Coffee Knowledge (Encyclopedia)
+                    // 1. Featured Button: The World Coffee Atlas (From 9.11)
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .border(1.5.dp, CoffeePrimary, RoundedCornerShape(12.dp))
-                            .clickable { onOpenCoffeeKnowledge() }
-                            .testTag("btn_menu_coffee_knowledge"),
+                            .clickable { onOpenCoffeeAtlas() }
+                            .testTag("btn_menu_world_coffee_atlas"),
                         colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant)
                     ) {
                         Row(
@@ -166,10 +172,92 @@ fun InfoMenuDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.AutoStories,
+                                    imageVector = Icons.Default.Public,
                                     contentDescription = null,
                                     tint = CoffeeBackground,
                                     modifier = Modifier.size(26.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "World Coffee Atlas",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        color = CoffeeText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .background(
+                                                CoffeePrimary.copy(alpha = 0.2f),
+                                                RoundedCornerShape(4.dp)
+                                            )
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "ATLAS",
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = CoffeePrimary,
+                                            softWrap = false,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "Terroir, altitudes, varieties & origin flavor profiles",
+                                    fontSize = 12.sp,
+                                    color = CoffeeTextMuted,
+                                    lineHeight = 16.sp
+                                )
+                            }
+
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = "Open World Coffee Atlas",
+                                tint = CoffeePrimary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+
+                    // 2. Featured Button: Coffee Knowledge (Encyclopedia)
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, CoffeeBorder, RoundedCornerShape(12.dp))
+                            .clickable { onOpenCoffeeKnowledge() }
+                            .testTag("btn_menu_coffee_knowledge"),
+                        colors = CardDefaults.cardColors(containerColor = CoffeeSurface)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(CoffeePrimary.copy(alpha = 0.2f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoStories,
+                                    contentDescription = null,
+                                    tint = CoffeePrimary,
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
 
@@ -224,7 +312,7 @@ fun InfoMenuDialog(
                         }
                     }
 
-                    // 2. Featured Menu Item: Espresso Taste Compass
+                    // 3. Featured Button: Espresso Taste Compass
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -306,7 +394,7 @@ fun InfoMenuDialog(
                         }
                     }
 
-                    // 3. Quick Reference: Standard Brew Ratios
+                    // 4. Quick Reference: Standard Brew Ratios
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -342,7 +430,7 @@ fun InfoMenuDialog(
                         }
                     }
 
-                    // 4. Dial-in Golden Rules
+                    // 5. Dial-in Golden Rules
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),

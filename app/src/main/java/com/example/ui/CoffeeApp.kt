@@ -182,6 +182,7 @@ fun CoffeeApp(
     var sortDropdownExpanded by remember { mutableStateOf(false) }
     var isEspressoCompassOpen by remember { mutableStateOf(false) }
     var isCoffeeKnowledgeOpen by remember { mutableStateOf(false) }
+    var knowledgeInitialTab by remember { mutableStateOf(com.example.ui.dialogs.KnowledgeTab.ORIGINS) }
     var isInfoMenuOpen by remember { mutableStateOf(false) }
     var exportInitialFormat by remember { mutableStateOf("CSV") }
 
@@ -1327,8 +1328,14 @@ fun CoffeeApp(
     if (isInfoMenuOpen) {
         InfoMenuDialog(
             onDismiss = { isInfoMenuOpen = false },
+            onOpenCoffeeAtlas = {
+                isInfoMenuOpen = false
+                knowledgeInitialTab = com.example.ui.dialogs.KnowledgeTab.ORIGINS
+                isCoffeeKnowledgeOpen = true
+            },
             onOpenCoffeeKnowledge = {
                 isInfoMenuOpen = false
+                knowledgeInitialTab = com.example.ui.dialogs.KnowledgeTab.ORIGINS
                 isCoffeeKnowledgeOpen = true
             },
             onOpenEspressoCompass = {
@@ -1340,6 +1347,7 @@ fun CoffeeApp(
 
     if (isCoffeeKnowledgeOpen) {
         CoffeeKnowledgeDialog(
+            initialTab = knowledgeInitialTab,
             onDismiss = { isCoffeeKnowledgeOpen = false }
         )
     }

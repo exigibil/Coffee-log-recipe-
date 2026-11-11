@@ -666,7 +666,7 @@ class ExampleRobolectricTest {
     fun testLensUpdateExistingCoffeeSameVsDifferentParams() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java).build()
-        val repo = CoffeeRepository(db.coffeeDao(), db.roasterDao())
+        val repo = CoffeeRepository(db.coffeeDao(), db.roasterDao(), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().apply { cancel() }))
 
         // 1. Create an existing coffee with initial recipe: 18.2g, 40ml, 28s, 1.2 grind
         val initialRecipe = RecipeEntity(
