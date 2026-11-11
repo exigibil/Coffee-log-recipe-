@@ -161,18 +161,8 @@ object CoffeeLensParser {
         } else if (lowerFull.contains("meron") || lowerFull.contains("merom")) {
             detectedRoaster = allRoasterCandidates.find { it.equals("Meron", ignoreCase = true) } ?: "Meron"
         } else if (lowerFull.contains("guido") ||
-            lowerFull.contains("recomandam folosirea in primele") ||
-            lowerFull.contains("recomandăm folosirea în primele") ||
-            lowerFull.contains("primele doua luni de la prajire") ||
-            lowerFull.contains("primele două luni de la prăjire") ||
-            lowerFull.contains("perioada de maturare") ||
-            lowerFull.contains("termen de valabilitate: 6 luni") ||
-            lowerFull.contains("termen de valabilitate") ||
-            lowerFull.contains("regiune / region") ||
-            lowerFull.contains("region / regiune") ||
-            lowerFull.contains("grower / cultivator") ||
-            lowerFull.contains("profil prajire") ||
-            lowerFull.contains("profil prăjire")
+            ((lowerFull.contains("recomandam folosirea in primele") || lowerFull.contains("recomandăm folosirea în primele")) &&
+             allRoasterCandidates.any { it.equals("Guido", ignoreCase = true) })
         ) {
             detectedRoaster = allRoasterCandidates.find { it.equals("Guido", ignoreCase = true) } ?: "Guido"
         } else if (lowerFull.contains("first drop") || lowerFull.contains("dropshoot")) {
@@ -414,7 +404,10 @@ object CoffeeLensParser {
             if (matchedReg != null) {
                 detectedRegion = com.example.util.CoffeeDataScanner.cleanZoneWord(matchedReg.first)
                 if (detectedCountry.isBlank()) {
-                    detectedCountry = matchedReg.second.canonicalName
+                    val matchedC = CoffeeCountries.matchCountryInText(fullText)
+                    if (matchedC != null) {
+                        detectedCountry = matchedC.first.canonicalName
+                    }
                 }
             }
         }
@@ -533,10 +526,10 @@ object CoffeeLensParser {
         }
 
         // 6b. Explicit labeled recipe patterns if not fully detected
-        val dosePattern = Regex("""(?i)(?:dose|in)\s*[:=]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:g|grams?)""")
-        val yieldPattern = Regex("""(?i)(?:yield|out)\s*[:=]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:ml)""")
-        val timePattern = Regex("""(?i)(?:time)\s*[:=]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:s|sec|seconds?)""")
-        val grindPattern = Regex("""(?i)(?:grind(?:ing)?(?:\s+setting)?|setting|click)\s*[:=]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:grind|setting|click)""")
+        val dosePattern = Regex("""(?i)(?:dose|doza|doză|in)\s*[:=]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:g\b|grams?)""")
+        val yieldPattern = Regex("""(?i)(?:yield|out|lichid|cantitate)\s*[:=]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:ml\b)""")
+        val timePattern = Regex("""(?i)(?:time|timp|durata|durată)\s*[:=]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:s\b|sec\b|seconds?|secunde)""")
+        val grindPattern = Regex("""(?i)(?:grind(?:ing)?(?:\s+setting)?|măcinătură|macinatura|setting|click)\s*[:=]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:grind|setting|click|clicks)""")
 
         fun extractMatchingNumber(pattern: Regex, minVal: Double, maxVal: Double): String {
             for (match in pattern.findAll(fullText)) {
@@ -551,10 +544,15 @@ object CoffeeLensParser {
             return ""
         }
 
-        if (detectedDose.isEmpty()) detectedDose = extractMatchingNumber(dosePattern, 14.0, 24.0)
-        if (detectedYield.isEmpty()) detectedYield = extractMatchingNumber(yieldPattern, 25.0, 65.0)
-        if (detectedTime.isEmpty()) detectedTime = extractMatchingNumber(timePattern, 20.0, 45.0)
-        if (detectedGrind.isEmpty()) detectedGrind = extractMatchingNumber(grindPattern, 0.1, 19.0)
+        // Exact user specified ranges:
+        // 17 - 20 are grams (dose)
+        // 35 - 40 are ml (yield)
+        // 22 - 40 are seconds (time)
+        // 0.1 - 30.0 are grind size
+        if (detectedDose.isEmpty()) detectedDose = extractMatchingNumber(dosePattern, 16.5, 21.0)
+        if (detectedYield.isEmpty()) detectedYield = extractMatchingNumber(yieldPattern, 34.0, 42.0)
+        if (detectedTime.isEmpty()) detectedTime = extractMatchingNumber(timePattern, 22.0, 40.0)
+        if (detectedGrind.isEmpty()) detectedGrind = extractMatchingNumber(grindPattern, 0.1, 30.0)
 
         // 6c. Fallback candidate numbers if still missing
         if (hwRecipe == null) {
@@ -570,51 +568,47 @@ object CoffeeLensParser {
                 it.value.toDoubleOrNull()
             }.toList()
 
-            val usedValues = mutableSetOf<String>()
-            if (detectedDose.isNotEmpty()) usedValues.add(detectedDose)
-            if (detectedYield.isNotEmpty()) usedValues.add(detectedYield)
-            if (detectedTime.isNotEmpty()) usedValues.add(detectedTime)
-            if (detectedGrind.isNotEmpty()) usedValues.add(detectedGrind)
+            val usedValues = mutableSetOf<Double>()
+            if (detectedDose.isNotEmpty()) detectedDose.toDoubleOrNull()?.let { usedValues.add(it) }
+            if (detectedYield.isNotEmpty()) detectedYield.toDoubleOrNull()?.let { usedValues.add(it) }
+            if (detectedTime.isNotEmpty()) detectedTime.toDoubleOrNull()?.let { usedValues.add(it) }
+            if (detectedGrind.isNotEmpty()) detectedGrind.toDoubleOrNull()?.let { usedValues.add(it) }
 
+            fun formatNum(d: Double): String = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
+
+            // 1. Dose candidate: 17 - 20 grams
             if (detectedDose.isEmpty()) {
-                val candidate = foundNumbers.firstOrNull { it in 16.0..22.0 && !usedValues.contains(it.toString()) }
+                val candidate = foundNumbers.firstOrNull { it in 16.5..20.9 && !usedValues.contains(it) }
                 if (candidate != null) {
-                    val str = if (candidate % 1.0 == 0.0) candidate.toInt().toString() else candidate.toString()
-                    detectedDose = str
-                    usedValues.add(str)
+                    detectedDose = formatNum(candidate)
+                    usedValues.add(candidate)
                 }
             }
 
+            // 2. Yield candidate: 35 - 40 ml (evaluated before time so 35..40 goes to yield)
             if (detectedYield.isEmpty()) {
-                val candidate = foundNumbers.firstOrNull { it in 30.0..50.0 && !usedValues.contains(it.toString()) }
+                val candidate = foundNumbers.firstOrNull { it in 34.0..41.0 && !usedValues.contains(it) }
                 if (candidate != null) {
-                    val str = if (candidate % 1.0 == 0.0) candidate.toInt().toString() else candidate.toString()
-                    detectedYield = str
-                    usedValues.add(str)
+                    detectedYield = formatNum(candidate)
+                    usedValues.add(candidate)
                 }
             }
 
+            // 3. Time candidate: 22 - 40 seconds
             if (detectedTime.isEmpty()) {
-                val candidate = foundNumbers.firstOrNull { num ->
-                    val str = if (num % 1.0 == 0.0) num.toInt().toString() else num.toString()
-                    num in 23.0..40.0 && !usedValues.contains(str)
-                }
+                val candidate = foundNumbers.firstOrNull { it in 22.0..40.0 && !usedValues.contains(it) }
                 if (candidate != null) {
-                    val str = if (candidate % 1.0 == 0.0) candidate.toInt().toString() else candidate.toString()
-                    detectedTime = str
-                    usedValues.add(str)
+                    detectedTime = formatNum(candidate)
+                    usedValues.add(candidate)
                 }
             }
 
+            // 4. Grind candidate: 0.1 - 30.0 grind size
             if (detectedGrind.isEmpty()) {
-                val candidate = foundNumbers.firstOrNull { num ->
-                    val str = if (num % 1.0 == 0.0) num.toInt().toString() else num.toString()
-                    num in 0.5..15.0 && !usedValues.contains(str)
-                }
+                val candidate = foundNumbers.firstOrNull { it in 0.1..30.0 && !usedValues.contains(it) }
                 if (candidate != null) {
-                    val str = if (candidate % 1.0 == 0.0) candidate.toInt().toString() else candidate.toString()
-                    detectedGrind = str
-                    usedValues.add(str)
+                    detectedGrind = formatNum(candidate)
+                    usedValues.add(candidate)
                 }
             }
         }
@@ -773,20 +767,9 @@ object CoffeeLensParser {
             }
         }
 
-        // CRITICAL RULE: If coffee doesn't have a distinct marketing name, fallback to Region or Country
+        // If coffee doesn't have a distinct marketing name, fallback to Region or Country from scanned text
         if (detectedName.isBlank() || detectedName.equals(detectedCountry, ignoreCase = true)) {
             detectedName = detectedRegion.ifBlank { detectedCountry }
-        }
-
-        // Final roaster match check against existing coffees if roaster was not explicitly identified
-        if (detectedRoaster.isEmpty()) {
-            val match = existingCoffees.firstOrNull { cwr ->
-                (detectedFarm.isNotBlank() && cwr.coffee.farm.contains(detectedFarm, ignoreCase = true)) ||
-                (detectedName.isNotBlank() && cwr.coffee.name.contains(detectedName, ignoreCase = true))
-            }
-            if (match != null) {
-                detectedRoaster = match.coffee.roaster
-            }
         }
 
         val detectedAltitude = com.example.util.CoffeeDataScanner.extractAltitude(fullText).first
@@ -830,38 +813,90 @@ object CoffeeLensParser {
             "${v.substring(0, 2)}.${v.substring(2)}"
         }
 
-        // Step 2: Comprehensive regex patterns for 4-tuple espresso recipes (Dose / Grind / Yield / Time)
+        fun tryExtract4Tuple(v1Str: String, v2Str: String, v3Str: String, v4Str: String): ExtractedRecipe? {
+            val d1 = v1Str.toDoubleOrNull() ?: return null
+            val d2 = v2Str.toDoubleOrNull() ?: return null
+            val d3 = v3Str.toDoubleOrNull() ?: return null
+            val d4 = v4Str.toDoubleOrNull() ?: return null
+
+            // User patterns:
+            // 17 - 20 are grams (dose)
+            // 35 - 40 are ml (yield)
+            // 22 - 40 are seconds (time)
+            // 0.1 - 30.0 are grind size
+            fun isD(v: Double) = v in 16.0..22.0
+            fun isY(v: Double) = v in 34.0..45.0
+            fun isT(v: Double) = v in 21.0..45.0
+            fun isG(v: Double) = v in 0.1..30.0
+
+            // Priority 1: Order B: Dose / Yield / Time / Grind (e.g. 18 / 38 / 28 / 14 or 18.2 / 38 / 28 / 2.5)
+            if (isD(d1) && isY(d2) && isT(d3) && isG(d4)) {
+                return ExtractedRecipe(dose = v1Str, yield = v2Str, time = v3Str, grind = v4Str)
+            }
+
+            // Priority 2: Order A: Dose / Grind / Yield / Time (e.g. 18 / 14 / 38 / 28 or 18.2 / 2.5 / 38 / 28)
+            if (isD(d1) && isG(d2) && isY(d3) && isT(d4)) {
+                return ExtractedRecipe(dose = v1Str, grind = v2Str, yield = v3Str, time = v4Str)
+            }
+
+            // Priority 3: Order C: Dose / Yield / Grind / Time (e.g. 18 / 38 / 14 / 28)
+            if (isD(d1) && isY(d2) && isG(d3) && isT(d4)) {
+                return ExtractedRecipe(dose = v1Str, yield = v2Str, grind = v3Str, time = v4Str)
+            }
+
+            // Priority 4: Order D: Dose / Time / Yield / Grind (e.g. 18 / 28 / 38 / 14)
+            if (isD(d1) && isT(d2) && isY(d3) && isG(d4)) {
+                return ExtractedRecipe(dose = v1Str, time = v2Str, yield = v3Str, grind = v4Str)
+            }
+
+            return null
+        }
+
+        fun tryExtract3Tuple(v1Str: String, v2Str: String, v3Str: String): ExtractedRecipe? {
+            val d1 = v1Str.toDoubleOrNull() ?: return null
+            val d2 = v2Str.toDoubleOrNull() ?: return null
+            val d3 = v3Str.toDoubleOrNull() ?: return null
+
+            fun isD(v: Double) = v in 16.0..22.0
+            fun isY(v: Double) = v in 34.0..45.0
+            fun isT(v: Double) = v in 21.0..45.0
+            fun isG(v: Double) = v in 0.1..30.0
+
+            // Dose / Yield / Time (e.g. 18 / 38 / 28)
+            if (isD(d1) && isY(d2) && isT(d3)) {
+                return ExtractedRecipe(dose = v1Str, yield = v2Str, time = v3Str, grind = "")
+            }
+
+            // Dose / Grind / Yield (e.g. 18 / 14 / 38 or 18 / 2.5 / 38)
+            if (isD(d1) && isG(d2) && isY(d3) && !isY(d2)) {
+                return ExtractedRecipe(dose = v1Str, grind = v2Str, yield = v3Str, time = "")
+            }
+
+            // Dose / Grind / Time (e.g. 18 / 14 / 28)
+            if (isD(d1) && isG(d2) && isT(d3) && !isY(d3)) {
+                return ExtractedRecipe(dose = v1Str, grind = v2Str, time = v3Str, yield = "")
+            }
+
+            return null
+        }
+
+        // Step 2: Comprehensive regex patterns for 4-tuple espresso recipes
         val regexPatterns = listOf(
-            // With intervening background words (e.g. 18.2 / 6.8 / EXPLORE / 40ml / 30 sec)
-            Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:[/|\\:–\-](?:\s*[A-Za-z0-9]{2,12}\s*)?[/|\\:–\-]|[/|\\:–\-]?\s*[A-Za-z0-9]{2,12}\s*[/|\\:–\-]|[/|\\:–\-])\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\:–\-]?\s*(\d{1,3})\s*(?:sec|soe|s)?"""),
-            // Standard 4-tuple with slashes, dashes, colons or pipes: 18.2/3/40/32 or 18.2 / 3 / 40 / 32
-            Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\:–\-]\s*(\d{1,3})\s*(?:sec|soe|s)?"""),
-            // 4-tuple with trailing space before time: 18.2/3/40 32
-            Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s+(\d{1,3})\s*(?:sec|soe|s)?"""),
-            // 4-tuple space separated following recipe or extraction: recipe: 18.2 3 40 32
-            Regex("""(?i)(?:recipe|extraction|reteta|receta|recette|rezept|rutctie)[:=|\s]+(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-\s]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-\s]\s*(\d{1,3}(?:\.\d{1,2})?)\s*[/|\\:–\-\s]\s*(\d{1,3})""")
+            // With intervening background words (e.g. 18.2 / 38 / EXPLORE / 28 sec / 14)
+            Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:[/|\\:–\-](?:\s*[A-Za-z0-9]{2,12}\s*)?[/|\\:–\-]|[/|\\:–\-]?\s*[A-Za-z0-9]{2,12}\s*[/|\\:–\-]|[/|\\:–\-])\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\:–\-]?\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:sec|soe|s)?"""),
+            // Standard 4-tuple with slashes, dashes, colons or pipes: 18 / 38 / 28 / 14 or 18.2 / 2.5 / 38 / 28
+            Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:sec|soe|s)?"""),
+            // 4-tuple with trailing space before time/grind: 18/38/28 14 or 18.2/3/40 32
+            Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s+(\d{1,3}(?:\.\d{1,2})?)\s*(?:sec|soe|s)?"""),
+            // 4-tuple space separated following recipe or extraction: recipe: 18.2 38 28 14
+            Regex("""(?i)(?:recipe|extraction|reteta|receta|recette|rezept|rutctie)[:=|\s]+(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-\s]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-\s]\s*(\d{1,3}(?:\.\d{1,2})?)\s*[/|\\:–\-\s]\s*(\d{1,3}(?:\.\d{1,2})?)""")
         )
 
         for (p in regexPatterns) {
             val m = p.find(normalized)
             if (m != null) {
-                val d = m.groupValues[1].toDoubleOrNull()
-                val g = m.groupValues[2].toDoubleOrNull()
-                val y = m.groupValues[3].toDoubleOrNull()
-                val t = m.groupValues[4].toDoubleOrNull()
-
-                if (d != null && d in 14.0..24.0 &&
-                    g != null && g in 0.1..19.0 &&
-                    y != null && y in 25.0..65.0 &&
-                    t != null && t in 18.0..55.0
-                ) {
-                    return ExtractedRecipe(
-                        dose = m.groupValues[1],
-                        grind = m.groupValues[2],
-                        yield = m.groupValues[3],
-                        time = m.groupValues[4]
-                    )
-                }
+                val candidate = tryExtract4Tuple(m.groupValues[1], m.groupValues[2], m.groupValues[3], m.groupValues[4])
+                if (candidate != null) return candidate
             }
         }
 
@@ -876,51 +911,26 @@ object CoffeeLensParser {
             val spanStart = m1.range.first
             val spanEnd = m4.range.last
             if (spanEnd - spanStart <= 120) {
-                val d = m1.value.toDoubleOrNull()
-                val g = m2.value.toDoubleOrNull()
-                val y = m3.value.toDoubleOrNull()
-                val t = m4.value.toDoubleOrNull()
-
-                if (d != null && d in 14.0..24.0 &&
-                    g != null && g in 0.1..19.0 &&
-                    y != null && y in 25.0..65.0 &&
-                    t != null && t in 18.0..55.0
-                ) {
+                val candidate = tryExtract4Tuple(m1.value, m2.value, m3.value, m4.value)
+                if (candidate != null) {
                     val spanText = normalized.substring(spanStart, spanEnd).lowercase()
                     if (spanText.contains("/") || spanText.contains("\\") || spanText.contains("|") ||
                         spanText.contains(":") || spanText.contains("-") ||
                         spanText.contains("ml") || spanText.contains("sec") || spanText.contains("soe") ||
                         spanText.contains("s") || spanText.contains("g")
                     ) {
-                        return ExtractedRecipe(
-                            dose = m1.value,
-                            grind = m2.value,
-                            yield = m3.value,
-                            time = m4.value
-                        )
+                        return candidate
                     }
                 }
             }
         }
 
-        // Step 4: 3-tuple espresso recipes (Dose / Yield / Time, e.g. 18 / 36 / 28 or 18.2 / 40 / 30)
-        val threeTupleRegex = Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\:–\-]\s*(\d{1,3})\s*(?:sec|soe|s)?""")
+        // Step 4: 3-tuple espresso recipes (e.g. 18 / 38 / 28 or 18 / 14 / 38)
+        val threeTupleRegex = Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:sec|soe|s)?""")
         val threeMatch = threeTupleRegex.find(normalized)
         if (threeMatch != null) {
-            val d = threeMatch.groupValues[1].toDoubleOrNull()
-            val y = threeMatch.groupValues[2].toDoubleOrNull()
-            val t = threeMatch.groupValues[3].toDoubleOrNull()
-            if (d != null && d in 14.0..24.0 &&
-                y != null && y in 25.0..65.0 &&
-                t != null && t in 18.0..55.0
-            ) {
-                return ExtractedRecipe(
-                    dose = threeMatch.groupValues[1],
-                    grind = "",
-                    yield = threeMatch.groupValues[2],
-                    time = threeMatch.groupValues[3]
-                )
-            }
+            val candidate = tryExtract3Tuple(threeMatch.groupValues[1], threeMatch.groupValues[2], threeMatch.groupValues[3])
+            if (candidate != null) return candidate
         }
 
         return null

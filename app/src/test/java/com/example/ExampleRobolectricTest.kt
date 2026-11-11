@@ -109,6 +109,78 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun testHandwrittenRecipePatternDoseYieldTimeGrind() {
+        // Pattern: 17-20g, 35-40ml, 22-40s, 0.1-30.0 grind
+        // Sequence: Dose / Yield / Time / Grind
+        val label1 = "Recipe handwritten on bag: 18 / 38 / 28 / 14"
+        val parsed1 = CoffeeLensParser.parse(label1)
+        assertEquals("18", parsed1.dose)
+        assertEquals("38", parsed1.yieldMl)
+        assertEquals("28", parsed1.time)
+        assertEquals("14", parsed1.grindSetting)
+
+        // Decimal grind setting e.g. 2.5
+        val label2 = "18.2 / 38 / 28 / 2.5"
+        val parsed2 = CoffeeLensParser.parse(label2)
+        assertEquals("18.2", parsed2.dose)
+        assertEquals("38", parsed2.yieldMl)
+        assertEquals("28", parsed2.time)
+        assertEquals("2.5", parsed2.grindSetting)
+    }
+
+    @Test
+    fun testHandwrittenRecipePatternDoseGrindYieldTime() {
+        // Sequence: Dose / Grind / Yield / Time
+        val label = "18 / 14 / 38 / 28"
+        val parsed = CoffeeLensParser.parse(label)
+        assertEquals("18", parsed.dose)
+        assertEquals("14", parsed.grindSetting)
+        assertEquals("38", parsed.yieldMl)
+        assertEquals("28", parsed.time)
+    }
+
+    @Test
+    fun testUndetectedFieldsRemainEmpty() {
+        // If roaster, coffee name, variety, altitude, region, country are not detected, they must remain ""
+        val recipeOnlyText = "Recipe: 18 / 38 / 28 / 14"
+        val parsed = CoffeeLensParser.parse(recipeOnlyText)
+        assertEquals("", parsed.roaster)
+        assertEquals("", parsed.name)
+        assertEquals("", parsed.originCountry)
+        assertEquals("", parsed.originZone)
+        assertEquals("", parsed.altitude)
+        assertEquals("", parsed.variety)
+        assertEquals("18", parsed.dose)
+        assertEquals("38", parsed.yieldMl)
+        assertEquals("28", parsed.time)
+        assertEquals("14", parsed.grindSetting)
+    }
+
+    @Test
+    fun testDetectedCoffeeFieldsFillCorrectly() {
+        val label = """
+            Mabo Coffee Roasters
+            Chelbesa
+            Country: Ethiopia
+            Region: Yirgacheffe
+            Variety: Kurume
+            Altitude: 2000m
+            18 / 38 / 28 / 14
+        """.trimIndent()
+        val parsed = CoffeeLensParser.parse(label)
+        assertEquals("Mabo", parsed.roaster)
+        assertEquals("Chelbesa", parsed.name)
+        assertEquals("Ethiopia", parsed.originCountry)
+        assertEquals("Yirgacheffe", parsed.originZone)
+        assertEquals("Kurume", parsed.variety)
+        assertEquals("2000m", parsed.altitude)
+        assertEquals("18", parsed.dose)
+        assertEquals("38", parsed.yieldMl)
+        assertEquals("28", parsed.time)
+        assertEquals("14", parsed.grindSetting)
+    }
+
+    @Test
     fun testOfflineJsonExportAndImport() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java).build()

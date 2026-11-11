@@ -193,10 +193,34 @@ fun CoffeeLensDialog(
                     val combined = collectedTexts.filter { it.isNotBlank() }.joinToString("\n\n")
                     if (combined.isNotBlank()) {
                         rawText = combined
-                        val parsed = runParse(combined)
-                        parsedResult = if (foundBarcodeUrl.isNotBlank() && parsed.passportUrl.isBlank()) {
-                            parsed.copy(passportUrl = foundBarcodeUrl)
-                        } else parsed
+                        val parsedCombined = runParse(combined)
+                        val parsedIndividuals = collectedTexts.filter { it.isNotBlank() }.map { runParse(it) }
+                        var merged = parsedCombined
+                        for (indiv in parsedIndividuals) {
+                            merged = merged.copy(
+                                roaster = merged.roaster.ifBlank { indiv.roaster },
+                                name = merged.name.ifBlank { indiv.name },
+                                originCountry = merged.originCountry.ifBlank { indiv.originCountry },
+                                originZone = merged.originZone.ifBlank { indiv.originZone },
+                                farm = merged.farm.ifBlank { indiv.farm },
+                                altitude = merged.altitude.ifBlank { indiv.altitude },
+                                origin = merged.origin.ifBlank { indiv.origin },
+                                process = merged.process.ifBlank { indiv.process },
+                                variety = merged.variety.ifBlank { indiv.variety },
+                                notes = merged.notes.ifBlank { indiv.notes },
+                                dose = merged.dose.ifBlank { indiv.dose },
+                                yieldMl = merged.yieldMl.ifBlank { indiv.yieldMl },
+                                time = merged.time.ifBlank { indiv.time },
+                                grindSetting = merged.grindSetting.ifBlank { indiv.grindSetting },
+                                waterTemp = merged.waterTemp.ifBlank { indiv.waterTemp },
+                                passportUrl = merged.passportUrl.ifBlank { indiv.passportUrl },
+                                grinderType = if (merged.grinderType != "Original") merged.grinderType else indiv.grinderType,
+                                grinderUpgrade = merged.grinderUpgrade.ifBlank { indiv.grinderUpgrade }
+                            )
+                        }
+                        parsedResult = if (foundBarcodeUrl.isNotBlank() && merged.passportUrl.isBlank()) {
+                            merged.copy(passportUrl = foundBarcodeUrl)
+                        } else merged
                     }
                     isProcessingOcr = false
                     val photoCountStr = if (uris.size == 1) "1 photo" else "${uris.size} photos"
@@ -416,10 +440,10 @@ fun CoffeeLensDialog(
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("• 16 – 20: Grams (Dose)", fontSize = 11.sp, color = CoffeeTextSecondary)
-                        Text("• 30 – 45: Milliliters (Yield)", fontSize = 11.sp, color = CoffeeTextSecondary)
-                        Text("• 23 – 40: Seconds (Brew time)", fontSize = 11.sp, color = CoffeeTextSecondary)
-                        Text("• 0.1 – 19: Grind settings (Standard / Upgraded)", fontSize = 11.sp, color = CoffeeTextSecondary)
+                        Text("• 17 – 20: Grams (Dose)", fontSize = 11.sp, color = CoffeeTextSecondary)
+                        Text("• 35 – 40: Milliliters (Yield)", fontSize = 11.sp, color = CoffeeTextSecondary)
+                        Text("• 22 – 40: Seconds (Brew time)", fontSize = 11.sp, color = CoffeeTextSecondary)
+                        Text("• 0.1 – 30.0: Grind settings (Standard / Upgraded)", fontSize = 11.sp, color = CoffeeTextSecondary)
                     }
                 }
 
@@ -886,7 +910,7 @@ fun CoffeeLensDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("DOSE (16–20g)", fontSize = 9.sp, color = CoffeeTextMuted)
+                        Text("DOSE (17–20g)", fontSize = 9.sp, color = CoffeeTextMuted)
                         OutlinedTextField(
                             value = parsedResult.dose,
                             onValueChange = { parsedResult = parsedResult.copy(dose = it) },
@@ -895,7 +919,7 @@ fun CoffeeLensDialog(
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("YIELD (30–45ml)", fontSize = 9.sp, color = CoffeeTextMuted)
+                        Text("YIELD (35–40ml)", fontSize = 9.sp, color = CoffeeTextMuted)
                         OutlinedTextField(
                             value = parsedResult.yieldMl,
                             onValueChange = { parsedResult = parsedResult.copy(yieldMl = it) },
@@ -904,7 +928,7 @@ fun CoffeeLensDialog(
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("TIME (23–40s)", fontSize = 9.sp, color = CoffeeTextMuted)
+                        Text("TIME (22–40s)", fontSize = 9.sp, color = CoffeeTextMuted)
                         OutlinedTextField(
                             value = parsedResult.time,
                             onValueChange = { parsedResult = parsedResult.copy(time = it) },
@@ -921,7 +945,7 @@ fun CoffeeLensDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("GRIND (0.1–19)", fontSize = 9.sp, color = CoffeeTextMuted)
+                        Text("GRIND (0.1–30.0)", fontSize = 9.sp, color = CoffeeTextMuted)
                         OutlinedTextField(
                             value = parsedResult.grindSetting,
                             onValueChange = { parsedResult = parsedResult.copy(grindSetting = it) },
