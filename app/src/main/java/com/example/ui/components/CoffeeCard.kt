@@ -1,7 +1,16 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -421,14 +430,11 @@ fun CoffeeCard(
                 RecipeBlock(
                     coffeeId = coffee.id,
                     recipe = recipe,
+                    isMarkedForDeletion = recipeToDelete == recipe.id,
                     onUpdateRecipeField = onUpdateRecipeField,
                     onCopyRecipe = { onCopyCoffee(coffeeWithRecipes, recipe) },
                     onDeleteRecipe = {
-                        if (coffeeWithRecipes.recipes.size <= 1) {
-                            showDeleteConfirm = true
-                        } else {
-                            recipeToDelete = recipe.id
-                        }
+                        recipeToDelete = recipe.id
                     }
                 )
                 Spacer(modifier = Modifier.height(3.dp))
@@ -460,14 +466,16 @@ fun CoffeeCard(
                 )
             }
 
-            // Confirm Delete Single Recipe Bar
+            // Confirm Delete Single Recipe Bar (placed DOWN at the bottom of the card)
             if (recipeToDelete != null) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(color = Color(0xFF3E2323), shape = RoundedCornerShape(8.dp))
-                        .padding(10.dp),
+                        .border(width = 1.dp, color = Color(0xFFFF4D4D).copy(alpha = 0.6f), shape = RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .testTag("confirm_delete_recipe_bar"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -485,14 +493,16 @@ fun CoffeeCard(
                                 recipeToDelete = null
                                 onDeleteRecipe(coffee.id, rId)
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeDanger)
+                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeDanger),
+                            modifier = Modifier.testTag("btn_confirm_delete_recipe")
                         ) {
-                            Text("Delete", color = Color.White, fontSize = 12.sp)
+                            Text("Delete", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         OutlinedButton(
                             onClick = { recipeToDelete = null },
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = CoffeeTextSecondary),
-                            border = ButtonDefaults.outlinedButtonBorder.copy(brush = androidx.compose.ui.graphics.SolidColor(CoffeeBorder))
+                            border = ButtonDefaults.outlinedButtonBorder.copy(brush = androidx.compose.ui.graphics.SolidColor(CoffeeBorder)),
+                            modifier = Modifier.testTag("btn_cancel_delete_recipe")
                         ) {
                             Text("Cancel", fontSize = 12.sp)
                         }
@@ -518,17 +528,53 @@ fun CoffeeCard(
 fun RecipeBlock(
     coffeeId: String,
     recipe: RecipeEntity,
+    isMarkedForDeletion: Boolean = false,
     onUpdateRecipeField: (coffeeId: String, recipeId: String, field: String, value: String) -> Unit,
     onCopyRecipe: () -> Unit,
     onDeleteRecipe: () -> Unit
 ) {
     var grinderTypeMenuExpanded by remember { mutableStateOf(false) }
 
+    val infiniteTransition = rememberInfiniteTransition(label = "halo")
+    val haloPulse by infiniteTransition.animateFloat(
+        initialValue = 0.5f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(700, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "haloPulse"
+    )
+
+    val haloColor = Color(0xFFFF4D4D)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(color = CoffeeBackground, shape = RoundedCornerShape(10.dp))
-            .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(10.dp))
+            .then(
+                if (isMarkedForDeletion) {
+                    Modifier
+                        .drawBehind {
+                            // Glowing outer halo aura
+                            drawRoundRect(
+                                color = haloColor.copy(alpha = 0.35f * haloPulse),
+                                size = size,
+                                cornerRadius = CornerRadius(10.dp.toPx()),
+                                style = Stroke(width = 6.dp.toPx())
+                            )
+                        }
+                        .background(color = Color(0xFF381A1A), shape = RoundedCornerShape(10.dp))
+                        .border(
+                            width = 2.dp,
+                            color = haloColor.copy(alpha = haloPulse),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                } else {
+                    Modifier
+                        .background(color = CoffeeBackground, shape = RoundedCornerShape(10.dp))
+                        .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(10.dp))
+                }
+            )
             .padding(horizontal = 7.dp, vertical = 5.dp)
             .testTag("recipe_block_${recipe.id}")
     ) {
@@ -649,7 +695,7 @@ fun RecipeBlock(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Delete Recipe",
-                            tint = CoffeeDanger.copy(alpha = 0.8f),
+                            tint = if (isMarkedForDeletion) haloColor else CoffeeDanger.copy(alpha = 0.8f),
                             modifier = Modifier.size(15.dp)
                         )
                     }

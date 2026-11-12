@@ -619,12 +619,7 @@ class CoffeeRepository(
     }
 
     suspend fun deleteRecipe(coffeeId: String, recipeId: String) = withContext(Dispatchers.IO) {
-        val coffeeWithRecipes = coffeeDao.getCoffeeById(coffeeId) ?: return@withContext
-        if (coffeeWithRecipes.recipes.size <= 1) {
-            coffeeDao.deleteCoffeeById(coffeeId)
-        } else {
-            coffeeDao.deleteRecipeById(recipeId)
-        }
+        coffeeDao.deleteRecipeById(recipeId)
     }
 
     // Roasters

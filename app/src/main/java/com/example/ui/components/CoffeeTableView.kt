@@ -22,10 +22,28 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -67,63 +85,96 @@ fun CoffeeTableView(
     }
     val hScroll = rememberScrollState()
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(10.dp))
-            .background(color = CoffeeSurface, shape = RoundedCornerShape(10.dp))
-            .testTag("coffee_table_view")
-    ) {
-        Column(
-            modifier = Modifier.horizontalScroll(hScroll)
+    var recipeToDelete by remember { mutableStateOf<Pair<String, String>?>(null) } // (coffeeId, recipeId)
+
+    val infiniteTransition = rememberInfiniteTransition(label = "tableHalo")
+    val haloPulse by infiniteTransition.animateFloat(
+        initialValue = 0.5f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(700, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "tableHaloPulse"
+    )
+    val haloColor = Color(0xFFFF4D4D)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(10.dp))
+                .background(color = CoffeeSurface, shape = RoundedCornerShape(10.dp))
+                .testTag("coffee_table_view")
         ) {
-            // Table Header Row
-            Row(
-                modifier = Modifier
-                    .background(CoffeeSurfaceVariant)
-                    .border(width = 1.dp, color = CoffeeBorder)
-                    .padding(vertical = 10.dp, horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier.horizontalScroll(hScroll)
             ) {
-                TableHeaderCell("ROASTER", 140.dp)
-                TableHeaderCell("COFFEE", 150.dp)
-                TableHeaderCell("COUNTRY", 110.dp)
-                TableHeaderCell("REGION", 130.dp)
-                TableHeaderCell("ALTITUDE", 100.dp)
-                TableHeaderCell("FARM", 130.dp)
-                TableHeaderCell("PROCESS", 110.dp)
-                TableHeaderCell("VARIETY", 120.dp)
-                TableHeaderCell("GRINDER", 140.dp)
-                TableHeaderCell("TYPE", 90.dp)
-                TableHeaderCell("UPGRADE", 120.dp)
-                TableHeaderCell("MACHINE", 110.dp)
-                TableHeaderCell("DOSE", 70.dp)
-                TableHeaderCell("YIELD", 70.dp)
-                TableHeaderCell("TIME", 70.dp)
-                TableHeaderCell("GRIND", 80.dp)
-                TableHeaderCell("ROAST", 100.dp)
-                TableHeaderCell("COFFEE NOTES", 160.dp)
-                TableHeaderCell("PERSONAL MEMO", 180.dp)
-                TableHeaderCell("VISIBILITY", 85.dp)
-                TableHeaderCell("ACTIONS", 110.dp)
-            }
+                // Table Header Row
+                Row(
+                    modifier = Modifier
+                        .background(CoffeeSurfaceVariant)
+                        .border(width = 1.dp, color = CoffeeBorder)
+                        .padding(vertical = 10.dp, horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TableHeaderCell("ROASTER", 140.dp)
+                    TableHeaderCell("COFFEE", 150.dp)
+                    TableHeaderCell("COUNTRY", 110.dp)
+                    TableHeaderCell("REGION", 130.dp)
+                    TableHeaderCell("ALTITUDE", 100.dp)
+                    TableHeaderCell("FARM", 130.dp)
+                    TableHeaderCell("PROCESS", 110.dp)
+                    TableHeaderCell("VARIETY", 120.dp)
+                    TableHeaderCell("GRINDER", 140.dp)
+                    TableHeaderCell("TYPE", 90.dp)
+                    TableHeaderCell("UPGRADE", 120.dp)
+                    TableHeaderCell("MACHINE", 110.dp)
+                    TableHeaderCell("DOSE", 70.dp)
+                    TableHeaderCell("YIELD", 70.dp)
+                    TableHeaderCell("TIME", 70.dp)
+                    TableHeaderCell("GRIND", 80.dp)
+                    TableHeaderCell("ROAST", 100.dp)
+                    TableHeaderCell("COFFEE NOTES", 160.dp)
+                    TableHeaderCell("PERSONAL MEMO", 180.dp)
+                    TableHeaderCell("VISIBILITY", 85.dp)
+                    TableHeaderCell("ACTIONS", 110.dp)
+                }
 
-            // Table Data Rows
-            LazyColumn(
-                modifier = Modifier.weight(1f, fill = false)
-            ) {
-                items(tableRows, key = { it.recipe.id }) { row ->
-                    val c = row.coffeeWithRecipes.coffee
-                    val r = row.recipe
-                    val roasterObj = roasters.find { it.name == c.roaster }
+                // Table Data Rows
+                LazyColumn(
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
+                    items(tableRows, key = { it.recipe.id }) { row ->
+                        val c = row.coffeeWithRecipes.coffee
+                        val r = row.recipe
+                        val roasterObj = roasters.find { it.name == c.roaster }
+                        val isMarkedForDeletion = recipeToDelete?.second == r.id
 
-                    Row(
-                        modifier = Modifier
-                            .border(width = 0.5.dp, color = CoffeeBorder.copy(alpha = 0.5f))
-                            .background(CoffeeBackground)
-                            .padding(vertical = 6.dp, horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                        Row(
+                            modifier = Modifier
+                                .then(
+                                    if (isMarkedForDeletion) {
+                                        Modifier
+                                            .drawBehind {
+                                                drawRoundRect(
+                                                    color = haloColor.copy(alpha = 0.35f * haloPulse),
+                                                    size = size,
+                                                    cornerRadius = CornerRadius(4.dp.toPx()),
+                                                    style = Stroke(width = 4.dp.toPx())
+                                                )
+                                            }
+                                            .background(Color(0xFF381A1A))
+                                            .border(width = 1.5.dp, color = haloColor.copy(alpha = haloPulse))
+                                    } else {
+                                        Modifier
+                                            .border(width = 0.5.dp, color = CoffeeBorder.copy(alpha = 0.5f))
+                                            .background(CoffeeBackground)
+                                    }
+                                )
+                                .padding(vertical = 6.dp, horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                         // Roaster
                         Box(modifier = Modifier.width(140.dp)) {
                             RoasterChip(roasterName = c.roaster, roaster = roasterObj)
@@ -344,13 +395,13 @@ fun CoffeeTableView(
                                 )
                             }
                             IconButton(
-                                onClick = { onDeleteRecipe(c.id, r.id) },
+                                onClick = { recipeToDelete = c.id to r.id },
                                 modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Delete Recipe",
-                                    tint = CoffeeDanger.copy(alpha = 0.85f),
+                                    tint = if (isMarkedForDeletion) haloColor else CoffeeDanger.copy(alpha = 0.85f),
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -360,6 +411,51 @@ fun CoffeeTableView(
             }
         }
     }
+
+    // Confirm Delete Single Recipe Bar (placed DOWN below the table)
+    if (recipeToDelete != null) {
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(color = Color(0xFF3E2323), shape = RoundedCornerShape(8.dp))
+                .border(width = 1.dp, color = Color(0xFFFF4D4D).copy(alpha = 0.6f), shape = RoundedCornerShape(8.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .testTag("table_confirm_delete_recipe_bar"),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Do you want to delete this recipe?",
+                color = Color(0xFFF4D8D8),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(
+                    onClick = {
+                        val (cId, rId) = recipeToDelete!!
+                        recipeToDelete = null
+                        onDeleteRecipe(cId, rId)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CoffeeDanger),
+                    modifier = Modifier.testTag("btn_table_confirm_delete_recipe")
+                ) {
+                    Text("Delete", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = { recipeToDelete = null },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = CoffeeTextSecondary),
+                    border = ButtonDefaults.outlinedButtonBorder.copy(brush = androidx.compose.ui.graphics.SolidColor(CoffeeBorder)),
+                    modifier = Modifier.testTag("btn_table_cancel_delete_recipe")
+                ) {
+                    Text("Cancel", fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
 }
 
 @Composable

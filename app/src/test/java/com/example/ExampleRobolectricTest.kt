@@ -181,6 +181,46 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun testDeleteRecipeOnlyDeletesRecipeAndKeepsCoffee() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java).build()
+        val repo = CoffeeRepository(db.coffeeDao(), db.roasterDao(), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().apply { cancel() }))
+
+        val coffee = CoffeeEntity(
+            id = "c-single-recipe",
+            roaster = "Mabo",
+            name = "Chelbesa",
+            origin = "Ethiopia",
+            process = "Washed",
+            variety = "Kurume",
+            notes = "Jasmine, peach"
+        )
+        val recipe = RecipeEntity(
+            id = "r-single",
+            coffeeId = "c-single-recipe",
+            grinder = "Comandante",
+            grinderType = "Original",
+            dose = "18.0",
+            yieldMl = "38",
+            time = "28",
+            grindSetting = "14"
+        )
+        db.coffeeDao().insertCoffee(coffee)
+        db.coffeeDao().insertRecipe(recipe)
+
+        // Delete the only recipe of this coffee
+        repo.deleteRecipe("c-single-recipe", "r-single")
+
+        // Assert: The coffee MUST NOT be deleted; only the recipe is deleted!
+        val remainingCoffee = db.coffeeDao().getCoffeeById("c-single-recipe")
+        org.junit.Assert.assertNotNull(remainingCoffee)
+        org.junit.Assert.assertEquals("Chelbesa", remainingCoffee!!.coffee.name)
+        org.junit.Assert.assertTrue(remainingCoffee.recipes.isEmpty())
+
+        db.close()
+    }
+
+    @Test
     fun testOfflineJsonExportAndImport() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java).build()
