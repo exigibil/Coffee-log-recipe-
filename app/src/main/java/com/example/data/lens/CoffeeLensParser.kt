@@ -51,43 +51,49 @@ object CoffeeLensParser {
         "Natural Anaerobic", "Anaerobic Natural", "Washed Anaerobic", "Anaerobic Washed",
         "Double Fermentation", "Lactic Fermentation", "Koji Fermentation", "Cold Fermentation",
         "Carbonic Maceration", "Honey Anaerobic", "Anaerobic Honey", "Heirloom Natural",
-        "Double Washed", "Triple Washed", "Fully Washed", "White Honey", "Yellow Honey",
-        "Red Honey", "Black Honey", "Natural Maceration",
+        "Double Washed", "Triple Washed", "Fully Washed", "Pulped Natural", "Semi-Washed",
+        "Semi Washed", "Wet-Hulled", "Wet Hulled", "Giling Basah", "Swiss Water", "Sugar Cane",
+        "EA Decaf", "CO2 Decaf", "Monsooned", "White Honey", "Yellow Honey",
+        "Red Honey", "Black Honey", "Natural Maceration", "Decaf",
         "Washed", "Natural", "Honey", "Anaerobic", "Dry", "Experimental"
     )
 
     // Comprehensive coffee flavor wheel sensory vocabulary (English & Romanian)
     private val SENSORY_FLAVOR_WORDS = listOf(
         // Fruits
-        "papaya", "passion fruit", "passionfruit", "grapefruit", "mango", "pineapple", "ananas",
+        "papaya", "passion fruit", "passionfruit", "grapefruit", "pomelo", "mango", "pineapple", "ananas",
         "blackberry", "blackberries", "blueberry", "blueberries", "afine", "raspberry", "raspberries", "zmeura",
         "strawberry", "strawberries", "capsuni", "cherry", "cherries", "cirese", "sour cherry", "visine",
-        "peach", "peaches", "piersica", "piersici", "apricot", "caisa", "caise", "plum", "prune",
+        "peach", "peaches", "white peach", "piersica", "piersici", "apricot", "caisa", "caise", "nectarine", "plum", "prune",
         "apple", "mar", "mere", "green apple", "red apple", "pear", "para", "pere",
-        "orange", "portocala", "portocale", "blood orange", "lemon", "lamaie", "citrus", "citrice",
+        "orange", "portocala", "portocale", "blood orange", "lemon", "lamaie", "lime", "citrus", "citrice",
         "mandarin", "mandarine", "tangerine", "clementine", "bergamot", "bergamota",
-        "grape", "struguri", "red grape", "white grape", "melon", "pepene", "watermelon", "cantaloupe",
-        "blackcurrant", "redcurrant", "currant", "coacaze", "fig", "smochine", "date", "dates", "curmale",
-        "pomegranate", "rodie", "kiwi", "banana", "guava", "lychee", "coconut", "cocos", "cranberry", "rhubarb",
+        "grape", "struguri", "red grape", "white grape", "melon", "pepene", "watermelon", "cantaloupe", "honeydew",
+        "blackcurrant", "redcurrant", "red currant", "currant", "coacaze", "fig", "smochine", "date", "dates", "curmale",
+        "pomegranate", "rodie", "grenadine", "kiwi", "banana", "guava", "lychee", "coconut", "cocos", "cranberry", "rhubarb",
+        "red berry", "dark berry", "berry", "berries", "stone fruit", "tropical",
         // Candies / Sweets / Confectionery
-        "candy", "candies", "caramel", "toffee", "brown sugar", "molasses", "melasa", "honey", "miere",
-        "milk chocolate", "dark chocolate", "ciocolata", "chocolate", "cacao", "cacao nibs", "cocoa",
-        "fudge", "praline", "praline", "marshmallow", "nougat", "nuga", "marzipan", "butterscotch",
+        "candy", "candies", "caramel", "toffee", "brown sugar", "molasses", "melasa", "honey", "miere", "honeycomb",
+        "milk chocolate", "dark chocolate", "ciocolata", "chocolate", "cacao", "cacao nibs", "cocoa nibs", "cocoa",
+        "fudge", "praline", "marshmallow", "nougat", "nuga", "marzipan", "butterscotch",
         "vanilla", "vanilie", "cotton candy", "panela", "syrup", "sirop", "maple syrup", "cane sugar",
         // Plants / Florals / Herbs / Aromatics
-        "jasmine", "iasomie", "floral", "florale", "flori", "flowers", "white flowers", "blossom",
-        "lavender", "levanțica", "rose", "trandafir", "chamomile", "musetel", "hibiscus", "violet", "violete",
-        "tea", "ceai", "black tea", "green tea", "earl grey", "mint", "menta", "peppermint", "eucalyptus",
+        "jasmine", "iasomie", "floral", "florale", "flori", "flowers", "white flowers", "blossom", "orange blossom",
+        "elderflower", "honeysuckle", "lavender", "levanțica", "rose", "trandafir", "chamomile", "musetel", "hibiscus", "violet", "violete",
+        "tea", "ceai", "black tea", "green tea", "earl grey", "tea-like", "mint", "menta", "peppermint", "eucalyptus",
         "basil", "busuioc", "lemongrass", "rosemary", "rozmarin", "thyme", "cimbru", "aromatic", "herbal",
         "pine", "cedar", "tobacco", "tutun", "hops", "coriander",
         // Spices & Nuts
         "cardamom", "cinnamon", "scortisoara", "clove", "cuisoare", "nutmeg", "nucsoara", "anise", "anason",
-        "star anise", "ginger", "ghimbir", "almond", "migdale", "hazelnut", "alune", "walnut", "nuci",
+        "star anise", "ginger", "ghimbir", "brown spice", "spice",
+        "almond", "migdale", "hazelnut", "toasted hazelnut", "alune", "walnut", "nuci",
         "pecan", "cashew", "nutty", "pistachio", "fistic"
     )
 
     fun normalizeMultilingualText(text: String): String {
         var result = text
+            // Protect altitude thousands separators (e.g. 1,800m / 1.800 masl -> 1800m) BEFORE decimal comma normalization
+            .replace(Regex("""(?i)\b([1-3])[.,](\d{3})(?=\s*(?:m\b|masl\b|meters\b|m\.a\.s\.l\.?\b|[-–—/]\s*[1-3]))"""), "$1$2")
             .replace(Regex("""(?<=\d)\s*[,.']\s*(?=\d)"""), ".")
             .replace(Regex("""(?i)(?<=\d)\s*(?:soe|soc|seg|scc|so)\b"""), " sec")
             .replace(Regex("""(?i)(?<=\d)\s*(?:me|ne|nl|md)\b"""), " ml")
@@ -171,10 +177,13 @@ object CoffeeLensParser {
             detectedRoaster = allRoasterCandidates.find { it.equals("Mabo", ignoreCase = true) } ?: "Mabo"
         }
 
-        // 1b. Check all other roaster candidates
+        // 1b. Check all other roaster candidates (direct + accent-insensitive match)
         if (detectedRoaster.isEmpty()) {
-            for (r in allRoasterCandidates) {
-                if (fullText.contains(r, ignoreCase = true)) {
+            val normalizedFull = SearchUtils.normalize(fullText)
+            for (r in allRoasterCandidates.sortedByDescending { it.length }) {
+                if (fullText.contains(r, ignoreCase = true) ||
+                    (r.length >= 3 && Regex("""\b${Regex.escape(SearchUtils.normalize(r))}\b""").containsMatchIn(normalizedFull))
+                ) {
                     detectedRoaster = r
                     break
                 }
@@ -407,6 +416,14 @@ object CoffeeLensParser {
                     val matchedC = CoffeeCountries.matchCountryInText(fullText)
                     if (matchedC != null) {
                         detectedCountry = matchedC.first.canonicalName
+                    } else {
+                        // Autocomplete country uniquely owning the matched famous region
+                        val regionCountry = CoffeeCountries.COUNTRIES.firstOrNull { country ->
+                            country.famousRegions.any { it.equals(matchedReg.first, ignoreCase = true) }
+                        }
+                        if (regionCountry != null) {
+                            detectedCountry = regionCountry.canonicalName
+                        }
                     }
                 }
             }
@@ -774,18 +791,82 @@ object CoffeeLensParser {
 
         val detectedAltitude = com.example.util.CoffeeDataScanner.extractAltitude(fullText).first
 
+        // 9. Autocomplete & Canonical Matching against user's existing coffee library (when OCR detected a match)
+        var finalRoaster = detectedRoaster
+        var finalName = detectedName
+        var finalCountry = detectedCountry
+        var finalRegion = detectedRegion
+        var finalFarm = detectedFarm
+        var finalAltitude = detectedAltitude
+        var finalProcess = detectedProcess
+        var finalVariety = if (detectedVariety.isNotBlank()) {
+            CoffeeVarietyManager.standardizeVariety(detectedVariety, null).ifBlank { detectedVariety }
+        } else ""
+        var finalNotes = detectedNotes
+
+        if (existingCoffees.isNotEmpty()) {
+            val normFull = SearchUtils.normalize(fullText)
+            val normRoaster = SearchUtils.normalize(finalRoaster)
+            val normName = SearchUtils.normalize(finalName)
+
+            val matchedExisting = existingCoffees.firstOrNull { cwr ->
+                val c = cwr.coffee
+                val cRoasterNorm = SearchUtils.normalize(c.roaster)
+                val cNameNorm = SearchUtils.normalize(c.name)
+                val roasterOk = normRoaster.isNotBlank() && cRoasterNorm == normRoaster
+                val nameOk = cNameNorm.length >= 3 && (
+                    (normName.isNotBlank() && (cNameNorm.contains(normName) || normName.contains(cNameNorm))) ||
+                    Regex("""\b${Regex.escape(cNameNorm)}\b""").containsMatchIn(normFull)
+                )
+                roasterOk && nameOk
+            } ?: existingCoffees.firstOrNull { cwr ->
+                val c = cwr.coffee
+                val cNameNorm = SearchUtils.normalize(c.name)
+                cNameNorm.length >= 5 &&
+                    Regex("""\b${Regex.escape(cNameNorm)}\b""").containsMatchIn(normFull) &&
+                    (finalCountry.isBlank() || c.displayCountry.equals(finalCountry, ignoreCase = true))
+            }
+
+            if (matchedExisting != null) {
+                val c = matchedExisting.coffee
+                if (finalRoaster.isBlank() && c.roaster.isNotBlank() && c.roaster != "Unlabeled") {
+                    finalRoaster = c.roaster
+                } else if (finalRoaster.equals(c.roaster, ignoreCase = true)) {
+                    finalRoaster = c.roaster
+                }
+                if (finalName.isBlank() || SearchUtils.normalize(c.name).contains(SearchUtils.normalize(finalName))) {
+                    finalName = c.name
+                }
+                if (finalCountry.isBlank()) finalCountry = c.displayCountry
+                if (finalRegion.isBlank()) finalRegion = c.displayZone
+                if (finalFarm.isBlank()) finalFarm = c.farm
+                if (finalAltitude.isBlank()) finalAltitude = if (c.altitude.isNotBlank()) c.altitude else c.displayAltitude
+                if (finalProcess.isBlank()) finalProcess = c.process
+                if (finalVariety.isBlank()) finalVariety = c.variety
+                if (finalNotes.isBlank()) finalNotes = c.notes
+            }
+        }
+
+        val finalOrigin = if (finalCountry.isNotBlank() && finalRegion.isNotBlank()) {
+            "$finalCountry · $finalRegion"
+        } else if (finalCountry.isNotBlank() && finalFarm.isNotBlank()) {
+            "$finalCountry · $finalFarm"
+        } else {
+            finalCountry.ifBlank { finalRegion.ifBlank { finalFarm } }.ifBlank { detectedOrigin }
+        }
+
         return ParsedLensResult(
             rawText = text,
-            roaster = detectedRoaster,
-            name = detectedName,
-            originCountry = detectedCountry,
-            originZone = detectedRegion,
-            farm = detectedFarm,
-            altitude = detectedAltitude,
-            origin = detectedOrigin,
-            process = detectedProcess,
-            variety = detectedVariety,
-            notes = detectedNotes,
+            roaster = finalRoaster,
+            name = finalName,
+            originCountry = finalCountry,
+            originZone = finalRegion,
+            farm = finalFarm,
+            altitude = finalAltitude,
+            origin = finalOrigin,
+            process = finalProcess,
+            variety = finalVariety,
+            notes = finalNotes,
             dose = detectedDose,
             yieldMl = detectedYield,
             time = detectedTime,
@@ -797,6 +878,92 @@ object CoffeeLensParser {
             grinderUpgrade = grinderUpgrade,
             machine = "",
             roast = "Espresso"
+        )
+    }
+
+    /**
+     * Combines OCR text from 1 photo (full label) or 2 photos (front + back of a coffee bag)
+     * and merges extracted coffee & recipe fields cleanly without overwriting detected identity
+     * with trailing notes or table headers from the second side.
+     */
+    fun parseMultipleSides(
+        texts: List<String>,
+        knownRoasters: List<String> = emptyList(),
+        existingCoffees: List<CoffeeWithRecipes> = emptyList()
+    ): ParsedLensResult {
+        val nonBlankTexts = texts.map { it.trim() }.filter { it.isNotEmpty() }
+        if (nonBlankTexts.isEmpty()) return ParsedLensResult()
+        if (nonBlankTexts.size == 1) return parse(nonBlankTexts[0], knownRoasters, existingCoffees)
+
+        val combinedText = nonBlankTexts.joinToString("\n\n")
+        val individualResults = nonBlankTexts.map { parse(it, knownRoasters, existingCoffees) }
+        val combinedResult = parse(combinedText, knownRoasters, existingCoffees)
+
+        var merged = individualResults.first()
+        for (indiv in individualResults.drop(1)) {
+            val nextCountry = merged.originCountry.ifBlank { indiv.originCountry }.ifBlank { combinedResult.originCountry }
+            val nextZone = merged.originZone.ifBlank { indiv.originZone }.ifBlank { combinedResult.originZone }
+            val nextOrigin = if (nextCountry.isNotBlank() && nextZone.isNotBlank()) {
+                "$nextCountry · $nextZone"
+            } else {
+                merged.origin.ifBlank { indiv.origin }.ifBlank { combinedResult.origin }
+            }
+            val betterName = when {
+                merged.name.isBlank() || merged.name.equals(merged.originCountry, ignoreCase = true) ||
+                    merged.name.equals(merged.originZone, ignoreCase = true) ->
+                    indiv.name.ifBlank { combinedResult.name }.ifBlank { merged.name }
+                else -> merged.name
+            }
+
+            merged = merged.copy(
+                rawText = combinedText,
+                roaster = merged.roaster.ifBlank { indiv.roaster }.ifBlank { combinedResult.roaster },
+                name = betterName,
+                originCountry = nextCountry,
+                originZone = nextZone,
+                farm = merged.farm.ifBlank { indiv.farm }.ifBlank { combinedResult.farm },
+                altitude = merged.altitude.ifBlank { indiv.altitude }.ifBlank { combinedResult.altitude },
+                origin = nextOrigin,
+                process = merged.process.ifBlank { indiv.process }.ifBlank { combinedResult.process },
+                variety = merged.variety.ifBlank { indiv.variety }.ifBlank { combinedResult.variety },
+                notes = merged.notes.ifBlank { indiv.notes }.ifBlank { combinedResult.notes },
+                dose = merged.dose.ifBlank { indiv.dose }.ifBlank { combinedResult.dose },
+                yieldMl = merged.yieldMl.ifBlank { indiv.yieldMl }.ifBlank { combinedResult.yieldMl },
+                time = merged.time.ifBlank { indiv.time }.ifBlank { combinedResult.time },
+                grindSetting = merged.grindSetting.ifBlank { indiv.grindSetting }.ifBlank { combinedResult.grindSetting },
+                waterTemp = merged.waterTemp.ifBlank { indiv.waterTemp }.ifBlank { combinedResult.waterTemp },
+                passportUrl = merged.passportUrl.ifBlank { indiv.passportUrl }.ifBlank { combinedResult.passportUrl },
+                grinderType = if (merged.grinderType != "Original") merged.grinderType else if (indiv.grinderType != "Original") indiv.grinderType else combinedResult.grinderType,
+                grinderUpgrade = merged.grinderUpgrade.ifBlank { indiv.grinderUpgrade }.ifBlank { combinedResult.grinderUpgrade }
+            )
+        }
+
+        // Fill any remaining blanks from combinedResult (handles split info across sides)
+        val finalCountry = merged.originCountry.ifBlank { combinedResult.originCountry }
+        val finalZone = merged.originZone.ifBlank { combinedResult.originZone }
+        val finalOrigin = if (finalCountry.isNotBlank() && finalZone.isNotBlank()) {
+            "$finalCountry · $finalZone"
+        } else {
+            finalCountry.ifBlank { finalZone }.ifBlank { merged.origin.ifBlank { combinedResult.origin } }
+        }
+        return merged.copy(
+            rawText = combinedText,
+            roaster = merged.roaster.ifBlank { combinedResult.roaster },
+            name = merged.name.ifBlank { combinedResult.name },
+            originCountry = finalCountry,
+            originZone = finalZone,
+            farm = merged.farm.ifBlank { combinedResult.farm },
+            altitude = merged.altitude.ifBlank { combinedResult.altitude },
+            origin = finalOrigin,
+            process = merged.process.ifBlank { combinedResult.process },
+            variety = merged.variety.ifBlank { combinedResult.variety },
+            notes = merged.notes.ifBlank { combinedResult.notes },
+            dose = merged.dose.ifBlank { combinedResult.dose },
+            yieldMl = merged.yieldMl.ifBlank { combinedResult.yieldMl },
+            time = merged.time.ifBlank { combinedResult.time },
+            grindSetting = merged.grindSetting.ifBlank { combinedResult.grindSetting },
+            waterTemp = merged.waterTemp.ifBlank { combinedResult.waterTemp },
+            passportUrl = merged.passportUrl.ifBlank { combinedResult.passportUrl }
         )
     }
 

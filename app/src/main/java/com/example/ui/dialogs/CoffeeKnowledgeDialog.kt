@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
@@ -77,10 +78,20 @@ enum class KnowledgeTab(val title: String, val icon: ImageVector) {
 @Composable
 fun CoffeeKnowledgeDialog(
     initialTab: KnowledgeTab = KnowledgeTab.ORIGINS,
+    targetCoffee: CoffeeWithRecipes? = null,
     onDismiss: () -> Unit
 ) {
-    var selectedTabIndex by remember { mutableIntStateOf(initialTab.ordinal) }
+    var selectedTabIndex by remember(initialTab, targetCoffee?.coffee?.id) { mutableIntStateOf(initialTab.ordinal) }
     val tabs = KnowledgeTab.values()
+    val matchedCountry = remember(targetCoffee) {
+        targetCoffee?.coffee?.displayCountry?.trim().orEmpty()
+    }
+    val matchedRegion = remember(targetCoffee) {
+        targetCoffee?.coffee?.displayZone?.trim().orEmpty()
+    }
+    val matchedVariety = remember(targetCoffee) {
+        targetCoffee?.coffee?.variety?.trim().orEmpty()
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -217,13 +228,85 @@ fun CoffeeKnowledgeDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Context Banner when opened from a specific Coffee row Info button
+                if (targetCoffee != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(CoffeePrimary.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                            .border(1.dp, CoffeePrimary.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .testTag("banner_matched_coffee_knowledge")
+                    ) {
+                        Text(
+                            text = "Matched for ${targetCoffee.coffee.name}" +
+                                if (targetCoffee.coffee.roaster.isNotBlank()) " (${targetCoffee.coffee.roaster})" else "",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeePrimary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val originLabel = listOf(matchedCountry, matchedRegion).filter { it.isNotBlank() }.joinToString(" · ")
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selectedTabIndex == KnowledgeTab.ORIGINS.ordinal) CoffeePrimary else CoffeeSurface)
+                                    .border(1.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                                    .clickable { selectedTabIndex = KnowledgeTab.ORIGINS.ordinal }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    .testTag("chip_matched_origin")
+                            ) {
+                                Text(
+                                    text = "🌍 Origin: ${originLabel.ifBlank { "Explore" }}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selectedTabIndex == KnowledgeTab.ORIGINS.ordinal) CoffeeBackground else CoffeeText,
+                                    maxLines = 1
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selectedTabIndex == KnowledgeTab.VARIETIES.ordinal) CoffeePrimary else CoffeeSurface)
+                                    .border(1.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                                    .clickable { selectedTabIndex = KnowledgeTab.VARIETIES.ordinal }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    .testTag("chip_matched_variety")
+                            ) {
+                                Text(
+                                    text = "🌱 Variety: ${matchedVariety.ifBlank { "Explore" }}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selectedTabIndex == KnowledgeTab.VARIETIES.ordinal) CoffeeBackground else CoffeeText,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                } else {
+                    Spacer(modifier = Modifier.height(2.dp))
+                }
 
                 // Content View for Selected Tab
                 Box(modifier = Modifier.weight(1f)) {
                     when (tabs[selectedTabIndex]) {
-                        KnowledgeTab.ORIGINS -> OriginsTabContent()
-                        KnowledgeTab.VARIETIES -> VarietiesTabContent()
+                        KnowledgeTab.ORIGINS -> OriginsTabContent(
+                            initialCountry = matchedCountry,
+                            initialRegion = matchedRegion
+                        )
+                        KnowledgeTab.VARIETIES -> VarietiesTabContent(
+                            initialVarietyQuery = matchedVariety
+                        )
                         KnowledgeTab.PROCESSING -> ProcessingTabContent()
                         KnowledgeTab.SCIENCE -> ScienceTabContent()
                     }
@@ -251,10 +334,17 @@ data class CoffeeOriginData(
 )
 
 @Composable
-private fun OriginsTabContent() {
-    var searchQuery by remember { mutableStateOf("") }
+private fun OriginsTabContent(
+    initialCountry: String = "",
+    initialRegion: String = ""
+) {
+    var searchQuery by remember(initialCountry, initialRegion) {
+        mutableStateOf(initialCountry.ifBlank { initialRegion })
+    }
     var selectedContinent by remember { mutableStateOf("All") }
-    var expandedCountry by remember { mutableStateOf<String?>("Ethiopia") }
+    var expandedCountry by remember(initialCountry) {
+        mutableStateOf<String?>(initialCountry.ifBlank { "Ethiopia" })
+    }
 
     val continents = remember {
         listOf("All", "Africa", "Latin America", "Asia & Pacific")
@@ -482,7 +572,7 @@ private fun OriginsTabContent() {
     }
 
     val filteredOrigins = remember(searchQuery, selectedContinent, origins) {
-        origins.filter { origin ->
+        val exactOrContains = origins.filter { origin ->
             val matchesContinent = selectedContinent == "All" ||
                 (selectedContinent == "Latin America" && (origin.continent == "Latin America" || origin.continent == "South America")) ||
                 origin.continent == selectedContinent
@@ -495,15 +585,24 @@ private fun OriginsTabContent() {
 
             matchesContinent && matchesSearch
         }
+        // If opened with an auto-filled origin that isn't an exact card in the atlas, still keep cards browseable when needed
+        exactOrContains
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Search Filter
+        // Search Filter with quick clear button
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             placeholder = { Text("Search country, region, profile, variety…", fontSize = 12.sp, color = CoffeeTextMuted) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = CoffeeTextMuted, modifier = Modifier.size(16.dp)) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear origin filter", tint = CoffeeTextMuted, modifier = Modifier.size(16.dp))
+                    }
+                }
+            },
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
@@ -633,6 +732,49 @@ private fun OriginsTabContent() {
                     }
                 }
             }
+
+            if (filteredOrigins.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "No exact origin entry for \"${searchQuery.ifBlank { selectedContinent }}\"",
+                                fontSize = 12.sp,
+                                color = CoffeeTextSecondary
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(CoffeePrimary)
+                                    .clickable {
+                                        searchQuery = ""
+                                        selectedContinent = "All"
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    .testTag("btn_show_all_origins")
+                            ) {
+                                Text(
+                                    text = "Show All Origins",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CoffeeBackground
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -654,8 +796,10 @@ data class VarietyData(
 )
 
 @Composable
-private fun VarietiesTabContent() {
-    var searchQuery by remember { mutableStateOf("") }
+private fun VarietiesTabContent(
+    initialVarietyQuery: String = ""
+) {
+    var searchQuery by remember(initialVarietyQuery) { mutableStateOf(initialVarietyQuery) }
     var selectedOriginCategory by remember { mutableStateOf("All Origins") }
 
     val originFilters = remember {
@@ -903,27 +1047,48 @@ private fun VarietiesTabContent() {
     }
 
     val filteredVarieties = remember(searchQuery, selectedOriginCategory, varieties) {
+        fun normAlphaNum(s: String): String = s.lowercase().replace(Regex("""[^a-z0-9]"""), "")
+        val queryTokens = searchQuery
+            .split(Regex("[,&/+]"))
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+
         varieties.filter { variety ->
             val matchesCategory = selectedOriginCategory == "All Origins" ||
                 variety.originCategory == selectedOriginCategory
 
-            val matchesSearch = searchQuery.isBlank() ||
-                variety.name.contains(searchQuery, ignoreCase = true) ||
-                variety.originRegion.contains(searchQuery, ignoreCase = true) ||
-                variety.lineage.contains(searchQuery, ignoreCase = true) ||
-                variety.cupProfile.contains(searchQuery, ignoreCase = true)
+            val matchesSearch = if (queryTokens.isEmpty()) {
+                true
+            } else {
+                val varietyBlob = "${variety.name} ${variety.originRegion} ${variety.lineage} ${variety.cupProfile}"
+                val varietyNorm = normAlphaNum(variety.name)
+                queryTokens.any { token ->
+                    val tokenNorm = normAlphaNum(token)
+                    varietyBlob.contains(token, ignoreCase = true) ||
+                        (tokenNorm.length >= 2 && (varietyNorm.contains(tokenNorm) || tokenNorm.contains(varietyNorm))) ||
+                        (token.equals("geisha (gesha)", ignoreCase = true) && variety.name.contains("Geisha", ignoreCase = true)) ||
+                        (token.equals("bourbon", ignoreCase = true) && variety.name.contains("Bourbon", ignoreCase = true))
+                }
+            }
 
             matchesCategory && matchesSearch
         }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Search Filter
+        // Search Filter with quick clear button
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             placeholder = { Text("Search variety, origin, lineage, profile…", fontSize = 12.sp, color = CoffeeTextMuted) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = CoffeeTextMuted, modifier = Modifier.size(16.dp)) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear variety filter", tint = CoffeeTextMuted, modifier = Modifier.size(16.dp))
+                    }
+                }
+            },
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
@@ -1058,6 +1223,49 @@ private fun VarietiesTabContent() {
                         InfoField(label = "✨ Cup Profile", value = variety.cupProfile, highlight = true)
                         InfoField(label = "🌾 Agronomy", value = variety.agronomicTraits)
                         InfoField(label = "📖 Origin History", value = variety.historyDescription)
+                    }
+                }
+            }
+
+            if (filteredVarieties.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "No exact variety entry for \"${searchQuery.ifBlank { selectedOriginCategory }}\"",
+                                fontSize = 12.sp,
+                                color = CoffeeTextSecondary
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(CoffeePrimary)
+                                    .clickable {
+                                        searchQuery = ""
+                                        selectedOriginCategory = "All Origins"
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    .testTag("btn_show_all_varieties")
+                            ) {
+                                Text(
+                                    text = "Show All Varieties",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CoffeeBackground
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -482,46 +482,6 @@ class CoffeeRepository(
         coffeeDao.getCoffeeById(coffeeId)
     }
 
-    suspend fun batchAddCoffees(items: List<ParsedLensResult>): List<String> = withContext(Dispatchers.IO) {
-        val createdIds = mutableListOf<String>()
-        items.forEach { item ->
-            val hasRecipe = item.dose.isNotBlank() || item.yieldMl.isNotBlank() ||
-                    item.time.isNotBlank() || item.grindSetting.isNotBlank() || item.grinder.isNotBlank()
-            val recipe = if (hasRecipe) {
-                RecipeEntity(
-                    id = "r" + System.currentTimeMillis() + "-" + (100..999).random(),
-                    coffeeId = "",
-                    grinder = item.grinder,
-                    grinderType = item.grinderType.ifBlank { "Original" },
-                    grinderUpgrade = item.grinderUpgrade,
-                    machine = item.machine,
-                    dose = item.dose,
-                    yieldMl = item.yieldMl,
-                    time = item.time,
-                    grindSetting = item.grindSetting,
-                    roast = item.roast.ifBlank { "Espresso" },
-                    notes = item.notes
-                )
-            } else null
-
-            val id = addCoffee(
-                roaster = item.roaster.ifBlank { "Unlabeled" },
-                name = item.name.ifBlank { "Coffee" },
-                originCountry = item.originCountry,
-                originZone = item.originZone,
-                farm = item.farm,
-                altitude = item.altitude,
-                origin = item.origin,
-                process = item.process,
-                variety = item.variety,
-                notes = item.notes,
-                recipe = recipe
-            )
-            createdIds.add(id)
-        }
-        createdIds
-    }
-
     suspend fun importPublicRecipe(publicRecipe: com.example.data.model.PublicRecipe): String = withContext(Dispatchers.IO) {
         val existingRoasters = roasterDao.getRoastersList()
         val matchedRoaster = existingRoasters.find { it.name.trim().equals(publicRecipe.roaster.trim(), ignoreCase = true) }

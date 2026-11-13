@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Button
@@ -80,6 +81,7 @@ fun CoffeeCard(
     onDeleteRecipe: (coffeeId: String, recipeId: String) -> Unit,
     onDeleteCoffee: (coffeeId: String) -> Unit,
     onCopyCoffee: (coffee: CoffeeWithRecipes, recipe: RecipeEntity?) -> Unit,
+    onOpenKnowledge: ((coffee: CoffeeWithRecipes) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val coffee = coffeeWithRecipes.coffee
@@ -229,14 +231,34 @@ fun CoffeeCard(
 
             Spacer(modifier = Modifier.height(3.dp))
 
-            // Coffee Name
-            EditableTextCell(
-                value = coffee.name,
-                label = "Coffee Name",
-                onValueChange = { onUpdateCoffeeField(coffee.id, "name", it) },
+            // Coffee Name + Knowledge Info button on the same row
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CoffeeText)
-            )
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EditableTextCell(
+                    value = coffee.name,
+                    label = "Coffee Name",
+                    onValueChange = { onUpdateCoffeeField(coffee.id, "name", it) },
+                    modifier = Modifier.weight(1f),
+                    textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CoffeeText)
+                )
+
+                if (onOpenKnowledge != null) {
+                    IconButton(
+                        onClick = { onOpenKnowledge(coffeeWithRecipes) },
+                        modifier = Modifier.testTag("btn_coffee_knowledge_${coffee.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = "Coffee knowledge for ${coffee.name}",
+                            tint = CoffeePrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(3.dp))
 

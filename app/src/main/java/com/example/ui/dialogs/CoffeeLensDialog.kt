@@ -84,8 +84,10 @@ import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.CircularProgressIndicator
+import com.example.data.origin.CoffeeCountries
+import com.example.data.variety.CoffeeVarietyManager
 import com.example.util.CameraHelper
 
 import com.example.data.local.entity.RoasterEntity
@@ -99,8 +101,7 @@ fun CoffeeLensDialog(
     onDismiss: () -> Unit,
     onSaveNew: (ParsedLensResult) -> Unit,
     onUpdateExisting: (coffeeId: String, result: ParsedLensResult) -> Unit = { _, res -> onSaveNew(res) },
-    onSave: ((ParsedLensResult) -> Unit)? = null,
-    onOpenBatchScan: (() -> Unit)? = null
+    onSave: ((ParsedLensResult) -> Unit)? = null
 ) {
     val handleSaveNew = onSave ?: onSaveNew
     val context = LocalContext.current
@@ -128,6 +129,42 @@ fun CoffeeLensDialog(
 
     fun runParse(text: String): ParsedLensResult {
         return CoffeeLensParser.parse(text, knownRoasterNames, allCoffees)
+    }
+
+    fun applyCoffeeToDetectedFields(cwr: CoffeeWithRecipes, overwriteIdentity: Boolean) {
+        val c = cwr.coffee
+        val r = cwr.recipes.firstOrNull()
+        val country = c.displayCountry
+        val zone = c.displayZone
+        val alt = if (c.altitude.isNotBlank()) c.altitude else c.displayAltitude
+        val fullOrigin = if (country.isNotBlank() && zone.isNotBlank()) {
+            "$country · $zone"
+        } else {
+            country.ifBlank { zone }.ifBlank { c.displayOrigin }
+        }
+
+        parsedResult = parsedResult.copy(
+            roaster = if (overwriteIdentity) c.roaster.ifBlank { parsedResult.roaster } else parsedResult.roaster.ifBlank { c.roaster },
+            name = if (overwriteIdentity) c.name.ifBlank { parsedResult.name } else parsedResult.name.ifBlank { c.name },
+            originCountry = if (overwriteIdentity) country.ifBlank { parsedResult.originCountry } else parsedResult.originCountry.ifBlank { country },
+            originZone = if (overwriteIdentity) zone.ifBlank { parsedResult.originZone } else parsedResult.originZone.ifBlank { zone },
+            farm = if (overwriteIdentity) c.farm.ifBlank { parsedResult.farm } else parsedResult.farm.ifBlank { c.farm },
+            altitude = if (overwriteIdentity) alt.ifBlank { parsedResult.altitude } else parsedResult.altitude.ifBlank { alt },
+            origin = if (overwriteIdentity) fullOrigin.ifBlank { parsedResult.origin } else parsedResult.origin.ifBlank { fullOrigin },
+            process = if (overwriteIdentity) c.process.ifBlank { parsedResult.process } else parsedResult.process.ifBlank { c.process },
+            variety = if (overwriteIdentity) c.variety.ifBlank { parsedResult.variety } else parsedResult.variety.ifBlank { c.variety },
+            notes = if (overwriteIdentity) c.notes.ifBlank { parsedResult.notes } else parsedResult.notes.ifBlank { c.notes },
+            dose = parsedResult.dose.ifBlank { r?.dose.orEmpty() },
+            yieldMl = parsedResult.yieldMl.ifBlank { r?.yieldMl.orEmpty() },
+            time = parsedResult.time.ifBlank { r?.time.orEmpty() },
+            grindSetting = parsedResult.grindSetting.ifBlank { r?.grindSetting.orEmpty() },
+            waterTemp = parsedResult.waterTemp.ifBlank { r?.waterTemp.orEmpty() },
+            grinder = parsedResult.grinder.ifBlank { r?.grinder.orEmpty() },
+            grinderType = if (parsedResult.grinderType != "Original") parsedResult.grinderType else r?.grinderType.orEmpty().ifBlank { "Original" },
+            grinderUpgrade = parsedResult.grinderUpgrade.ifBlank { r?.grinderUpgrade.orEmpty() },
+            machine = parsedResult.machine.ifBlank { r?.machine.orEmpty() },
+            roast = if (parsedResult.roast != "Espresso") parsedResult.roast else r?.roast.orEmpty().ifBlank { "Espresso" }
+        )
     }
 
     // Auto-detect matching coffee in library if present
@@ -164,73 +201,100 @@ fun CoffeeLensDialog(
 
     val coroutineScope = rememberCoroutineScope()
 
-    // Single unified photo picker for 1 or 2 label photos
+    fun processUploadedPhotos(uris: List<Uri>) {
+        if (uris.isEmpty() || isProcessingOcr) return
+        val cappedUris = uris.take(2)
+        scannedPhotoUris = cappedUris
+        isProcessingOcr = true
+        coroutineScope.launch {
+            try {
+                val collectedTexts = mutableListOf<String>()
+                var foundBarcodeUrl = ""
+
+                for (uri in cappedUris) {
+                    try {
+                        val (text, barcodeUrl) = cameraHelper.scanTextAndBarcodeFromUriAwait(uri)
+                        if (text.isNotBlank()) {
+                            collectedTexts.add(text)
+                        }
+                        if (barcodeUrl.isNotBlank() && foundBarcodeUrl.isBlank()) {
+                            foundBarcodeUrl = barcodeUrl
+                        }
+                    } catch (t: Throwable) {
+                        Log.e("CoffeeLensDialog", "Error processing photo $uri", t)
+                    }
+                }
+
+                if (collectedTexts.isNotEmpty()) {
+                    val combined = collectedTexts.joinToString("\n\n")
+                    rawText = combined
+                    val merged = CoffeeLensParser.parseMultipleSides(
+                        texts = collectedTexts,
+                        knownRoasters = knownRoasterNames,
+                        existingCoffees = allCoffees
+                    )
+                    parsedResult = if (foundBarcodeUrl.isNotBlank() && merged.passportUrl.isBlank()) {
+                        merged.copy(passportUrl = foundBarcodeUrl)
+                    } else {
+                        merged
+                    }
+                    if (lensMode == LensMode.UPDATE_EXISTING) {
+                        val targetId = selectedCoffeeId
+                        val chosen = if (targetId != null) allCoffees.find { it.coffee.id == targetId } else activeSelectedCoffee
+                        if (chosen != null) {
+                            applyCoffeeToDetectedFields(chosen, overwriteIdentity = false)
+                        }
+                    }
+                    val photoCountStr = if (cappedUris.size == 1) "1 photo" else "${cappedUris.size} photos"
+                    Toast.makeText(context, "Scanned $photoCountStr with OCR ✓", Toast.LENGTH_SHORT).show()
+                } else if (foundBarcodeUrl.isNotBlank()) {
+                    parsedResult = parsedResult.copy(passportUrl = foundBarcodeUrl)
+                    Toast.makeText(context, "QR passport link found ✓", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "No readable text found in photo — try a closer, sharper shot", Toast.LENGTH_SHORT).show()
+                }
+            } catch (t: Throwable) {
+                Log.e("CoffeeLensDialog", "Failed to process photos", t)
+                Toast.makeText(context, "Could not scan photo cleanly — you can edit fields manually", Toast.LENGTH_SHORT).show()
+            } finally {
+                isProcessingOcr = false
+            }
+        }
+    }
+
+    // Unified photo picker for 1 or 2 label photos at once
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(2)
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
-            scannedPhotoUris = uris
-            isProcessingOcr = true
-            coroutineScope.launch {
-                try {
-                    val collectedTexts = mutableListOf<String>()
-                    var foundBarcodeUrl = ""
+            processUploadedPhotos(uris)
+        }
+    }
 
-                    for (uri in uris) {
-                        try {
-                            val (text, barcodeUrl) = cameraHelper.scanTextAndBarcodeFromUriAwait(uri)
-                            if (text.isNotBlank()) {
-                                collectedTexts.add(text)
-                            }
-                            if (barcodeUrl.isNotBlank() && foundBarcodeUrl.isBlank()) {
-                                foundBarcodeUrl = barcodeUrl
-                            }
-                        } catch (t: Throwable) {
-                            Log.e("CoffeeLensDialog", "Error processing photo $uri", t)
-                        }
-                    }
-
-                    val combined = collectedTexts.filter { it.isNotBlank() }.joinToString("\n\n")
-                    if (combined.isNotBlank()) {
-                        rawText = combined
-                        val parsedCombined = runParse(combined)
-                        val parsedIndividuals = collectedTexts.filter { it.isNotBlank() }.map { runParse(it) }
-                        var merged = parsedCombined
-                        for (indiv in parsedIndividuals) {
-                            merged = merged.copy(
-                                roaster = merged.roaster.ifBlank { indiv.roaster },
-                                name = merged.name.ifBlank { indiv.name },
-                                originCountry = merged.originCountry.ifBlank { indiv.originCountry },
-                                originZone = merged.originZone.ifBlank { indiv.originZone },
-                                farm = merged.farm.ifBlank { indiv.farm },
-                                altitude = merged.altitude.ifBlank { indiv.altitude },
-                                origin = merged.origin.ifBlank { indiv.origin },
-                                process = merged.process.ifBlank { indiv.process },
-                                variety = merged.variety.ifBlank { indiv.variety },
-                                notes = merged.notes.ifBlank { indiv.notes },
-                                dose = merged.dose.ifBlank { indiv.dose },
-                                yieldMl = merged.yieldMl.ifBlank { indiv.yieldMl },
-                                time = merged.time.ifBlank { indiv.time },
-                                grindSetting = merged.grindSetting.ifBlank { indiv.grindSetting },
-                                waterTemp = merged.waterTemp.ifBlank { indiv.waterTemp },
-                                passportUrl = merged.passportUrl.ifBlank { indiv.passportUrl },
-                                grinderType = if (merged.grinderType != "Original") merged.grinderType else indiv.grinderType,
-                                grinderUpgrade = merged.grinderUpgrade.ifBlank { indiv.grinderUpgrade }
-                            )
-                        }
-                        parsedResult = if (foundBarcodeUrl.isNotBlank() && merged.passportUrl.isBlank()) {
-                            merged.copy(passportUrl = foundBarcodeUrl)
-                        } else merged
-                    }
-                    isProcessingOcr = false
-                    val photoCountStr = if (uris.size == 1) "1 photo" else "${uris.size} photos"
-                    Toast.makeText(context, "Scanned $photoCountStr with OCR ✓", Toast.LENGTH_SHORT).show()
-                } catch (t: Throwable) {
-                    isProcessingOcr = false
-                    Log.e("CoffeeLensDialog", "Failed to process photos", t)
-                    Toast.makeText(context, "Scanning completed", Toast.LENGTH_SHORT).show()
-                }
+    // Individual Side 1 (Front) and Side 2 (Back) single-photo pickers
+    val side1PickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val next = if (scannedPhotoUris.size >= 2) {
+                listOf(uri, scannedPhotoUris[1])
+            } else {
+                listOf(uri)
             }
+            processUploadedPhotos(next)
+        }
+    }
+
+    val side2PickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val next = if (scannedPhotoUris.isNotEmpty()) {
+                listOf(scannedPhotoUris[0], uri)
+            } else {
+                listOf(uri)
+            }
+            processUploadedPhotos(next)
         }
     }
 
@@ -305,8 +369,18 @@ fun CoffeeLensDialog(
                             )
                             .clickable {
                                 lensMode = LensMode.UPDATE_EXISTING
-                                if (selectedCoffeeId == null && autoMatchedCoffee != null) {
-                                    selectedCoffeeId = autoMatchedCoffee.coffee.id
+                                val target = if (selectedCoffeeId != null) {
+                                    allCoffees.find { it.coffee.id == selectedCoffeeId }
+                                } else {
+                                    (autoMatchedCoffee ?: activeSelectedCoffee)?.also {
+                                        selectedCoffeeId = it.coffee.id
+                                    }
+                                }
+                                target?.let {
+                                    applyCoffeeToDetectedFields(
+                                        it,
+                                        overwriteIdentity = parsedResult.name.isBlank() && parsedResult.roaster.isBlank()
+                                    )
                                 }
                             }
                             .padding(vertical = 8.dp)
@@ -390,6 +464,9 @@ fun CoffeeLensDialog(
                             selectedCoffeeId = selectedCoffeeId ?: activeSelectedCoffee?.coffee?.id,
                             onSelectCoffee = { id ->
                                 selectedCoffeeId = id
+                                allCoffees.find { it.coffee.id == id }?.let { chosen ->
+                                    applyCoffeeToDetectedFields(chosen, overwriteIdentity = true)
+                                }
                             },
                             onDismiss = { isSelectCoffeePickerOpen = false }
                         )
@@ -511,52 +588,40 @@ fun CoffeeLensDialog(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
 
-                // Action Buttons: Live Camera & Dual Photo Upload
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            val permission = Manifest.permission.CAMERA
-                            if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
-                                isLiveCameraActive = !isLiveCameraActive
-                                if (!isLiveCameraActive) cameraHelper.stopCamera()
-                            } else {
-                                cameraPermissionLauncher.launch(permission)
-                            }
-                        },
-                        modifier = Modifier.weight(1f).testTag("btn_lens_live_camera"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isLiveCameraActive) CoffeeSurfaceVariant else CoffeePrimary
-                        )
-                    ) {
-                        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp), tint = if (isLiveCameraActive) CoffeePrimary else CoffeeBackground)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isLiveCameraActive) "Stop Camera" else "Live Camera",
-                            color = if (isLiveCameraActive) CoffeePrimary else CoffeeBackground,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
-                        )
-                    }
-
-                    if (onOpenBatchScan != null) {
-                        Button(
-                            onClick = onOpenBatchScan,
-                            modifier = Modifier.weight(1f).testTag("btn_lens_switch_batch"),
-                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant)
-                        ) {
-                            Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeePrimary)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Batch Upload", color = CoffeePrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                // Live Camera Scan Button (full width, Batch Upload removed)
+                Button(
+                    onClick = {
+                        val permission = Manifest.permission.CAMERA
+                        if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
+                            isLiveCameraActive = !isLiveCameraActive
+                            if (!isLiveCameraActive) cameraHelper.stopCamera()
+                        } else {
+                            cameraPermissionLauncher.launch(permission)
                         }
-                    }
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("btn_lens_live_camera"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isLiveCameraActive) CoffeeSurfaceVariant else CoffeePrimary
+                    )
+                ) {
+                    Icon(
+                        Icons.Default.CameraAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = if (isLiveCameraActive) CoffeePrimary else CoffeeBackground
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isLiveCameraActive) "Stop Camera" else "Live Camera Scan",
+                        color = if (isLiveCameraActive) CoffeePrimary else CoffeeBackground,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Sleek, compact Photo Upload Card (Select 1 or 2 photos)
+                // Photo Upload Card (Select 1 or 2 photos at once, or add Side 1 / Side 2 separately)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -569,10 +634,17 @@ fun CoffeeLensDialog(
                             if (scannedPhotoUris.isNotEmpty()) CoffeePrimary else CoffeeBorder,
                             RoundedCornerShape(10.dp)
                         )
-                        .clickable {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
+                        .clickable(enabled = !isProcessingOcr) {
+                            try {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            } catch (t: Throwable) {
+                                Log.w("CoffeeLensDialog", "Multi-photo picker fallback to Side 1", t)
+                                side1PickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
                         }
                         .padding(horizontal = 12.dp, vertical = 9.dp)
                         .testTag("btn_lens_pick_photos")
@@ -595,20 +667,28 @@ fun CoffeeLensDialog(
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = if (scannedPhotoUris.isNotEmpty()) Icons.Default.Check else Icons.Default.PhotoLibrary,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = if (scannedPhotoUris.isNotEmpty()) CoffeeBackground else CoffeePrimary
-                                )
+                                if (isProcessingOcr) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = CoffeePrimary
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (scannedPhotoUris.isNotEmpty()) Icons.Default.Check else Icons.Default.PhotoLibrary,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = if (scannedPhotoUris.isNotEmpty()) CoffeeBackground else CoffeePrimary
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
                                     text = when {
-                                        isProcessingOcr -> "Reading label & QR code…"
-                                        scannedPhotoUris.size == 1 -> "1 Label Photo Loaded"
-                                        scannedPhotoUris.size >= 2 -> "${scannedPhotoUris.size} Label Photos Loaded"
+                                        isProcessingOcr -> "Scanning label photos with OCR…"
+                                        scannedPhotoUris.size == 1 -> "1 Bag Side Loaded (OCR Ready)"
+                                        scannedPhotoUris.size >= 2 -> "2 Bag Sides Loaded (OCR Ready)"
                                         else -> "Upload Label Photo(s)"
                                     },
                                     fontSize = 13.sp,
@@ -616,7 +696,11 @@ fun CoffeeLensDialog(
                                     color = if (scannedPhotoUris.isNotEmpty()) CoffeePrimary else CoffeeText
                                 )
                                 Text(
-                                    text = if (scannedPhotoUris.isNotEmpty()) "Tap to change • OCR & QR scan ready" else "Select 1 or 2 photos • OCR & QR scan",
+                                    text = if (scannedPhotoUris.isNotEmpty()) {
+                                        "Tap to pick 1 or 2 photos • Auto-fills fields"
+                                    } else {
+                                        "Select 1 photo (full info) or 2 photos (both sides)"
+                                    },
                                     fontSize = 11.sp,
                                     color = CoffeeTextMuted
                                 )
@@ -634,6 +718,108 @@ fun CoffeeLensDialog(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = if (scannedPhotoUris.isNotEmpty()) CoffeePrimary else CoffeeTextSecondary
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Quick Side 1 (Front) / Side 2 (Back) pickers + Re-Scan / Clear controls
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(CoffeeBackground, RoundedCornerShape(8.dp))
+                            .border(
+                                1.dp,
+                                if (scannedPhotoUris.isNotEmpty()) CoffeePrimary else CoffeeBorder,
+                                RoundedCornerShape(8.dp)
+                            )
+                            .clickable(enabled = !isProcessingOcr) {
+                                side1PickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
+                            .padding(horizontal = 8.dp, vertical = 7.dp)
+                            .testTag("btn_lens_pick_side1"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (scannedPhotoUris.isNotEmpty()) "✓ Side 1 (Replace)" else "+ Side 1 (Front)",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (scannedPhotoUris.isNotEmpty()) CoffeePrimary else CoffeeTextSecondary,
+                            maxLines = 1
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .background(CoffeeBackground, RoundedCornerShape(8.dp))
+                            .border(
+                                1.dp,
+                                if (scannedPhotoUris.size >= 2) CoffeePrimary else CoffeeBorder,
+                                RoundedCornerShape(8.dp)
+                            )
+                            .clickable(enabled = !isProcessingOcr) {
+                                side2PickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
+                            .padding(horizontal = 8.dp, vertical = 7.dp)
+                            .testTag("btn_lens_pick_side2"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (scannedPhotoUris.size >= 2) "✓ Side 2 (Replace)" else "+ Side 2 (Back)",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (scannedPhotoUris.size >= 2) CoffeePrimary else CoffeeTextSecondary,
+                            maxLines = 1
+                        )
+                    }
+
+                    if (scannedPhotoUris.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .background(CoffeePrimary, RoundedCornerShape(8.dp))
+                                .clickable(enabled = !isProcessingOcr) {
+                                    processUploadedPhotos(scannedPhotoUris)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                                .testTag("btn_lens_rescan"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Sync,
+                                contentDescription = "Re-scan loaded photos",
+                                tint = CoffeeBackground,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
+                                .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+                                .clickable(enabled = !isProcessingOcr) {
+                                    scannedPhotoUris = emptyList()
+                                }
+                                .padding(horizontal = 8.dp, vertical = 7.dp)
+                                .testTag("btn_lens_clear_photos"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Clear photos",
+                                tint = CoffeeTextMuted,
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }
@@ -736,6 +922,32 @@ fun CoffeeLensDialog(
                     }
                 }
 
+                // Autocomplete Suggestion Chips for Roaster / Country / Process / Variety
+                val roasterSuggestions = remember(parsedResult.roaster, knownRoasterNames) {
+                    if (parsedResult.roaster.isBlank()) {
+                        emptyList()
+                    } else {
+                        knownRoasterNames.filter {
+                            it.contains(parsedResult.roaster, ignoreCase = true) && !it.equals(parsedResult.roaster, ignoreCase = false)
+                        }.take(4)
+                    }
+                }
+                if (roasterSuggestions.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        roasterSuggestions.forEach { suggestion ->
+                            SamplePresetChip("Roaster: $suggestion") {
+                                parsedResult = parsedResult.copy(roaster = suggestion)
+                            }
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // Origin split into Country, Region, and Altitude on the same line
@@ -790,6 +1002,33 @@ fun CoffeeLensDialog(
                     }
                 }
 
+                // Autocomplete Suggestion Chips for Country
+                val countrySuggestions = remember(parsedResult.originCountry) {
+                    if (parsedResult.originCountry.isBlank()) {
+                        emptyList()
+                    } else {
+                        CoffeeCountries.COUNTRIES.map { it.canonicalName }.filter {
+                            it.contains(parsedResult.originCountry, ignoreCase = true) && !it.equals(parsedResult.originCountry, ignoreCase = false)
+                        }.take(4)
+                    }
+                }
+                if (countrySuggestions.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        countrySuggestions.forEach { cName ->
+                            SamplePresetChip("Country: $cName") {
+                                val full = if (parsedResult.originZone.isNotBlank()) "$cName · ${parsedResult.originZone}" else cName
+                                parsedResult = parsedResult.copy(originCountry = cName, origin = full)
+                            }
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(8.dp))
 
                 // Farm / Estate / Producer
@@ -828,6 +1067,44 @@ fun CoffeeLensDialog(
                             singleLine = true,
                             colors = coffeeTextFieldColors()
                         )
+                    }
+                }
+
+                // Autocomplete Suggestion Chips for Process & Variety
+                val processSuggestions = remember(parsedResult.process) {
+                    val q = parsedResult.process.trim()
+                    if (q.isBlank()) emptyList()
+                    else listOf("Washed", "Natural", "Honey", "Anaerobic", "Double Washed", "Thermal Shock", "Pulped Natural")
+                        .filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = false) }
+                        .take(3)
+                }
+                val varietySuggestions = remember(parsedResult.variety) {
+                    val q = parsedResult.variety.substringAfterLast(",").trim()
+                    if (q.length < 2) emptyList()
+                    else CoffeeVarietyManager.getAllVarieties(context)
+                        .filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = false) }
+                        .take(4)
+                }
+                if (processSuggestions.isNotEmpty() || varietySuggestions.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        processSuggestions.forEach { p ->
+                            SamplePresetChip("Process: $p") {
+                                parsedResult = parsedResult.copy(process = p)
+                            }
+                        }
+                        varietySuggestions.forEach { v ->
+                            SamplePresetChip("Variety: $v") {
+                                val prefix = parsedResult.variety.substringBeforeLast(",", "").trim()
+                                val updated = if (parsedResult.variety.contains(",") && prefix.isNotBlank()) "$prefix, $v" else v
+                                parsedResult = parsedResult.copy(variety = updated)
+                            }
+                        }
                     }
                 }
 

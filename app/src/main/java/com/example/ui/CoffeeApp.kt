@@ -108,7 +108,6 @@ import com.example.ui.components.CoffeeCard
 import com.example.ui.components.CoffeeTableView
 import com.example.ui.components.parseHexColor
 import com.example.ui.dialogs.AddCoffeeDialog
-import com.example.ui.dialogs.BatchLensDialog
 import com.example.ui.dialogs.CoffeeLensDialog
 import com.example.ui.dialogs.CopyRecipeDialog
 import com.example.ui.dialogs.ManageRoastersDialog
@@ -166,7 +165,6 @@ fun CoffeeApp(
     val isAddCoffeeOpen by viewModel.isAddCoffeeOpen.collectAsStateWithLifecycle()
     val isManageRoastersOpen by viewModel.isManageRoastersOpen.collectAsStateWithLifecycle()
     val isLensOpen by viewModel.isLensOpen.collectAsStateWithLifecycle()
-    val isBatchLensOpen by viewModel.isBatchLensOpen.collectAsStateWithLifecycle()
     val isShareSyncOpen by viewModel.isShareSyncOpen.collectAsStateWithLifecycle()
     val isExportViewerOpen by viewModel.isExportViewerOpen.collectAsStateWithLifecycle()
     val isCommunityRecipesOpen by viewModel.isCommunityRecipesOpen.collectAsStateWithLifecycle()
@@ -183,6 +181,7 @@ fun CoffeeApp(
     var isEspressoCompassOpen by remember { mutableStateOf(false) }
     var isCoffeeKnowledgeOpen by remember { mutableStateOf(false) }
     var knowledgeInitialTab by remember { mutableStateOf(com.example.ui.dialogs.KnowledgeTab.ORIGINS) }
+    var knowledgeTargetCoffee by remember { mutableStateOf<CoffeeWithRecipes?>(null) }
     var isInfoMenuOpen by remember { mutableStateOf(false) }
     var exportInitialFormat by remember { mutableStateOf("CSV") }
 
@@ -1051,6 +1050,11 @@ fun CoffeeApp(
                                     },
                                     onCopyCoffee = { coffee, recipe ->
                                         viewModel.openCopyModal(coffee, recipe)
+                                    },
+                                    onOpenKnowledge = { targetCoffee ->
+                                        knowledgeTargetCoffee = targetCoffee
+                                        knowledgeInitialTab = com.example.ui.dialogs.KnowledgeTab.ORIGINS
+                                        isCoffeeKnowledgeOpen = true
                                     }
                                 )
                             }
@@ -1229,26 +1233,11 @@ fun CoffeeApp(
             allCoffees = allCoffeesList,
             allRoasters = roasters,
             onDismiss = { viewModel.isLensOpen.value = false },
-            onOpenBatchScan = {
-                viewModel.isLensOpen.value = false
-                viewModel.isBatchLensOpen.value = true
-            },
             onSaveNew = { result ->
                 viewModel.addCoffeeFromLens(result)
             },
             onUpdateExisting = { coffeeId, result ->
                 viewModel.updateCoffeeFromLens(coffeeId, result)
-            }
-        )
-    }
-
-    if (isBatchLensOpen) {
-        BatchLensDialog(
-            allCoffees = allCoffeesList,
-            allRoasters = roasters,
-            onDismiss = { viewModel.isBatchLensOpen.value = false },
-            onConfirmImport = { items ->
-                viewModel.batchImportCoffees(items)
             }
         )
     }
@@ -1330,6 +1319,7 @@ fun CoffeeApp(
             onDismiss = { isInfoMenuOpen = false },
             onOpenCoffeeKnowledge = {
                 isInfoMenuOpen = false
+                knowledgeTargetCoffee = null
                 knowledgeInitialTab = com.example.ui.dialogs.KnowledgeTab.ORIGINS
                 isCoffeeKnowledgeOpen = true
             },
@@ -1343,7 +1333,11 @@ fun CoffeeApp(
     if (isCoffeeKnowledgeOpen) {
         CoffeeKnowledgeDialog(
             initialTab = knowledgeInitialTab,
-            onDismiss = { isCoffeeKnowledgeOpen = false }
+            targetCoffee = knowledgeTargetCoffee,
+            onDismiss = {
+                isCoffeeKnowledgeOpen = false
+                knowledgeTargetCoffee = null
+            }
         )
     }
 

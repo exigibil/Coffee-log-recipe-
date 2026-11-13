@@ -1431,7 +1431,103 @@ class ExampleRobolectricTest {
         assertEquals("PROCESSING", tabs[2].name)
         assertEquals("SCIENCE", tabs[3].name)
     }
+
+    @Test
+    fun testTwoSideBagOcrParsingAndLibraryAutocomplete() {
+        // Side 1 (Front of bag): Roaster + Coffee Name + Origin
+        val side1Front = """
+            Guido
+            Kagumo
+            Kenya
+        """.trimIndent()
+
+        // Side 2 (Back of bag): Region, Altitude with comma separator, Farm, Process, Variety, Notes, Recipe
+        val side2Back = """
+            Region: Kirinyaga
+            Farm: Kagumo Cooperative
+            Altitude: 1,700-1,850m
+            Process: Double Washed
+            Variety: SL28, SL34
+            Notes: Blackberry, pomegranate, almond
+            18,2 / 40ml / 28s / 6,5
+        """.trimIndent()
+
+        val parsedTwoSides = CoffeeLensParser.parseMultipleSides(
+            texts = listOf(side1Front, side2Back),
+            knownRoasters = listOf("Guido", "Mabo")
+        )
+        assertEquals("Guido", parsedTwoSides.roaster)
+        assertEquals("Kagumo", parsedTwoSides.name)
+        assertEquals("Kenya", parsedTwoSides.originCountry)
+        assertEquals("Kirinyaga", parsedTwoSides.originZone)
+        assertEquals("Kagumo Cooperative", parsedTwoSides.farm)
+        assertEquals("1700–1850m", parsedTwoSides.altitude)
+        assertEquals("Double Washed", parsedTwoSides.process)
+        assertEquals("SL28, SL34", parsedTwoSides.variety)
+        assertTrue(parsedTwoSides.notes.contains("Blackberry", ignoreCase = true))
+        assertEquals("18.2", parsedTwoSides.dose)
+        assertEquals("40", parsedTwoSides.yieldMl)
+        assertEquals("28", parsedTwoSides.time)
+        assertEquals("6.5", parsedTwoSides.grindSetting)
+
+        // Autocomplete match against existing library when only partial side is scanned
+        val existingCoffee = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c-kagumo",
+                roaster = "Guido",
+                name = "Kenya Kagumo AA",
+                origin = "Kenya · Kirinyaga",
+                originCountry = "Kenya",
+                originZone = "Kirinyaga",
+                farm = "Kagumo Factory",
+                altitude = "1750m",
+                process = "Double Washed",
+                variety = "SL28, SL34",
+                notes = "Almond, blackberry, pomegranate"
+            ),
+            recipes = emptyList()
+        )
+        val partialScan = "guido\nKenya Kagumo AA\n18.2 / 40ml / 27s / 1.2"
+        val autocompleted = CoffeeLensParser.parseMultipleSides(
+            texts = listOf(partialScan),
+            knownRoasters = listOf("Guido"),
+            existingCoffees = listOf(existingCoffee)
+        )
+        assertEquals("Guido", autocompleted.roaster)
+        assertEquals("Kenya Kagumo AA", autocompleted.name)
+        assertEquals("Kenya", autocompleted.originCountry)
+        assertEquals("Kirinyaga", autocompleted.originZone)
+        assertEquals("Kagumo Factory", autocompleted.farm)
+        assertEquals("1750m", autocompleted.altitude)
+        assertEquals("Double Washed", autocompleted.process)
+        assertEquals("SL28, SL34", autocompleted.variety)
+        assertEquals("18.2", autocompleted.dose)
+        assertEquals("40", autocompleted.yieldMl)
+        assertEquals("27", autocompleted.time)
+        assertEquals("1.2", autocompleted.grindSetting)
+    }
+
+    @Test
+    fun testRegionInfersCountryAndPomeloNotes() {
+        val text = """
+            Arusha
+            Rwanda Musozi
+            1,900m
+            Natural
+            Red Bourbon
+            Strawberry, pomelo
+            18.2 / 40ml / 23s / 6
+        """.trimIndent()
+        val parsed = CoffeeLensParser.parse(text)
+        assertEquals("Arusha", parsed.roaster)
+        assertEquals("Rwanda", parsed.originCountry)
+        assertEquals("1900m", parsed.altitude)
+        assertEquals("Natural", parsed.process)
+        assertEquals("Bourbon", parsed.variety)
+        assertEquals("Strawberry, pomelo", parsed.notes)
+        assertEquals("18.2", parsed.dose)
+        assertEquals("40", parsed.yieldMl)
+        assertEquals("23", parsed.time)
+        assertEquals("6", parsed.grindSetting)
+    }
 }
-
-
-
