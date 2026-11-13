@@ -3,7 +3,10 @@ package com.example
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.lens.CoffeeLensGeminiScanner
 import com.example.data.lens.CoffeeLensParser
+import com.example.data.lens.OcrLineBox
+import com.example.data.lens.OcrScanPage
 import com.example.data.lens.ParsedLensResult
 import com.example.data.local.CoffeeDatabase
 import com.example.data.local.entity.CoffeeEntity
@@ -969,7 +972,7 @@ class ExampleRobolectricTest {
         assertEquals("4.3", parsed.grindSetting)
         assertEquals("40", parsed.yieldMl)
         assertEquals("32", parsed.time)
-        assertEquals("Citrice, ananas", parsed.notes)
+        assertEquals("Citrus, pineapple", parsed.notes)
     }
 
     @Test
@@ -1232,14 +1235,14 @@ class ExampleRobolectricTest {
             Bombe
             Ethiopia
             Natural
-            Dose 18.5g Yield 42ml Time 28s Grind 2.2
+            Dose 18.5g Yield 38ml Time 28s Grind 2.2
             Water Temp: 93°C
         """.trimIndent()
 
         val parsed = CoffeeLensParser.parse(labelWithTemp)
         assertEquals("93°C", parsed.waterTemp)
         assertEquals("18.5", parsed.dose)
-        assertEquals("42", parsed.yieldMl)
+        assertEquals("38", parsed.yieldMl)
     }
 
     @Test
@@ -1529,5 +1532,226 @@ class ExampleRobolectricTest {
         assertEquals("40", parsed.yieldMl)
         assertEquals("23", parsed.time)
         assertEquals("6", parsed.grindSetting)
+    }
+
+    @Test
+    fun testRealTestBagTwoSideSpatialExtraction() {
+        // Real test bag (Front + Back with handwritten recipe overlapping EXPLORE, no printed roaster name — only "G" logo)
+        val frontPage = OcrScanPage(
+            text = """
+                ETHIOPIA
+                AROROESA
+                PAPAYA - PASSION FRUIT - GRAPEFRUIT
+                250 g
+                EXPLORE
+                18.2 / 6.8 / 40ml / 30 sec
+            """.trimIndent(),
+            lines = listOf(
+                OcrLineBox("ETHIOPIA", 40, 40, 260, 80, angle = 0f),
+                OcrLineBox("AROROESA", 40, 95, 300, 145, angle = 0f),
+                OcrLineBox("PAPAYA - PASSION FRUIT - GRAPEFRUIT", 40, 170, 520, 205, angle = 0f),
+                OcrLineBox("250 g", 40, 240, 140, 270, angle = 0f),
+                OcrLineBox("EXPLORE", 380, 240, 520, 275, angle = 0f),
+                OcrLineBox("18.2 / 6.8 / 40ml / 30 sec", 40, 310, 480, 355, angle = 0f)
+            )
+        )
+
+        val backPage = OcrScanPage(
+            text = """
+                REGION / REGIUNE
+                Sidama, Aroresa
+                PROCESSING / PROCESARE
+                Washed
+                ALTITUDE / ALTITUDINE
+                1800 - 2200 m
+                VARIETAL / VARIETATE
+                Heirloom
+                GROWER / CULTIVATOR
+                Smallholder Farmers
+                ROASTING PROFILE
+                Filter / Espresso (filled circle) / OMNI
+            """.trimIndent(),
+            lines = listOf(
+                // Two-column bilingual grid layout: headers on top row, values right beneath each column
+                OcrLineBox("REGION / REGIUNE", 40, 40, 280, 75, angle = 0f),
+                OcrLineBox("PROCESSING / PROCESARE", 340, 40, 620, 75, angle = 0f),
+                OcrLineBox("Sidama, Aroresa", 40, 90, 270, 125, angle = 0f),
+                OcrLineBox("Washed", 340, 90, 460, 125, angle = 0f),
+                OcrLineBox("ALTITUDE / ALTITUDINE", 40, 160, 300, 195, angle = 0f),
+                OcrLineBox("VARIETAL / VARIETATE", 340, 160, 600, 195, angle = 0f),
+                OcrLineBox("1800 - 2200 m", 40, 210, 260, 245, angle = 0f),
+                OcrLineBox("Heirloom", 340, 210, 480, 245, angle = 0f),
+                OcrLineBox("GROWER / CULTIVATOR", 40, 280, 300, 315, angle = 0f),
+                OcrLineBox("Smallholder Farmers", 40, 330, 310, 365, angle = 0f),
+                OcrLineBox("ROASTING PROFILE", 340, 280, 580, 315, angle = 0f),
+                OcrLineBox("Filter / Espresso (filled circle) / OMNI", 340, 330, 680, 365, angle = 0f)
+            )
+        )
+
+        val parsed = CoffeeLensParser.parsePages(
+            pages = listOf(frontPage, backPage),
+            knownRoasters = listOf("Guido", "Mabo", "Dropshoot")
+        )
+
+        // Task 6: Logo-only ("G" without printed name) must NOT be guessed — user picks from known roasters
+        assertEquals("", parsed.roaster)
+        assertEquals("Aroresa", parsed.name)
+        assertEquals("Ethiopia", parsed.originCountry)
+        assertTrue(parsed.originZone.contains("Sidama"))
+        assertEquals("1800–2200m", parsed.altitude)
+        assertEquals("Smallholder Farmers", parsed.farm)
+        assertEquals("Washed", parsed.process)
+        assertEquals("Heirloom", parsed.variety)
+        assertEquals("Papaya, Passion fruit, Grapefruit", parsed.notes)
+        assertEquals("Espresso", parsed.roast)
+        assertEquals("18.2", parsed.dose)
+        assertEquals("6.8", parsed.grindSetting)
+        assertEquals("40", parsed.yieldMl)
+        assertEquals("30", parsed.time)
+    }
+
+    @Test
+    fun testBugFixesProcessCommaOriginHeaderRoasterWordBoundaryAndRanges() {
+        // 1. Process must NOT be triggered by flavor words "honey", "natural", "dry"
+        val flavorTrapLabel = """
+            Origins Collection
+            La Palma
+            Notes: Natural honey, dry fig, white peach
+            ROASTING PROFILE
+            Filter / Espresso / OMNI
+        """.trimIndent()
+        val parsedTrap = CoffeeLensParser.parse(flavorTrapLabel, knownRoasters = listOf("Guido", "Collec"))
+        assertEquals("", parsedTrap.process) // NOT Honey/Natural/Dry!
+        assertEquals("", parsedTrap.originCountry) // "Origins Collection" did NOT match Origin header
+        assertEquals("", parsedTrap.roast) // Unmarked options remain blank
+
+        // 2. Comma normalization must NOT turn "18.2, 40" into "18.2.40"
+        val commaListNorm = CoffeeLensParser.normalizeMultilingualText("18.2, 40 and 18,4 / 37,5")
+        assertTrue(commaListNorm.contains("18.2, 40"))
+        assertTrue(commaListNorm.contains("18.4 / 37.5"))
+
+        // 3. "Huila, Pitalito, Colombia" finds Colombia in ANY position and preserves all region parts
+        val multiPartOrigin = CoffeeLensParser.parse("Origin: Huila, Pitalito, Colombia")
+        assertEquals("Colombia", multiPartOrigin.originCountry)
+        assertEquals("Huila, Pitalito", multiPartOrigin.originZone)
+        assertEquals("Colombia · Huila, Pitalito", multiPartOrigin.origin)
+
+        // 4. "Varietal / Varietate" bilingual header works without destructive normalization breaking it
+        val bilingualVariety = CoffeeLensParser.parse("Varietal / Varietate\nPink Bourbon")
+        assertEquals("Pink Bourbon", bilingualVariety.variety)
+
+        // 5. Roaster matching uses word boundaries (substring in "laguidonia" does not match "Guido")
+        val substringRoaster = CoffeeLensParser.parse("Laguidonia Estate\nGuatemala\n18 / 38 / 28 / 5")
+        assertEquals("", substringRoaster.roaster)
+
+        // 6. Strict range rejection (250g bag weight, 15g, 45ml, 55s, 35 grind must be rejected)
+        val outOfRange = CoffeeLensParser.parse("250g\nDose: 15g\nYield: 45ml\nTime: 55s\nGrind: 35")
+        assertEquals("", outOfRange.dose)
+        assertEquals("", outOfRange.yieldMl)
+        assertEquals("", outOfRange.time)
+        assertEquals("", outOfRange.grindSetting)
+    }
+
+    @Test
+    fun testSevenLanguageLabelDictionaryAndTranslations() {
+        // Romanian with accents & uppercase
+        val ro = CoffeeLensParser.parse(
+            "ORIGINE: ETIOPIA\nREGIUNE: GUJI\nPROCESARE: SPĂLATĂ\nALTITUDINE: 1950 m\nNOTE: CITRICE, PIERSICĂ"
+        )
+        assertEquals("Ethiopia", ro.originCountry)
+        assertEquals("Guji", ro.originZone)
+        assertEquals("Washed", ro.process)
+        assertEquals("1950m", ro.altitude)
+        assertEquals("Citrus, peach", ro.notes)
+
+        // Italian
+        val it = CoffeeLensParser.parse(
+            "Paese d'origine: Kenia\nRegione: Nyeri\nLavorazione: Lavato\nNote di degustazione: mirtilli, miele"
+        )
+        assertEquals("Kenya", it.originCountry)
+        assertEquals("Nyeri", it.originZone)
+        assertEquals("Washed", it.process)
+        assertEquals("Blueberry, honey", it.notes)
+
+        // German
+        val de = CoffeeLensParser.parse(
+            "Herkunft: Kolumbien\nAnbaugebiet: Cauca\nAufbereitung: Gewaschen\nGeschmack: Himbeere, Honig"
+        )
+        assertEquals("Colombia", de.originCountry)
+        assertEquals("Cauca", de.originZone)
+        assertEquals("Washed", de.process)
+        assertEquals("Raspberry, honey", de.notes)
+
+        // Portuguese
+        val pt = CoffeeLensParser.parse(
+            "Origem: Brasil\nRegião: Cerrado Mineiro\nProcessamento: Lavado\nNotas sensoriais: maracujá, caramelo"
+        )
+        assertEquals("Brazil", pt.originCountry)
+        assertEquals("Cerrado Mineiro", pt.originZone)
+        assertEquals("Washed", pt.process)
+        assertEquals("Passion fruit, caramel", pt.notes)
+    }
+
+    @Test
+    fun testGeminiVisionStrictJsonParsingAndRangeEnforcement() {
+        val validJson = """
+            {
+              "dose": "18,2",
+              "yieldMl": "40",
+              "time": "30",
+              "grindSetting": "6.8",
+              "roaster": "",
+              "name": "Aroresa",
+              "country": "Ethiopia",
+              "region": "Sidama",
+              "altitude": "1800 - 2200 m",
+              "producer": "Smallholder Farmers",
+              "process": "Spălată",
+              "variety": "Heirloom",
+              "notes": "Papaya, Fructul pasiunii, Grapefruit",
+              "roast": "Espresso"
+            }
+        """.trimIndent()
+        val parsed = CoffeeLensGeminiScanner.parseStrictJson(validJson)
+        assertEquals("", parsed.roaster)
+        assertEquals("Aroresa", parsed.name)
+        assertEquals("Ethiopia", parsed.originCountry)
+        assertEquals("Sidama", parsed.originZone)
+        assertEquals("1800–2200m", parsed.altitude)
+        assertEquals("Smallholder Farmers", parsed.farm)
+        assertEquals("Washed", parsed.process)
+        assertEquals("Heirloom", parsed.variety)
+        assertEquals("Papaya, passion fruit, Grapefruit", parsed.notes)
+        assertEquals("Espresso", parsed.roast)
+        assertEquals("18.2", parsed.dose)
+        assertEquals("40", parsed.yieldMl)
+        assertEquals("30", parsed.time)
+        assertEquals("6.8", parsed.grindSetting)
+
+        // Out-of-range values inside JSON (like 250g bag weight) must be rejected
+        val invalidRangeJson = """
+            {
+              "dose": "250",
+              "yieldMl": "45",
+              "time": "15",
+              "grindSetting": "35.0",
+              "roaster": "",
+              "name": "Chelbesa",
+              "country": "Ethiopia",
+              "region": "",
+              "altitude": "",
+              "producer": "",
+              "process": "",
+              "variety": "",
+              "notes": "",
+              "roast": ""
+            }
+        """.trimIndent()
+        val sanitized = CoffeeLensGeminiScanner.parseStrictJson(invalidRangeJson)
+        assertEquals("", sanitized.dose)
+        assertEquals("", sanitized.yieldMl)
+        assertEquals("", sanitized.time)
+        assertEquals("", sanitized.grindSetting)
+        assertEquals("", sanitized.roast)
     }
 }

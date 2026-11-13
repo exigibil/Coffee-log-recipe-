@@ -3,7 +3,10 @@ package com.example.data.lens
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.origin.CoffeeCountries
 import com.example.data.variety.CoffeeVarietyManager
+import com.example.util.CoffeeDataScanner
 import com.example.util.SearchUtils
+import kotlin.math.abs
+import kotlin.math.min
 
 data class ParsedLensResult(
     val rawText: String = "",
@@ -27,10 +30,39 @@ data class ParsedLensResult(
     val grinderType: String = "Original",
     val grinderUpgrade: String = "",
     val machine: String = "",
-    val roast: String = "Espresso"
-)
+    val roast: String = ""
+) {
+    fun hasAnyDetectedData(): Boolean {
+        return roaster.isNotBlank() ||
+            name.isNotBlank() ||
+            originCountry.isNotBlank() ||
+            originZone.isNotBlank() ||
+            farm.isNotBlank() ||
+            altitude.isNotBlank() ||
+            process.isNotBlank() ||
+            variety.isNotBlank() ||
+            notes.isNotBlank() ||
+            roast.isNotBlank() ||
+            dose.isNotBlank() ||
+            yieldMl.isNotBlank() ||
+            time.isNotBlank() ||
+            grindSetting.isNotBlank() ||
+            waterTemp.isNotBlank() ||
+            passportUrl.isNotBlank()
+    }
+}
 
 object CoffeeLensParser {
+
+    // Strict recipe ranges
+    const val MIN_DOSE = 17.0
+    const val MAX_DOSE = 20.0
+    const val MIN_YIELD = 35.0
+    const val MAX_YIELD = 40.0
+    const val MIN_TIME = 22.0
+    const val MAX_TIME = 40.0
+    const val MIN_GRIND = 0.1
+    const val MAX_GRIND = 30.0
 
     private data class ExtractedRecipe(
         val dose: String = "",
@@ -45,883 +77,107 @@ object CoffeeLensParser {
         "Kintsu", "Maison du caffee", "Meron", "Merom", "Unlabeled"
     )
 
-    // Compound & multi-word processes listed first so they are never truncated to single words
-    private val KNOWN_PROCESSES = listOf(
-        "Thermal Fermentation", "Extended Fermentation", "Thermal Shock", "Super Natural",
-        "Natural Anaerobic", "Anaerobic Natural", "Washed Anaerobic", "Anaerobic Washed",
-        "Double Fermentation", "Lactic Fermentation", "Koji Fermentation", "Cold Fermentation",
-        "Carbonic Maceration", "Honey Anaerobic", "Anaerobic Honey", "Heirloom Natural",
-        "Double Washed", "Triple Washed", "Fully Washed", "Pulped Natural", "Semi-Washed",
-        "Semi Washed", "Wet-Hulled", "Wet Hulled", "Giling Basah", "Swiss Water", "Sugar Cane",
-        "EA Decaf", "CO2 Decaf", "Monsooned", "White Honey", "Yellow Honey",
-        "Red Honey", "Black Honey", "Natural Maceration", "Decaf",
-        "Washed", "Natural", "Honey", "Anaerobic", "Dry", "Experimental"
-    )
-
-    // Comprehensive coffee flavor wheel sensory vocabulary (English & Romanian)
+    // Sensory flavor vocabulary across English + common multilingual roots for line detection
     private val SENSORY_FLAVOR_WORDS = listOf(
-        // Fruits
-        "papaya", "passion fruit", "passionfruit", "grapefruit", "pomelo", "mango", "pineapple", "ananas",
-        "blackberry", "blackberries", "blueberry", "blueberries", "afine", "raspberry", "raspberries", "zmeura",
-        "strawberry", "strawberries", "capsuni", "cherry", "cherries", "cirese", "sour cherry", "visine",
-        "peach", "peaches", "white peach", "piersica", "piersici", "apricot", "caisa", "caise", "nectarine", "plum", "prune",
-        "apple", "mar", "mere", "green apple", "red apple", "pear", "para", "pere",
-        "orange", "portocala", "portocale", "blood orange", "lemon", "lamaie", "lime", "citrus", "citrice",
-        "mandarin", "mandarine", "tangerine", "clementine", "bergamot", "bergamota",
-        "grape", "struguri", "red grape", "white grape", "melon", "pepene", "watermelon", "cantaloupe", "honeydew",
-        "blackcurrant", "redcurrant", "red currant", "currant", "coacaze", "fig", "smochine", "date", "dates", "curmale",
-        "pomegranate", "rodie", "grenadine", "kiwi", "banana", "guava", "lychee", "coconut", "cocos", "cranberry", "rhubarb",
+        "papaya", "passion fruit", "passionfruit", "maracuya", "maracuja", "fructul pasiunii", "frutto della passione",
+        "grapefruit", "grepfrut", "pomelo", "pompelmo", "pamplemousse", "toronja",
+        "mango", "pineapple", "ananas", "pina", "abacaxi",
+        "blackberry", "blackberries", "blueberry", "blueberries", "afine", "mirtilli", "mirtilo", "myrtille", "heidelbeere", "arandano",
+        "raspberry", "raspberries", "zmeura", "lampone", "frambuesa", "framboise", "himbeere", "framboesa",
+        "strawberry", "strawberries", "capsuni", "fragola", "fresa", "fraise", "erdbeere", "morango",
+        "cherry", "cherries", "cirese", "sour cherry", "visine", "ciliegia", "cereza", "cerise", "kirsche",
+        "peach", "peaches", "white peach", "piersica", "piersici", "pesca", "durazno", "melocoton", "peche", "pfirsich", "pessego",
+        "apricot", "caisa", "caise", "albicocca", "albaricoque", "abricot", "aprikose", "damasco",
+        "nectarine", "plum", "prune", "apple", "mar", "mere", "mela", "manzana", "pomme", "apfel", "maca",
+        "pear", "para", "pere", "pera", "poire", "birne",
+        "orange", "portocala", "portocale", "arancia", "naranja", "laranja", "blood orange",
+        "lemon", "lamaie", "limone", "limon", "citron", "zitrone", "lime",
+        "citrus", "citrice", "agrumi", "agrumes", "citricos", "zitrus",
+        "mandarin", "mandarine", "tangerine", "clementine", "bergamot", "bergamota", "bergamotto",
+        "grape", "struguri", "melon", "pepene", "watermelon", "cantaloupe", "honeydew",
+        "blackcurrant", "redcurrant", "currant", "coacaze", "fig", "smochine", "date", "dates", "curmale",
+        "pomegranate", "rodie", "melograno", "granada", "grenade", "granatapfel", "grenadine",
+        "kiwi", "banana", "guava", "lychee", "coconut", "cocos", "cranberry", "rhubarb",
         "red berry", "dark berry", "berry", "berries", "stone fruit", "tropical",
-        // Candies / Sweets / Confectionery
-        "candy", "candies", "caramel", "toffee", "brown sugar", "molasses", "melasa", "honey", "miere", "honeycomb",
-        "milk chocolate", "dark chocolate", "ciocolata", "chocolate", "cacao", "cacao nibs", "cocoa nibs", "cocoa",
-        "fudge", "praline", "marshmallow", "nougat", "nuga", "marzipan", "butterscotch",
-        "vanilla", "vanilie", "cotton candy", "panela", "syrup", "sirop", "maple syrup", "cane sugar",
-        // Plants / Florals / Herbs / Aromatics
-        "jasmine", "iasomie", "floral", "florale", "flori", "flowers", "white flowers", "blossom", "orange blossom",
-        "elderflower", "honeysuckle", "lavender", "levanțica", "rose", "trandafir", "chamomile", "musetel", "hibiscus", "violet", "violete",
-        "tea", "ceai", "black tea", "green tea", "earl grey", "tea-like", "mint", "menta", "peppermint", "eucalyptus",
-        "basil", "busuioc", "lemongrass", "rosemary", "rozmarin", "thyme", "cimbru", "aromatic", "herbal",
-        "pine", "cedar", "tobacco", "tutun", "hops", "coriander",
-        // Spices & Nuts
-        "cardamom", "cinnamon", "scortisoara", "clove", "cuisoare", "nutmeg", "nucsoara", "anise", "anason",
-        "star anise", "ginger", "ghimbir", "brown spice", "spice",
-        "almond", "migdale", "hazelnut", "toasted hazelnut", "alune", "walnut", "nuci",
-        "pecan", "cashew", "nutty", "pistachio", "fistic"
+        "candy", "candies", "caramel", "caramelo", "karamell", "toffee", "brown sugar", "molasses", "melasa",
+        "honey", "miere", "miele", "miel", "honig", "honeycomb",
+        "milk chocolate", "dark chocolate", "ciocolata", "cioccolato", "chocolat", "schokolade", "chocolate",
+        "cacao", "cocoa", "fudge", "praline", "marshmallow", "nougat", "nuga", "marzipan", "butterscotch",
+        "vanilla", "vanilie", "vainilla", "vaniglia", "vanille", "baunilha", "cotton candy", "panela", "syrup", "sirop", "cane sugar",
+        "jasmine", "iasomie", "gelsomino", "jazmin", "jasmin", "floral", "florale", "floreale", "flori", "flowers", "blossom",
+        "lavender", "levantica", "rose", "trandafir", "chamomile", "musetel", "hibiscus", "violet", "violete",
+        "tea", "ceai", "black tea", "green tea", "earl grey", "mint", "menta", "lemongrass", "rosemary", "thyme",
+        "tobacco", "tutun", "cardamom", "cinnamon", "scortisoara", "cannella", "canela", "zimt", "clove", "cuisoare", "nutmeg", "anise", "ginger", "ghimbir",
+        "almond", "migdale", "mandorla", "almendra", "amande", "mandel", "amendoa",
+        "hazelnut", "alune", "nocciola", "avellana", "noisette", "haselnuss", "avela",
+        "walnut", "nuci", "pecan", "cashew", "nutty", "pistachio", "fistic"
     )
 
+    private val NON_NAME_EXCLUSION_PHRASES = setOf(
+        "explore", "single origin", "specialty coffee", "filter roast", "espresso roast",
+        "whole bean", "boabe", "100% arabica", "arabica", "coffee roasters", "roasters",
+        "roastery", "coffee roastery", "net weight", "greutate neta", "cantitate neta",
+        "roasting profile", "profil prajire", "profil de prajire", "tasting notes",
+        "filter", "espresso", "omni", "medium roast", "light roast", "dark roast"
+    )
+
+    /**
+     * Normalizes ONLY unambiguous decimal commas/apostrophes inside a single number (never across spaces
+     * like `"18.2, 40"`), protects 4-digit altitude separators, and fixes common OCR unit typos.
+     * Does NOT mutate label headers (such as `"Varietal / Varietate"`) so header matching stays intact.
+     */
     fun normalizeMultilingualText(text: String): String {
         var result = text
-            // Protect altitude thousands separators (e.g. 1,800m / 1.800 masl -> 1800m) BEFORE decimal comma normalization
+            // Protect 4-digit altitude thousand separators (e.g. 1,700-1,850m or 1.800 m -> 1700-1850m)
             .replace(Regex("""(?i)\b([1-3])[.,](\d{3})(?=\s*(?:m\b|masl\b|meters\b|m\.a\.s\.l\.?\b|[-–—/]\s*[1-3]))"""), "$1$2")
-            .replace(Regex("""(?<=\d)\s*[,.']\s*(?=\d)"""), ".")
+            // Convert comma/apostrophe ONLY when tightly flanked by digits with NO whitespace (Bug 7b fix)
+            .replace(Regex("""(?<=\d)[,'](?=\d)"""), ".")
             .replace(Regex("""(?i)(?<=\d)\s*(?:soe|soc|seg|scc|so)\b"""), " sec")
             .replace(Regex("""(?i)(?<=\d)\s*(?:me|ne|nl|md)\b"""), " ml")
 
-        // Normalize 3-digit handwriting dose without dot (e.g. 182 / -> 18.2 /)
-        result = result.replace(Regex("""\b(1[4-9]\d|2[0-3]\d)\s*(?=[/|\\:–\-])""")) { match ->
+        // Normalize 3-digit handwriting dose missing a decimal point (e.g. "182 /" -> "18.2 /")
+        result = result.replace(Regex("""\b(1[7-9]\d|200)\s*(?=[/|\\:–\-])""")) { match ->
             val v = match.groupValues[1]
             "${v.substring(0, 2)}.${v.substring(2)}"
         }
-
-        // Multilingual translations for label parameters (Romanian, Spanish, French, German, Italian)
-        val translations = listOf(
-            Regex("""(?iU)\b(?:rețetă|reteta|retete|rutctie|receta|recette|rezept|ricetta)\b""") to "recipe",
-            Regex("""(?iU)\b(?:extracție|extractie|extracie|extracción|extraccion|extraktion|estrazione)\b""") to "extraction",
-            Regex("""(?iU)\b(?:măcinătură|macinatura|măcinare|macinare|molienda|mouture|mahlung|mahlgrad)\b""") to "grind",
-            Regex("""(?iU)\b(?:timp|secunde|durata|durată|tiempo|segundos|temps|secondes|zeit|sekunden|tempo|secondi)\b""") to "time",
-            Regex("""(?iU)\b(?:doză|doza|dosis|dosi)\b""") to "dose",
-            Regex("""(?iU)\b(?:cantitate|lichid|rezultat|rendimiento|rendement|ertrag)\b""") to "yield",
-            Regex("""(?iU)\b(?:temperatură|temperatura|température|temperatur)\b""") to "temperature",
-            Regex("""(?iU)\b(?:spălată|spalata|spălat|spalat|lavado|lavada|lavé|lave|lavée|gewaschen|lavato)\b""") to "Washed",
-            Regex("""(?iU)\b(?:naturală|naturala|naturale|naturel|naturelle|natürlich|naturlich)\b""") to "Natural",
-            Regex("""(?iU)\b(?:anaerobică|anaerobica|anaeróbico|anaerobico|anaérobie|anaerobie)\b""") to "Anaerobic",
-            Regex("""(?iU)\b(?:fermentație termică|fermentatie termica|fermentación térmica|fermentacion termica)\b""") to "Thermal Fermentation",
-            Regex("""(?iU)\b(?:șoc termic|soc termic)\b""") to "Thermal Shock",
-            Regex("""(?iU)\b(?:țară de origine|tara de origine|país de origen|pais de origen|pays d'origine|herkunftsland|ursprung|paese d'origine)\b""") to "country of origin",
-            Regex("""(?iU)\b(?:origine|origen|herkunft)\b""") to "origin",
-            Regex("""(?iU)\b(?:regiune|zonă|zona|región|region|région|gebiet|regione)\b""") to "region",
-            Regex("""(?iU)\b(?:producător|producator|cultivator|cultivatori|productor|cultivador|agricultores|producteur|cultivateur|erzeuger|produzent|kaffeebauer|produttore|coltivatore)\b""") to "producer",
-            Regex("""(?iU)\b(?:fermă|ferma|ferme|bauernhof|fattoria)\b""") to "farm",
-            Regex("""(?iU)\b(?:varietate|varietal|variedad|variété|variete|variétal|varietat|varietät|sorte|varietà|varieta)\b""") to "variety",
-            Regex("""(?iU)\b(?:altitudine|înălțime|inaltime|altitud|altura|hauteur|höhe|hohe|anbauhöhe|anbauhohe|altezza)\b""") to "altitude",
-            Regex("""(?iU)\b(?:tasting notes|arome|gust|sabores|perfil de sabor|saveurs|profil aromatique|geschmack|aromen|sapori|aromi)\b""") to "notes"
-        )
-
-        for ((pattern, replacement) in translations) {
-            result = result.replace(pattern, replacement)
-        }
-
         return result
     }
 
     /**
-     * Parses single OCR text into a ParsedLensResult.
+     * Spatial + multi-page entry point used by Photo Upload and Live CameraX OCR.
+     * Merges extracted fields across up to 2 sides without wiping layout information.
      */
-    fun parse(
-        text: String,
+    fun parsePages(
+        pages: List<OcrScanPage>,
         knownRoasters: List<String> = emptyList(),
         existingCoffees: List<CoffeeWithRecipes> = emptyList()
     ): ParsedLensResult {
-        if (text.isBlank()) return ParsedLensResult()
-
-        val normalizedText = normalizeMultilingualText(text)
-        val lines = normalizedText.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val fullText = normalizedText.replace("\n", " ")
-
-        // 1. Roaster detection
-        var detectedRoaster = ""
-        val allRoasterCandidates = (knownRoasters + KNOWN_ROASTERS).distinct().filter { it.isNotBlank() && it != "Unlabeled" }
-
-        // 1a. Explicit signature checks for known specialty roasters
-        val lowerFull = fullText.lowercase()
-        val morraRegex = Regex("""(?i)\bmorra(?:\s*origin[i8l1]?)?\b""")
-        if (morraRegex.containsMatchIn(fullText) ||
-            lowerFull.contains("cafeo.ro") ||
-            lowerFull.contains("cafeo direct") ||
-            lowerFull.contains("celebrating good taste")
-        ) {
-            detectedRoaster = "Morra Origini"
-        } else if (lowerFull.contains("maimu") || lowerFull.contains("mai mu")) {
-            detectedRoaster = "MaiMu"
-        } else if (lowerFull.contains("meron") || lowerFull.contains("merom")) {
-            detectedRoaster = allRoasterCandidates.find { it.equals("Meron", ignoreCase = true) } ?: "Meron"
-        } else if (lowerFull.contains("guido") ||
-            ((lowerFull.contains("recomandam folosirea in primele") || lowerFull.contains("recomandăm folosirea în primele")) &&
-             allRoasterCandidates.any { it.equals("Guido", ignoreCase = true) })
-        ) {
-            detectedRoaster = allRoasterCandidates.find { it.equals("Guido", ignoreCase = true) } ?: "Guido"
-        } else if (lowerFull.contains("first drop") || lowerFull.contains("dropshoot")) {
-            detectedRoaster = allRoasterCandidates.find { it.equals("Dropshoot", ignoreCase = true) } ?: "Dropshoot"
-        } else if (lowerFull.contains("mabo") || lowerFull.contains("bogdan georgescu")) {
-            detectedRoaster = allRoasterCandidates.find { it.equals("Mabo", ignoreCase = true) } ?: "Mabo"
+        val validPages = pages.filter { it.text.isNotBlank() || it.barcodeUrl.isNotBlank() }
+        if (validPages.isEmpty()) return ParsedLensResult()
+        if (validPages.size == 1) {
+            return parseSinglePageInternal(validPages[0], knownRoasters, existingCoffees)
         }
 
-        // 1b. Check all other roaster candidates (direct + accent-insensitive match)
-        if (detectedRoaster.isEmpty()) {
-            val normalizedFull = SearchUtils.normalize(fullText)
-            for (r in allRoasterCandidates.sortedByDescending { it.length }) {
-                if (fullText.contains(r, ignoreCase = true) ||
-                    (r.length >= 3 && Regex("""\b${Regex.escape(SearchUtils.normalize(r))}\b""").containsMatchIn(normalizedFull))
-                ) {
-                    detectedRoaster = r
-                    break
-                }
-            }
-        }
-
-        // 1c. Explicit roaster line prefix check (e.g. "Roaster: Mabo")
-        if (detectedRoaster.isEmpty()) {
-            val explicitRoaster = lines.firstOrNull { it.contains(Regex("""(?i)^roaster\s*[:=-]""")) }
-            if (explicitRoaster != null) {
-                detectedRoaster = explicitRoaster.replace(Regex("""(?i)^roaster\s*[:=-]\s*"""), "").trim()
-            } else {
-                val candidateLine = lines.firstOrNull { line ->
-                    val lower = line.lowercase()
-                    (lower.contains("roasters") || lower.contains("roastery") || lower.contains("roaster") ||
-                     lower.contains("coffee co") || lower.contains("specialty coffee")) &&
-                    !lower.contains("notes") && !lower.contains("dose") && !lower.contains("yield") &&
-                    !lower.contains("grind") && !lower.contains("time")
-                }
-                if (candidateLine != null) {
-                    val lower = candidateLine.lowercase().trim()
-                    val isGenericPhrase = lower == "coffee roasters" || lower == "roasters" || lower == "coffee roaster" ||
-                        lower == "specialty coffee roasters" || lower == "coffee roastery" || lower == "roastery"
-                    if (isGenericPhrase) {
-                        val idx = lines.indexOf(candidateLine)
-                        if (idx > 0) {
-                            val prevLine = lines[idx - 1].trim()
-                            val prevLower = prevLine.lowercase()
-                            if (prevLine.length in 2..30 &&
-                                !prevLower.contains("coffee") && !prevLower.contains("origin") &&
-                                !prevLower.contains("notes") && !prevLower.contains("filter") && !prevLower.contains("espresso")
-                            ) {
-                                detectedRoaster = prevLine
-                            }
-                        }
-                    } else {
-                        detectedRoaster = candidateLine.trim()
-                    }
-                }
-            }
-        }
-
-        if (detectedRoaster.equals("coffee roasters", ignoreCase = true) ||
-            detectedRoaster.equals("roasters", ignoreCase = true) ||
-            detectedRoaster.equals("roastery", ignoreCase = true)) {
-            detectedRoaster = ""
-        }
-
-        // 2. Process detection (Check headers and compound processes first to avoid truncating "Double Washed" or "Natural Anaerobic")
-        var detectedProcess = ""
-
-        // 2a. Check explicit process header line first (e.g. "Procesare: Natural", "Process: Double Washed")
-        for (i in lines.indices) {
-            val l = lines[i].lowercase()
-            val isProcessHeader = l == "processing" || l == "process" || l == "procesare" ||
-                l.contains("process / procesare") || l.contains("processing / procesare") ||
-                l.startsWith("processing:") || l.startsWith("process:") || l.startsWith("procesare:")
-
-            if (isProcessHeader) {
-                val hasOtherHeaders = l.contains("region") || l.contains("regiune") || l.contains("variet") || l.contains("altitud")
-                val afterColon = if (!hasOtherHeaders) {
-                    lines[i].replace(Regex("""(?i)^(?:process(?:ing)?|procesare)(?:\s*/\s*procesare)?\s*[:=-]\s*"""), "").trim()
-                } else ""
-
-                val candidateVal = if (afterColon.isNotBlank() &&
-                    !afterColon.equals("processing", ignoreCase = true) &&
-                    !afterColon.equals("process", ignoreCase = true) &&
-                    !afterColon.equals("procesare", ignoreCase = true)
-                ) {
-                    afterColon
-                } else if (i + 1 < lines.size) {
-                    lines[i + 1].trim()
-                } else ""
-
-                if (candidateVal.isNotBlank()) {
-                    // Match against known processes prioritizing multi-word
-                    val matchedProcess = KNOWN_PROCESSES.firstOrNull { candidateVal.contains(it, ignoreCase = true) }
-                    if (matchedProcess != null) {
-                        detectedProcess = matchedProcess
-                        break
-                    }
-                }
-            }
-        }
-
-        // 2b. If not detected via header, search text for known processes (longest compound first)
-        if (detectedProcess.isEmpty()) {
-            for (p in KNOWN_PROCESSES) {
-                val pattern = Regex("""(?i)\b${Regex.escape(p)}\b""")
-                if (pattern.containsMatchIn(fullText)) {
-                    detectedProcess = p
-                    break
-                }
-            }
-        }
-
-        // 3. Variety detection
-        val extractedVarieties = CoffeeVarietyManager.scanAndExtractVarieties(fullText)
-        val filteredVarieties = extractedVarieties.filter { v ->
-            if (v.equals("Colombia", ignoreCase = true)) {
-                fullText.contains(Regex("""(?i)\b(?:variety|variet\w*)\s*[:=-]?\s*colombia\b"""))
-            } else true
-        }
-        var detectedVariety = if (filteredVarieties.isNotEmpty()) {
-            filteredVarieties.joinToString(", ")
-        } else {
-            ""
-        }
-        if (detectedVariety.isEmpty()) {
-            for (i in lines.indices) {
-                val l = lines[i].lowercase()
-                val isVarietyHeader = l == "varietal" || l == "variety" || l == "varietate" ||
-                    l.contains("varietal / varietate") || l.contains("variety / varietate") ||
-                    l.startsWith("varietal:") || l.startsWith("variety:") || l.startsWith("varietate:")
-
-                if (isVarietyHeader) {
-                    val afterColon = lines[i].replace(Regex("""(?i)^(?:variet(?:y|al)|varietate)(?:\s*/\s*varietate)?\s*[:=-]\s*"""), "").trim()
-                    if (afterColon.isNotBlank() && !afterColon.equals("varietal", ignoreCase = true) && !afterColon.equals("variety", ignoreCase = true)) {
-                        detectedVariety = afterColon
-                        break
-                    } else if (i + 1 < lines.size) {
-                        detectedVariety = lines[i + 1].trim()
-                        break
-                    }
-                }
-            }
-        }
-
-        // 4. Origin Country & Region detection (Integrated with CoffeeCountries database)
-        var detectedCountry = ""
-        var detectedRegion = ""
-
-        // 4a. Check explicit Origin header lines: "Origine: Sidamo, Ethiopia", "Origin: Ethiopia, Sidamo"
-        val originHeaderRegex = Regex("""(?i)^(?:origine|origin|tara de origine|country of origin)(?:\s*/\s*(?:origine|origin))?\s*[:=-]?\s*(.*)""")
-        for (i in lines.indices) {
-            val line = lines[i].trim()
-            val match = originHeaderRegex.find(line)
-            if (match != null) {
-                var value = match.groupValues[1].trim()
-                if (value.isBlank() && i + 1 < lines.size) {
-                    val nextLine = lines[i + 1].trim()
-                    if (!nextLine.contains(":") && !nextLine.lowercase().startsWith("altitudine")) {
-                        value = nextLine
-                    }
-                }
-
-                if (value.isNotBlank()) {
-                    // Check if value has comma, dash, or bullet: e.g. "Sidamo, Ethiopia" or "Ethiopia, Sidamo"
-                    val parts = value.split(Regex("""[,·\-]""")).map { it.trim() }.filter { it.isNotEmpty() }
-                    if (parts.size >= 2) {
-                        val c0 = CoffeeCountries.findCountry(parts[0])
-                        val c1 = CoffeeCountries.findCountry(parts[1])
-                        if (c1 != null) {
-                            detectedCountry = c1.canonicalName
-                            detectedRegion = parts[0]
-                            break
-                        } else if (c0 != null) {
-                            detectedCountry = c0.canonicalName
-                            detectedRegion = parts[1]
-                            break
-                        }
-                    } else if (parts.size == 1) {
-                        val c = CoffeeCountries.findCountry(parts[0])
-                        if (c != null) {
-                            detectedCountry = c.canonicalName
-                        } else {
-                            detectedRegion = parts[0]
-                        }
-                    }
-                }
-            }
-        }
-
-        fun isTableHeaderKeyword(s: String): Boolean {
-            val l = s.lowercase().trim()
-            return l.startsWith("processing") || l.startsWith("procesare") || l.startsWith("process") ||
-                l.startsWith("varietal") || l.startsWith("varietate") || l.startsWith("variety") ||
-                l.startsWith("altitud") || l.startsWith("altitude") || l.startsWith("grower") ||
-                l.startsWith("cultivator") || l.startsWith("producer") || l.startsWith("producator") ||
-                l.startsWith("farm") || l.startsWith("ferma") || l.startsWith("roast") || l.startsWith("profil") ||
-                l.contains(Regex("""\b(?:processing|procesare|process)\b"""))
-        }
-
-        // 4b. Explicit Region header line: "Region: Sidamo", "Regiune: West Valley", "Zone / Zona: Guji"
-        if (detectedRegion.isBlank() || isTableHeaderKeyword(detectedRegion)) {
-            val regionHeaderPrefixRegex = Regex("""(?i)^(?:region|zone|county|regiune|zona)(?:\s*/\s*(?:regiune|region|zona|county))?\s*[:=-]?\s*(.*)""")
-            for (i in lines.indices) {
-                val line = lines[i].trim()
-                val match = regionHeaderPrefixRegex.find(line)
-                if (match != null) {
-                    var value = match.groupValues[1].trim()
-                    // Strip any trailing table column headers that were scanned on the same line
-                    // e.g. "PROCESSING / PROCESARE" or "VARIETAL / VARIETATE"
-                    value = value.replace(Regex("""(?i)\b(?:processing|procesare|process|variet\w*|altitud\w*|grower|cultivator|roast\w*|profil\w*).*"""), "").trim().trim('/', '-', ':', '·').trim()
-
-                    if (value.isBlank() && i + 1 < lines.size) {
-                        val nextLine = lines[i + 1].trim()
-                        if (!nextLine.contains(":") && !nextLine.lowercase().startsWith("altitud")) {
-                            // On multi-column tables, next line might be: "Sidama, Aroresa Washed" or "Sidama, Aroresa"
-                            val candidate = nextLine.replace(Regex("""(?i)\b(?:washed|natural|honey|anaerobic|double washed|fully washed|thermal|milenio|geisha|bourbon|heirloom|\d{3,}\s*m\b).*"""), "").trim().trim(',', '-', '/', '·').trim()
-                            if (candidate.isNotBlank() && !isTableHeaderKeyword(candidate)) {
-                                value = candidate
-                            } else if (!isTableHeaderKeyword(nextLine)) {
-                                value = nextLine
-                            }
-                        }
-                    }
-                    if (value.isNotBlank() && !isTableHeaderKeyword(value)) {
-                        detectedRegion = com.example.util.CoffeeDataScanner.cleanZoneWord(value)
-                        break
-                    }
-                }
-            }
-        }
-
-        // 4c. Match country first if still not detected to provide proper scope for regions
-        if (detectedCountry.isBlank()) {
-            val matchedC = CoffeeCountries.matchCountryInText(fullText)
-            if (matchedC != null) {
-                detectedCountry = matchedC.first.canonicalName
-            }
-        }
-
-        // 4d. Match famous regions against our CoffeeCountries database with country scope
-        if (detectedRegion.isBlank() || isTableHeaderKeyword(detectedRegion)) {
-            val matchedReg = CoffeeCountries.matchRegionInText(fullText, detectedCountry.ifBlank { null })
-            if (matchedReg != null) {
-                detectedRegion = com.example.util.CoffeeDataScanner.cleanZoneWord(matchedReg.first)
-                if (detectedCountry.isBlank()) {
-                    val matchedC = CoffeeCountries.matchCountryInText(fullText)
-                    if (matchedC != null) {
-                        detectedCountry = matchedC.first.canonicalName
-                    } else {
-                        // Autocomplete country uniquely owning the matched famous region
-                        val regionCountry = CoffeeCountries.COUNTRIES.firstOrNull { country ->
-                            country.famousRegions.any { it.equals(matchedReg.first, ignoreCase = true) }
-                        }
-                        if (regionCountry != null) {
-                            detectedCountry = regionCountry.canonicalName
-                        }
-                    }
-                }
-            }
-        }
-
-        // Ensure Zone keyword is stripped from any detected region and reject invalid table headers
-        detectedRegion = com.example.util.CoffeeDataScanner.cleanZoneWord(detectedRegion)
-        if (isTableHeaderKeyword(detectedRegion)) {
-            detectedRegion = ""
-        }
-
-        // 4e. Farm / Estate / Producer / Grower detection
-        var detectedFarm = ""
-        val farmHeaders = listOf("farm", "estate", "fazenda", "hacienda", "producer", "producator", "finca", "grower", "cultivator", "ferma", "ferme", "bauernhof")
-
-        for (i in lines.indices) {
-            val line = lines[i].trim()
-            val lower = line.lowercase()
-
-            val prefixMatch = Regex("""(?i)^(?:grower|cultivator|farm|estate|producer|producator|finca|fazenda|hacienda|ferma|ferme|bauernhof)(?:\s*/\s*(?:cultivator|grower|estate|producer|producator|ferma|farm))?\s*[:=-]?\s+(.+)""").find(line)
-            if (prefixMatch != null) {
-                val value = prefixMatch.groupValues[1].trim()
-                if (value.isNotBlank() && !farmHeaders.any { it.equals(value, ignoreCase = true) }) {
-                    detectedFarm = value
-                    break
-                }
-            }
-
-            val cleanedHeader = line.replace(Regex("""[:=-]"""), "").trim().lowercase()
-            val matchesFarmHeader = farmHeaders.any { cleanedHeader == it } ||
-                cleanedHeader == "grower / cultivator" || cleanedHeader == "cultivator / grower" ||
-                cleanedHeader == "farm / estate" || cleanedHeader == "farm / producer" ||
-                cleanedHeader == "producer / farm" || cleanedHeader == "ferma / producator" ||
-                cleanedHeader == "farm / ferma"
-
-            if (matchesFarmHeader) {
-                if (i + 1 < lines.size) {
-                    val nextLine = lines[i + 1].trim()
-                    val nextLower = nextLine.lowercase()
-                    if (nextLine.isNotBlank() &&
-                        !farmHeaders.contains(nextLower) &&
-                        !nextLower.contains("variet") &&
-                        !nextLower.contains("region") &&
-                        !nextLower.contains("regiune") &&
-                        !nextLower.contains("processing") &&
-                        !nextLower.contains("procesare") &&
-                        !nextLower.contains("altitude") &&
-                        !nextLower.contains("altitudine") &&
-                        !nextLower.contains("roast") &&
-                        !nextLower.contains("profil")
-                    ) {
-                        detectedFarm = nextLine
-                        break
-                    }
-                }
-            }
-
-            val isLatinFarmOrEstate = lower.startsWith("finca ") || lower.startsWith("hacienda ") ||
-                lower.startsWith("fazenda ") || lower.startsWith("sitio ") || lower.startsWith("sítio ") ||
-                lower.startsWith("las ") || lower.startsWith("los ") || lower.startsWith("el ") ||
-                lower.startsWith("la ") || lower.startsWith("san ") || lower.startsWith("santa ") ||
-                lower.startsWith("monte ") || lower.startsWith("villa ") || lower.startsWith("rancho ") ||
-                lower.startsWith("smallholder ") || lower.contains("cooperative") || lower.contains("co-operative") ||
-                lower.contains("washing station") || (lower.contains(" estate") && !lower.contains("real estate"))
-
-            if (isLatinFarmOrEstate &&
-                !lower.contains("roaster") && !lower.contains("roastery") &&
-                !lower.contains("notes") && !lower.contains("dose") && !lower.contains("yield") &&
-                !lower.contains("grind") && !lower.contains("time")
-            ) {
-                detectedFarm = line.replace(Regex("""(?i)^(?:farm|estate|producer|grower|cultivator)\s*[:=-]?\s*"""), "").trim()
-                break
-            }
-        }
-
-        if (farmHeaders.any { detectedFarm.equals(it, ignoreCase = true) } ||
-            detectedFarm.equals("grower / cultivator", ignoreCase = true) ||
-            detectedFarm.equals("cultivator", ignoreCase = true)) {
-            detectedFarm = ""
-        }
-
-        val detectedOrigin = if (detectedCountry.isNotBlank() && detectedRegion.isNotBlank()) {
-            "$detectedCountry · $detectedRegion"
-        } else if (detectedCountry.isNotBlank() && detectedFarm.isNotBlank()) {
-            "$detectedCountry · $detectedFarm"
-        } else detectedCountry.ifBlank { detectedRegion.ifBlank { detectedFarm } }
-
-        // 5. Grinder Upgrade detection
-        var grinderType = "Original"
-        var grinderUpgrade = ""
-        if (fullText.contains("upgrade", ignoreCase = true) || fullText.contains("ssp", ignoreCase = true) ||
-            fullText.contains("with sita", ignoreCase = true) || fullText.contains("burrs", ignoreCase = true)
-        ) {
-            grinderType = "Upgrade"
-            if (fullText.contains("ssp", ignoreCase = true)) {
-                grinderUpgrade = "SSP Burrs"
-            } else if (fullText.contains("sita", ignoreCase = true)) {
-                grinderUpgrade = "With sita"
-            } else {
-                grinderUpgrade = "Upgraded"
-            }
-        }
-
-        // 6. Recipe numerical extraction
-        var detectedDose = ""
-        var detectedYield = ""
-        var detectedTime = ""
-        var detectedGrind = ""
-
-        // 6a. Try handwritten or slash-delimited 4-tuple recipe first
-        val hwRecipe = extractHandwrittenOrSlashRecipe(fullText)
-        if (hwRecipe != null) {
-            detectedDose = hwRecipe.dose
-            detectedGrind = hwRecipe.grind
-            detectedYield = hwRecipe.yield
-            detectedTime = hwRecipe.time
-        }
-
-        // 6b. Explicit labeled recipe patterns if not fully detected
-        val dosePattern = Regex("""(?i)(?:dose|doza|doză|in)\s*[:=]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:g\b|grams?)""")
-        val yieldPattern = Regex("""(?i)(?:yield|out|lichid|cantitate)\s*[:=]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:ml\b)""")
-        val timePattern = Regex("""(?i)(?:time|timp|durata|durată)\s*[:=]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:s\b|sec\b|seconds?|secunde)""")
-        val grindPattern = Regex("""(?i)(?:grind(?:ing)?(?:\s+setting)?|măcinătură|macinatura|setting|click)\s*[:=]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:grind|setting|click|clicks)""")
-
-        fun extractMatchingNumber(pattern: Regex, minVal: Double, maxVal: Double): String {
-            for (match in pattern.findAll(fullText)) {
-                val numStr = match.groups[1]?.value ?: match.groups[2]?.value
-                if (numStr != null) {
-                    val v = numStr.toDoubleOrNull()
-                    if (v != null && v in minVal..maxVal) {
-                        return numStr
-                    }
-                }
-            }
-            return ""
-        }
-
-        // Exact user specified ranges:
-        // 17 - 20 are grams (dose)
-        // 35 - 40 are ml (yield)
-        // 22 - 40 are seconds (time)
-        // 0.1 - 30.0 are grind size
-        if (detectedDose.isEmpty()) detectedDose = extractMatchingNumber(dosePattern, 16.5, 21.0)
-        if (detectedYield.isEmpty()) detectedYield = extractMatchingNumber(yieldPattern, 34.0, 42.0)
-        if (detectedTime.isEmpty()) detectedTime = extractMatchingNumber(timePattern, 22.0, 40.0)
-        if (detectedGrind.isEmpty()) detectedGrind = extractMatchingNumber(grindPattern, 0.1, 30.0)
-
-        // 6c. Fallback candidate numbers if still missing
-        if (hwRecipe == null) {
-            // Strip roast dates, net weights, altitudes, barcodes before looking for orphan numbers
-            val textWithoutNoise = fullText
-                .replace(Regex("""\b\d{2}\.\d{2}\.\d{4}\b"""), " ") // dates
-                .replace(Regex("""\b\d{3,4}\s*m\b"""), " ") // altitudes
-                .replace(Regex("""\b(?:250|500|1000)\s*g\b"""), " ") // package size
-                .replace(Regex("""\b\d{6,}\b"""), " ") // barcodes
-
-            val numberRegex = Regex("""(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)(?![\d.])""")
-            val foundNumbers = numberRegex.findAll(textWithoutNoise).mapNotNull {
-                it.value.toDoubleOrNull()
-            }.toList()
-
-            val usedValues = mutableSetOf<Double>()
-            if (detectedDose.isNotEmpty()) detectedDose.toDoubleOrNull()?.let { usedValues.add(it) }
-            if (detectedYield.isNotEmpty()) detectedYield.toDoubleOrNull()?.let { usedValues.add(it) }
-            if (detectedTime.isNotEmpty()) detectedTime.toDoubleOrNull()?.let { usedValues.add(it) }
-            if (detectedGrind.isNotEmpty()) detectedGrind.toDoubleOrNull()?.let { usedValues.add(it) }
-
-            fun formatNum(d: Double): String = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
-
-            // 1. Dose candidate: 17 - 20 grams
-            if (detectedDose.isEmpty()) {
-                val candidate = foundNumbers.firstOrNull { it in 16.5..20.9 && !usedValues.contains(it) }
-                if (candidate != null) {
-                    detectedDose = formatNum(candidate)
-                    usedValues.add(candidate)
-                }
-            }
-
-            // 2. Yield candidate: 35 - 40 ml (evaluated before time so 35..40 goes to yield)
-            if (detectedYield.isEmpty()) {
-                val candidate = foundNumbers.firstOrNull { it in 34.0..41.0 && !usedValues.contains(it) }
-                if (candidate != null) {
-                    detectedYield = formatNum(candidate)
-                    usedValues.add(candidate)
-                }
-            }
-
-            // 3. Time candidate: 22 - 40 seconds
-            if (detectedTime.isEmpty()) {
-                val candidate = foundNumbers.firstOrNull { it in 22.0..40.0 && !usedValues.contains(it) }
-                if (candidate != null) {
-                    detectedTime = formatNum(candidate)
-                    usedValues.add(candidate)
-                }
-            }
-
-            // 4. Grind candidate: 0.1 - 30.0 grind size
-            if (detectedGrind.isEmpty()) {
-                val candidate = foundNumbers.firstOrNull { it in 0.1..30.0 && !usedValues.contains(it) }
-                if (candidate != null) {
-                    detectedGrind = formatNum(candidate)
-                    usedValues.add(candidate)
-                }
-            }
-        }
-
-        // 6d. Water temperature detection (e.g. 93°C, 92°C, 94C, temp: 93°C)
-        var detectedWaterTemp = ""
-        val tempRegex = Regex("""(?i)(?:water\s*temp(?:erature)?|temperatura|temp)\s*[:=]?\s*(\d{2}(?:\.\d)?)\s*(?:°\s*C|°|C\b)?""")
-        val tempMatch = tempRegex.find(fullText)
-        if (tempMatch != null) {
-            val v = tempMatch.groupValues[1].toDoubleOrNull()
-            if (v != null && v in 80.0..100.0) {
-                detectedWaterTemp = "${tempMatch.groupValues[1]}°C"
-            }
-        }
-        if (detectedWaterTemp.isEmpty()) {
-            val standaloneTemp = Regex("""(?<![\d.])(8[5-9]|9[0-9]|100)\s*(?:°\s*C|°C|°)\b""").find(fullText)
-            if (standaloneTemp != null) {
-                val num = standaloneTemp.groupValues[1]
-                detectedWaterTemp = "$num°C"
-            }
-        }
-
-        // 6e. Passport / roaster website link
-        var detectedPassportUrl = ""
-        val urlRegex = Regex("""(?i)\b(https?://[^\s]+|(?:www\.)?[a-zA-Z0-9-]+\.(?:ro|com|coffee|org)/[^\s]*)""")
-        val urlMatch = urlRegex.find(fullText)
-        if (urlMatch != null) {
-            val raw = urlMatch.groupValues[1]
-            detectedPassportUrl = if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) raw else "https://$raw"
-        }
-
-        // 7. Tasting notes extraction (Covering English and Romanian)
-        var detectedNotes = ""
-
-        // Check A: Bullet-separated flavor line (e.g. "PAPAYA • PASSION FRUIT • GRAPEFRUIT")
-        val bulletNotesLine = lines.firstOrNull { line ->
-            val lower = line.lowercase()
-            val hasBullet = line.contains("•") || line.contains("·") || line.contains(" - ") ||
-                line.contains(" | ") || line.contains(" / ") || line.contains("●")
-            val containsSensoryWord = SENSORY_FLAVOR_WORDS.any { lower.contains(it) }
-            val isNotTechnical = !lower.contains("dose") && !lower.contains("yield") &&
-                !lower.contains("grind") && !lower.contains("time") && !lower.contains("roast") &&
-                !lower.contains("recomandam") && !lower.contains("valabilitate") &&
-                !lower.contains("altitude") && !lower.contains("varietal")
-
-            hasBullet && containsSensoryWord && isNotTechnical
-        }
-
-        if (bulletNotesLine != null) {
-            detectedNotes = bulletNotesLine.trim()
-        } else {
-            // Check B: Explicit "notes:" / "note:" prefix line (e.g. "Note: citrice și ananas")
-            val notesPrefixLine = lines.firstOrNull {
-                it.contains(Regex("""(?i)^(?:tasting\s+notes?|notes?|note|tastes?|arome?|gust)\s*[:=-]"""))
-            }
-            if (notesPrefixLine != null) {
-                val extracted = notesPrefixLine.replace(Regex("""(?i)^(?:tasting\s+notes?|notes?|note|tastes?|arome?|gust)\s*[:=-]\s*"""), "").trim()
-                // Replace Romanian "și" with comma for standard formatting
-                detectedNotes = extracted
-                    .replace(Regex("""\s+și\s+""", RegexOption.IGNORE_CASE), ", ")
-                    .replace(Regex("""\s+and\s+""", RegexOption.IGNORE_CASE), ", ")
-                    .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
-            } else {
-                // Check C: Any line containing multiple sensory flavor words
-                val multiSensoryLine = lines.firstOrNull { line ->
-                    val lower = line.lowercase()
-                    val matchCount = SENSORY_FLAVOR_WORDS.count { lower.contains(it) }
-                    matchCount >= 2 && !lower.contains("recomandam") && !lower.contains("valabilitate")
-                }
-                if (multiSensoryLine != null) {
-                    detectedNotes = multiSensoryLine
-                        .replace(Regex("""[•·●|]"""), ",")
-                        .split(",")
-                        .map { it.trim().trim('-', '/').trim() }
-                        .filter { it.isNotBlank() }
-                        .joinToString(", ")
-                }
-            }
-        }
-
-        // 8. Coffee name extraction
-        var detectedName = ""
-        val candidateNameLines = lines.filter { line ->
-            val cleaned = line.trim()
-            val l = cleaned.lowercase()
-
-            // Disallow recipe slash lines like "sidamo 18.2/4.3/40ml/" or numbers with slashes
-            val isRecipeSlashLine = cleaned.contains(Regex("""\d+(?:\.\d+)?\s*/""")) ||
-                cleaned.contains(Regex("""/\s*\d+""")) ||
-                cleaned.contains(Regex("""\d+\s*(?:sec|seconds|s\b|g\b|ml\b)"""))
-
-            // Disallow packaging details, technical info, dates, and weights
-            val isTechnicalOrPackaging = l.contains("1000g") || l.contains("250g") || l.contains("500g") ||
-                l.contains("1000 g") || l.contains("250 g") || l.contains("500 g") ||
-                l.contains("1000ge") || l.contains("cantitate") || l.contains("netă") || l.contains("neta") ||
-                l.contains("cafeo") || l.contains("dorobantilor") || l.contains("timisoara") ||
-                l.contains("telefon") || l.contains("prajita") || l.contains("prăjită") ||
-                l.contains("ambalat") || l.contains("distribuita") || l.contains("distribuită") ||
-                l.contains("termen") || l.contains("valabilitate") || l.contains("data") ||
-                cleaned.matches(Regex(""".*\d{2}\.\d{2}\.\d{4}.*""")) || // roast dates like 18.09.2026
-                cleaned.matches(Regex(""".*\d{3,}\s*m\b.*""")) || // altitude like 1700 m
-                cleaned.matches(Regex(""".*\d{6,}.*""")) // barcode like 427614 000013
-
-            cleaned.length in 3..55 &&
-            !isRecipeSlashLine &&
-            !isTechnicalOrPackaging &&
-            !l.startsWith("origine") && !l.startsWith("origin") &&
-            !l.contains("origine:") && !l.contains("origin:") &&
-            (detectedRoaster.isEmpty() || !cleaned.equals(detectedRoaster, ignoreCase = true)) &&
-            !allRoasterCandidates.any { cleaned.contains(it, ignoreCase = true) } &&
-            !l.contains("maimu") && !l.contains("mai mu") &&
-            !isTableHeaderKeyword(cleaned) &&
-            !l.contains("roasters") && !l.contains("roastery") &&
-            !l.contains("roasting profile") && !l.contains("profil prajire") && !l.contains("tip de prajire") && !l.contains("tip de prăjire") &&
-            !l.equals("omni") && !l.equals("espresso") && !l.equals("filter") && !l.contains("medium roast") &&
-            !l.contains("region") && !l.contains("regiune") && !l.contains("processing") && !l.contains("procesare") &&
-            !l.contains("varietal") && !l.contains("varietate") && !l.contains("altitude") && !l.contains("altitudine") &&
-            !l.contains("thermal fermentation") && !l.contains("extended fermentation") &&
-            !l.contains("thermal shock") && !l.contains("double fermentation") &&
-            !l.contains("finca") && !l.contains("farm") && !l.contains("grower") && !l.contains("cultivator") &&
-            !l.contains("note") && !l.contains("notes") && !l.contains("tasting") && !l.contains("arome") && !l.contains("gust") &&
-            !l.contains("grinder") &&
-            !l.contains("dose") && !l.contains("yield") &&
-            !l.contains("grind") && !l.contains("time") &&
-            !l.contains("recomandam") &&
-            !l.equals(detectedCountry, ignoreCase = true) &&
-            CoffeeCountries.findCountry(cleaned) == null &&
-            !l.equals(detectedRegion, ignoreCase = true) &&
-            !l.equals(detectedFarm, ignoreCase = true) &&
-            !l.equals(detectedNotes, ignoreCase = true) &&
-            !(detectedNotes.isNotBlank() && l.contains(detectedNotes.lowercase()))
-        }
-
-        if (candidateNameLines.isNotEmpty()) {
-            val first = candidateNameLines[0]
-            val firstWords = first.split(" ")
-            if (candidateNameLines.size > 1 &&
-                firstWords.size <= 2 &&
-                !first.lowercase().contains("bourbon") &&
-                !first.lowercase().contains("geisha") &&
-                !first.lowercase().contains("gesha") &&
-                !first.lowercase().contains("caturra") &&
-                !first.lowercase().contains("catuai") &&
-                candidateNameLines[1].split(" ").size <= 2 &&
-                !candidateNameLines[1].lowercase().contains("thermal") &&
-                !candidateNameLines[1].lowercase().contains("fermentation") &&
-                (candidateNameLines[1].lowercase().contains("bourbon") ||
-                 candidateNameLines[1].lowercase().contains("geisha") ||
-                 candidateNameLines[1].lowercase().contains("gesha") ||
-                 candidateNameLines[1].lowercase().contains("caturra") ||
-                 candidateNameLines[1].lowercase().contains("catuai"))
-            ) {
-                detectedName = "$first ${candidateNameLines[1]}"
-            } else {
-                detectedName = first
-            }
-        }
-
-        // If coffee doesn't have a distinct marketing name, fallback to Region or Country from scanned text
-        if (detectedName.isBlank() || detectedName.equals(detectedCountry, ignoreCase = true)) {
-            detectedName = detectedRegion.ifBlank { detectedCountry }
-        }
-
-        val detectedAltitude = com.example.util.CoffeeDataScanner.extractAltitude(fullText).first
-
-        // 9. Autocomplete & Canonical Matching against user's existing coffee library (when OCR detected a match)
-        var finalRoaster = detectedRoaster
-        var finalName = detectedName
-        var finalCountry = detectedCountry
-        var finalRegion = detectedRegion
-        var finalFarm = detectedFarm
-        var finalAltitude = detectedAltitude
-        var finalProcess = detectedProcess
-        var finalVariety = if (detectedVariety.isNotBlank()) {
-            CoffeeVarietyManager.standardizeVariety(detectedVariety, null).ifBlank { detectedVariety }
-        } else ""
-        var finalNotes = detectedNotes
-
-        if (existingCoffees.isNotEmpty()) {
-            val normFull = SearchUtils.normalize(fullText)
-            val normRoaster = SearchUtils.normalize(finalRoaster)
-            val normName = SearchUtils.normalize(finalName)
-
-            val matchedExisting = existingCoffees.firstOrNull { cwr ->
-                val c = cwr.coffee
-                val cRoasterNorm = SearchUtils.normalize(c.roaster)
-                val cNameNorm = SearchUtils.normalize(c.name)
-                val roasterOk = normRoaster.isNotBlank() && cRoasterNorm == normRoaster
-                val nameOk = cNameNorm.length >= 3 && (
-                    (normName.isNotBlank() && (cNameNorm.contains(normName) || normName.contains(cNameNorm))) ||
-                    Regex("""\b${Regex.escape(cNameNorm)}\b""").containsMatchIn(normFull)
-                )
-                roasterOk && nameOk
-            } ?: existingCoffees.firstOrNull { cwr ->
-                val c = cwr.coffee
-                val cNameNorm = SearchUtils.normalize(c.name)
-                cNameNorm.length >= 5 &&
-                    Regex("""\b${Regex.escape(cNameNorm)}\b""").containsMatchIn(normFull) &&
-                    (finalCountry.isBlank() || c.displayCountry.equals(finalCountry, ignoreCase = true))
-            }
-
-            if (matchedExisting != null) {
-                val c = matchedExisting.coffee
-                if (finalRoaster.isBlank() && c.roaster.isNotBlank() && c.roaster != "Unlabeled") {
-                    finalRoaster = c.roaster
-                } else if (finalRoaster.equals(c.roaster, ignoreCase = true)) {
-                    finalRoaster = c.roaster
-                }
-                if (finalName.isBlank() || SearchUtils.normalize(c.name).contains(SearchUtils.normalize(finalName))) {
-                    finalName = c.name
-                }
-                if (finalCountry.isBlank()) finalCountry = c.displayCountry
-                if (finalRegion.isBlank()) finalRegion = c.displayZone
-                if (finalFarm.isBlank()) finalFarm = c.farm
-                if (finalAltitude.isBlank()) finalAltitude = if (c.altitude.isNotBlank()) c.altitude else c.displayAltitude
-                if (finalProcess.isBlank()) finalProcess = c.process
-                if (finalVariety.isBlank()) finalVariety = c.variety
-                if (finalNotes.isBlank()) finalNotes = c.notes
-            }
-        }
-
-        val finalOrigin = if (finalCountry.isNotBlank() && finalRegion.isNotBlank()) {
-            "$finalCountry · $finalRegion"
-        } else if (finalCountry.isNotBlank() && finalFarm.isNotBlank()) {
-            "$finalCountry · $finalFarm"
-        } else {
-            finalCountry.ifBlank { finalRegion.ifBlank { finalFarm } }.ifBlank { detectedOrigin }
-        }
-
-        return ParsedLensResult(
-            rawText = text,
-            roaster = finalRoaster,
-            name = finalName,
-            originCountry = finalCountry,
-            originZone = finalRegion,
-            farm = finalFarm,
-            altitude = finalAltitude,
-            origin = finalOrigin,
-            process = finalProcess,
-            variety = finalVariety,
-            notes = finalNotes,
-            dose = detectedDose,
-            yieldMl = detectedYield,
-            time = detectedTime,
-            grindSetting = detectedGrind,
-            waterTemp = detectedWaterTemp,
-            passportUrl = detectedPassportUrl,
-            grinder = "",
-            grinderType = grinderType,
-            grinderUpgrade = grinderUpgrade,
-            machine = "",
-            roast = "Espresso"
-        )
-    }
-
-    /**
-     * Combines OCR text from 1 photo (full label) or 2 photos (front + back of a coffee bag)
-     * and merges extracted coffee & recipe fields cleanly without overwriting detected identity
-     * with trailing notes or table headers from the second side.
-     */
-    fun parseMultipleSides(
-        texts: List<String>,
-        knownRoasters: List<String> = emptyList(),
-        existingCoffees: List<CoffeeWithRecipes> = emptyList()
-    ): ParsedLensResult {
-        val nonBlankTexts = texts.map { it.trim() }.filter { it.isNotEmpty() }
-        if (nonBlankTexts.isEmpty()) return ParsedLensResult()
-        if (nonBlankTexts.size == 1) return parse(nonBlankTexts[0], knownRoasters, existingCoffees)
-
-        val combinedText = nonBlankTexts.joinToString("\n\n")
-        val individualResults = nonBlankTexts.map { parse(it, knownRoasters, existingCoffees) }
-        val combinedResult = parse(combinedText, knownRoasters, existingCoffees)
+        val combinedText = validPages.map { it.text.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
+        val individualResults = validPages.map { parseSinglePageInternal(it, knownRoasters, emptyList()) }
+        val combinedResult = parse(combinedText, knownRoasters, emptyList())
 
         var merged = individualResults.first()
         for (indiv in individualResults.drop(1)) {
             val nextCountry = merged.originCountry.ifBlank { indiv.originCountry }.ifBlank { combinedResult.originCountry }
-            val nextZone = merged.originZone.ifBlank { indiv.originZone }.ifBlank { combinedResult.originZone }
-            val nextOrigin = if (nextCountry.isNotBlank() && nextZone.isNotBlank()) {
-                "$nextCountry · $nextZone"
-            } else {
-                merged.origin.ifBlank { indiv.origin }.ifBlank { combinedResult.origin }
-            }
-            val betterName = when {
-                merged.name.isBlank() || merged.name.equals(merged.originCountry, ignoreCase = true) ||
-                    merged.name.equals(merged.originZone, ignoreCase = true) ->
-                    indiv.name.ifBlank { combinedResult.name }.ifBlank { merged.name }
-                else -> merged.name
-            }
+            val nextZone = pickBetterRegion(merged.originZone, indiv.originZone, combinedResult.originZone)
+            val nextFarm = merged.farm.ifBlank { indiv.farm }.ifBlank { combinedResult.farm }
+            val nextOrigin = buildOriginString(nextCountry, nextZone, nextFarm, merged.origin.ifBlank { indiv.origin })
+
+            val nextName = pickBetterName(merged.name, indiv.name, combinedResult.name, nextCountry, nextZone)
 
             merged = merged.copy(
                 rawText = combinedText,
                 roaster = merged.roaster.ifBlank { indiv.roaster }.ifBlank { combinedResult.roaster },
-                name = betterName,
+                name = cleanNameAgainstRegion(nextName, nextZone),
                 originCountry = nextCountry,
                 originZone = nextZone,
-                farm = merged.farm.ifBlank { indiv.farm }.ifBlank { combinedResult.farm },
+                farm = nextFarm,
                 altitude = merged.altitude.ifBlank { indiv.altitude }.ifBlank { combinedResult.altitude },
                 origin = nextOrigin,
                 process = merged.process.ifBlank { indiv.process }.ifBlank { combinedResult.process },
@@ -934,27 +190,29 @@ object CoffeeLensParser {
                 waterTemp = merged.waterTemp.ifBlank { indiv.waterTemp }.ifBlank { combinedResult.waterTemp },
                 passportUrl = merged.passportUrl.ifBlank { indiv.passportUrl }.ifBlank { combinedResult.passportUrl },
                 grinderType = if (merged.grinderType != "Original") merged.grinderType else if (indiv.grinderType != "Original") indiv.grinderType else combinedResult.grinderType,
-                grinderUpgrade = merged.grinderUpgrade.ifBlank { indiv.grinderUpgrade }.ifBlank { combinedResult.grinderUpgrade }
+                grinderUpgrade = merged.grinderUpgrade.ifBlank { indiv.grinderUpgrade }.ifBlank { combinedResult.grinderUpgrade },
+                roast = merged.roast.ifBlank { indiv.roast }.ifBlank { combinedResult.roast }
             )
         }
 
-        // Fill any remaining blanks from combinedResult (handles split info across sides)
+        // Apply remaining combined fields cleanly
         val finalCountry = merged.originCountry.ifBlank { combinedResult.originCountry }
-        val finalZone = merged.originZone.ifBlank { combinedResult.originZone }
-        val finalOrigin = if (finalCountry.isNotBlank() && finalZone.isNotBlank()) {
-            "$finalCountry · $finalZone"
-        } else {
-            finalCountry.ifBlank { finalZone }.ifBlank { merged.origin.ifBlank { combinedResult.origin } }
-        }
-        return merged.copy(
+        val finalZone = pickBetterRegion(merged.originZone, combinedResult.originZone, "")
+        val finalFarm = merged.farm.ifBlank { combinedResult.farm }
+        val finalName = cleanNameAgainstRegion(
+            merged.name.ifBlank { combinedResult.name },
+            finalZone
+        )
+
+        val preLib = merged.copy(
             rawText = combinedText,
             roaster = merged.roaster.ifBlank { combinedResult.roaster },
-            name = merged.name.ifBlank { combinedResult.name },
+            name = finalName,
             originCountry = finalCountry,
             originZone = finalZone,
-            farm = merged.farm.ifBlank { combinedResult.farm },
+            farm = finalFarm,
             altitude = merged.altitude.ifBlank { combinedResult.altitude },
-            origin = finalOrigin,
+            origin = buildOriginString(finalCountry, finalZone, finalFarm, merged.origin.ifBlank { combinedResult.origin }),
             process = merged.process.ifBlank { combinedResult.process },
             variety = merged.variety.ifBlank { combinedResult.variety },
             notes = merged.notes.ifBlank { combinedResult.notes },
@@ -963,59 +221,868 @@ object CoffeeLensParser {
             time = merged.time.ifBlank { combinedResult.time },
             grindSetting = merged.grindSetting.ifBlank { combinedResult.grindSetting },
             waterTemp = merged.waterTemp.ifBlank { combinedResult.waterTemp },
-            passportUrl = merged.passportUrl.ifBlank { combinedResult.passportUrl }
+            passportUrl = merged.passportUrl.ifBlank { combinedResult.passportUrl },
+            roast = merged.roast.ifBlank { combinedResult.roast }
+        )
+
+        return applyExistingLibraryAutocomplete(preLib, combinedText, existingCoffees)
+    }
+
+    /**
+     * Text-only entry point (also used when user edits Raw Label Text manually or in unit tests).
+     */
+    fun parse(
+        text: String,
+        knownRoasters: List<String> = emptyList(),
+        existingCoffees: List<CoffeeWithRecipes> = emptyList()
+    ): ParsedLensResult {
+        if (text.isBlank()) return ParsedLensResult()
+        val page = OcrScanPage(text = text)
+        return parseSinglePageInternal(page, knownRoasters, existingCoffees)
+    }
+
+    fun parseMultipleSides(
+        texts: List<String>,
+        knownRoasters: List<String> = emptyList(),
+        existingCoffees: List<CoffeeWithRecipes> = emptyList()
+    ): ParsedLensResult {
+        val pages = texts.map { it.trim() }.filter { it.isNotEmpty() }.map { OcrScanPage(text = it) }
+        return parsePages(pages, knownRoasters, existingCoffees)
+    }
+
+    /**
+     * Merges Gemini Vision output with offline spatial OCR output.
+     * - Prefers Gemini Vision for handwritten recipe numbers, visual roast profile circles, and clean names/notes.
+     * - Enforces strict numeric ranges and zero-guessing roaster policy (never invents roaster if neither saw a printed name).
+     * - Falls back cleanly to offline OCR values for any field Gemini Vision left blank.
+     */
+    fun mergeGeminiAndOcr(
+        gemini: ParsedLensResult,
+        ocr: ParsedLensResult,
+        rawText: String,
+        barcodeUrl: String = ""
+    ): ParsedLensResult {
+        val country = gemini.originCountry.ifBlank { ocr.originCountry }
+        val zone = pickBetterRegion(gemini.originZone, ocr.originZone, "")
+        val farm = gemini.farm.ifBlank { ocr.farm }
+        val roaster = gemini.roaster.ifBlank { ocr.roaster }
+        val name = cleanNameAgainstRegion(gemini.name.ifBlank { ocr.name }, zone)
+
+        return ParsedLensResult(
+            rawText = rawText.ifBlank { ocr.rawText },
+            roaster = roaster,
+            name = name,
+            originCountry = country,
+            originZone = zone,
+            farm = farm,
+            altitude = gemini.altitude.ifBlank { ocr.altitude },
+            origin = buildOriginString(country, zone, farm, gemini.origin.ifBlank { ocr.origin }),
+            process = gemini.process.ifBlank { ocr.process },
+            variety = gemini.variety.ifBlank { ocr.variety },
+            notes = gemini.notes.ifBlank { ocr.notes },
+            dose = gemini.dose.ifBlank { ocr.dose },
+            yieldMl = gemini.yieldMl.ifBlank { ocr.yieldMl },
+            time = gemini.time.ifBlank { ocr.time },
+            grindSetting = gemini.grindSetting.ifBlank { ocr.grindSetting },
+            waterTemp = gemini.waterTemp.ifBlank { ocr.waterTemp },
+            passportUrl = barcodeUrl.ifBlank { ocr.passportUrl }.ifBlank { gemini.passportUrl },
+            grinder = ocr.grinder,
+            grinderType = ocr.grinderType,
+            grinderUpgrade = ocr.grinderUpgrade,
+            machine = ocr.machine,
+            roast = gemini.roast.ifBlank { ocr.roast }
         )
     }
 
-    private fun extractHandwrittenOrSlashRecipe(fullText: String): ExtractedRecipe? {
-        // Step 1: Normalize decimal points, handwriting typos, and units
-        var normalized = fullText
-            .replace(Regex("""(?<=\d)\s*[,.']\s*(?=\d)"""), ".")
-            .replace(Regex("""(?i)(?<=\d)\s*(?:soe|soc|seg|scc|so)\b"""), " sec")
-            .replace(Regex("""(?i)(?<=\d)\s*(?:me|ne|nl|md)\b"""), " ml")
-
-        // Normalize 3-digit handwriting dose without dot (e.g. 182 / -> 18.2 /)
-        normalized = normalized.replace(Regex("""\b(1[4-9]\d|2[0-3]\d)\s*(?=[/|\\:–\-])""")) { match ->
-            val v = match.groupValues[1]
-            "${v.substring(0, 2)}.${v.substring(2)}"
+    private fun parseSinglePageInternal(
+        page: OcrScanPage,
+        knownRoasters: List<String>,
+        existingCoffees: List<CoffeeWithRecipes>
+    ): ParsedLensResult {
+        val text = page.text
+        if (text.isBlank()) {
+            return if (page.barcodeUrl.isNotBlank()) ParsedLensResult(passportUrl = page.barcodeUrl) else ParsedLensResult()
         }
 
+        val normalizedText = normalizeMultilingualText(text)
+        val lines = normalizedText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val fullText = normalizedText.replace("\n", " ")
+
+        // Layout-aware spatial field map when ML Kit bounding boxes are provided
+        val spatialFields = if (page.lines.isNotEmpty()) {
+            val normalizedBoxes = page.lines.map { box ->
+                box.copy(text = normalizeMultilingualText(box.text))
+            }
+            LabelLanguageDictionary.extractFieldsFromSpatialBlocks(normalizedBoxes)
+        } else {
+            emptyMap()
+        }
+
+        val allRoasterCandidates = (knownRoasters + KNOWN_ROASTERS)
+            .distinct()
+            .filter { it.isNotBlank() && !it.equals("Unlabeled", ignoreCase = true) }
+
+        // 1. Roaster detection (Word-boundary ONLY; NEVER guess from logo)
+        val detectedRoaster = detectRoaster(
+            fullText = fullText,
+            lines = lines,
+            spatialFields = spatialFields,
+            allRoasterCandidates = allRoasterCandidates
+        )
+
+        // 2. Process detection (Bug 7a fix: ONLY from Process/Procesare/etc. header or exact standalone process line)
+        val detectedProcess = detectProcess(
+            lines = lines,
+            spatialFields = spatialFields
+        )
+
+        // 3. Variety detection
+        val detectedVariety = detectVariety(
+            fullText = fullText,
+            lines = lines,
+            spatialFields = spatialFields
+        )
+
+        // 4. Country, Region & Origin detection (Bug 7c fix: strict header boundary + country in ANY comma position)
+        var (detectedCountry, detectedRegion) = detectOriginCountryAndRegion(
+            fullText = fullText,
+            lines = lines,
+            spatialFields = spatialFields
+        )
+
+        // 4e. Producer / Farm detection across 7 languages + spatial blocks
+        val detectedFarm = detectProducerOrFarm(
+            lines = lines,
+            spatialFields = spatialFields
+        )
+
+        // Clean Zone keyword if needed and verify not header/process
+        detectedRegion = cleanRegionValue(detectedRegion)
+
+        // 5. Altitude detection (spatial field first, then fullText)
+        val spatialAltitude = spatialFields[CanonicalField.ALTITUDE].orEmpty()
+        val detectedAltitude = if (spatialAltitude.isNotBlank()) {
+            CoffeeDataScanner.extractAltitude(normalizeMultilingualText(spatialAltitude)).first
+                .ifBlank { CoffeeDataScanner.extractAltitude(fullText).first }
+        } else {
+            CoffeeDataScanner.extractAltitude(fullText).first
+        }
+
+        // 6. Grinder Upgrade detection
+        var grinderType = "Original"
+        var grinderUpgrade = ""
+        if (containsWord(fullText, "upgrade") || containsWord(fullText, "ssp") ||
+            containsWord(fullText, "with sita") || containsWord(fullText, "burrs")
+        ) {
+            grinderType = "Upgrade"
+            grinderUpgrade = when {
+                containsWord(fullText, "ssp") -> "SSP Burrs"
+                containsWord(fullText, "sita") -> "With sita"
+                else -> "Upgraded"
+            }
+        }
+
+        // 7. Roast Profile detection (Bug 7g: filled circle / marked option / explicit profile ONLY; "" if unmarked)
+        val detectedRoast = detectRoastProfile(lines, fullText, spatialFields)
+
+        // 8. Recipe numeric extraction with strict ranges (Dose 17–20g, Yield 35–40ml, Time 22–40s, Grind 0.1–30.0)
+        val recipe = extractStrictRecipeNumbers(fullText, spatialFields)
+
+        // 9. Water temperature detection
+        val detectedWaterTemp = detectWaterTemp(fullText, spatialFields)
+
+        // 10. Passport / QR / website URL
+        val detectedPassportUrl = page.barcodeUrl.ifBlank { detectPassportUrl(fullText) }
+
+        // 11. Tasting notes extraction & multi-language English translation
+        val detectedNotes = detectAndTranslateNotes(lines, spatialFields)
+
+        // 12. Coffee name extraction
+        val rawDetectedName = detectCoffeeName(
+            lines = lines,
+            spatialFields = spatialFields,
+            detectedRoaster = detectedRoaster,
+            allRoasterCandidates = allRoasterCandidates,
+            detectedCountry = detectedCountry,
+            detectedRegion = detectedRegion,
+            detectedFarm = detectedFarm,
+            detectedNotes = detectedNotes,
+            detectedProcess = detectedProcess,
+            detectedVariety = detectedVariety
+        )
+
+        val cleanedName = cleanNameAgainstRegion(rawDetectedName, detectedRegion)
+        val detectedOrigin = buildOriginString(detectedCountry, detectedRegion, detectedFarm, "")
+
+        val baseResult = ParsedLensResult(
+            rawText = text,
+            roaster = detectedRoaster,
+            name = cleanedName,
+            originCountry = detectedCountry,
+            originZone = detectedRegion,
+            farm = detectedFarm,
+            altitude = detectedAltitude,
+            origin = detectedOrigin,
+            process = detectedProcess,
+            variety = detectedVariety,
+            notes = detectedNotes,
+            dose = recipe.dose,
+            yieldMl = recipe.yield,
+            time = recipe.time,
+            grindSetting = recipe.grind,
+            waterTemp = detectedWaterTemp,
+            passportUrl = detectedPassportUrl,
+            grinder = "",
+            grinderType = grinderType,
+            grinderUpgrade = grinderUpgrade,
+            machine = "",
+            roast = detectedRoast
+        )
+
+        return applyExistingLibraryAutocomplete(baseResult, fullText, existingCoffees)
+    }
+
+    private fun containsWord(text: String, word: String): Boolean {
+        return Regex("""(?i)\b${Regex.escape(word)}\b""").containsMatchIn(text)
+    }
+
+    private fun detectRoaster(
+        fullText: String,
+        lines: List<String>,
+        spatialFields: Map<CanonicalField, String>,
+        allRoasterCandidates: List<String>
+    ): String {
+        val normFull = SearchUtils.normalize(fullText)
+
+        // Spatial ROASTER header first
+        spatialFields[CanonicalField.ROASTER]?.trim()?.let { r ->
+            if (r.isNotBlank() && LabelLanguageDictionary.matchHeaderPhrase(r) == null) {
+                return r
+            }
+        }
+
+        // Known specialty roasters with strict word boundaries (never bare substring contains)
+        val morraRegex = Regex("""(?i)\bmorra(?:\s*origin[i8l1]?)?\b""")
+        if (morraRegex.containsMatchIn(fullText) ||
+            containsWord(fullText, "cafeo.ro") ||
+            containsWord(fullText, "cafeo direct") ||
+            fullText.contains("celebrating good taste", ignoreCase = true)
+        ) {
+            return "Morra Origini"
+        }
+        if (containsWord(fullText, "maimu") || containsWord(fullText, "mai mu")) {
+            return "MaiMu"
+        }
+        if (containsWord(fullText, "meron") || containsWord(fullText, "merom")) {
+            return allRoasterCandidates.find { it.equals("Meron", ignoreCase = true) } ?: "Meron"
+        }
+        if (containsWord(fullText, "guido") ||
+            (normFull.contains("recomandam folosirea in primele doua luni de la prajire") &&
+                allRoasterCandidates.any { it.equals("Guido", ignoreCase = true) })
+        ) {
+            return allRoasterCandidates.find { it.equals("Guido", ignoreCase = true) } ?: "Guido"
+        }
+        if (containsWord(fullText, "first drop") || containsWord(fullText, "dropshoot")) {
+            return allRoasterCandidates.find { it.equals("Dropshoot", ignoreCase = true) } ?: "Dropshoot"
+        }
+        if (containsWord(fullText, "mabo") || containsWord(fullText, "bogdan georgescu")) {
+            return allRoasterCandidates.find { it.equals("Mabo", ignoreCase = true) } ?: "Mabo"
+        }
+
+        // Word-boundary match for all user & catalog roasters (Bug 7f fix)
+        for (candidate in allRoasterCandidates.sortedByDescending { it.length }) {
+            val normCandidate = SearchUtils.normalize(candidate)
+            if (normCandidate.length >= 2) {
+                val pattern = Regex("""\b${Regex.escape(normCandidate)}\b""")
+                if (pattern.containsMatchIn(normFull) || containsWord(fullText, candidate)) {
+                    return candidate
+                }
+            }
+        }
+
+        // Explicit Roaster header line (in any supported language)
+        for (i in lines.indices) {
+            val header = LabelLanguageDictionary.matchLineAsHeader(lines[i])
+            if (header?.field == CanonicalField.ROASTER) {
+                val value = header.inlineValue.ifBlank { lines.getOrNull(i + 1)?.trim().orEmpty() }
+                if (value.isNotBlank() && LabelLanguageDictionary.matchHeaderPhrase(value) == null) {
+                    return value
+                }
+            }
+        }
+
+        // Generic line containing "roasters" / "roastery" / "specialty coffee"
+        val roasterLine = lines.firstOrNull { line ->
+            val lower = line.lowercase()
+            (containsWord(lower, "roasters") || containsWord(lower, "roastery") ||
+                containsWord(lower, "specialty coffee") || containsWord(lower, "roaster") ||
+                containsWord(lower, "torrefazione") || containsWord(lower, "roesterei")) &&
+                !lower.contains("100% arabica") &&
+                CoffeeCountries.findCountry(line) == null &&
+                LabelLanguageDictionary.translateProcess(line).isBlank() &&
+                LabelLanguageDictionary.matchLineAsHeader(line) == null
+        }
+        if (roasterLine != null) {
+            val lower = roasterLine.lowercase().trim()
+            val isGeneric = lower == "coffee roasters" || lower == "roasters" || lower == "coffee roaster" ||
+                lower == "roaster" || lower == "specialty coffee" ||
+                lower == "specialty coffee roasters" || lower == "coffee roastery" || lower == "roastery"
+            if (isGeneric) {
+                val idx = lines.indexOf(roasterLine)
+                if (idx > 0) {
+                    val prev = lines[idx - 1].trim()
+                    val prevLower = prev.lowercase()
+                    if (prev.length in 2..30 &&
+                        !prevLower.contains("coffee") && !prevLower.contains("origin") &&
+                        !prevLower.contains("notes") && !prevLower.contains("filter") && !prevLower.contains("espresso")
+                    ) {
+                        return prev
+                    }
+                }
+            } else {
+                return roasterLine.trim()
+            }
+        }
+
+        // Never guess if no roaster is found (e.g., monogram logo only)
+        return ""
+    }
+
+    /**
+     * Strict process extraction (Bug 7a fix):
+     * Accepts ONLY values from Process headers (spatial or line-based) or exact standalone process lines.
+     * Never pulls "honey", "natural", or "dry" out of tasting notes or free text!
+     */
+    private fun detectProcess(
+        lines: List<String>,
+        spatialFields: Map<CanonicalField, String>
+    ): String {
+        // 1. Spatial block bound directly to PROCESS header
+        spatialFields[CanonicalField.PROCESS]?.let { raw ->
+            val translated = LabelLanguageDictionary.translateProcess(raw)
+            if (translated.isNotBlank()) return translated
+        }
+
+        // 2. Explicit Process header line in any supported language
+        for (i in lines.indices) {
+            val line = lines[i]
+            val header = LabelLanguageDictionary.matchLineAsHeader(line)
+            if (header?.field == CanonicalField.PROCESS) {
+                val candidate = if (header.inlineValue.isNotBlank()) {
+                    header.inlineValue
+                } else {
+                    lines.getOrNull(i + 1)?.trim().orEmpty()
+                }
+                if (candidate.isNotBlank() && LabelLanguageDictionary.matchHeaderPhrase(candidate) == null) {
+                    val translated = LabelLanguageDictionary.translateProcess(candidate)
+                    if (translated.isNotBlank()) return translated
+                }
+            }
+
+            // Merged multi-column header row on flattened text: e.g. "REGION / REGIUNE PROCESSING / PROCESARE"
+            val multiHeaders = LabelLanguageDictionary.containsMultipleHeaderKeywords(line)
+            if (multiHeaders.size >= 2 && multiHeaders.contains(CanonicalField.PROCESS) && i + 1 < lines.size) {
+                val nextLine = lines[i + 1].trim()
+                val translated = LabelLanguageDictionary.translateProcess(nextLine)
+                if (translated.isNotBlank()) return translated
+            }
+        }
+
+        // 3. Exact standalone line matching a canonical/multilingual process
+        for (line in lines) {
+            val trimmed = line.trim().trim('•', '·', '-', ':', ' ')
+            if (trimmed.isBlank()) continue
+            // Ensure entire standalone line IS just the process term (not a tasting note like "Honey, Peach")
+            val words = LabelLanguageDictionary.normalizeHeaderToken(trimmed).split(" ").filter { it.isNotBlank() }
+            if (words.size in 1..3) {
+                val normLine = words.joinToString(" ")
+                val exactMatch = LabelLanguageDictionary.LANGUAGE_PACKS.any { pack ->
+                    pack.processTranslations.keys.any { LabelLanguageDictionary.normalizeHeaderToken(it) == normLine }
+                }
+                if (exactMatch) {
+                    val translated = LabelLanguageDictionary.translateProcess(trimmed)
+                    if (translated.isNotBlank()) return translated
+                }
+            }
+        }
+
+        return ""
+    }
+
+    private fun detectVariety(
+        fullText: String,
+        lines: List<String>,
+        spatialFields: Map<CanonicalField, String>
+    ): String {
+        // 1. Spatial VARIETY header first
+        spatialFields[CanonicalField.VARIETY]?.let { raw ->
+            val cleaned = cleanAgainstTrailingHeaders(raw)
+            if (cleaned.isNotBlank() && LabelLanguageDictionary.matchHeaderPhrase(cleaned) == null) {
+                val translated = LabelLanguageDictionary.translateVariety(cleaned)
+                val std = CoffeeVarietyManager.standardizeVariety(translated, null)
+                if (std.isNotBlank()) return std
+                return translated
+            }
+        }
+
+        // 2. Explicit Variety header lines
+        for (i in lines.indices) {
+            val header = LabelLanguageDictionary.matchLineAsHeader(lines[i])
+            if (header?.field == CanonicalField.VARIETY) {
+                val rawVal = if (header.inlineValue.isNotBlank()) header.inlineValue else lines.getOrNull(i + 1).orEmpty()
+                val cleaned = cleanAgainstTrailingHeaders(rawVal)
+                if (cleaned.isNotBlank() && LabelLanguageDictionary.matchHeaderPhrase(cleaned) == null) {
+                    val translated = LabelLanguageDictionary.translateVariety(cleaned)
+                    val std = CoffeeVarietyManager.standardizeVariety(translated, null)
+                    return std.ifBlank { translated }
+                }
+            }
+        }
+
+        // 3. Known coffee cultivars in text (keeping strict guard against "Colombia" country confusion)
+        val extracted = CoffeeVarietyManager.scanAndExtractVarieties(fullText).filter { v ->
+            if (v.equals("Colombia", ignoreCase = true)) {
+                fullText.contains(Regex("""(?i)\b(?:variety|varietal\w*|variet\w*|varied\w*|sorte)\s*[:=-]?\s*colombia\b"""))
+            } else {
+                true
+            }
+        }
+        if (extracted.isNotEmpty()) {
+            return CoffeeVarietyManager.standardizeVariety(extracted.joinToString(", "), null)
+                .ifBlank { extracted.joinToString(", ") }
+        }
+
+        // 4. Multilingual variety translations (e.g. "variedades nativas" -> "Heirloom")
+        val normFull = SearchUtils.normalize(fullText)
+        for (pack in LabelLanguageDictionary.LANGUAGE_PACKS) {
+            for ((term, canonical) in pack.varietyTranslations) {
+                if (Regex("""\b${Regex.escape(term)}\b""").containsMatchIn(normFull)) {
+                    return canonical
+                }
+            }
+        }
+
+        return ""
+    }
+
+    private fun detectOriginCountryAndRegion(
+        fullText: String,
+        lines: List<String>,
+        spatialFields: Map<CanonicalField, String>
+    ): Pair<String, String> {
+        var detectedCountry = ""
+        var detectedRegion = ""
+
+        fun parseOriginCompositeValue(rawValue: String) {
+            val parts = rawValue
+                .split(Regex("""[,·|]"""))
+                .map { cleanAgainstTrailingHeaders(it).trim() }
+                .filter { it.isNotEmpty() && !CoffeeDataScanner.isMetersOrAltitude(it) }
+
+            if (parts.isEmpty()) return
+
+            val countryIdx = parts.indexOfFirst { CoffeeCountries.findCountry(it) != null }
+            if (countryIdx >= 0) {
+                val c = CoffeeCountries.findCountry(parts[countryIdx])!!
+                if (detectedCountry.isBlank()) detectedCountry = c.canonicalName
+                val regionParts = parts.filterIndexed { idx, _ -> idx != countryIdx }
+                if (regionParts.isNotEmpty() && detectedRegion.isBlank()) {
+                    detectedRegion = regionParts.joinToString(", ")
+                }
+            } else if (detectedRegion.isBlank()) {
+                detectedRegion = parts.joinToString(", ")
+            }
+        }
+
+        // 1. Check spatial COUNTRY / ORIGIN / REGION first
+        spatialFields[CanonicalField.COUNTRY]?.let { raw ->
+            CoffeeCountries.findCountry(raw)?.let { detectedCountry = it.canonicalName }
+        }
+        spatialFields[CanonicalField.ORIGIN]?.let { raw ->
+            parseOriginCompositeValue(raw)
+        }
+        spatialFields[CanonicalField.REGION]?.let { raw ->
+            val cleaned = cleanAgainstTrailingHeaders(raw)
+            if (cleaned.isNotBlank() && LabelLanguageDictionary.matchHeaderPhrase(cleaned) == null) {
+                val parts = cleaned.split(Regex("""[,·|]""")).map { it.trim() }.filter { it.isNotEmpty() }
+                val countryIdx = parts.indexOfFirst { CoffeeCountries.findCountry(it) != null }
+                if (countryIdx >= 0) {
+                    val c = CoffeeCountries.findCountry(parts[countryIdx])!!
+                    if (detectedCountry.isBlank()) detectedCountry = c.canonicalName
+                    val reg = parts.filterIndexed { idx, _ -> idx != countryIdx }.joinToString(", ")
+                    if (reg.isNotBlank()) detectedRegion = reg
+                } else {
+                    detectedRegion = cleaned
+                }
+            }
+        }
+
+        // 2. Line-by-line Origin / Country / Region headers (word-boundary safe: never matches "Origins Collection")
+        for (i in lines.indices) {
+            val line = lines[i]
+            val header = LabelLanguageDictionary.matchLineAsHeader(line)
+            if (header != null) {
+                when (header.field) {
+                    CanonicalField.COUNTRY -> {
+                        val valStr = header.inlineValue.ifBlank { lines.getOrNull(i + 1).orEmpty() }
+                        CoffeeCountries.findCountry(valStr)?.let {
+                            if (detectedCountry.isBlank()) detectedCountry = it.canonicalName
+                        }
+                    }
+                    CanonicalField.ORIGIN -> {
+                        val valStr = header.inlineValue.ifBlank {
+                            val next = lines.getOrNull(i + 1).orEmpty()
+                            if (LabelLanguageDictionary.matchLineAsHeader(next) == null) next else ""
+                        }
+                        if (valStr.isNotBlank()) parseOriginCompositeValue(valStr)
+                    }
+                    CanonicalField.REGION -> {
+                        if (detectedRegion.isBlank()) {
+                            var valStr = header.inlineValue
+                            if (valStr.isBlank() && i + 1 < lines.size) {
+                                val next = lines[i + 1].trim()
+                                if (LabelLanguageDictionary.matchLineAsHeader(next) == null) {
+                                    valStr = next
+                                }
+                            }
+                            val cleaned = stripInlineProcessVarietyAltitude(cleanAgainstTrailingHeaders(valStr))
+                            if (cleaned.isNotBlank() && LabelLanguageDictionary.matchHeaderPhrase(cleaned) == null) {
+                                detectedRegion = cleaned
+                            }
+                        }
+                    }
+                    else -> Unit
+                }
+            } else {
+                // Merged multi-column header row on flattened text: e.g. "REGION / REGIUNE PROCESSING / PROCESARE"
+                val multi = LabelLanguageDictionary.containsMultipleHeaderKeywords(line)
+                if (multi.contains(CanonicalField.REGION) && detectedRegion.isBlank() && i + 1 < lines.size) {
+                    val next = lines[i + 1].trim()
+                    if (LabelLanguageDictionary.matchLineAsHeader(next) == null) {
+                        val candidate = stripInlineProcessVarietyAltitude(cleanAgainstTrailingHeaders(next))
+                        if (candidate.isNotBlank() && LabelLanguageDictionary.matchHeaderPhrase(candidate) == null) {
+                            detectedRegion = candidate
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Fallback country detection anywhere in text
+        if (detectedCountry.isBlank()) {
+            CoffeeCountries.matchCountryInText(fullText)?.let {
+                detectedCountry = it.first.canonicalName
+            }
+        }
+
+        // 4. Fallback region detection from known coffee regions DB
+        if (detectedRegion.isBlank()) {
+            CoffeeCountries.matchRegionInText(fullText, detectedCountry.ifBlank { null })?.let { (region, country) ->
+                detectedRegion = region
+                if (detectedCountry.isBlank()) {
+                    detectedCountry = country.canonicalName
+                }
+            }
+        }
+
+        return detectedCountry to cleanRegionValue(detectedRegion)
+    }
+
+    private fun detectProducerOrFarm(
+        lines: List<String>,
+        spatialFields: Map<CanonicalField, String>
+    ): String {
+        val rawSpatial = spatialFields[CanonicalField.PRODUCER].orEmpty()
+            .ifBlank { spatialFields[CanonicalField.FARM].orEmpty() }
+        if (rawSpatial.isNotBlank() && LabelLanguageDictionary.matchHeaderPhrase(rawSpatial) == null) {
+            return cleanAgainstTrailingHeaders(rawSpatial)
+        }
+
+        for (i in lines.indices) {
+            val line = lines[i]
+            val header = LabelLanguageDictionary.matchLineAsHeader(line)
+            if (header?.field == CanonicalField.PRODUCER || header?.field == CanonicalField.FARM) {
+                val valStr = if (header.inlineValue.isNotBlank()) {
+                    header.inlineValue
+                } else {
+                    val next = lines.getOrNull(i + 1).orEmpty().trim()
+                    if (LabelLanguageDictionary.matchLineAsHeader(next) == null &&
+                        LabelLanguageDictionary.containsMultipleHeaderKeywords(next).isEmpty()
+                    ) next else ""
+                }
+                val cleaned = cleanAgainstTrailingHeaders(valStr)
+                if (cleaned.isNotBlank() && LabelLanguageDictionary.matchHeaderPhrase(cleaned) == null) {
+                    return cleaned
+                }
+            }
+
+            // Explicit estate / grower phrasing on a standalone line
+            val lower = line.lowercase()
+            val isEstateLine = lower.startsWith("finca ") || lower.startsWith("hacienda ") ||
+                lower.startsWith("fazenda ") || lower.startsWith("sitio ") || lower.startsWith("sítio ") ||
+                lower.startsWith("smallholder ") || lower.contains("cooperative") || lower.contains("co-operative") ||
+                lower.contains("washing station") || (lower.contains(" estate") && !lower.contains("real estate")) ||
+                (lower.startsWith("las ") && !lower.contains("roast")) || lower.startsWith("la ") || lower.startsWith("el ")
+            if (isEstateLine &&
+                !lower.contains("roaster") && !lower.contains("notes") &&
+                !lower.contains("dose") && !lower.contains("yield") &&
+                LabelLanguageDictionary.translateProcess(line).isBlank() &&
+                CoffeeCountries.findCountry(line) == null
+            ) {
+                return line.trim()
+            }
+        }
+        return ""
+    }
+
+    /**
+     * Roast circle / active roast profile detection (Bug 7g fix):
+     * Detects filled dot ●, (●), [x], ✓, "(filled circle)" or explicit single roast profile header values.
+     * Leaves blank ("") if unmarked (e.g. "Filter / Espresso / OMNI" with no active circle).
+     */
+    private fun detectRoastProfile(
+        lines: List<String>,
+        fullText: String,
+        spatialFields: Map<CanonicalField, String>
+    ): String {
+        // Explicit spatial field
+        spatialFields[CanonicalField.ROAST_PROFILE]?.let { raw ->
+            val explicit = parseSingleMarkedRoast(raw)
+            if (explicit.isNotBlank()) return explicit
+        }
+
+        // Check individual lines for filled indicator symbols or explicit single value after header
+        for (i in lines.indices) {
+            val line = lines[i]
+            val markedOnLine = detectMarkedRoastInText(line)
+            if (markedOnLine.isNotBlank()) return markedOnLine
+
+            val header = LabelLanguageDictionary.matchLineAsHeader(line)
+            if (header?.field == CanonicalField.ROAST_PROFILE) {
+                val inlineOrNext = header.inlineValue.ifBlank { lines.getOrNull(i + 1).orEmpty() }
+                val markedNext = detectMarkedRoastInText(inlineOrNext)
+                if (markedNext.isNotBlank()) return markedNext
+
+                val single = parseSingleMarkedRoast(inlineOrNext)
+                if (single.isNotBlank()) return single
+            }
+        }
+
+        // Check fullText for filled circle hints (e.g. "Filter / Espresso (filled circle) / OMNI")
+        return detectMarkedRoastInText(fullText)
+    }
+
+    private fun detectMarkedRoastInText(text: String): String {
+        val patterns = listOf(
+            "Filter" to listOf(
+                Regex("""(?i)[●◉✔✓☑■]\s*(?:filter|filtru|filtro|filtre)\b"""),
+                Regex("""(?i)\b(?:filter|filtru|filtro|filtre)\s*[●◉✔✓☑■]"""),
+                Regex("""(?i)\[\s*[x✓✔]\s*\]\s*(?:filter|filtru|filtro|filtre)\b"""),
+                Regex("""(?i)\b(?:filter|filtru|filtro|filtre)\s*\(\s*(?:●|filled(?:\s+circle)?|selected|active|x)\s*\)"""),
+                Regex("""(?i)\(\s*(?:●|filled(?:\s+circle)?)\s*\)\s*(?:filter|filtru|filtro|filtre)\b""")
+            ),
+            "Espresso" to listOf(
+                Regex("""(?i)[●◉✔✓☑■]\s*espresso\b"""),
+                Regex("""(?i)\bespresso\s*[●◉✔✓☑■]"""),
+                Regex("""(?i)\[\s*[x✓✔]\s*\]\s*espresso\b"""),
+                Regex("""(?i)\bespresso\s*\(\s*(?:●|filled(?:\s+circle)?|selected|active|x)\s*\)"""),
+                Regex("""(?i)\(\s*(?:●|filled(?:\s+circle)?)\s*\)\s*espresso\b""")
+            ),
+            "Omni" to listOf(
+                Regex("""(?i)[●◉✔✓☑■]\s*omni(?:\s*roast)?\b"""),
+                Regex("""(?i)\bomni(?:\s*roast)?\s*[●◉✔✓☑■]"""),
+                Regex("""(?i)\[\s*[x✓✔]\s*\]\s*omni(?:\s*roast)?\b"""),
+                Regex("""(?i)\bomni(?:\s*roast)?\s*\(\s*(?:●|filled(?:\s+circle)?|selected|active|x)\s*\)"""),
+                Regex("""(?i)\(\s*(?:●|filled(?:\s+circle)?)\s*\)\s*omni(?:\s*roast)?\b""")
+            )
+        )
+        for ((canonical, regexList) in patterns) {
+            if (regexList.any { it.containsMatchIn(text) }) {
+                return canonical
+            }
+        }
+        return ""
+    }
+
+    private fun parseSingleMarkedRoast(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return ""
+        // If multiple profiles listed on the same line without markers (e.g. "Filter / Espresso / OMNI"), do NOT guess
+        val norm = LabelLanguageDictionary.normalizeHeaderToken(trimmed)
+        val hasFilter = Regex("""\b(?:filter|filtru|filtro|filtre|filterkaffee|coado)\b""").containsMatchIn(norm)
+        val hasEspresso = Regex("""\bespresso\b""").containsMatchIn(norm)
+        val hasOmni = Regex("""\bomni\b""").containsMatchIn(norm)
+        val count = listOf(hasFilter, hasEspresso, hasOmni).count { it }
+        if (count != 1) return ""
+        return when {
+            hasFilter -> "Filter"
+            hasEspresso -> "Espresso"
+            hasOmni -> "Omni"
+            else -> ""
+        }
+    }
+
+    private fun extractStrictRecipeNumbers(
+        fullText: String,
+        spatialFields: Map<CanonicalField, String>
+    ): ExtractedRecipe {
+        var dose = ""
+        var yield = ""
+        var time = ""
+        var grind = ""
+
+        // 1. Spatial single-parameter fields if explicitly labeled
+        spatialFields[CanonicalField.DOSE]?.let { dose = extractFirstValidInRange(it, MIN_DOSE, MAX_DOSE) }
+        spatialFields[CanonicalField.YIELD]?.let { yield = extractFirstValidInRange(it, MIN_YIELD, MAX_YIELD) }
+        spatialFields[CanonicalField.TIME]?.let { time = extractFirstValidInRange(it, MIN_TIME, MAX_TIME) }
+        spatialFields[CanonicalField.GRIND]?.let { grind = extractFirstValidInRange(it, MIN_GRIND, MAX_GRIND) }
+
+        // 2. Strip packaging net weights, altitudes, dates, barcodes BEFORE tuple/labeled matching
+        val cleanRecipeText = stripNonRecipeNumericNoise(fullText)
+
+        // 3. Try handwritten or slash-delimited 4-tuple / 3-tuple recipe
+        val hw = extractHandwrittenOrSlashRecipe(cleanRecipeText)
+        if (hw != null) {
+            if (dose.isBlank()) dose = hw.dose
+            if (grind.isBlank()) grind = hw.grind
+            if (yield.isBlank()) yield = hw.yield
+            if (time.isBlank()) time = hw.time
+        }
+
+        // 4. Explicit labeled recipe patterns across all supported languages
+        val dosePattern = Regex("""(?i)(?:dose|doza|doză|dosis|dosi|doses?|kaffeemehl|in)\s*[:=]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:g\b|grams?|gr\b)""")
+        val yieldPattern = Regex("""(?i)(?:yield|out|lichid|cantitate|rendimiento|rendement|ertrag|resa)\s*[:=]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:ml\b)""")
+        val timePattern = Regex("""(?i)(?:time|timp|durata|durată|tiempo|temps|zeit|tempo|duracion|duree)\s*[:=]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:s\b|sec\b|seconds?|secunde|secondi|segundos|secondes|sekunden)""")
+        val grindPattern = Regex("""(?i)(?:grind(?:ing)?(?:\s+setting)?|măcinătură|macinatura|macinare|molienda|mouture|mahlgrad|mahlung|macinatura|moagem|setting|click)\s*[:=]?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:grind|setting|click|clicks)""")
+
+        fun extractMatching(pattern: Regex, minVal: Double, maxVal: Double): String {
+            for (match in pattern.findAll(cleanRecipeText)) {
+                val numStr = match.groups[1]?.value ?: match.groups[2]?.value ?: continue
+                val valid = validateInRange(numStr, minVal, maxVal)
+                if (valid.isNotBlank()) return valid
+            }
+            return ""
+        }
+
+        if (dose.isEmpty()) dose = extractMatching(dosePattern, MIN_DOSE, MAX_DOSE)
+        if (yield.isEmpty()) yield = extractMatching(yieldPattern, MIN_YIELD, MAX_YIELD)
+        if (time.isEmpty()) time = extractMatching(timePattern, MIN_TIME, MAX_TIME)
+        if (grind.isEmpty()) grind = extractMatching(grindPattern, MIN_GRIND, MAX_GRIND)
+
+        // 5. Fallback proximity numbers ONLY for truly unlabeled tokens when a recipe cue is present
+        // Strip all explicitly labeled or unit-tagged tokens first so an out-of-range "Grind: 35" never leaks into "Yield"
+        if (hw == null) {
+            val unlabeledProximityText = cleanRecipeText
+                .replace(Regex("""(?i)\b(?:dose|doza|doză|dosis|dosi|doses?|kaffeemehl|yield|out|lichid|cantitate|rendimiento|rendement|ertrag|resa|time|timp|durata|durată|tiempo|temps|zeit|tempo|duracion|duree|grind(?:ing)?(?:\s+setting)?|măcinătură|macinatura|macinare|molienda|mouture|mahlgrad|mahlung|moagem|setting|click)\s*[:=]?\s*\d+(?:\.\d+)?\s*(?:g|gr|grams?|ml|s|sec|seconds?|secunde|secondi|segundos|secondes|sekunden|grind|clicks?)?\b"""), " ")
+                .replace(Regex("""(?i)\b\d+(?:\.\d+)?\s*(?:g|gr|grams?|ml|s|sec|seconds?|secunde|secondi|segundos|secondes|sekunden|grind|clicks?)\b"""), " ")
+
+            val numberRegex = Regex("""(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)(?![\d.])""")
+            val foundNumbers = numberRegex.findAll(unlabeledProximityText).mapNotNull {
+                it.value.toDoubleOrNull()
+            }.toList()
+
+            val usedValues = mutableSetOf<Double>()
+            dose.toDoubleOrNull()?.let { usedValues.add(it) }
+            yield.toDoubleOrNull()?.let { usedValues.add(it) }
+            time.toDoubleOrNull()?.let { usedValues.add(it) }
+            grind.toDoubleOrNull()?.let { usedValues.add(it) }
+
+            val hasRecipeCue = dose.isNotBlank() || yield.isNotBlank() ||
+                time.isNotBlank() || grind.isNotBlank() ||
+                containsWord(cleanRecipeText, "brew") ||
+                containsWord(cleanRecipeText, "recipe") ||
+                containsWord(cleanRecipeText, "reteta") || containsWord(cleanRecipeText, "receta") ||
+                containsWord(cleanRecipeText, "recette") || containsWord(cleanRecipeText, "rezept") ||
+                containsWord(cleanRecipeText, "ricetta") ||
+                cleanRecipeText.contains("/")
+
+            if (hasRecipeCue && foundNumbers.isNotEmpty()) {
+                fun fmt(d: Double): String = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
+
+                if (dose.isEmpty()) {
+                    foundNumbers.firstOrNull { it in MIN_DOSE..MAX_DOSE && !usedValues.contains(it) }?.let {
+                        dose = fmt(it); usedValues.add(it)
+                    }
+                }
+                if (yield.isEmpty()) {
+                    foundNumbers.firstOrNull { it in MIN_YIELD..MAX_YIELD && !usedValues.contains(it) }?.let {
+                        yield = fmt(it); usedValues.add(it)
+                    }
+                }
+                if (time.isEmpty()) {
+                    foundNumbers.firstOrNull { it in MIN_TIME..MAX_TIME && !usedValues.contains(it) }?.let {
+                        time = fmt(it); usedValues.add(it)
+                    }
+                }
+                if (grind.isEmpty()) {
+                    foundNumbers.firstOrNull { it in MIN_GRIND..MAX_GRIND && !usedValues.contains(it) }?.let {
+                        grind = fmt(it); usedValues.add(it)
+                    }
+                }
+            }
+        }
+
+        return ExtractedRecipe(dose = dose, grind = grind, yield = yield, time = time)
+    }
+
+    private fun stripNonRecipeNumericNoise(text: String): String {
+        return text
+            // Only strip real calendar dates (4-digit year or dot-delimited dd.mm.yy) so brew tuples like "18/36/28" are never removed
+            .replace(Regex("""\b(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}\b"""), " ")
+            .replace(Regex("""\b(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.\d{2}\b"""), " ")
+            .replace(Regex("""(?i)\b\d{3,4}\s*[-–—]\s*\d{3,4}\s*(?:m|masl|meters)\b"""), " ") // altitude ranges
+            .replace(Regex("""(?i)\b\d{3,4}\s*(?:m|masl|meters)\b"""), " ") // single altitudes
+            .replace(Regex("""(?i)\b(?:100|150|200|227|250|340|400|500|750|1000)\s*g(?:e)?\b"""), " ") // bag net weight (never dose)
+            .replace(Regex("""(?i)\b\d+(?:\.\d+)?\s*kg\b"""), " ") // 1 kg bag weight
+            .replace(Regex("""(?i)(?:water\s*temp\w*|temperatura\w*|temp)\s*[:=]?\s*\d{2,3}(?:\.\d)?\s*°?\s*c?\b"""), " ")
+            .replace(Regex("""(?<![\d.])(?:8[0-9]|9[0-9]|100)\s*°\s*c?\b""", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("""\b\d{6,}\b"""), " ") // barcodes
+    }
+
+    private fun validateInRange(raw: String, minVal: Double, maxVal: Double): String {
+        val cleaned = raw.trim().replace(",", ".")
+        val d = cleaned.toDoubleOrNull() ?: return ""
+        if (d < minVal || d > maxVal) return ""
+        return if (d % 1.0 == 0.0 && !cleaned.contains('.')) d.toInt().toString() else cleaned
+    }
+
+    private fun extractFirstValidInRange(text: String, minVal: Double, maxVal: Double): String {
+        val m = Regex("""(?<![\d.])(\d{1,3}(?:[.,]\d{1,2})?)(?![\d.])""").findAll(text)
+        for (match in m) {
+            val v = validateInRange(match.groupValues[1], minVal, maxVal)
+            if (v.isNotBlank()) return v
+        }
+        return ""
+    }
+
+    private fun extractHandwrittenOrSlashRecipe(normalized: String): ExtractedRecipe? {
         fun tryExtract4Tuple(v1Str: String, v2Str: String, v3Str: String, v4Str: String): ExtractedRecipe? {
             val d1 = v1Str.toDoubleOrNull() ?: return null
             val d2 = v2Str.toDoubleOrNull() ?: return null
             val d3 = v3Str.toDoubleOrNull() ?: return null
             val d4 = v4Str.toDoubleOrNull() ?: return null
 
-            // User patterns:
-            // 17 - 20 are grams (dose)
-            // 35 - 40 are ml (yield)
-            // 22 - 40 are seconds (time)
-            // 0.1 - 30.0 are grind size
-            fun isD(v: Double) = v in 16.0..22.0
-            fun isY(v: Double) = v in 34.0..45.0
-            fun isT(v: Double) = v in 21.0..45.0
-            fun isG(v: Double) = v in 0.1..30.0
+            fun isD(v: Double) = v in MIN_DOSE..MAX_DOSE
+            fun isY(v: Double) = v in MIN_YIELD..MAX_YIELD
+            fun isT(v: Double) = v in MIN_TIME..MAX_TIME
+            fun isG(v: Double) = v in MIN_GRIND..MAX_GRIND
 
-            // Priority 1: Order B: Dose / Yield / Time / Grind (e.g. 18 / 38 / 28 / 14 or 18.2 / 38 / 28 / 2.5)
+            // Order B: Dose / Yield / Time / Grind
             if (isD(d1) && isY(d2) && isT(d3) && isG(d4)) {
                 return ExtractedRecipe(dose = v1Str, yield = v2Str, time = v3Str, grind = v4Str)
             }
-
-            // Priority 2: Order A: Dose / Grind / Yield / Time (e.g. 18 / 14 / 38 / 28 or 18.2 / 2.5 / 38 / 28)
+            // Order A: Dose / Grind / Yield / Time (e.g. 18.2 / 6.8 / 40ml / 30 sec)
             if (isD(d1) && isG(d2) && isY(d3) && isT(d4)) {
                 return ExtractedRecipe(dose = v1Str, grind = v2Str, yield = v3Str, time = v4Str)
             }
-
-            // Priority 3: Order C: Dose / Yield / Grind / Time (e.g. 18 / 38 / 14 / 28)
+            // Order C: Dose / Yield / Grind / Time
             if (isD(d1) && isY(d2) && isG(d3) && isT(d4)) {
                 return ExtractedRecipe(dose = v1Str, yield = v2Str, grind = v3Str, time = v4Str)
             }
-
-            // Priority 4: Order D: Dose / Time / Yield / Grind (e.g. 18 / 28 / 38 / 14)
+            // Order D: Dose / Time / Yield / Grind
             if (isD(d1) && isT(d2) && isY(d3) && isG(d4)) {
                 return ExtractedRecipe(dose = v1Str, time = v2Str, yield = v3Str, grind = v4Str)
             }
-
             return null
         }
 
@@ -1024,51 +1091,43 @@ object CoffeeLensParser {
             val d2 = v2Str.toDoubleOrNull() ?: return null
             val d3 = v3Str.toDoubleOrNull() ?: return null
 
-            fun isD(v: Double) = v in 16.0..22.0
-            fun isY(v: Double) = v in 34.0..45.0
-            fun isT(v: Double) = v in 21.0..45.0
-            fun isG(v: Double) = v in 0.1..30.0
+            fun isD(v: Double) = v in MIN_DOSE..MAX_DOSE
+            fun isY(v: Double) = v in MIN_YIELD..MAX_YIELD
+            fun isT(v: Double) = v in MIN_TIME..MAX_TIME
+            fun isG(v: Double) = v in MIN_GRIND..MAX_GRIND
 
-            // Dose / Yield / Time (e.g. 18 / 38 / 28)
             if (isD(d1) && isY(d2) && isT(d3)) {
                 return ExtractedRecipe(dose = v1Str, yield = v2Str, time = v3Str, grind = "")
             }
-
-            // Dose / Grind / Yield (e.g. 18 / 14 / 38 or 18 / 2.5 / 38)
             if (isD(d1) && isG(d2) && isY(d3) && !isY(d2)) {
                 return ExtractedRecipe(dose = v1Str, grind = v2Str, yield = v3Str, time = "")
             }
-
-            // Dose / Grind / Time (e.g. 18 / 14 / 28)
             if (isD(d1) && isG(d2) && isT(d3) && !isY(d3)) {
                 return ExtractedRecipe(dose = v1Str, grind = v2Str, time = v3Str, yield = "")
             }
-
             return null
         }
 
-        // Step 2: Comprehensive regex patterns for 4-tuple espresso recipes
         val regexPatterns = listOf(
-            // With intervening background words (e.g. 18.2 / 38 / EXPLORE / 28 sec / 14)
-            Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:[/|\\:–\-](?:\s*[A-Za-z0-9]{2,12}\s*)?[/|\\:–\-]|[/|\\:–\-]?\s*[A-Za-z0-9]{2,12}\s*[/|\\:–\-]|[/|\\:–\-])\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\:–\-]?\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:sec|soe|s)?"""),
-            // Standard 4-tuple with slashes, dashes, colons or pipes: 18 / 38 / 28 / 14 or 18.2 / 2.5 / 38 / 28
+            // Intervening printed word like EXPLORE between numbers: "18.2 / 6.8 / EXPLORE / 40ml / 30 sec"
+            Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:[/|\\:–\-](?:\s*[A-Za-z0-9]{2,14}\s*)?[/|\\:–\-]|[/|\\:–\-]?\s*[A-Za-z0-9]{2,14}\s*[/|\\:–\-]|[/|\\:–\-])\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\:–\-]?\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:sec|soe|s)?"""),
+            // Standard 4-tuple: 18.2 / 6.8 / 40ml / 30 sec
             Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:sec|soe|s)?"""),
-            // 4-tuple with trailing space before time/grind: 18/38/28 14 or 18.2/3/40 32
+            // 4-tuple with trailing space
             Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s+(\d{1,3}(?:\.\d{1,2})?)\s*(?:sec|soe|s)?"""),
-            // 4-tuple space separated following recipe or extraction: recipe: 18.2 38 28 14
-            Regex("""(?i)(?:recipe|extraction|reteta|receta|recette|rezept|rutctie)[:=|\s]+(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-\s]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-\s]\s*(\d{1,3}(?:\.\d{1,2})?)\s*[/|\\:–\-\s]\s*(\d{1,3}(?:\.\d{1,2})?)""")
+            // Header + space separated
+            Regex("""(?i)(?:recipe|extraction|reteta|rețetă|receta|recette|rezept|ricetta|rutctie)[:=|\s]+(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-\s]\s*(\d{1,2}(?:\.\d{1,2})?)\s*[/|\\:–\-\s]\s*(\d{1,3}(?:\.\d{1,2})?)\s*[/|\\:–\-\s]\s*(\d{1,3}(?:\.\d{1,2})?)""")
         )
 
         for (p in regexPatterns) {
-            val m = p.find(normalized)
-            if (m != null) {
+            for (m in p.findAll(normalized)) {
                 val candidate = tryExtract4Tuple(m.groupValues[1], m.groupValues[2], m.groupValues[3], m.groupValues[4])
                 if (candidate != null) return candidate
             }
         }
 
-        // Step 3: Proximity token scanner using lookaround
-        val numMatches = Regex("""(?<![\d.])(\d{1,2}(?:\.\d{1,2})?|\d{3})(?![\d.])""").findAll(normalized).toList()
+        // Proximity 4-number scan across multi-line/overlapping OCR fragments
+        val numMatches = Regex("""(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)(?![\d.])""").findAll(normalized).toList()
         for (i in 0 until numMatches.size - 3) {
             val m1 = numMatches[i]
             val m2 = numMatches[i + 1]
@@ -1082,9 +1141,7 @@ object CoffeeLensParser {
                 if (candidate != null) {
                     val spanText = normalized.substring(spanStart, spanEnd).lowercase()
                     if (spanText.contains("/") || spanText.contains("\\") || spanText.contains("|") ||
-                        spanText.contains(":") || spanText.contains("-") ||
-                        spanText.contains("ml") || spanText.contains("sec") || spanText.contains("soe") ||
-                        spanText.contains("s") || spanText.contains("g")
+                        spanText.contains(":") || spanText.contains("ml") || spanText.contains("sec")
                     ) {
                         return candidate
                     }
@@ -1092,77 +1149,352 @@ object CoffeeLensParser {
             }
         }
 
-        // Step 4: 3-tuple espresso recipes (e.g. 18 / 38 / 28 or 18 / 14 / 38)
         val threeTupleRegex = Regex("""(?i)(?<![\d.])(\d{1,2}(?:\.\d{1,2})?)\s*(?:g)?\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:ml|g)?\s*[/|\\:–\-]\s*(\d{1,3}(?:\.\d{1,2})?)\s*(?:sec|soe|s)?""")
         val threeMatch = threeTupleRegex.find(normalized)
         if (threeMatch != null) {
             val candidate = tryExtract3Tuple(threeMatch.groupValues[1], threeMatch.groupValues[2], threeMatch.groupValues[3])
             if (candidate != null) return candidate
         }
-
         return null
     }
 
-    /**
-     * Splits OCR text from a single photo containing multiple labels into distinct ParsedLensResult items.
-     * Detects label boundaries by roaster occurrences, origins, or separator markers.
-     */
-    fun parseMultipleLabels(
-        text: String,
-        knownRoasters: List<String> = emptyList(),
-        existingCoffees: List<CoffeeWithRecipes> = emptyList()
-    ): List<ParsedLensResult> {
-        if (text.isBlank()) return emptyList()
+    private fun detectWaterTemp(
+        fullText: String,
+        spatialFields: Map<CanonicalField, String>
+    ): String {
+        spatialFields[CanonicalField.WATER_TEMP]?.let { raw ->
+            val m = Regex("""(\d{2}(?:\.\d)?)""").find(raw)
+            val v = m?.groupValues?.get(1)?.toDoubleOrNull()
+            if (v != null && v in 80.0..100.0) return "${m.groupValues[1]}°C"
+        }
+        val tempRegex = Regex("""(?i)(?:water\s*temp(?:erature)?|temperatura\s*(?:apei|acqua|del\s*agua)?|wassertemperatur|temp)\s*[:=]?\s*(\d{2}(?:\.\d)?)\s*(?:°\s*C|°|C\b)?""")
+        val tempMatch = tempRegex.find(fullText)
+        if (tempMatch != null) {
+            val v = tempMatch.groupValues[1].toDoubleOrNull()
+            if (v != null && v in 80.0..100.0) return "${tempMatch.groupValues[1]}°C"
+        }
+        val standaloneTemp = Regex("""(?<![\d.])(8[5-9]|9[0-9]|100)\s*(?:°\s*C|°C|°)\b""").find(fullText)
+        if (standaloneTemp != null) {
+            return "${standaloneTemp.groupValues[1]}°C"
+        }
+        return ""
+    }
 
-        val normalizedText = text
-            .replace(Regex("""(?<=\d)\s*[,.']\s*(?=\d)"""), ".")
-            .replace(Regex("""(?i)(?<=\d)\s*(?:soe|soc|seg|scc|so)\b"""), " sec")
-            .replace(Regex("""(?i)(?<=\d)\s*(?:me|ne|nl|md)\b"""), " ml")
-        val lines = normalizedText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    private fun detectPassportUrl(fullText: String): String {
+        val urlRegex = Regex("""(?i)\b(https?://[^\s]+|(?:www\.)?[a-zA-Z0-9-]+\.(?:ro|com|coffee|org)/[^\s]*)""")
+        val urlMatch = urlRegex.find(fullText) ?: return ""
+        val raw = urlMatch.groupValues[1]
+        return if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) {
+            raw
+        } else {
+            "https://$raw"
+        }
+    }
 
-        val labelSplitIndices = mutableListOf<Int>()
-        val allRoasters = (knownRoasters + KNOWN_ROASTERS).distinct().filter { it.isNotBlank() && it != "Unlabeled" }
+    private fun detectAndTranslateNotes(
+        lines: List<String>,
+        spatialFields: Map<CanonicalField, String>
+    ): String {
+        spatialFields[CanonicalField.NOTES]?.let { raw ->
+            if (raw.isNotBlank() && LabelLanguageDictionary.matchHeaderPhrase(raw) == null) {
+                return LabelLanguageDictionary.translateNotesToEnglish(raw)
+            }
+        }
 
+        // Check A: Bullet or dash separated flavor line
+        val bulletLine = lines.firstOrNull { line ->
+            val lower = SearchUtils.normalize(line)
+            val hasSep = line.contains("•") || line.contains("·") || line.contains(" - ") ||
+                line.contains(" | ") || line.contains(" / ") || line.contains("●")
+            val hasFlavor = SENSORY_FLAVOR_WORDS.any { Regex("""\b${Regex.escape(it)}\b""").containsMatchIn(lower) } ||
+                LabelLanguageDictionary.containsKnownFlavorWord(line)
+            val isNotTech = LabelLanguageDictionary.matchLineAsHeader(line) == null &&
+                !lower.contains("dose") && !lower.contains("yield") &&
+                !lower.contains("grind") && !lower.contains("recomandam") && !lower.contains("valabilitate")
+            hasSep && hasFlavor && isNotTech
+        }
+        if (bulletLine != null) {
+            return LabelLanguageDictionary.translateNotesToEnglish(bulletLine.trim())
+        }
+
+        // Check B: Explicit Notes header line in any supported language
         for (i in lines.indices) {
-            val line = lines[i]
-            val lower = line.lowercase()
-
-            val isRoasterStart = allRoasters.any { line.equals(it, ignoreCase = true) }
-            val isCountryStart = CoffeeCountries.findCountry(line) != null
-            val isRegionHeader = lower.startsWith("region / regiune") || lower.startsWith("region:")
-
-            if ((isRoasterStart || isCountryStart || isRegionHeader) && i > 0) {
-                val lastSplit = labelSplitIndices.lastOrNull() ?: 0
-                if (i - lastSplit >= 4) {
-                    labelSplitIndices.add(i)
+            val header = LabelLanguageDictionary.matchLineAsHeader(lines[i])
+            if (header?.field == CanonicalField.NOTES) {
+                val valStr = if (header.inlineValue.isNotBlank()) header.inlineValue else lines.getOrNull(i + 1).orEmpty()
+                if (valStr.isNotBlank() && LabelLanguageDictionary.matchHeaderPhrase(valStr) == null) {
+                    return LabelLanguageDictionary.translateNotesToEnglish(valStr)
                 }
             }
         }
 
-        if (labelSplitIndices.isEmpty()) {
-            return listOf(parse(text, knownRoasters, existingCoffees))
+        // Check C: Line containing >= 2 sensory flavor words
+        val multiFlavorLine = lines.firstOrNull { line ->
+            val lower = SearchUtils.normalize(line)
+            val matches = SENSORY_FLAVOR_WORDS.count { Regex("""\b${Regex.escape(it)}\b""").containsMatchIn(lower) }
+            matches >= 2 && !lower.contains("recomandam") && !lower.contains("valabilitate") &&
+                LabelLanguageDictionary.matchLineAsHeader(line) == null
+        }
+        if (multiFlavorLine != null) {
+            return LabelLanguageDictionary.translateNotesToEnglish(multiFlavorLine)
         }
 
-        val results = mutableListOf<ParsedLensResult>()
-        var startIdx = 0
-        for (splitIdx in labelSplitIndices) {
-            val sectionLines = lines.subList(startIdx, splitIdx)
-            val sectionText = sectionLines.joinToString("\n")
-            val parsed = parse(sectionText, knownRoasters, existingCoffees)
-            if (parsed.name.isNotBlank() || parsed.originCountry.isNotBlank() || parsed.roaster.isNotBlank()) {
-                results.add(parsed)
+        return ""
+    }
+
+    private fun detectCoffeeName(
+        lines: List<String>,
+        spatialFields: Map<CanonicalField, String>,
+        detectedRoaster: String,
+        allRoasterCandidates: List<String>,
+        detectedCountry: String,
+        detectedRegion: String,
+        detectedFarm: String,
+        detectedNotes: String,
+        detectedProcess: String,
+        detectedVariety: String
+    ): String {
+        spatialFields[CanonicalField.NAME]?.let { n ->
+            if (n.isNotBlank() && !isExcludedAsName(n, detectedRoaster, allRoasterCandidates)) {
+                return n
             }
-            startIdx = splitIdx
         }
 
-        if (startIdx < lines.size) {
-            val lastSection = lines.subList(startIdx, lines.size).joinToString("\n")
-            val parsed = parse(lastSection, knownRoasters, existingCoffees)
-            if (parsed.name.isNotBlank() || parsed.originCountry.isNotBlank() || parsed.roaster.isNotBlank()) {
-                results.add(parsed)
+        val normNotes = SearchUtils.normalize(detectedNotes)
+        val candidates = lines.filter { line ->
+            val cleaned = line.trim()
+            val norm = SearchUtils.normalize(cleaned)
+
+            val isRecipeSlash = cleaned.contains(Regex("""\d+(?:\.\d+)?\s*/""")) ||
+                cleaned.contains(Regex("""/\s*\d+""")) ||
+                cleaned.contains(Regex("""\d+\s*(?:sec|seconds|s\b|g\b|ml\b)"""))
+
+            val isTechOrPackage = norm.contains("1000g") || norm.contains("250g") || norm.contains("500g") ||
+                norm.contains("1000 g") || norm.contains("250 g") || norm.contains("500 g") ||
+                norm.contains("1000ge") || norm.contains("1 kg") || norm.contains("cantitate") ||
+                norm.contains("cafeo") || norm.contains("dorobantilor") || norm.contains("timisoara") ||
+                norm.contains("telefon") || norm.contains("prajita") || norm.contains("ambalat") ||
+                norm.contains("distribuita") || norm.contains("termen") || norm.contains("valabilitate") ||
+                norm.contains("recomandam") || norm.contains("roasted by") ||
+                cleaned.matches(Regex(""".*\d{2}\.\d{2}\.\d{4}.*""")) ||
+                cleaned.matches(Regex(""".*\d{3,}\s*m\b.*""")) ||
+                cleaned.matches(Regex(""".*\d{6,}.*"""))
+
+            val isProcessLine = detectedProcess.isNotBlank() && norm == SearchUtils.normalize(detectedProcess)
+            val isVarietyLine = detectedVariety.isNotBlank() && norm == SearchUtils.normalize(detectedVariety)
+            val isExactProcessWord = LabelLanguageDictionary.translateProcess(cleaned).isNotBlank() &&
+                norm.split(" ").size <= 2
+
+            cleaned.length in 3..55 &&
+                !isRecipeSlash &&
+                !isTechOrPackage &&
+                !isProcessLine &&
+                !isVarietyLine &&
+                !isExactProcessWord &&
+                LabelLanguageDictionary.matchLineAsHeader(cleaned) == null &&
+                LabelLanguageDictionary.containsMultipleHeaderKeywords(cleaned).isEmpty() &&
+                !isExcludedAsName(cleaned, detectedRoaster, allRoasterCandidates) &&
+                !norm.equals(SearchUtils.normalize(detectedCountry), ignoreCase = true) &&
+                CoffeeCountries.findCountry(cleaned) == null &&
+                !norm.equals(SearchUtils.normalize(detectedRegion), ignoreCase = true) &&
+                !norm.equals(SearchUtils.normalize(detectedFarm), ignoreCase = true) &&
+                !norm.equals(normNotes, ignoreCase = true) &&
+                !(normNotes.isNotBlank() && norm.contains(normNotes)) &&
+                !containsMultipleSensoryNotes(cleaned)
+        }
+
+        if (candidates.isNotEmpty()) {
+            val first = candidates[0]
+            val firstWords = first.split(" ")
+            if (candidates.size > 1 &&
+                firstWords.size <= 2 &&
+                !first.lowercase().contains("bourbon") &&
+                !first.lowercase().contains("geisha") &&
+                !first.lowercase().contains("gesha") &&
+                candidates[1].split(" ").size <= 2 &&
+                (candidates[1].lowercase().contains("bourbon") ||
+                    candidates[1].lowercase().contains("geisha") ||
+                    candidates[1].lowercase().contains("gesha") ||
+                    candidates[1].lowercase().contains("caturra") ||
+                    candidates[1].lowercase().contains("catuai"))
+            ) {
+                return "$first ${candidates[1]}"
+            }
+            return first
+        }
+
+        // Only fallback to region if it's genuinely printed on the label; never invent from thin air
+        return detectedRegion
+    }
+
+    private fun isExcludedAsName(
+        text: String,
+        detectedRoaster: String,
+        allRoasterCandidates: List<String>
+    ): Boolean {
+        val norm = LabelLanguageDictionary.normalizeHeaderToken(text)
+        if (NON_NAME_EXCLUSION_PHRASES.contains(norm)) return true
+        if (detectedRoaster.isNotBlank() && SearchUtils.normalize(detectedRoaster) == norm) return true
+        if (allRoasterCandidates.any { it.length >= 3 && Regex("""\b${Regex.escape(SearchUtils.normalize(it))}\b""").containsMatchIn(norm) }) {
+            return true
+        }
+        return false
+    }
+
+    private fun containsMultipleSensoryNotes(line: String): Boolean {
+        val lower = SearchUtils.normalize(line)
+        val count = SENSORY_FLAVOR_WORDS.count { Regex("""\b${Regex.escape(it)}\b""").containsMatchIn(lower) }
+        return count >= 2
+    }
+
+    private fun cleanAgainstTrailingHeaders(raw: String): String {
+        var s = raw.trim()
+        // Remove any appended header term if merged horizontally (e.g. "Sidama, Aroresa PROCESSING")
+        val cutRegex = Regex("""(?i)\b(?:processing|procesare|process|lavorazione|proceso|traitement|aufbereitung|variet(?:y|al|ate|a|ad|e)|altitud(?:e|ine|)|grower|cultivator|roast(?:ing)?\s+profile|profil\w*)\b.*""")
+        s = s.replace(cutRegex, "")
+        return s.trim().trim('/', '-', ':', '·', ',').trim()
+    }
+
+    private fun stripInlineProcessVarietyAltitude(raw: String): String {
+        val cutRegex = Regex("""(?i)\b(?:washed|natural|honey|anaerobic|double\s+washed|fully\s+washed|thermal\w*|geisha|bourbon|heirloom|caturra|milenio|\d{3,4}\s*m\b).*""")
+        return raw.replace(cutRegex, "").trim().trim(',', '-', '/', '·').trim()
+    }
+
+    private fun cleanRegionValue(region: String): String {
+        if (region.isBlank()) return ""
+        val cleaned = CoffeeDataScanner.cleanZoneWord(region)
+        if (LabelLanguageDictionary.matchHeaderPhrase(cleaned) != null) return ""
+        if (LabelLanguageDictionary.containsMultipleHeaderKeywords(cleaned).isNotEmpty()) return ""
+        val hasLetters = cleaned.any { it.isLetter() }
+        if (hasLetters && cleaned == cleaned.uppercase() && cleaned.length > 3) {
+            return cleaned.split(" ").joinToString(" ") { word ->
+                if (word.length <= 2) word else word.lowercase().replaceFirstChar { it.titlecase() }
             }
         }
+        return cleaned
+    }
 
-        return if (results.isNotEmpty()) results else listOf(parse(text, knownRoasters, existingCoffees))
+    /**
+     * If OCR read a minor typo of a region name as the standalone coffee name (e.g. "AROROESA" -> "Aroresa"
+     * when "Aroresa" is in region / known Ethiopia regions), normalize cleanly without altering valid uppercase names like "ARORESA".
+     */
+    private fun cleanNameAgainstRegion(name: String, region: String): String {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) return ""
+        val normName = SearchUtils.normalize(trimmed)
+        if (region.isNotBlank()) {
+            val regTokens = region.split(Regex("""[,·/|]""")).map { it.trim() }.filter { it.length >= 4 }
+            for (rt in regTokens) {
+                val normRt = SearchUtils.normalize(rt)
+                if (normName != normRt && abs(normName.length - normRt.length) <= 2) {
+                    if (editDistance(normName, normRt) <= 2) {
+                        return rt
+                    }
+                }
+            }
+        }
+        return trimmed
+    }
+
+    private fun editDistance(a: String, b: String): Int {
+        val dp = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            var prev = dp[0]
+            dp[0] = i
+            for (j in 1..b.length) {
+                val temp = dp[j]
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                dp[j] = min(min(dp[j] + 1, dp[j - 1] + 1), prev + cost)
+                prev = temp
+            }
+        }
+        return dp[b.length]
+    }
+
+    private fun pickBetterRegion(primary: String, secondary: String, fallback: String): String {
+        return primary.ifBlank { secondary }.ifBlank { fallback }
+    }
+
+    private fun pickBetterName(
+        first: String,
+        second: String,
+        combined: String,
+        country: String,
+        zone: String
+    ): String {
+        if (first.isBlank() ||
+            first.equals(country, ignoreCase = true) ||
+            first.equals(zone, ignoreCase = true)
+        ) {
+            return second.ifBlank { combined }.ifBlank { first }
+        }
+        return first
+    }
+
+    private fun buildOriginString(country: String, region: String, farm: String, existing: String): String {
+        return when {
+            country.isNotBlank() && region.isNotBlank() -> "$country · $region"
+            country.isNotBlank() && farm.isNotBlank() -> "$country · $farm"
+            else -> country.ifBlank { region }.ifBlank { farm }.ifBlank { existing }
+        }
+    }
+
+    private fun applyExistingLibraryAutocomplete(
+        result: ParsedLensResult,
+        fullText: String,
+        existingCoffees: List<CoffeeWithRecipes>
+    ): ParsedLensResult {
+        if (existingCoffees.isEmpty()) return result
+        val normFull = SearchUtils.normalize(fullText)
+        val normRoaster = SearchUtils.normalize(result.roaster)
+        val normName = SearchUtils.normalize(result.name)
+
+        val matchedExisting = existingCoffees.firstOrNull { cwr ->
+            val c = cwr.coffee
+            val cRoasterNorm = SearchUtils.normalize(c.roaster)
+            val cNameNorm = SearchUtils.normalize(c.name)
+            val roasterOk = normRoaster.isNotBlank() && cRoasterNorm == normRoaster
+            val nameOk = cNameNorm.length >= 3 && (
+                (normName.isNotBlank() && (cNameNorm.contains(normName) || normName.contains(cNameNorm))) ||
+                    Regex("""\b${Regex.escape(cNameNorm)}\b""").containsMatchIn(normFull)
+                )
+            roasterOk && nameOk
+        } ?: existingCoffees.firstOrNull { cwr ->
+            val c = cwr.coffee
+            val cNameNorm = SearchUtils.normalize(c.name)
+            cNameNorm.length >= 5 &&
+                Regex("""\b${Regex.escape(cNameNorm)}\b""").containsMatchIn(normFull) &&
+                (result.originCountry.isBlank() || c.displayCountry.equals(result.originCountry, ignoreCase = true))
+        } ?: return result
+
+        val c = matchedExisting.coffee
+        val finalRoaster = when {
+            result.roaster.isBlank() && c.roaster.isNotBlank() && !c.roaster.equals("Unlabeled", ignoreCase = true) -> c.roaster
+            result.roaster.equals(c.roaster, ignoreCase = true) -> c.roaster
+            else -> result.roaster
+        }
+        val finalName = if (result.name.isBlank() || SearchUtils.normalize(c.name).contains(SearchUtils.normalize(result.name))) {
+            c.name
+        } else result.name
+        val finalCountry = result.originCountry.ifBlank { c.displayCountry }
+        val finalZone = result.originZone.ifBlank { c.displayZone }
+        val finalFarm = result.farm.ifBlank { c.farm }
+        val finalAltitude = result.altitude.ifBlank { if (c.altitude.isNotBlank()) c.altitude else c.displayAltitude }
+        val finalProcess = result.process.ifBlank { c.process }
+        val finalVariety = result.variety.ifBlank { c.variety }
+        val finalNotes = result.notes.ifBlank { c.notes }
+
+        return result.copy(
+            roaster = finalRoaster,
+            name = finalName,
+            originCountry = finalCountry,
+            originZone = finalZone,
+            farm = finalFarm,
+            altitude = finalAltitude,
+            origin = buildOriginString(finalCountry, finalZone, finalFarm, result.origin),
+            process = finalProcess,
+            variety = finalVariety,
+            notes = finalNotes
+        )
     }
 }

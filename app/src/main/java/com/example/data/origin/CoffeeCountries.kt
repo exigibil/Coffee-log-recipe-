@@ -31,7 +31,7 @@ object CoffeeCountries {
         ),
         CoffeeCountryInfo(
             canonicalName = "Rwanda",
-            aliases = listOf("Ruanda"),
+            aliases = listOf("Ruanda", "Ruwanda"),
             famousRegions = listOf(
                 "Huye", "Nyamagabe", "Gicumbi", "Rutsiro", "Karongi", "Nyamasheke",
                 "Gisenyi", "Kigali", "Cyangugu"
@@ -44,12 +44,12 @@ object CoffeeCountries {
         ),
         CoffeeCountryInfo(
             canonicalName = "Uganda",
-            aliases = emptyList(),
+            aliases = listOf("Ouganda"),
             famousRegions = listOf("Mt. Elgon", "Mount Elgon", "Mbale", "Rwenzori", "Nebbi", "Bugisu")
         ),
         CoffeeCountryInfo(
             canonicalName = "Tanzania",
-            aliases = emptyList(),
+            aliases = listOf("Tanzanie", "Tansania", "Tanzânia"),
             famousRegions = listOf("Kilimanjaro", "Mbeya", "Tarime", "Arusha", "Kagera", "Ruvuma")
         ),
         CoffeeCountryInfo(
@@ -59,7 +59,7 @@ object CoffeeCountries {
         ),
         CoffeeCountryInfo(
             canonicalName = "Yemen",
-            aliases = listOf("Iemen"),
+            aliases = listOf("Iemen", "Jemen", "Yémen", "Iémen"),
             famousRegions = listOf("Haraaz", "Bani Mattar", "Bani Ismail", "Mattari", "San'a", "Hirazi")
         ),
         CoffeeCountryInfo(
@@ -246,15 +246,19 @@ object CoffeeCountries {
     }
 
     /**
-     * Looks through text to find any mentioned country.
+     * Looks through text to find any mentioned country (case- and accent-insensitive).
      */
     fun matchCountryInText(fullText: String): Pair<CoffeeCountryInfo, String>? {
+        val normText = SearchUtils.normalize(fullText)
         for (country in COUNTRIES) {
             val allNames = listOf(country.canonicalName) + country.aliases
             for (name in allNames) {
                 val regex = Regex("""(?i)\b${Regex.escape(name)}\b""")
-                val match = regex.find(fullText)
-                if (match != null) {
+                if (regex.containsMatchIn(fullText)) {
+                    return country to name
+                }
+                val normName = SearchUtils.normalize(name)
+                if (normName.isNotBlank() && Regex("""\b${Regex.escape(normName)}\b""").containsMatchIn(normText)) {
                     return country to name
                 }
             }
@@ -263,16 +267,20 @@ object CoffeeCountries {
     }
 
     /**
-     * Looks for a known region in text, optionally prioritizing or scoping to a given country.
+     * Looks for a known region in text (case- and accent-insensitive), optionally scoped to a given country.
      */
     fun matchRegionInText(fullText: String, countryScope: String? = null): Pair<String, CoffeeCountryInfo>? {
+        val normText = SearchUtils.normalize(fullText)
         if (!countryScope.isNullOrBlank()) {
             val targetCountry = findCountry(countryScope)
             if (targetCountry != null) {
                 for (region in targetCountry.famousRegions) {
                     val regex = Regex("""(?i)\b${Regex.escape(region)}\b""")
-                    val match = regex.find(fullText)
-                    if (match != null) {
+                    if (regex.containsMatchIn(fullText)) {
+                        return region to targetCountry
+                    }
+                    val normRegion = SearchUtils.normalize(region)
+                    if (normRegion.isNotBlank() && Regex("""\b${Regex.escape(normRegion)}\b""").containsMatchIn(normText)) {
                         return region to targetCountry
                     }
                 }
@@ -281,8 +289,11 @@ object CoffeeCountries {
         for (country in COUNTRIES) {
             for (region in country.famousRegions) {
                 val regex = Regex("""(?i)\b${Regex.escape(region)}\b""")
-                val match = regex.find(fullText)
-                if (match != null) {
+                if (regex.containsMatchIn(fullText)) {
+                    return region to country
+                }
+                val normRegion = SearchUtils.normalize(region)
+                if (normRegion.isNotBlank() && Regex("""\b${Regex.escape(normRegion)}\b""").containsMatchIn(normText)) {
                     return region to country
                 }
             }

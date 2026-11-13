@@ -6,27 +6,29 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.LocalCafe
@@ -40,15 +42,19 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.lens.ParsedLensResult
@@ -68,6 +74,7 @@ fun CameraScannerOverlay(
     onSaveToLog: () -> Unit,
     onOpenDetails: () -> Unit,
     onCloseCamera: (() -> Unit)? = null,
+    rawOcrText: String = parsedResult.rawText,
     modifier: Modifier = Modifier
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
@@ -81,10 +88,27 @@ fun CameraScannerOverlay(
         label = "alpha"
     )
 
-    val hasDetectedNumbers = parsedResult.dose.isNotBlank() ||
-            parsedResult.yieldMl.isNotBlank() ||
-            parsedResult.grindSetting.isNotBlank() ||
-            parsedResult.time.isNotBlank()
+    var showRawOcr by remember { mutableStateOf(false) }
+
+    // Lock status depends on ANY detected coffee or recipe data (not recipe numbers alone)
+    val hasAnyDetectedData = parsedResult.hasAnyDetectedData()
+
+    val subtitleParts = remember(parsedResult) {
+        buildList {
+            if (parsedResult.roaster.isNotBlank()) add("Roaster: ${parsedResult.roaster}")
+            if (parsedResult.process.isNotBlank()) add(parsedResult.process)
+            if (parsedResult.roast.isNotBlank()) add(parsedResult.roast)
+        }.joinToString(" · ")
+    }
+
+    val originDisplay = remember(parsedResult) {
+        when {
+            parsedResult.originCountry.isNotBlank() && parsedResult.originZone.isNotBlank() ->
+                "${parsedResult.originCountry} · ${parsedResult.originZone}"
+            parsedResult.origin.isNotBlank() -> parsedResult.origin
+            else -> parsedResult.originCountry.ifBlank { parsedResult.originZone }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -104,7 +128,6 @@ fun CameraScannerOverlay(
             val boxRight = size.width - marginH
             val boxBottom = size.height - marginV
 
-            // Top-Left Corner
             drawPath(
                 path = Path().apply {
                     moveTo(boxLeft, boxTop + cornerLength)
@@ -114,8 +137,6 @@ fun CameraScannerOverlay(
                 color = bracketColor,
                 style = Stroke(width = strokeWidth)
             )
-
-            // Top-Right Corner
             drawPath(
                 path = Path().apply {
                     moveTo(boxRight - cornerLength, boxTop)
@@ -125,8 +146,6 @@ fun CameraScannerOverlay(
                 color = bracketColor,
                 style = Stroke(width = strokeWidth)
             )
-
-            // Bottom-Left Corner
             drawPath(
                 path = Path().apply {
                     moveTo(boxLeft, boxBottom - cornerLength)
@@ -136,8 +155,6 @@ fun CameraScannerOverlay(
                 color = bracketColor,
                 style = Stroke(width = strokeWidth)
             )
-
-            // Bottom-Right Corner
             drawPath(
                 path = Path().apply {
                     moveTo(boxRight - cornerLength, boxBottom)
@@ -167,23 +184,24 @@ fun CameraScannerOverlay(
                     )
                     .border(
                         width = 1.dp,
-                        color = if (hasDetectedNumbers) CoffeeSuccess else CoffeePrimary,
+                        color = if (hasAnyDetectedData) CoffeeSuccess else CoffeePrimary,
                         shape = RoundedCornerShape(999.dp)
                     )
                     .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .testTag("overlay_status_pill")
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
                             .size(8.dp)
                             .background(
-                                color = if (hasDetectedNumbers) CoffeeSuccess else CoffeePrimary,
+                                color = if (hasAnyDetectedData) CoffeeSuccess else CoffeePrimary,
                                 shape = CircleShape
                             )
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (hasDetectedNumbers) "Label Data Locked" else "Scanning Label…",
+                        text = if (hasAnyDetectedData) "Label Data Locked" else "Scanning Label…",
                         color = CoffeeText,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
@@ -191,8 +209,30 @@ fun CameraScannerOverlay(
                 }
             }
 
-            // Top Right Action Buttons: Torch and Close
+            // Top Right Action Buttons: Raw OCR, Torch, Close
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (rawOcrText.isNotBlank()) {
+                    IconButton(
+                        onClick = { showRawOcr = !showRawOcr },
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(Color(0xE61E1A14), CircleShape)
+                            .border(
+                                1.dp,
+                                if (showRawOcr) CoffeePrimary else CoffeeBorder,
+                                CircleShape
+                            )
+                            .testTag("btn_overlay_raw_ocr")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Code,
+                            contentDescription = "View Raw OCR Text",
+                            tint = if (showRawOcr) CoffeePrimary else CoffeeTextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
                 IconButton(
                     onClick = onToggleTorch,
                     modifier = Modifier
@@ -229,7 +269,7 @@ fun CameraScannerOverlay(
             }
         }
 
-        // 3. Bottom Overlay Card: Highlighted Detected Fields + "Save to Log"
+        // 3. Bottom Overlay Card: Detected Metadata + Recipe Numbers + Raw OCR Toggle + "Save to Log"
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -245,7 +285,38 @@ fun CameraScannerOverlay(
                 )
                 .padding(12.dp)
         ) {
-            // Detected Coffee Name & Roaster Header
+            // Optional collapsible Raw OCR text box
+            AnimatedVisibility(visible = showRawOcr && rawOcrText.isNotBlank()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .background(CoffeeBackground, RoundedCornerShape(8.dp))
+                        .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+                        .padding(8.dp)
+                        .testTag("overlay_raw_ocr_box")
+                ) {
+                    Text(
+                        text = "RAW OCR TEXT",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeePrimary
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = rawOcrText,
+                        fontSize = 10.sp,
+                        color = CoffeeTextSecondary,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 80.dp)
+                            .verticalScroll(rememberScrollState())
+                    )
+                }
+            }
+
+            // Detected Coffee Name & Subtitle (Roaster / Process / Roast)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -264,32 +335,35 @@ fun CameraScannerOverlay(
                     Spacer(modifier = Modifier.width(6.dp))
                     Column {
                         Text(
-                            text = parsedResult.name.ifBlank { "Coffee Label Detected" },
+                            text = parsedResult.name.ifBlank {
+                                if (hasAnyDetectedData) "Coffee Label Detected" else "Point camera at coffee bag"
+                            },
                             color = CoffeeText,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        if (parsedResult.roaster.isNotBlank()) {
+                        if (subtitleParts.isNotBlank()) {
                             Text(
-                                text = "Roaster: ${parsedResult.roaster}" +
-                                        if (parsedResult.process.isNotBlank()) " · ${parsedResult.process}" else "",
+                                text = subtitleParts,
                                 color = CoffeePrimary,
-                                fontSize = 11.sp
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
 
-                // Tweak / Edit Button
                 OutlinedButton(
                     onClick = onOpenDetails,
                     modifier = Modifier
                         .height(32.dp)
                         .testTag("btn_overlay_tweak"),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     border = ButtonDefaults.outlinedButtonBorder.copy(
-                        brush = androidx.compose.ui.graphics.SolidColor(CoffeeBorder)
+                        brush = SolidColor(CoffeeBorder)
                     )
                 ) {
                     Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(14.dp), tint = CoffeeTextSecondary)
@@ -298,7 +372,32 @@ fun CameraScannerOverlay(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            // Origin, Variety & Altitude Metadata Pills
+            if (originDisplay.isNotBlank() || parsedResult.variety.isNotBlank() || parsedResult.altitude.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (originDisplay.isNotBlank()) {
+                        OverlayMetaTag(
+                            text = originDisplay,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
+                    if (parsedResult.variety.isNotBlank()) {
+                        OverlayMetaTag(
+                            text = parsedResult.variety,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
+                    if (parsedResult.altitude.isNotBlank()) {
+                        OverlayMetaTag(text = parsedResult.altitude)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             // 4 Highlighted Field Badges (Grams, ml, grind, seconds)
             Row(
@@ -310,58 +409,84 @@ fun CameraScannerOverlay(
                     value = if (parsedResult.dose.isNotBlank()) "${parsedResult.dose}g" else "—",
                     isActive = parsedResult.dose.isNotBlank(),
                     modifier = Modifier.weight(1f),
-                    subLabel = "16–20g"
+                    subLabel = "17–20g"
                 )
                 OverlayDataBadge(
                     label = "YIELD",
                     value = if (parsedResult.yieldMl.isNotBlank()) "${parsedResult.yieldMl}ml" else "—",
                     isActive = parsedResult.yieldMl.isNotBlank(),
                     modifier = Modifier.weight(1f),
-                    subLabel = "30–45ml"
+                    subLabel = "35–40ml"
                 )
                 OverlayDataBadge(
                     label = "GRIND",
                     value = if (parsedResult.grindSetting.isNotBlank()) parsedResult.grindSetting else "—",
                     isActive = parsedResult.grindSetting.isNotBlank(),
                     modifier = Modifier.weight(1f),
-                    subLabel = if (parsedResult.grinderType == "Upgrade") "Upgraded" else "0.1–19"
+                    subLabel = if (parsedResult.grinderType == "Upgrade") "Upgraded" else "0.1–30.0"
                 )
                 OverlayDataBadge(
                     label = "TIME",
                     value = if (parsedResult.time.isNotBlank()) "${parsedResult.time}s" else "—",
                     isActive = parsedResult.time.isNotBlank(),
                     modifier = Modifier.weight(1f),
-                    subLabel = "23–40s"
+                    subLabel = "22–40s"
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Prominent 'Save to Log' Button
+            // Prominent 'Save to Log' Button (Disabled when nothing has been detected)
             Button(
                 onClick = onSaveToLog,
+                enabled = hasAnyDetectedData,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(46.dp)
+                    .height(48.dp)
                     .testTag("btn_overlay_save_to_log"),
-                colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = CoffeePrimary,
+                    disabledContainerColor = CoffeeBorder.copy(alpha = 0.5f)
+                ),
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Save,
                     contentDescription = null,
-                    tint = CoffeeBackground,
+                    tint = if (hasAnyDetectedData) CoffeeBackground else CoffeeTextMuted,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Save to Log",
-                    color = CoffeeBackground,
+                    text = if (hasAnyDetectedData) "Save to Log" else "No Label Data Yet",
+                    color = if (hasAnyDetectedData) CoffeeBackground else CoffeeTextMuted,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun OverlayMetaTag(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .background(Color(0x33C9A876), RoundedCornerShape(6.dp))
+            .border(1.dp, CoffeeBorder, RoundedCornerShape(6.dp))
+            .padding(horizontal = 7.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = text,
+            color = CoffeeText,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

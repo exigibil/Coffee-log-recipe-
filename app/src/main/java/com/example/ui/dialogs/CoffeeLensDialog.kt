@@ -71,13 +71,18 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.data.lens.CoffeeLensGeminiScanner
 import com.example.data.lens.CoffeeLensParser
+import com.example.data.lens.GeminiVisionOutcome
+import com.example.data.lens.OcrScanPage
 import com.example.data.lens.ParsedLensResult
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.components.CameraScannerOverlay
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
+import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeePrimary
+import com.example.ui.theme.CoffeeSuccess
 import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
@@ -89,6 +94,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import com.example.data.origin.CoffeeCountries
 import com.example.data.variety.CoffeeVarietyManager
 import com.example.util.CameraHelper
+import kotlinx.coroutines.CancellationException
 
 import com.example.data.local.entity.RoasterEntity
 
@@ -120,15 +126,24 @@ fun CoffeeLensDialog(
 
     var scannedPhotoUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var isProcessingOcr by remember { mutableStateOf(false) }
+    var scanStatusMessage by remember { mutableStateOf<String?>(null) }
+    var scanErrorDetail by remember { mutableStateOf<String?>(null) }
 
     val knownRoasterNames = remember(allCoffees, allRoasters) {
-        val fromCoffees = allCoffees.map { it.coffee.roaster }.filter { it.isNotBlank() }
-        val fromEntities = allRoasters.map { it.name }.filter { it.isNotBlank() }
-        (fromCoffees + fromEntities).distinct()
+        val fromCoffees = allCoffees.map { it.coffee.roaster }.filter { it.isNotBlank() && !it.equals("Unlabeled", ignoreCase = true) }
+        val fromEntities = allRoasters.map { it.name }.filter { it.isNotBlank() && !it.equals("Unlabeled", ignoreCase = true) }
+        (fromCoffees + fromEntities).distinct().sorted()
     }
 
     fun runParse(text: String): ParsedLensResult {
         return CoffeeLensParser.parse(text, knownRoasterNames, allCoffees)
+    }
+
+    fun resetScanFields() {
+        rawText = ""
+        parsedResult = ParsedLensResult()
+        scanStatusMessage = null
+        scanErrorDetail = null
     }
 
     fun applyCoffeeToDetectedFields(cwr: CoffeeWithRecipes, overwriteIdentity: Boolean) {
@@ -163,7 +178,7 @@ fun CoffeeLensDialog(
             grinderType = if (parsedResult.grinderType != "Original") parsedResult.grinderType else r?.grinderType.orEmpty().ifBlank { "Original" },
             grinderUpgrade = parsedResult.grinderUpgrade.ifBlank { r?.grinderUpgrade.orEmpty() },
             machine = parsedResult.machine.ifBlank { r?.machine.orEmpty() },
-            roast = if (parsedResult.roast != "Espresso") parsedResult.roast else r?.roast.orEmpty().ifBlank { "Espresso" }
+            roast = parsedResult.roast.ifBlank { r?.roast.orEmpty() }
         )
     }
 
@@ -206,57 +221,158 @@ fun CoffeeLensDialog(
         val cappedUris = uris.take(2)
         scannedPhotoUris = cappedUris
         isProcessingOcr = true
-        coroutineScope.launch {
-            try {
-                val collectedTexts = mutableListOf<String>()
-                var foundBarcodeUrl = ""
 
-                for (uri in cappedUris) {
+        // Task 2: Always reset all form fields before applying a new scan (never keep stale state)
+        resetScanFields()
+        scanStatusMessage = "Running OCR & rotation detection…"
+
+        coroutineScope.launch {
+            val pages = mutableListOf<OcrScanPage>()
+            val uprightBitmaps = mutableListOf<android.graphics.Bitmap>()
+            var foundBarcodeUrl = ""
+            var photoDecodeFailureCount = 0
+
+            try {
+                // Step 1: OCR each photo separately with automatic 0/90/180/270 rotation correction
+                for ((idx, uri) in cappedUris.withIndex()) {
                     try {
-                        val (text, barcodeUrl) = cameraHelper.scanTextAndBarcodeFromUriAwait(uri)
-                        if (text.isNotBlank()) {
-                            collectedTexts.add(text)
+                        val scanned = cameraHelper.scanPageAndBitmapFromUriAwait(uri)
+                        if (scanned.uprightBitmap != null) {
+                            uprightBitmaps.add(scanned.uprightBitmap)
+                        } else {
+                            photoDecodeFailureCount++
+                            Log.w("CoffeeLensDialog", "No upright bitmap produced for photo #${idx + 1}: $uri")
                         }
-                        if (barcodeUrl.isNotBlank() && foundBarcodeUrl.isBlank()) {
-                            foundBarcodeUrl = barcodeUrl
+                        if (scanned.page.text.isNotBlank() || scanned.page.barcodeUrl.isNotBlank()) {
+                            pages.add(scanned.page)
+                        } else {
+                            Log.w("CoffeeLensDialog", "OCR returned empty text for photo #${idx + 1}: $uri")
                         }
+                        if (scanned.page.barcodeUrl.isNotBlank() && foundBarcodeUrl.isBlank()) {
+                            foundBarcodeUrl = scanned.page.barcodeUrl
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (t: Throwable) {
-                        Log.e("CoffeeLensDialog", "Error processing photo $uri", t)
+                        photoDecodeFailureCount++
+                        Log.e("CoffeeLensDialog", "Exception scanning photo #${idx + 1} ($uri)", t)
                     }
                 }
 
-                if (collectedTexts.isNotEmpty()) {
-                    val combined = collectedTexts.joinToString("\n\n")
-                    rawText = combined
-                    val merged = CoffeeLensParser.parseMultipleSides(
-                        texts = collectedTexts,
+                // Step 2: Merge upright OCR texts & parse layout-aware offline fields immediately
+                val combinedText = pages.map { it.text.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
+                rawText = combinedText
+
+                val offlineParsed = if (pages.isNotEmpty()) {
+                    CoffeeLensParser.parsePages(
+                        pages = pages,
                         knownRoasters = knownRoasterNames,
                         existingCoffees = allCoffees
-                    )
-                    parsedResult = if (foundBarcodeUrl.isNotBlank() && merged.passportUrl.isBlank()) {
-                        merged.copy(passportUrl = foundBarcodeUrl)
-                    } else {
-                        merged
-                    }
-                    if (lensMode == LensMode.UPDATE_EXISTING) {
-                        val targetId = selectedCoffeeId
-                        val chosen = if (targetId != null) allCoffees.find { it.coffee.id == targetId } else activeSelectedCoffee
-                        if (chosen != null) {
-                            applyCoffeeToDetectedFields(chosen, overwriteIdentity = false)
+                    ).let { res ->
+                        if (foundBarcodeUrl.isNotBlank() && res.passportUrl.isBlank()) {
+                            res.copy(passportUrl = foundBarcodeUrl)
+                        } else {
+                            res
                         }
                     }
-                    val photoCountStr = if (cappedUris.size == 1) "1 photo" else "${cappedUris.size} photos"
-                    Toast.makeText(context, "Scanned $photoCountStr with OCR ✓", Toast.LENGTH_SHORT).show()
-                } else if (foundBarcodeUrl.isNotBlank()) {
-                    parsedResult = parsedResult.copy(passportUrl = foundBarcodeUrl)
-                    Toast.makeText(context, "QR passport link found ✓", Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(context, "No readable text found in photo — try a closer, sharper shot", Toast.LENGTH_SHORT).show()
+                    ParsedLensResult(rawText = combinedText, passportUrl = foundBarcodeUrl)
                 }
+
+                Log.d(
+                    "CoffeeLensDialog",
+                    "Offline OCR parsed (${pages.size} page(s), textLen=${combinedText.length}): " +
+                        "roaster='${offlineParsed.roaster}', name='${offlineParsed.name}', " +
+                        "country='${offlineParsed.originCountry}', region='${offlineParsed.originZone}', " +
+                        "process='${offlineParsed.process}', dose='${offlineParsed.dose}', yield='${offlineParsed.yieldMl}'"
+                )
+
+                var finalResult = offlineParsed
+                if (finalResult.hasAnyDetectedData()) {
+                    parsedResult = finalResult
+                }
+
+                // Step 3: Gemini Vision path (handles overlapping handwritten numbers & roast circles)
+                if (uprightBitmaps.isNotEmpty()) {
+                    scanStatusMessage = "Analyzing handwriting & label with Gemini Vision…"
+                    when (val outcome = CoffeeLensGeminiScanner.extractFromImages(uprightBitmaps, knownRoasterNames)) {
+                        is GeminiVisionOutcome.Success -> {
+                            finalResult = CoffeeLensParser.mergeGeminiAndOcr(
+                                gemini = outcome.result,
+                                ocr = offlineParsed,
+                                rawText = combinedText,
+                                barcodeUrl = foundBarcodeUrl
+                            )
+                            parsedResult = finalResult
+                            scanStatusMessage = "Scanned ${cappedUris.size} photo(s) with Gemini Vision + OCR ✓"
+                            Log.d(
+                                "CoffeeLensDialog",
+                                "Gemini Vision merged: name='${finalResult.name}', roast='${finalResult.roast}', " +
+                                    "dose='${finalResult.dose}', grind='${finalResult.grindSetting}', " +
+                                    "yield='${finalResult.yieldMl}', time='${finalResult.time}'"
+                            )
+                        }
+                        is GeminiVisionOutcome.Failure -> {
+                            Log.w("CoffeeLensDialog", "Gemini Vision unavailable (${outcome.errorMessage}); using offline OCR")
+                            parsedResult = finalResult
+                            if (finalResult.hasAnyDetectedData() || combinedText.isNotBlank()) {
+                                scanStatusMessage = "Offline OCR applied (${outcome.errorMessage})"
+                            } else {
+                                scanStatusMessage = null
+                                scanErrorDetail = "No text detected. ${outcome.errorMessage}"
+                            }
+                        }
+                    }
+                } else if (finalResult.hasAnyDetectedData()) {
+                    parsedResult = finalResult
+                    scanStatusMessage = "Offline OCR applied ✓"
+                } else if (photoDecodeFailureCount == cappedUris.size) {
+                    scanStatusMessage = null
+                    scanErrorDetail = "Unable to decode selected image file(s)."
+                } else {
+                    scanStatusMessage = null
+                    scanErrorDetail = "OCR returned empty text for selected photo(s)."
+                }
+
+                if (lensMode == LensMode.UPDATE_EXISTING) {
+                    val targetId = selectedCoffeeId
+                    val chosen = if (targetId != null) allCoffees.find { it.coffee.id == targetId } else activeSelectedCoffee
+                    if (chosen != null) {
+                        applyCoffeeToDetectedFields(chosen, overwriteIdentity = false)
+                    }
+                }
+
+                val photoCountStr = if (cappedUris.size == 1) "1 photo" else "${cappedUris.size} photos"
+                if (parsedResult.hasAnyDetectedData()) {
+                    Toast.makeText(context, "Scanned $photoCountStr ✓", Toast.LENGTH_SHORT).show()
+                } else if (combinedText.isNotBlank()) {
+                    Toast.makeText(context, "OCR text captured ($photoCountStr) — fill missing fields", Toast.LENGTH_SHORT).show()
+                } else {
+                    Log.w("CoffeeLensDialog", "Empty scan result for $cappedUris (error=$scanErrorDetail)")
+                    Toast.makeText(
+                        context,
+                        scanErrorDetail ?: "No readable label text found — try a sharper, brighter shot",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (t: Throwable) {
-                Log.e("CoffeeLensDialog", "Failed to process photos", t)
-                Toast.makeText(context, "Could not scan photo cleanly — you can edit fields manually", Toast.LENGTH_SHORT).show()
+                Log.e("CoffeeLensDialog", "Unexpected failure while processing uploaded photos", t)
+                scanStatusMessage = null
+                scanErrorDetail = t.localizedMessage ?: t.javaClass.simpleName
+                Toast.makeText(
+                    context,
+                    "Scan error: ${t.localizedMessage ?: "unexpected failure"}",
+                    Toast.LENGTH_SHORT
+                ).show()
             } finally {
+                for (bmp in uprightBitmaps) {
+                    try {
+                        if (!bmp.isRecycled) bmp.recycle()
+                    } catch (_: Throwable) {
+                    }
+                }
                 isProcessingOcr = false
             }
         }
@@ -543,10 +659,17 @@ fun CoffeeLensDialog(
                                     previewView = previewView,
                                     onTextRecognized = { text ->
                                         rawText = text
-                                        parsedResult = runParse(text)
                                     },
                                     onError = {
                                         Log.e("CoffeeLens", "Camera error", it)
+                                    },
+                                    onPageRecognized = { page ->
+                                        rawText = page.text
+                                        parsedResult = CoffeeLensParser.parsePages(
+                                            pages = listOf(page),
+                                            knownRoasters = knownRoasterNames,
+                                            existingCoffees = allCoffees
+                                        )
                                     }
                                 )
                                 previewView
@@ -579,6 +702,7 @@ fun CoffeeLensDialog(
                                 isLiveCameraActive = false
                                 cameraHelper.stopCamera()
                             },
+                            rawOcrText = rawText,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -825,6 +949,33 @@ fun CoffeeLensDialog(
                     }
                 }
 
+                if (scanStatusMessage != null || scanErrorDetail != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val isErr = scanErrorDetail != null
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                if (isErr) CoffeeDanger.copy(alpha = 0.12f) else CoffeePrimary.copy(alpha = 0.12f),
+                                RoundedCornerShape(8.dp)
+                            )
+                            .border(
+                                1.dp,
+                                if (isErr) CoffeeDanger else CoffeePrimary.copy(alpha = 0.6f),
+                                RoundedCornerShape(8.dp)
+                            )
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                            .testTag("lens_scan_status_banner")
+                    ) {
+                        Text(
+                            text = scanErrorDetail ?: scanStatusMessage.orEmpty(),
+                            fontSize = 11.sp,
+                            color = if (isErr) CoffeeDanger else CoffeePrimary,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Sample Label Presets carousel
@@ -843,19 +994,23 @@ fun CoffeeLensDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     SamplePresetChip("Guido Kenya (18.2g, 40ml, 27s, 1.2)") {
+                        resetScanFields()
                         rawText = "Guido Coffee Roasters\nKenya Kagumo\nOrigin: Kenya · Kirinyaga 1600–1800m\nProcess: Washed · Variety: SL28, SL34\nNotes: Almond, blackberry, pomegranate\nDose: 18.2g Yield: 40ml Time: 27s Grind: 1.2"
                         parsedResult = runParse(rawText)
                     }
                     SamplePresetChip("Mabo Condor (18.2g, 40ml, 35s, 1.1)") {
-                        rawText = "Mabo Condor Project\nColombia · Tolima/Huila 1700m\nWashed Caturra, Castillo\nVanilla, caramel, orange, mandarin\n18.2g, 40ml, 35s, grind 1.1"
+                        resetScanFields()
+                        rawText = "Mabo Condor Project\nColombia · Tolima/Huila 1700m\nProcess: Washed\nVariety: Caturra, Castillo\nNotes: Vanilla, caramel, orange, mandarin\n18.2g, 40ml, 35s, grind 1.1"
                         parsedResult = runParse(rawText)
                     }
                     SamplePresetChip("Upgraded Diego (18.2g, 6.5 SSP burrs)") {
-                        rawText = "Guido Diego Bermudez\nColombia Cauca 1800m\nThermal Shock Castillo\nRaspberry, grenadine\nUpgraded SSP burrs\n18.2g, 40ml, 6.5 grind"
+                        resetScanFields()
+                        rawText = "Guido Diego Bermudez\nColombia Cauca 1800m\nProcess: Thermal Shock\nVariety: Castillo\nNotes: Raspberry, grenadine\nUpgraded SSP burrs\n18.2g, 40ml, 6.5 grind"
                         parsedResult = runParse(rawText)
                     }
                     SamplePresetChip("Arusha Rwanda (18.2g, 23s, 6 grind)") {
-                        rawText = "Arusha Roastery\nRwanda Musozi 1900m\nNatural Red Bourbon\nStrawberry, pomelo\n18.2g, 40ml, 23s, 6 grind"
+                        resetScanFields()
+                        rawText = "Arusha Roastery\nRwanda Musozi 1900m\nNatural\nVariety: Red Bourbon\nStrawberry, pomelo\n18.2g, 40ml, 23s, 6 grind"
                         parsedResult = runParse(rawText)
                     }
                 }
@@ -885,14 +1040,35 @@ fun CoffeeLensDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Detected Fields Card
-                Text(
-                    text = "DETECTED COFFEE & RECIPE",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeePrimary,
-                    letterSpacing = 0.5.sp
-                )
+                // Detected Fields Card Header + Clear Fields action
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "DETECTED COFFEE & RECIPE",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeePrimary,
+                        letterSpacing = 0.5.sp
+                    )
+                    if (rawText.isNotBlank() || parsedResult.hasAnyDetectedData()) {
+                        Text(
+                            text = "Clear All",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CoffeeTextSecondary,
+                            modifier = Modifier
+                                .clickable {
+                                    scannedPhotoUris = emptyList()
+                                    resetScanFields()
+                                }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("btn_lens_clear_fields")
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(6.dp))
 
                 // Roaster & Coffee Name
@@ -905,9 +1081,10 @@ fun CoffeeLensDialog(
                         OutlinedTextField(
                             value = parsedResult.roaster,
                             onValueChange = { parsedResult = parsedResult.copy(roaster = it) },
-                            placeholder = { Text("e.g. Roaster", color = CoffeeTextMuted) },
+                            placeholder = { Text("e.g. Guido", color = CoffeeTextMuted) },
                             singleLine = true,
-                            colors = coffeeTextFieldColors()
+                            colors = coffeeTextFieldColors(),
+                            modifier = Modifier.testTag("input_lens_roaster")
                         )
                     }
                     Column(modifier = Modifier.weight(1.5f)) {
@@ -917,12 +1094,52 @@ fun CoffeeLensDialog(
                             onValueChange = { parsedResult = parsedResult.copy(name = it) },
                             placeholder = { Text("e.g. Coffee name", color = CoffeeTextMuted) },
                             singleLine = true,
-                            colors = coffeeTextFieldColors()
+                            colors = coffeeTextFieldColors(),
+                            modifier = Modifier.testTag("input_lens_name")
                         )
                     }
                 }
 
-                // Autocomplete Suggestion Chips for Roaster / Country / Process / Variety
+                // Task 6: Roaster from logo hint + quick picker from known roasters when roaster is not found in text
+                if (parsedResult.roaster.isBlank() && (rawText.isNotBlank() || scannedPhotoUris.isNotEmpty() || parsedResult.hasAnyDetectedData())) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(CoffeePrimary.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
+                            .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+                            .padding(8.dp)
+                            .testTag("hint_roaster_not_found")
+                    ) {
+                        Text(
+                            text = if (knownRoasterNames.isNotEmpty()) {
+                                "Roaster not found on label — pick from your roasters or type above:"
+                            } else {
+                                "Roaster not found on label — type roaster name above"
+                            },
+                            fontSize = 10.sp,
+                            color = CoffeePrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (knownRoasterNames.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                knownRoasterNames.forEach { roasterOption ->
+                                    SamplePresetChip(roasterOption) {
+                                        parsedResult = parsedResult.copy(roaster = roasterOption)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Autocomplete Suggestion Chips for Roaster when typing partial name
                 val roasterSuggestions = remember(parsedResult.roaster, knownRoasterNames) {
                     if (parsedResult.roaster.isBlank()) {
                         emptyList()
@@ -1263,6 +1480,49 @@ fun CoffeeLensDialog(
                             singleLine = true,
                             colors = coffeeTextFieldColors()
                         )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Roast Profile (blank unless detected; user can tap Filter / Espresso / Omni)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text("ROAST PROFILE", fontSize = 9.sp, color = CoffeeTextMuted)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf("Filter", "Espresso", "Omni").forEach { option ->
+                            val isSelected = parsedResult.roast.equals(option, ignoreCase = true)
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        color = if (isSelected) CoffeePrimary else CoffeeBackground,
+                                        shape = RoundedCornerShape(999.dp)
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isSelected) CoffeePrimary else CoffeeBorder,
+                                        shape = RoundedCornerShape(999.dp)
+                                    )
+                                    .clickable {
+                                        parsedResult = parsedResult.copy(
+                                            roast = if (isSelected) "" else option
+                                        )
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .testTag("chip_roast_${option.lowercase()}")
+                            ) {
+                                Text(
+                                    text = option,
+                                    color = if (isSelected) CoffeeBackground else CoffeeTextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     }
                 }
 
