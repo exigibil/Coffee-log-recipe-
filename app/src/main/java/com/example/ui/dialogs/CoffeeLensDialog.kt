@@ -78,6 +78,8 @@ import com.example.data.lens.OcrScanPage
 import com.example.data.lens.ParsedLensResult
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.components.CameraScannerOverlay
+import com.example.ui.components.CountryDropdownField
+import com.example.ui.components.RegionDropdownField
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
@@ -178,7 +180,8 @@ fun CoffeeLensDialog(
             grinderType = if (parsedResult.grinderType != "Original") parsedResult.grinderType else r?.grinderType.orEmpty().ifBlank { "Original" },
             grinderUpgrade = parsedResult.grinderUpgrade.ifBlank { r?.grinderUpgrade.orEmpty() },
             machine = parsedResult.machine.ifBlank { r?.machine.orEmpty() },
-            roast = parsedResult.roast.ifBlank { r?.roast.orEmpty() }
+            roast = parsedResult.roast.ifBlank { r?.roast.orEmpty() },
+            passportUrl = parsedResult.passportUrl.ifBlank { c.digitalPassportUrl }
         )
     }
 
@@ -665,11 +668,20 @@ fun CoffeeLensDialog(
                                     },
                                     onPageRecognized = { page ->
                                         rawText = page.text
-                                        parsedResult = CoffeeLensParser.parsePages(
+                                        val parsed = CoffeeLensParser.parsePages(
                                             pages = listOf(page),
                                             knownRoasters = knownRoasterNames,
                                             existingCoffees = allCoffees
                                         )
+                                        val preservedUrl = parsed.passportUrl.ifBlank {
+                                            CoffeeLensParser.normalizeValidHttpUrl(page.barcodeUrl)
+                                                .ifBlank { parsedResult.passportUrl }
+                                        }
+                                        parsedResult = if (preservedUrl != parsed.passportUrl) {
+                                            parsed.copy(passportUrl = preservedUrl)
+                                        } else {
+                                            parsed
+                                        }
                                     }
                                 )
                                 previewView
@@ -1167,47 +1179,83 @@ fun CoffeeLensDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Origin split into Country, Region, and Altitude on the same line
+                // Origin split into Country, Region (dependent on Country), and Altitude on the same line
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("COUNTRY", fontSize = 9.sp, color = CoffeeTextMuted)
-                        OutlinedTextField(
-                            value = parsedResult.originCountry,
-                            onValueChange = {
-                                val c = it
-                                val full = if (c.isNotBlank() && parsedResult.originZone.isNotBlank()) {
-                                    "$c · ${parsedResult.originZone}"
-                                } else c.ifBlank { parsedResult.originZone }
-                                parsedResult = parsedResult.copy(originCountry = c, origin = full)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        CountryDropdownField(
+                            selectedCountry = parsedResult.originCountry,
+                            onCountrySelected = { newCountry ->
+                                val nextZone = if (newCountry.isBlank()) {
+                                    ""
+                                } else if (parsedResult.originZone.isNotBlank()) {
+                                    CoffeeCountries.resolveCanonicalRegionForCountry(newCountry, parsedResult.originZone)
+                                } else {
+                                    ""
+                                }
+                                val full = if (newCountry.isNotBlank() && nextZone.isNotBlank()) {
+                                    "$newCountry · $nextZone"
+                                } else {
+                                    newCountry.ifBlank { nextZone }
+                                }
+                                parsedResult = parsedResult.copy(
+                                    originCountry = newCountry,
+                                    originZone = nextZone,
+                                    origin = full
+                                )
                             },
-                            placeholder = { Text("Ethiopia", color = CoffeeTextMuted, fontSize = 11.sp) },
-                            singleLine = true,
-                            textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
-                            colors = coffeeTextFieldColors()
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "input_lens_origin_country",
+                            placeholder = "Country"
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text("REGION", fontSize = 9.sp, color = CoffeeTextMuted)
-                        OutlinedTextField(
-                            value = parsedResult.originZone,
-                            onValueChange = {
-                                val z = it
-                                val full = if (parsedResult.originCountry.isNotBlank() && z.isNotBlank()) {
-                                    "${parsedResult.originCountry} · $z"
-                                } else parsedResult.originCountry.ifBlank { z }
-                                parsedResult = parsedResult.copy(originZone = z, origin = full)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        RegionDropdownField(
+                            selectedCountry = parsedResult.originCountry,
+                            selectedRegion = parsedResult.originZone,
+                            onRegionSelected = { rawZone ->
+                                if (rawZone.isBlank()) {
+                                    parsedResult = parsedResult.copy(
+                                        originZone = "",
+                                        origin = parsedResult.originCountry
+                                    )
+                                } else {
+                                    val inCurrent = if (parsedResult.originCountry.isNotBlank()) {
+                                        CoffeeCountries.resolveCanonicalRegionForCountry(parsedResult.originCountry, rawZone)
+                                    } else ""
+                                    val otherMatch = CoffeeCountries.findCountryAndRegionAcrossAtlas(rawZone)
+                                    val (finalCountry, finalZone) = when {
+                                        inCurrent.isNotBlank() -> parsedResult.originCountry to inCurrent
+                                        otherMatch != null && (parsedResult.originCountry.isBlank() || !otherMatch.first.canonicalName.equals(parsedResult.originCountry, ignoreCase = true)) ->
+                                            otherMatch.first.canonicalName to otherMatch.second
+                                        else -> parsedResult.originCountry to rawZone
+                                    }
+                                    val full = if (finalCountry.isNotBlank() && finalZone.isNotBlank()) {
+                                        "$finalCountry · $finalZone"
+                                    } else {
+                                        finalCountry.ifBlank { finalZone }
+                                    }
+                                    parsedResult = parsedResult.copy(
+                                        originCountry = finalCountry,
+                                        originZone = finalZone,
+                                        origin = full
+                                    )
+                                }
                             },
-                            placeholder = { Text("Sidamo", color = CoffeeTextMuted, fontSize = 11.sp) },
-                            singleLine = true,
-                            textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
-                            colors = coffeeTextFieldColors()
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "input_lens_origin_zone",
+                            placeholder = "Region"
                         )
                     }
                     Column(modifier = Modifier.weight(0.9f)) {
                         Text("ALTITUDE", fontSize = 9.sp, color = CoffeeTextMuted)
+                        Spacer(modifier = Modifier.height(4.dp))
                         OutlinedTextField(
                             value = parsedResult.altitude,
                             onValueChange = { parsedResult = parsedResult.copy(altitude = it) },
@@ -1216,33 +1264,6 @@ fun CoffeeLensDialog(
                             textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
                             colors = coffeeTextFieldColors()
                         )
-                    }
-                }
-
-                // Autocomplete Suggestion Chips for Country
-                val countrySuggestions = remember(parsedResult.originCountry) {
-                    if (parsedResult.originCountry.isBlank()) {
-                        emptyList()
-                    } else {
-                        CoffeeCountries.COUNTRIES.map { it.canonicalName }.filter {
-                            it.contains(parsedResult.originCountry, ignoreCase = true) && !it.equals(parsedResult.originCountry, ignoreCase = false)
-                        }.take(4)
-                    }
-                }
-                if (countrySuggestions.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        countrySuggestions.forEach { cName ->
-                            SamplePresetChip("Country: $cName") {
-                                val full = if (parsedResult.originZone.isNotBlank()) "$cName · ${parsedResult.originZone}" else cName
-                                parsedResult = parsedResult.copy(originCountry = cName, origin = full)
-                            }
-                        }
                     }
                 }
 
@@ -1372,11 +1393,16 @@ fun CoffeeLensDialog(
                             Spacer(modifier = Modifier.width(6.dp))
                             Button(
                                 onClick = {
-                                    try {
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(parsedResult.passportUrl))
-                                        context.startActivity(intent)
-                                    } catch (e: Exception) {
-                                        Toast.makeText(context, "Cannot open passport link", Toast.LENGTH_SHORT).show()
+                                    val safeUrl = CoffeeLensParser.normalizeValidHttpUrl(parsedResult.passportUrl)
+                                    if (safeUrl.isNotBlank()) {
+                                        try {
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))
+                                            context.startActivity(intent)
+                                        } catch (e: Exception) {
+                                            Toast.makeText(context, "Cannot open passport link", Toast.LENGTH_SHORT).show()
+                                        }
+                                    } else {
+                                        Toast.makeText(context, "Invalid passport URL", Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),

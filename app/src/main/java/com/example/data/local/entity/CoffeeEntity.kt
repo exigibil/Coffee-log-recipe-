@@ -55,6 +55,7 @@ data class CoffeeEntity(
     val process: String,
     val variety: String,
     val notes: String,
+    val digitalPassportUrl: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 ) {
@@ -79,6 +80,7 @@ data class CoffeeEntity(
         process = process,
         variety = variety,
         notes = notes,
+        digitalPassportUrl = "",
         createdAt = System.currentTimeMillis(),
         updatedAt = System.currentTimeMillis()
     )
@@ -95,7 +97,7 @@ data class CoffeeEntity(
             val result = if (cleaned.isNotBlank() && !com.example.util.CoffeeDataScanner.isMetersOrAltitude(cleaned) && !cleaned.equals(displayCountry, ignoreCase = true)) {
                 cleaned
             } else {
-                com.example.util.CoffeeDataScanner.deriveRegionFromName(name, displayCountry)
+                ""
             }
             return com.example.util.CoffeeDataScanner.cleanZoneWord(result)
         }

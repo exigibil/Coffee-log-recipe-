@@ -164,8 +164,9 @@ object CoffeeLensParser {
 
         var merged = individualResults.first()
         for (indiv in individualResults.drop(1)) {
-            val nextCountry = merged.originCountry.ifBlank { indiv.originCountry }.ifBlank { combinedResult.originCountry }
-            val nextZone = pickBetterRegion(merged.originZone, indiv.originZone, combinedResult.originZone)
+            val rawCountry = merged.originCountry.ifBlank { indiv.originCountry }.ifBlank { combinedResult.originCountry }
+            val rawZone = pickBetterRegion(merged.originZone, indiv.originZone, combinedResult.originZone)
+            val (nextCountry, nextZone) = CoffeeCountries.resolveCountryAndRegion(rawCountry, rawZone)
             val nextFarm = merged.farm.ifBlank { indiv.farm }.ifBlank { combinedResult.farm }
             val nextOrigin = buildOriginString(nextCountry, nextZone, nextFarm, merged.origin.ifBlank { indiv.origin })
 
@@ -174,7 +175,7 @@ object CoffeeLensParser {
             merged = merged.copy(
                 rawText = combinedText,
                 roaster = merged.roaster.ifBlank { indiv.roaster }.ifBlank { combinedResult.roaster },
-                name = cleanNameAgainstRegion(nextName, nextZone),
+                name = cleanNameAgainstRegion(nextName, nextZone, nextCountry, combinedText),
                 originCountry = nextCountry,
                 originZone = nextZone,
                 farm = nextFarm,
@@ -188,20 +189,24 @@ object CoffeeLensParser {
                 time = merged.time.ifBlank { indiv.time }.ifBlank { combinedResult.time },
                 grindSetting = merged.grindSetting.ifBlank { indiv.grindSetting }.ifBlank { combinedResult.grindSetting },
                 waterTemp = merged.waterTemp.ifBlank { indiv.waterTemp }.ifBlank { combinedResult.waterTemp },
-                passportUrl = merged.passportUrl.ifBlank { indiv.passportUrl }.ifBlank { combinedResult.passportUrl },
+                passportUrl = normalizeValidHttpUrl(merged.passportUrl.ifBlank { indiv.passportUrl }.ifBlank { combinedResult.passportUrl }),
                 grinderType = if (merged.grinderType != "Original") merged.grinderType else if (indiv.grinderType != "Original") indiv.grinderType else combinedResult.grinderType,
                 grinderUpgrade = merged.grinderUpgrade.ifBlank { indiv.grinderUpgrade }.ifBlank { combinedResult.grinderUpgrade },
                 roast = merged.roast.ifBlank { indiv.roast }.ifBlank { combinedResult.roast }
             )
         }
 
-        // Apply remaining combined fields cleanly
-        val finalCountry = merged.originCountry.ifBlank { combinedResult.originCountry }
-        val finalZone = pickBetterRegion(merged.originZone, combinedResult.originZone, "")
+        // Apply remaining combined fields cleanly and re-validate country/region consistency
+        val (finalCountry, finalZone) = CoffeeCountries.resolveCountryAndRegion(
+            merged.originCountry.ifBlank { combinedResult.originCountry },
+            pickBetterRegion(merged.originZone, combinedResult.originZone, "")
+        )
         val finalFarm = merged.farm.ifBlank { combinedResult.farm }
         val finalName = cleanNameAgainstRegion(
             merged.name.ifBlank { combinedResult.name },
-            finalZone
+            finalZone,
+            finalCountry,
+            combinedText
         )
 
         val preLib = merged.copy(
@@ -221,7 +226,7 @@ object CoffeeLensParser {
             time = merged.time.ifBlank { combinedResult.time },
             grindSetting = merged.grindSetting.ifBlank { combinedResult.grindSetting },
             waterTemp = merged.waterTemp.ifBlank { combinedResult.waterTemp },
-            passportUrl = merged.passportUrl.ifBlank { combinedResult.passportUrl },
+            passportUrl = normalizeValidHttpUrl(merged.passportUrl.ifBlank { combinedResult.passportUrl }),
             roast = merged.roast.ifBlank { combinedResult.roast }
         )
 
@@ -262,11 +267,20 @@ object CoffeeLensParser {
         rawText: String,
         barcodeUrl: String = ""
     ): ParsedLensResult {
-        val country = gemini.originCountry.ifBlank { ocr.originCountry }
-        val zone = pickBetterRegion(gemini.originZone, ocr.originZone, "")
+        val rawCountry = gemini.originCountry.ifBlank { ocr.originCountry }
+        val rawZone = pickBetterRegion(gemini.originZone, ocr.originZone, "")
+        val (country, zone) = CoffeeCountries.resolveCountryAndRegion(rawCountry, rawZone)
         val farm = gemini.farm.ifBlank { ocr.farm }
         val roaster = gemini.roaster.ifBlank { ocr.roaster }
-        val name = cleanNameAgainstRegion(gemini.name.ifBlank { ocr.name }, zone)
+        val name = cleanNameAgainstRegion(
+            gemini.name.ifBlank { ocr.name },
+            zone,
+            country,
+            rawText.ifBlank { ocr.rawText }
+        )
+        val validPassport = normalizeValidHttpUrl(
+            barcodeUrl.ifBlank { ocr.passportUrl }.ifBlank { gemini.passportUrl }
+        )
 
         return ParsedLensResult(
             rawText = rawText.ifBlank { ocr.rawText },
@@ -276,7 +290,7 @@ object CoffeeLensParser {
             originZone = zone,
             farm = farm,
             altitude = gemini.altitude.ifBlank { ocr.altitude },
-            origin = buildOriginString(country, zone, farm, gemini.origin.ifBlank { ocr.origin }),
+            origin = buildOriginString(country, zone, farm, ""),
             process = gemini.process.ifBlank { ocr.process },
             variety = gemini.variety.ifBlank { ocr.variety },
             notes = gemini.notes.ifBlank { ocr.notes },
@@ -285,7 +299,7 @@ object CoffeeLensParser {
             time = gemini.time.ifBlank { ocr.time },
             grindSetting = gemini.grindSetting.ifBlank { ocr.grindSetting },
             waterTemp = gemini.waterTemp.ifBlank { ocr.waterTemp },
-            passportUrl = barcodeUrl.ifBlank { ocr.passportUrl }.ifBlank { gemini.passportUrl },
+            passportUrl = validPassport,
             grinder = ocr.grinder,
             grinderType = ocr.grinderType,
             grinderUpgrade = ocr.grinderUpgrade,
@@ -343,8 +357,8 @@ object CoffeeLensParser {
             spatialFields = spatialFields
         )
 
-        // 4. Country, Region & Origin detection (Bug 7c fix: strict header boundary + country in ANY comma position)
-        var (detectedCountry, detectedRegion) = detectOriginCountryAndRegion(
+        // 4. Country, Region & Origin detection (strict country-scoped Atlas matching; zero raw-text leakage or contradiction)
+        val (detectedCountry, detectedRegion) = detectOriginCountryAndRegion(
             fullText = fullText,
             lines = lines,
             spatialFields = spatialFields
@@ -356,10 +370,7 @@ object CoffeeLensParser {
             spatialFields = spatialFields
         )
 
-        // Clean Zone keyword if needed and verify not header/process
-        detectedRegion = cleanRegionValue(detectedRegion)
-
-        // 5. Altitude detection (spatial field first, then fullText)
+        // 5. Altitude detection (spatial field first, then fullText — strictly from label, never from Atlas)
         val spatialAltitude = spatialFields[CanonicalField.ALTITUDE].orEmpty()
         val detectedAltitude = if (spatialAltitude.isNotBlank()) {
             CoffeeDataScanner.extractAltitude(normalizeMultilingualText(spatialAltitude)).first
@@ -391,8 +402,9 @@ object CoffeeLensParser {
         // 9. Water temperature detection
         val detectedWaterTemp = detectWaterTemp(fullText, spatialFields)
 
-        // 10. Passport / QR / website URL
-        val detectedPassportUrl = page.barcodeUrl.ifBlank { detectPassportUrl(fullText) }
+        // 10. Passport / QR / website URL (full URL preserved, http/https only)
+        val detectedPassportUrl = normalizeValidHttpUrl(page.barcodeUrl)
+            .ifBlank { detectPassportUrl(fullText) }
 
         // 11. Tasting notes extraction & multi-language English translation
         val detectedNotes = detectAndTranslateNotes(lines, spatialFields)
@@ -411,7 +423,7 @@ object CoffeeLensParser {
             detectedVariety = detectedVariety
         )
 
-        val cleanedName = cleanNameAgainstRegion(rawDetectedName, detectedRegion)
+        val cleanedName = cleanNameAgainstRegion(rawDetectedName, detectedRegion, detectedCountry, fullText)
         val detectedOrigin = buildOriginString(detectedCountry, detectedRegion, detectedFarm, "")
 
         val baseResult = ParsedLensResult(
@@ -775,7 +787,7 @@ object CoffeeLensParser {
             }
         }
 
-        // 4. Fallback region detection from known coffee regions DB
+        // 4. Fallback region detection from known coffee regions DB (scoped to detectedCountry when present)
         if (detectedRegion.isBlank()) {
             CoffeeCountries.matchRegionInText(fullText, detectedCountry.ifBlank { null })?.let { (region, country) ->
                 detectedRegion = region
@@ -785,7 +797,12 @@ object CoffeeLensParser {
             }
         }
 
-        return detectedCountry to cleanRegionValue(detectedRegion)
+        val cleanedRawRegion = cleanRegionValue(detectedRegion)
+        // Resolve strictly against CoffeeCountries Atlas:
+        // - stores ONLY canonical region name belonging to country
+        // - fixes any cross-country contradiction (e.g. Colombia + Sidamo -> Ethiopia / Sidama)
+        // - leaves region empty ("") if there is no confident match (never copies raw label text)
+        return CoffeeCountries.resolveCountryAndRegion(detectedCountry, cleanedRawRegion)
     }
 
     private fun detectProducerOrFarm(
@@ -1180,15 +1197,40 @@ object CoffeeLensParser {
         return ""
     }
 
+    fun normalizeValidHttpUrl(rawUrl: String): String {
+        val trimmed = rawUrl.trim().trimEnd('.', ',', ';', ')', '>', '"', '\'')
+        if (trimmed.isBlank()) return ""
+        val withScheme = when {
+            trimmed.startsWith("https://", ignoreCase = true) -> "https://" + trimmed.substring(8)
+            trimmed.startsWith("http://", ignoreCase = true) -> "http://" + trimmed.substring(7)
+            trimmed.startsWith("www.", ignoreCase = true) -> "https://$trimmed"
+            trimmed.contains("://") -> return "" // Reject non-http/https schemes like ftp://, javascript:, file://, mailto:
+            else -> return ""
+        }
+        return try {
+            val uri = java.net.URI(withScheme)
+            val scheme = uri.scheme?.lowercase() ?: return ""
+            val host = uri.host?.trim().orEmpty()
+            if ((scheme == "http" || scheme == "https") && host.contains('.')) {
+                withScheme
+            } else {
+                ""
+            }
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     private fun detectPassportUrl(fullText: String): String {
-        val urlRegex = Regex("""(?i)\b(https?://[^\s]+|(?:www\.)?[a-zA-Z0-9-]+\.(?:ro|com|coffee|org)/[^\s]*)""")
+        val urlRegex = Regex("""(?i)\b(https?://[^\s<>"{}|\\^`\[\]]+|www\.[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?:/[^\s<>"{}|\\^`\[\]]*)?|[a-zA-Z0-9-]+\.(?:ro|com|coffee|org|io|net|eu|co|uk|de|fr|it|es)/[^\s<>"{}|\\^`\[\]]*)""")
         val urlMatch = urlRegex.find(fullText) ?: return ""
-        val raw = urlMatch.groupValues[1]
-        return if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) {
+        val raw = urlMatch.groupValues[1].trimEnd('.', ',', ';', ')', '>', '"', '\'')
+        val candidate = if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) {
             raw
         } else {
             "https://$raw"
         }
+        return normalizeValidHttpUrl(candidate)
     }
 
     private fun detectAndTranslateNotes(
@@ -1378,18 +1420,34 @@ object CoffeeLensParser {
      * If OCR read a minor typo of a region name as the standalone coffee name (e.g. "AROROESA" -> "Aroresa"
      * when "Aroresa" is in region / known Ethiopia regions), normalize cleanly without altering valid uppercase names like "ARORESA".
      */
-    private fun cleanNameAgainstRegion(name: String, region: String): String {
+    private fun cleanNameAgainstRegion(
+        name: String,
+        region: String,
+        country: String = "",
+        contextText: String = ""
+    ): String {
         val trimmed = name.trim()
         if (trimmed.isBlank()) return ""
         val normName = SearchUtils.normalize(trimmed)
-        if (region.isNotBlank()) {
-            val regTokens = region.split(Regex("""[,·/|]""")).map { it.trim() }.filter { it.length >= 4 }
-            for (rt in regTokens) {
-                val normRt = SearchUtils.normalize(rt)
-                if (normName != normRt && abs(normName.length - normRt.length) <= 2) {
-                    if (editDistance(normName, normRt) <= 2) {
-                        return rt
+        val regTokens = buildList {
+            if (region.isNotBlank()) {
+                addAll(region.split(Regex("""[,·/|]""")).map { it.trim() }.filter { it.length >= 4 })
+            }
+            if (country.isNotBlank() && contextText.isNotBlank()) {
+                CoffeeCountries.regionsForCountry(country).forEach { regInfo ->
+                    regInfo.allNames().filter { it.length >= 4 }.forEach { alias ->
+                        if (containsWord(contextText, alias)) {
+                            add(alias)
+                        }
                     }
+                }
+            }
+        }.distinct()
+        for (rt in regTokens) {
+            val normRt = SearchUtils.normalize(rt)
+            if (normName != normRt && abs(normName.length - normRt.length) <= 2) {
+                if (editDistance(normName, normRt) <= 2) {
+                    return rt
                 }
             }
         }

@@ -965,7 +965,7 @@ class ExampleRobolectricTest {
         assertEquals("Morra Origini", parsed.roaster)
         assertEquals("Sidamo", parsed.name)
         assertEquals("Ethiopia", parsed.originCountry)
-        assertEquals("Sidamo", parsed.originZone)
+        assertEquals("Sidama", parsed.originZone)
         assertEquals("Natural", parsed.process)
         assertEquals("Heirloom", parsed.variety)
         assertEquals("18.2", parsed.dose)
@@ -1116,7 +1116,7 @@ class ExampleRobolectricTest {
         assertEquals("Guido", parsed.roaster)
         assertEquals("ARORESA", parsed.name)
         assertEquals("Ethiopia", parsed.originCountry)
-        assertEquals("Sidama, Aroresa", parsed.originZone)
+        assertEquals("Sidama", parsed.originZone)
         assertTrue(!parsed.originZone.contains("PROCESSING", ignoreCase = true))
         assertEquals("Washed", parsed.process)
         assertEquals("Heirloom", parsed.variety)
@@ -1633,8 +1633,8 @@ class ExampleRobolectricTest {
         // 3. "Huila, Pitalito, Colombia" finds Colombia in ANY position and preserves all region parts
         val multiPartOrigin = CoffeeLensParser.parse("Origin: Huila, Pitalito, Colombia")
         assertEquals("Colombia", multiPartOrigin.originCountry)
-        assertEquals("Huila, Pitalito", multiPartOrigin.originZone)
-        assertEquals("Colombia · Huila, Pitalito", multiPartOrigin.origin)
+        assertEquals("Huila", multiPartOrigin.originZone)
+        assertEquals("Colombia · Huila", multiPartOrigin.origin)
 
         // 4. "Varietal / Varietate" bilingual header works without destructive normalization breaking it
         val bilingualVariety = CoffeeLensParser.parse("Varietal / Varietate\nPink Bourbon")

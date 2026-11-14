@@ -121,19 +121,52 @@ class CameraHelper(private val context: Context) {
         val mediaImage = imageProxy.image
         if (mediaImage != null) {
             val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+            val remaining = java.util.concurrent.atomic.AtomicInteger(2)
+            var ocrTextObj: Text? = null
+            var detectedBarcodeUrl = ""
+            val lock = Any()
+
+            fun maybeFinish() {
+                if (remaining.decrementAndGet() == 0) {
+                    try {
+                        val page = if (ocrTextObj != null) {
+                            buildOcrScanPage(ocrTextObj!!, imageProxy.width, imageProxy.height, detectedBarcodeUrl)
+                        } else {
+                            OcrScanPage(text = "", barcodeUrl = detectedBarcodeUrl, width = imageProxy.width, height = imageProxy.height)
+                        }
+                        if (page.text.isNotBlank() || page.barcodeUrl.isNotBlank()) {
+                            if (page.text.isNotBlank()) onTextRecognized(page.text)
+                            onPageRecognized?.invoke(page)
+                        }
+                    } finally {
+                        imageProxy.close()
+                    }
+                }
+            }
+
             recognizer.process(image)
                 .addOnSuccessListener { visionText ->
-                    val page = buildOcrScanPage(visionText, imageProxy.width, imageProxy.height)
-                    if (page.text.isNotBlank()) {
-                        onTextRecognized(page.text)
-                        onPageRecognized?.invoke(page)
-                    }
+                    synchronized(lock) { ocrTextObj = visionText }
                 }
                 .addOnFailureListener { e ->
                     Log.w(TAG, "Live frame OCR recognition failed", e)
                 }
                 .addOnCompleteListener {
-                    imageProxy.close()
+                    maybeFinish()
+                }
+
+            barcodeScanner.process(image)
+                .addOnSuccessListener { barcodes ->
+                    val found = extractValidPassportUrl(barcodes)
+                    if (found.isNotBlank()) {
+                        synchronized(lock) { detectedBarcodeUrl = found }
+                    }
+                }
+                .addOnFailureListener { e ->
+                    Log.w(TAG, "Live frame barcode scan failed", e)
+                }
+                .addOnCompleteListener {
+                    maybeFinish()
                 }
         } else {
             imageProxy.close()
@@ -288,24 +321,29 @@ class CameraHelper(private val context: Context) {
                 }
         }
 
+    private fun extractValidPassportUrl(barcodes: List<com.google.mlkit.vision.barcode.common.Barcode>): String {
+        for (barcode in barcodes) {
+            val candidates = listOfNotNull(
+                barcode.rawValue?.trim(),
+                barcode.url?.url?.trim()
+            )
+            // Prefer the longest valid http/https URL so full path/query parameters are never truncated
+            val valid = candidates
+                .map { com.example.data.lens.CoffeeLensParser.normalizeValidHttpUrl(it) }
+                .filter { it.isNotBlank() }
+                .maxByOrNull { it.length }
+            if (!valid.isNullOrBlank()) {
+                return valid
+            }
+        }
+        return ""
+    }
+
     private suspend fun processBarcodeUrlAwait(image: InputImage): String =
         suspendCancellableCoroutine { cont ->
             barcodeScanner.process(image)
                 .addOnSuccessListener { barcodes ->
-                    var foundUrl = ""
-                    for (barcode in barcodes) {
-                        val url = barcode.url?.url ?: barcode.rawValue
-                        if (!url.isNullOrBlank()) {
-                            val trimmed = url.trim()
-                            if (trimmed.startsWith("http://", ignoreCase = true) ||
-                                trimmed.startsWith("https://", ignoreCase = true) ||
-                                trimmed.contains(".ro") || trimmed.contains(".com") || trimmed.contains(".coffee")
-                            ) {
-                                foundUrl = trimmed
-                                break
-                            }
-                        }
-                    }
+                    val foundUrl = extractValidPassportUrl(barcodes)
                     if (cont.isActive) cont.resume(foundUrl)
                 }
                 .addOnFailureListener { e ->
@@ -349,7 +387,7 @@ class CameraHelper(private val context: Context) {
         val candidatesToRecycle = mutableListOf<Bitmap>()
         try {
             val baseInput = InputImage.fromBitmap(baseBitmap, 0)
-            val barcodeUrl = try {
+            var barcodeUrl = try {
                 withTimeoutOrNull(4_000L) { processBarcodeUrlAwait(baseInput) }.orEmpty()
             } catch (e: CancellationException) {
                 throw e
@@ -372,28 +410,46 @@ class CameraHelper(private val context: Context) {
 
             val needsRotationSearch = shouldTryOtherRotations(page0, score0)
             val rotatedMap = mutableMapOf<Int, Bitmap>()
-            if (needsRotationSearch) {
+            if (needsRotationSearch || barcodeUrl.isBlank()) {
                 val rotationOrder = prioritizeRotations(page0)
-                Log.d(TAG, "Sideways/low-confidence OCR detected (score0=$score0, lines=${page0.lines.size}); trying rotations $rotationOrder")
+                Log.d(TAG, "Trying rotations $rotationOrder (needsRot=$needsRotationSearch, hasBarcode=${barcodeUrl.isNotBlank()})")
                 for (deg in rotationOrder) {
                     val rotated = rotateBitmap(baseBitmap, deg)
                     candidatesToRecycle.add(rotated)
                     rotatedMap[deg] = rotated
                     val inputRot = InputImage.fromBitmap(rotated, 0)
-                    val visionRot = withTimeoutOrNull(12_000L) { processVisionTextAwait(inputRot) }
-                    if (visionRot != null) {
-                        val pageRot = buildOcrScanPage(visionRot, rotated.width, rotated.height, barcodeUrl)
-                        val scoreRot = LabelLanguageDictionary.scoreRecognizedPage(pageRot)
-                        Log.d(TAG, "Rotation ${deg}° -> score=$scoreRot, lines=${pageRot.lines.size}")
-                        if (scoreRot > bestScore) {
-                            bestScore = scoreRot
-                            bestRotation = deg
-                            bestPage = pageRot
+
+                    if (barcodeUrl.isBlank()) {
+                        val rotBarcode = withTimeoutOrNull(3_000L) { processBarcodeUrlAwait(inputRot) }.orEmpty()
+                        if (rotBarcode.isNotBlank()) {
+                            barcodeUrl = rotBarcode
+                            if (bestPage.barcodeUrl.isBlank()) {
+                                bestPage = bestPage.copy(barcodeUrl = barcodeUrl)
+                            }
                         }
                     }
+
+                    if (needsRotationSearch) {
+                        val visionRot = withTimeoutOrNull(12_000L) { processVisionTextAwait(inputRot) }
+                        if (visionRot != null) {
+                            val pageRot = buildOcrScanPage(visionRot, rotated.width, rotated.height, barcodeUrl)
+                            val scoreRot = LabelLanguageDictionary.scoreRecognizedPage(pageRot)
+                            Log.d(TAG, "Rotation ${deg}° -> score=$scoreRot, lines=${pageRot.lines.size}")
+                            if (scoreRot > bestScore) {
+                                bestScore = scoreRot
+                                bestRotation = deg
+                                bestPage = pageRot
+                            }
+                        }
+                    }
+                    if (!needsRotationSearch && barcodeUrl.isNotBlank()) break
                 }
             } else {
                 Log.d(TAG, "0° orientation already crisp (score=$score0, lines=${page0.lines.size})")
+            }
+
+            if (barcodeUrl.isNotBlank() && bestPage.barcodeUrl.isBlank()) {
+                bestPage = bestPage.copy(barcodeUrl = barcodeUrl)
             }
 
             val winningFullBitmap = if (bestRotation == 0) {
@@ -404,7 +460,7 @@ class CameraHelper(private val context: Context) {
             }
             val visionBitmap = scaleBitmapForVision(winningFullBitmap)
 
-            Log.d(TAG, "Selected rotation=${bestRotation}° (score=$bestScore) for $uri, textLength=${bestPage.text.length}")
+            Log.d(TAG, "Selected rotation=${bestRotation}° (score=$bestScore) for $uri, textLength=${bestPage.text.length}, barcodeLen=${bestPage.barcodeUrl.length}")
             ScannedPhotoResult(page = bestPage, uprightBitmap = visionBitmap)
         } catch (e: CancellationException) {
             throw e
@@ -484,20 +540,7 @@ class CameraHelper(private val context: Context) {
                     val text = visionText.text
                     barcodeScanner.process(image)
                         .addOnSuccessListener { barcodes ->
-                            var foundUrl = ""
-                            for (barcode in barcodes) {
-                                val url = barcode.url?.url ?: barcode.rawValue
-                                if (!url.isNullOrBlank()) {
-                                    val trimmed = url.trim()
-                                    if (trimmed.startsWith("http://", ignoreCase = true) ||
-                                        trimmed.startsWith("https://", ignoreCase = true) ||
-                                        trimmed.contains(".ro") || trimmed.contains(".com") || trimmed.contains(".coffee")
-                                    ) {
-                                        foundUrl = trimmed
-                                        break
-                                    }
-                                }
-                            }
+                            val foundUrl = extractValidPassportUrl(barcodes)
                             bitmap.recycle()
                             onSuccess(text, foundUrl)
                         }

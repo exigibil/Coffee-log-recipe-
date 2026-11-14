@@ -59,8 +59,14 @@ interface CoffeeDao {
     @Delete
     suspend fun deleteRecipe(recipe: RecipeEntity)
 
+    @Query("SELECT * FROM recipes WHERE id = :id LIMIT 1")
+    suspend fun getRecipeById(id: String): RecipeEntity?
+
     @Query("DELETE FROM recipes WHERE id = :id")
     suspend fun deleteRecipeById(id: String)
+
+    @Query("DELETE FROM recipes WHERE id IN (:ids)")
+    suspend fun deleteRecipesByIds(ids: List<String>)
 
     @Query("DELETE FROM coffees")
     suspend fun deleteAllCoffees()

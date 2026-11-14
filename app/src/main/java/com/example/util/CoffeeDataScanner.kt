@@ -193,7 +193,10 @@ object CoffeeDataScanner {
      * 2. Moves any found farm/farmer into the `farm` field (if empty) and cleans the source fields.
      * 3. If region has no data or was only meters, populates region with coffee name.
      */
-    fun scanAndNormalize(coffee: CoffeeEntity): CoffeeEntity {
+    fun scanAndNormalize(
+        coffee: CoffeeEntity,
+        deriveRegionFallback: Boolean = true
+    ): CoffeeEntity {
         var currentAltitude = coffee.altitude.trim()
         var currentFarm = coffee.farm.trim()
         var currentOrigin = coffee.origin.trim()
@@ -294,9 +297,11 @@ object CoffeeDataScanner {
             val cleanedExtracted = cleanPunctuation(cleanLineNotes(extracted))
             if (cleanedExtracted.isNotBlank() && !isMetersOrAltitude(cleanedExtracted) && !cleanedExtracted.equals(currentCountry, ignoreCase = true)) {
                 finalZone = cleanedExtracted
-            } else {
-                // If region has no data, put in region name the coffee name (e.g. Bogalech, Idido, Kafa, Finca Las Barias)
+            } else if (deriveRegionFallback) {
+                // Only derive from name when explicitly requested by legacy normalization
                 finalZone = deriveRegionFromName(currentName, currentCountry)
+            } else {
+                finalZone = ""
             }
         }
 

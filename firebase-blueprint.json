@@ -2,18 +2,23 @@
   "entities": {
     "Coffee": {
       "title": "Coffee",
-      "description": "Coffee bean origin and process details",
+      "description": "Coffee bean origin, digital passport, and process details",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
         "roaster": { "type": "string" },
         "name": { "type": "string" },
+        "originCountry": { "type": "string" },
+        "originZone": { "type": "string" },
+        "farm": { "type": "string" },
+        "altitude": { "type": "string" },
         "origin": { "type": "string" },
         "process": { "type": "string" },
         "variety": { "type": "string" },
         "notes": { "type": "string" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "digitalPassportUrl": { "type": "string" },
+        "createdAt": { "type": "integer" },
+        "updatedAt": { "type": "integer" }
       },
       "required": ["id", "roaster", "name", "origin", "process", "variety", "notes"]
     },
@@ -23,7 +28,10 @@
       "type": "object",
       "properties": {
         "name": { "type": "string" },
-        "color": { "type": "string" }
+        "bgHex": { "type": "string" },
+        "textHex": { "type": "string" },
+        "chipHex": { "type": "string" },
+        "orderIndex": { "type": "integer" }
       },
       "required": ["name"]
     },
@@ -44,13 +52,14 @@
         "grindSetting": { "type": "string" },
         "roast": { "type": "string" },
         "notes": { "type": "string" },
-        "isPublic": { "type": "boolean" }
+        "isPublic": { "type": "boolean" },
+        "orderIndex": { "type": "integer" }
       },
       "required": ["id", "coffeeId", "dose", "yieldMl", "time"]
     },
     "PublicRecipe": {
       "title": "PublicRecipe",
-      "description": "Public community brew recipe searchable by other users",
+      "description": "Public community brew recipe searchable and star-ratable by other users",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -73,10 +82,21 @@
         "roast": { "type": "string" },
         "notes": { "type": "string" },
         "isPublic": { "type": "boolean" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "starCount": { "type": "integer" },
+        "createdAt": { "type": "integer" },
+        "updatedAt": { "type": "integer" }
       },
       "required": ["id", "authorId", "coffeeName", "roaster", "dose", "yieldMl", "time", "isPublic"]
+    },
+    "PublicRecipeLike": {
+      "title": "PublicRecipeLike",
+      "description": "Single star vote by a user on a community recipe (enforces max 1 star per user per recipe)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "createdAt": { "type": "integer" }
+      },
+      "required": ["userId", "createdAt"]
     }
   },
   "firestore": {
@@ -94,7 +114,11 @@
     },
     "/public_recipes/{recipeId}": {
       "schema": { "$ref": "#/entities/PublicRecipe" },
-      "description": "Community public recipes searchable by all users"
+      "description": "Community public recipes searchable and star-ratable by authenticated users"
+    },
+    "/public_recipes/{recipeId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/PublicRecipeLike" },
+      "description": "Per-user star marker enforcing one star per user per community recipe"
     }
   }
 }

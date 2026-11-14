@@ -7,7 +7,10 @@ import com.example.data.local.entity.RoasterEntity
 import com.example.data.model.PublicRecipe
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
@@ -39,6 +42,7 @@ class FirestoreCoffeeRepository(
                             val z = doc.getString("originZone") ?: com.example.data.local.entity.extractZone(rawOrigin)
                             val farm = doc.getString("farm") ?: ""
                             val altitude = doc.getString("altitude") ?: ""
+                            val digitalPassportUrl = doc.getString("digitalPassportUrl") ?: ""
                             CoffeeEntity(
                                 id = doc.getString("id") ?: doc.id,
                                 roaster = doc.getString("roaster") ?: "",
@@ -51,6 +55,7 @@ class FirestoreCoffeeRepository(
                                 process = doc.getString("process") ?: "",
                                 variety = doc.getString("variety") ?: "",
                                 notes = doc.getString("notes") ?: "",
+                                digitalPassportUrl = digitalPassportUrl,
                                 createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
                                 updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis()
                             )
@@ -144,6 +149,7 @@ class FirestoreCoffeeRepository(
             "process" to coffee.process,
             "variety" to coffee.variety,
             "notes" to coffee.notes,
+            "digitalPassportUrl" to coffee.digitalPassportUrl,
             "createdAt" to coffee.createdAt,
             "updatedAt" to coffee.updatedAt
         )
@@ -181,9 +187,11 @@ class FirestoreCoffeeRepository(
         )
         docRef.set(data).await()
 
-        // Sync to public_recipes if isPublic is true
+        // Sync to public_recipes if isPublic is true (preserving existing starCount)
         val publicDocRef = db.collection("public_recipes").document(recipe.id)
         if (recipe.isPublic && coffee != null) {
+            val existingSnap = try { publicDocRef.get().await() } catch (_: Exception) { null }
+            val preservedStars = (existingSnap?.getLong("starCount") ?: 0L).toInt().coerceAtLeast(0)
             val publicData = mapOf(
                 "id" to recipe.id,
                 "authorId" to userId,
@@ -205,6 +213,7 @@ class FirestoreCoffeeRepository(
                 "roast" to recipe.roast,
                 "notes" to recipe.notes,
                 "isPublic" to true,
+                "starCount" to preservedStars,
                 "createdAt" to coffee.createdAt,
                 "updatedAt" to System.currentTimeMillis()
             )
@@ -212,7 +221,7 @@ class FirestoreCoffeeRepository(
         } else if (!recipe.isPublic) {
             try {
                 publicDocRef.delete().await()
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 // Ignore if didn't exist
             }
         }
@@ -286,6 +295,7 @@ class FirestoreCoffeeRepository(
                                 roast = doc.getString("roast") ?: "Espresso",
                                 notes = doc.getString("notes") ?: "",
                                 isPublic = doc.getBoolean("isPublic") ?: true,
+                                starCount = (doc.getLong("starCount") ?: 0L).toInt().coerceAtLeast(0),
                                 createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
                                 updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis()
                             )
@@ -298,6 +308,81 @@ class FirestoreCoffeeRepository(
                 }
             }
         awaitClose { reg.remove() }
+    }
+
+    /**
+     * Checks `/public_recipes/{recipeId}/likes/{userId}` for each visible recipe ID.
+     * Avoids requiring a Firestore collectionGroup index while enforcing 1 star per (recipeId, userId).
+     */
+    suspend fun fetchUserStarredRecipeIds(userId: String, recipeIds: List<String>): Set<String> {
+        if (userId.isBlank() || recipeIds.isEmpty()) return emptySet()
+        return try {
+            coroutineScope {
+                recipeIds.distinct().map { recipeId ->
+                    async {
+                        try {
+                            val snap = db.collection("public_recipes")
+                                .document(recipeId)
+                                .collection("likes")
+                                .document(userId)
+                                .get()
+                                .await()
+                            if (snap.exists()) recipeId else null
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                }.awaitAll().filterNotNull().toSet()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to fetch starred recipe IDs", e)
+            emptySet()
+        }
+    }
+
+    /**
+     * Atomically toggles a user's star on [recipeId] using a Firestore transaction over
+     * `/public_recipes/{recipeId}` and `/public_recipes/{recipeId}/likes/{userId}`.
+     * Returns true if now starred, false if unstarred.
+     */
+    suspend fun toggleStarPublicRecipe(recipeId: String, userId: String): Boolean {
+        val recipeRef = db.collection("public_recipes").document(recipeId)
+        val likeRef = recipeRef.collection("likes").document(userId)
+        return db.runTransaction { tx ->
+            val likeSnap = tx.get(likeRef)
+            val recipeSnap = tx.get(recipeRef)
+            if (!recipeSnap.exists()) {
+                throw IllegalStateException("Recipe no longer exists")
+            }
+            val currentStars = (recipeSnap.getLong("starCount") ?: 0L).toInt().coerceAtLeast(0)
+            if (likeSnap.exists()) {
+                tx.delete(likeRef)
+                tx.update(
+                    recipeRef,
+                    mapOf(
+                        "starCount" to (currentStars - 1).coerceAtLeast(0),
+                        "updatedAt" to System.currentTimeMillis()
+                    )
+                )
+                false
+            } else {
+                tx.set(
+                    likeRef,
+                    mapOf(
+                        "userId" to userId,
+                        "createdAt" to System.currentTimeMillis()
+                    )
+                )
+                tx.update(
+                    recipeRef,
+                    mapOf(
+                        "starCount" to currentStars + 1,
+                        "updatedAt" to System.currentTimeMillis()
+                    )
+                )
+                true
+            }
+        }.await()
     }
 
     suspend fun syncAllLocalToFirebase(
@@ -324,16 +409,22 @@ class FirestoreCoffeeRepository(
                 val rawOrigin = doc.getString("origin") ?: ""
                 val c = doc.getString("originCountry") ?: com.example.data.local.entity.extractCountry(rawOrigin)
                 val z = doc.getString("originZone") ?: com.example.data.local.entity.extractZone(rawOrigin)
+                val farm = doc.getString("farm") ?: ""
+                val altitude = doc.getString("altitude") ?: ""
+                val digitalPassportUrl = doc.getString("digitalPassportUrl") ?: ""
                 CoffeeEntity(
                     id = doc.getString("id") ?: doc.id,
                     roaster = doc.getString("roaster") ?: "",
                     name = doc.getString("name") ?: "",
                     originCountry = c,
                     originZone = z,
+                    farm = farm,
+                    altitude = altitude,
                     origin = rawOrigin,
                     process = doc.getString("process") ?: "",
                     variety = doc.getString("variety") ?: "",
                     notes = doc.getString("notes") ?: "",
+                    digitalPassportUrl = digitalPassportUrl,
                     createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
                     updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis()
                 )

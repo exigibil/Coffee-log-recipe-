@@ -49,7 +49,7 @@ fun EditableTextCell(
     singleLine: Boolean = true
 ) {
     var showDialog by remember { mutableStateOf(false) }
-    var tempText by remember { mutableStateOf(value) }
+    var tempText by remember(value) { mutableStateOf(value) }
 
     Box(
         modifier = modifier

@@ -78,7 +78,8 @@ fun CoffeeTableView(
     onAddRecipe: (coffeeId: String) -> Unit,
     onDeleteRecipe: (coffeeId: String, recipeId: String) -> Unit,
     onCopyCoffee: (coffee: CoffeeWithRecipes, recipe: RecipeEntity?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onUpdateCoffeeOrigin: ((coffeeId: String, country: String, region: String) -> Unit)? = null
 ) {
     val tableRows = coffees.flatMap { cwr ->
         cwr.recipes.map { recipe -> TableRowItem(cwr, recipe) }
@@ -86,6 +87,7 @@ fun CoffeeTableView(
     val hScroll = rememberScrollState()
 
     var recipeToDelete by remember { mutableStateOf<Pair<String, String>?>(null) } // (coffeeId, recipeId)
+    var editingOriginCoffee by remember { mutableStateOf<com.example.data.local.entity.CoffeeEntity?>(null) }
 
     val infiniteTransition = rememberInfiniteTransition(label = "tableHalo")
     val haloPulse by infiniteTransition.animateFloat(
@@ -188,19 +190,29 @@ fun CoffeeTableView(
                             )
                         }
                         // Origin Country
-                        Box(modifier = Modifier.width(110.dp).padding(horizontal = 4.dp)) {
-                            EditableTextCell(
-                                value = c.displayCountry,
-                                label = "Country",
-                                onValueChange = { onUpdateCoffeeField(c.id, "originCountry", it) }
+                        Box(
+                            modifier = Modifier
+                                .width(110.dp)
+                                .padding(horizontal = 4.dp)
+                                .clickable { editingOriginCoffee = c }
+                        ) {
+                            Text(
+                                text = c.displayCountry.ifBlank { "Country…" },
+                                fontSize = 12.sp,
+                                color = if (c.displayCountry.isNotBlank()) CoffeeText else CoffeeTextMuted
                             )
                         }
                         // Region
-                        Box(modifier = Modifier.width(130.dp).padding(horizontal = 4.dp)) {
-                            EditableTextCell(
-                                value = c.displayZone,
-                                label = "Region",
-                                onValueChange = { onUpdateCoffeeField(c.id, "originZone", it) }
+                        Box(
+                            modifier = Modifier
+                                .width(130.dp)
+                                .padding(horizontal = 4.dp)
+                                .clickable { editingOriginCoffee = c }
+                        ) {
+                            Text(
+                                text = c.displayZone.ifBlank { "Region…" },
+                                fontSize = 12.sp,
+                                color = if (c.displayZone.isNotBlank()) CoffeeText else CoffeeTextMuted
                             )
                         }
                         // Altitude
@@ -454,6 +466,24 @@ fun CoffeeTableView(
                 }
             }
         }
+    }
+
+    if (editingOriginCoffee != null) {
+        val target = editingOriginCoffee!!
+        CountryRegionEditorDialog(
+            initialCountry = target.displayCountry,
+            initialRegion = target.displayZone,
+            onDismiss = { editingOriginCoffee = null },
+            onConfirm = { newCountry, newRegion ->
+                editingOriginCoffee = null
+                if (onUpdateCoffeeOrigin != null) {
+                    onUpdateCoffeeOrigin(target.id, newCountry, newRegion)
+                } else {
+                    onUpdateCoffeeField(target.id, "originCountry", newCountry)
+                    onUpdateCoffeeField(target.id, "originZone", newRegion)
+                }
+            }
+        )
     }
 }
 }

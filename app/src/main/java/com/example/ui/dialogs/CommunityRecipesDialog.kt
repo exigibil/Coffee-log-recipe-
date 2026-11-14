@@ -25,6 +25,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import com.example.ui.components.FastScroller
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
@@ -32,15 +35,15 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,11 +71,6 @@ import com.example.ui.theme.CoffeeSuccess
 import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.graphics.Color
-import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
 
@@ -82,7 +80,8 @@ fun CommunityRecipesDialog(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     onImportRecipe: (PublicRecipe) -> Unit,
-    onDeleteRecipe: ((PublicRecipe) -> Unit)? = null,
+    starredRecipeIds: Set<String> = emptySet(),
+    onToggleStar: ((PublicRecipe) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -309,20 +308,21 @@ fun CommunityRecipesDialog(
                         LazyColumn(
                             state = communityListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp, end = 8.dp),
+                            contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp, end = 22.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(cleanRecipes, key = { it.id }) { recipe ->
                                 CommunityRecipeCard(
                                     recipe = recipe,
                                     isImported = importedRecipeId == recipe.id,
+                                    isStarred = recipe.id in starredRecipeIds,
                                     onImport = {
                                         importedRecipeId = recipe.id
                                         onImportRecipe(recipe)
                                         Toast.makeText(context, "Added \"${recipe.coffeeName}\" to your Coffee Log!", Toast.LENGTH_SHORT).show()
                                     },
-                                    onDelete = if (onDeleteRecipe != null) {
-                                        { onDeleteRecipe(recipe) }
+                                    onToggleStar = if (onToggleStar != null) {
+                                        { onToggleStar(recipe) }
                                     } else null
                                 )
                             }
@@ -353,25 +353,24 @@ fun CommunityRecipesDialog(
 fun CommunityRecipeCard(
     recipe: PublicRecipe,
     isImported: Boolean,
+    isStarred: Boolean = false,
     onImport: () -> Unit,
-    onDelete: (() -> Unit)? = null
+    onToggleStar: (() -> Unit)? = null
 ) {
-    var showConfirmDelete by remember { mutableStateOf(false) }
-
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("community_recipe_card_${recipe.id}"),
         colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
         shape = RoundedCornerShape(12.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+        border = BorderStroke(1.dp, CoffeeBorder)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 9.dp)
         ) {
-            // Header: Roaster Badge on left, Author Badge & delete button on right
+            // Header: Roaster Badge on left, Author Badge on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -393,85 +392,27 @@ fun CommunityRecipeCard(
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .background(CoffeeBackground, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AccountCircle,
-                            contentDescription = null,
-                            tint = CoffeePrimary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = recipe.authorName,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = CoffeeTextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    if (onDelete != null) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        IconButton(
-                            onClick = { showConfirmDelete = true },
-                            modifier = Modifier.size(24.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = "Delete recipe",
-                                tint = CoffeeDanger.copy(alpha = 0.8f),
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (showConfirmDelete && onDelete != null) {
-                Spacer(modifier = Modifier.height(6.dp))
                 Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFF3E2323), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(CoffeeBackground, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
-                    Text(
-                        text = "Do you want to delete this recipe?",
-                        color = Color(0xFFF4D8D8),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
+                    Icon(
+                        imageVector = Icons.Default.AccountCircle,
+                        contentDescription = null,
+                        tint = CoffeePrimary,
+                        modifier = Modifier.size(12.dp)
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Button(
-                            onClick = {
-                                showConfirmDelete = false
-                                onDelete()
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeDanger),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                            shape = RoundedCornerShape(4.dp)
-                        ) {
-                            Text("Delete", fontSize = 10.sp, color = Color.White)
-                        }
-                        OutlinedButton(
-                            onClick = { showConfirmDelete = false },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                            shape = RoundedCornerShape(4.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CoffeeTextSecondary)
-                        ) {
-                            Text("Cancel", fontSize = 10.sp)
-                        }
-                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = recipe.authorName,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CoffeeTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
@@ -606,31 +547,73 @@ fun CommunityRecipeCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Compressed Import Button
-            Button(
-                onClick = onImport,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(32.dp)
-                    .testTag("btn_import_recipe_${recipe.id}"),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isImported) CoffeeSuccess else CoffeePrimary,
-                    contentColor = CoffeeBackground
-                ),
-                contentPadding = PaddingValues(vertical = 0.dp),
-                shape = RoundedCornerShape(6.dp)
+            // Actions Row: Rate Star button (>=48dp touch target) + Save Recipe button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = if (isImported) Icons.Default.Add else Icons.Default.Download,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = if (isImported) "✓ Saved to My Brews" else "Save Recipe to My Coffee Log",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                OutlinedButton(
+                    onClick = { onToggleStar?.invoke() },
+                    enabled = onToggleStar != null,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .widthIn(min = 68.dp)
+                        .testTag("btn_star_recipe_${recipe.id}"),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isStarred) CoffeePrimary.copy(alpha = 0.16f) else CoffeeBackground,
+                        contentColor = if (isStarred) CoffeePrimary else CoffeeTextSecondary
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isStarred) CoffeePrimary else CoffeeBorder
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isStarred) Icons.Default.Star else Icons.Default.StarOutline,
+                        contentDescription = if (isStarred) "Unstar recipe" else "Star recipe",
+                        tint = if (isStarred) CoffeePrimary else CoffeeTextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = recipe.starCount.toString(),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isStarred) CoffeePrimary else CoffeeText,
+                        modifier = Modifier.testTag("star_count_${recipe.id}")
+                    )
+                }
+
+                Button(
+                    onClick = onImport,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_import_recipe_${recipe.id}"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isImported) CoffeeSuccess else CoffeePrimary,
+                        contentColor = CoffeeBackground
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isImported) Icons.Default.Add else Icons.Default.Download,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = if (isImported) "✓ Saved to My Brews" else "Save Recipe to My Log",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

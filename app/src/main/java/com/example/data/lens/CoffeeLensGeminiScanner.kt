@@ -177,8 +177,8 @@ object CoffeeLensGeminiScanner {
         val roaster = cleanStr("roaster")
         val name = cleanStr("name")
         val rawCountry = cleanStr("country")
-        val canonicalCountry = CoffeeCountries.findCountry(rawCountry)?.canonicalName ?: rawCountry
-        val region = cleanStr("region")
+        val rawRegion = cleanStr("region")
+        val (canonicalCountry, canonicalRegion) = CoffeeCountries.resolveCountryAndRegion(rawCountry, rawRegion)
         val altitude = formatAltitudeIfPresent(cleanStr("altitude"))
         val producer = cleanStr("producer")
 
@@ -207,16 +207,16 @@ object CoffeeLensGeminiScanner {
         }
 
         val origin = when {
-            canonicalCountry.isNotBlank() && region.isNotBlank() -> "$canonicalCountry · $region"
+            canonicalCountry.isNotBlank() && canonicalRegion.isNotBlank() -> "$canonicalCountry · $canonicalRegion"
             canonicalCountry.isNotBlank() && producer.isNotBlank() -> "$canonicalCountry · $producer"
-            else -> canonicalCountry.ifBlank { region }
+            else -> canonicalCountry.ifBlank { canonicalRegion }
         }
 
         return ParsedLensResult(
             roaster = roaster,
             name = name,
             originCountry = canonicalCountry,
-            originZone = region,
+            originZone = canonicalRegion,
             farm = producer,
             altitude = altitude,
             origin = origin,

@@ -6,7 +6,9 @@ import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.data.lens.CoffeeLensParser
 import com.example.data.lens.ParsedLensResult
+import com.example.data.origin.CoffeeCountries
 import com.example.data.seed.SeedData
 import com.example.data.variety.CoffeeVarietyManager
 import kotlinx.coroutines.CoroutineScope
@@ -17,7 +19,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
-import java.util.Base64
+import android.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -45,6 +47,14 @@ data class NormalizationSnapshot(
     val after: CoffeeEntity,
     val changesSummary: String,
     val isReverted: Boolean = false
+)
+
+data class DuplicateRecipeGroup(
+    val coffeeId: String,
+    val coffeeName: String,
+    val roaster: String,
+    val keeper: RecipeEntity,
+    val duplicates: List<RecipeEntity>
 )
 
 class CoffeeRepository(
@@ -82,7 +92,7 @@ class CoffeeRepository(
         val existing = coffeeDao.getAllCoffeesList()
         val newSnapshots = mutableListOf<NormalizationSnapshot>()
         existing.forEach { cwr ->
-            val scanned = com.example.util.CoffeeDataScanner.scanAndNormalize(cwr.coffee)
+            val scanned = com.example.util.CoffeeDataScanner.scanAndNormalize(cwr.coffee, deriveRegionFallback = false)
             if (scanned != cwr.coffee) {
                 val changes = mutableListOf<String>()
                 if (scanned.altitude != cwr.coffee.altitude) {
@@ -184,7 +194,8 @@ class CoffeeRepository(
         process: String,
         variety: String,
         notes: String,
-        recipe: RecipeEntity? = null
+        recipe: RecipeEntity? = null,
+        digitalPassportUrl: String = ""
     ): String = withContext(Dispatchers.IO) {
         val trimmedRoaster = roaster.trim()
         if (trimmedRoaster.isNotEmpty()) {
@@ -196,28 +207,49 @@ class CoffeeRepository(
 
         val coffeeId = "c" + System.currentTimeMillis()
         val cleanedVariety = standardizeVarietyText(variety)
-        val fullOrigin = when {
-            origin.isNotBlank() -> standardizeOriginText(origin)
-            originCountry.isNotBlank() && originZone.isNotBlank() -> "$originCountry · $originZone"
-            originCountry.isNotBlank() -> originCountry
-            else -> originZone
+        val rawCountry = originCountry.ifBlank { com.example.data.local.entity.extractCountry(origin) }.trim()
+        val rawZone = originZone.ifBlank { com.example.data.local.entity.extractZone(origin) }.trim()
+        val canonicalCountry = CoffeeCountries.findCountry(rawCountry)?.canonicalName ?: rawCountry
+        val resolvedZone = if (canonicalCountry.isNotBlank() && rawZone.isNotBlank()) {
+            val atlasMatch = CoffeeCountries.resolveCanonicalRegionForCountry(canonicalCountry, rawZone)
+            if (atlasMatch.isNotBlank()) {
+                atlasMatch
+            } else {
+                val otherCountryMatch = CoffeeCountries.findCountryAndRegionAcrossAtlas(rawZone)
+                if (otherCountryMatch != null && !otherCountryMatch.first.canonicalName.equals(canonicalCountry, ignoreCase = true)) {
+                    ""
+                } else {
+                    rawZone
+                }
+            }
+        } else {
+            rawZone
         }
+
+        val fullOrigin = when {
+            origin.isNotBlank() && canonicalCountry.isBlank() && resolvedZone.isBlank() -> standardizeOriginText(origin)
+            canonicalCountry.isNotBlank() && resolvedZone.isNotBlank() -> "$canonicalCountry · $resolvedZone"
+            canonicalCountry.isNotBlank() -> canonicalCountry
+            else -> resolvedZone
+        }
+        val validPassportUrl = CoffeeLensParser.normalizeValidHttpUrl(digitalPassportUrl)
         val rawCoffee = CoffeeEntity(
             id = coffeeId,
             roaster = trimmedRoaster.ifBlank { "Unlabeled" },
             name = name,
-            originCountry = originCountry.ifBlank { com.example.data.local.entity.extractCountry(fullOrigin) },
-            originZone = originZone.ifBlank { com.example.data.local.entity.extractZone(fullOrigin) },
+            originCountry = canonicalCountry,
+            originZone = resolvedZone,
             farm = farm,
             altitude = altitude,
             origin = fullOrigin,
             process = process,
             variety = cleanedVariety,
             notes = notes,
+            digitalPassportUrl = validPassportUrl,
             createdAt = System.currentTimeMillis(),
             updatedAt = System.currentTimeMillis()
         )
-        val coffee = com.example.util.CoffeeDataScanner.scanAndNormalize(rawCoffee)
+        val coffee = com.example.util.CoffeeDataScanner.scanAndNormalize(rawCoffee, deriveRegionFallback = false)
         coffeeDao.insertCoffee(coffee)
 
         val recipeToAdd = recipe?.copy(id = "r" + System.currentTimeMillis(), coffeeId = coffeeId)
@@ -291,25 +323,95 @@ class CoffeeRepository(
             "name" -> current.copy(name = value, updatedAt = System.currentTimeMillis())
             "roaster" -> current.copy(roaster = value, updatedAt = System.currentTimeMillis())
             "originCountry" -> {
-                val newCountry = value.trim()
-                val newOrigin = if (newCountry.isNotBlank() && current.displayZone.isNotBlank()) {
-                    "$newCountry · ${current.displayZone}"
-                } else newCountry.ifBlank { current.displayZone }
-                current.copy(originCountry = newCountry, origin = newOrigin, updatedAt = System.currentTimeMillis())
+                val rawCountry = value.trim()
+                val canonicalCountry = CoffeeCountries.findCountry(rawCountry)?.canonicalName ?: rawCountry
+                val currentZone = current.displayZone
+                val resolvedZone = when {
+                    canonicalCountry.isBlank() -> ""
+                    currentZone.isBlank() -> ""
+                    else -> {
+                        val inCountry = CoffeeCountries.resolveCanonicalRegionForCountry(canonicalCountry, currentZone)
+                        if (inCountry.isNotBlank()) {
+                            inCountry
+                        } else {
+                            val otherMatch = CoffeeCountries.findCountryAndRegionAcrossAtlas(currentZone)
+                            if (otherMatch != null && !otherMatch.first.canonicalName.equals(canonicalCountry, ignoreCase = true)) {
+                                ""
+                            } else if (!canonicalCountry.equals(current.displayCountry, ignoreCase = true)) {
+                                // Switching country clears custom/previous country's region cleanly
+                                ""
+                            } else {
+                                currentZone
+                            }
+                        }
+                    }
+                }
+                val newOrigin = if (canonicalCountry.isNotBlank() && resolvedZone.isNotBlank()) {
+                    "$canonicalCountry · $resolvedZone"
+                } else canonicalCountry.ifBlank { resolvedZone }
+                current.copy(
+                    originCountry = canonicalCountry,
+                    originZone = resolvedZone,
+                    origin = newOrigin,
+                    updatedAt = System.currentTimeMillis()
+                )
             }
             "originZone" -> {
-                val newZone = value.trim()
-                val newOrigin = if (current.displayCountry.isNotBlank() && newZone.isNotBlank()) {
-                    "${current.displayCountry} · $newZone"
-                } else current.displayCountry.ifBlank { newZone }
-                current.copy(originZone = newZone, origin = newOrigin, updatedAt = System.currentTimeMillis())
+                val rawZone = value.trim()
+                val currentCountry = current.displayCountry
+                var finalCountry = currentCountry
+                val finalZone: String = when {
+                    rawZone.isBlank() -> ""
+                    currentCountry.isNotBlank() -> {
+                        val inCountry = CoffeeCountries.resolveCanonicalRegionForCountry(currentCountry, rawZone)
+                        if (inCountry.isNotBlank()) {
+                            inCountry
+                        } else {
+                            val otherMatch = CoffeeCountries.findCountryAndRegionAcrossAtlas(rawZone)
+                            if (otherMatch != null && !otherMatch.first.canonicalName.equals(currentCountry, ignoreCase = true)) {
+                                finalCountry = otherMatch.first.canonicalName
+                                otherMatch.second
+                            } else {
+                                rawZone
+                            }
+                        }
+                    }
+                    else -> {
+                        val fromAtlas = CoffeeCountries.findCountryAndRegionAcrossAtlas(rawZone)
+                        if (fromAtlas != null) {
+                            finalCountry = fromAtlas.first.canonicalName
+                            fromAtlas.second
+                        } else {
+                            rawZone
+                        }
+                    }
+                }
+                val newOrigin = if (finalCountry.isNotBlank() && finalZone.isNotBlank()) {
+                    "$finalCountry · $finalZone"
+                } else finalCountry.ifBlank { finalZone }
+                current.copy(
+                    originCountry = finalCountry,
+                    originZone = finalZone,
+                    origin = newOrigin,
+                    updatedAt = System.currentTimeMillis()
+                )
             }
             "origin" -> {
                 val std = standardizeOriginText(value)
+                val rawCountry = com.example.data.local.entity.extractCountry(std)
+                val rawZone = com.example.data.local.entity.extractZone(std)
+                val (c, z) = CoffeeCountries.resolveCountryAndRegion(rawCountry, rawZone)
+                val finalCountry = c.ifBlank { rawCountry }
+                val finalZone = if (c.isNotBlank()) z else rawZone
+                val cleanOrigin = when {
+                    finalCountry.isNotBlank() && finalZone.isNotBlank() -> "$finalCountry · $finalZone"
+                    finalCountry.isNotBlank() -> finalCountry
+                    else -> finalZone
+                }
                 current.copy(
-                    origin = std,
-                    originCountry = com.example.data.local.entity.extractCountry(std),
-                    originZone = com.example.data.local.entity.extractZone(std),
+                    origin = cleanOrigin,
+                    originCountry = finalCountry,
+                    originZone = finalZone,
                     updatedAt = System.currentTimeMillis()
                 )
             }
@@ -318,9 +420,60 @@ class CoffeeRepository(
             "process" -> current.copy(process = value, updatedAt = System.currentTimeMillis())
             "variety" -> current.copy(variety = standardizeVarietyText(value), updatedAt = System.currentTimeMillis())
             "notes" -> current.copy(notes = value, updatedAt = System.currentTimeMillis())
+            "digitalPassportUrl" -> current.copy(
+                digitalPassportUrl = CoffeeLensParser.normalizeValidHttpUrl(value),
+                updatedAt = System.currentTimeMillis()
+            )
             else -> current
         }
         coffeeDao.updateCoffee(updated)
+    }
+
+    suspend fun updateCoffeeOrigin(coffeeId: String, country: String, zone: String) = withContext(Dispatchers.IO) {
+        val current = coffeeDao.getCoffeeById(coffeeId)?.coffee ?: return@withContext
+        val rawCountry = country.trim()
+        val canonicalCountry = CoffeeCountries.findCountry(rawCountry)?.canonicalName ?: rawCountry
+        val rawZone = zone.trim()
+        var finalCountry = canonicalCountry
+        val finalZone = when {
+            rawZone.isBlank() -> ""
+            finalCountry.isNotBlank() -> {
+                val inCountry = CoffeeCountries.resolveCanonicalRegionForCountry(finalCountry, rawZone)
+                if (inCountry.isNotBlank()) {
+                    inCountry
+                } else {
+                    val otherMatch = CoffeeCountries.findCountryAndRegionAcrossAtlas(rawZone)
+                    if (otherMatch != null && !otherMatch.first.canonicalName.equals(finalCountry, ignoreCase = true)) {
+                        finalCountry = otherMatch.first.canonicalName
+                        otherMatch.second
+                    } else {
+                        rawZone
+                    }
+                }
+            }
+            else -> {
+                val fromAtlas = CoffeeCountries.findCountryAndRegionAcrossAtlas(rawZone)
+                if (fromAtlas != null) {
+                    finalCountry = fromAtlas.first.canonicalName
+                    fromAtlas.second
+                } else {
+                    rawZone
+                }
+            }
+        }
+        val newOrigin = when {
+            finalCountry.isNotBlank() && finalZone.isNotBlank() -> "$finalCountry · $finalZone"
+            finalCountry.isNotBlank() -> finalCountry
+            else -> finalZone
+        }
+        coffeeDao.updateCoffee(
+            current.copy(
+                originCountry = finalCountry,
+                originZone = finalZone,
+                origin = newOrigin,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
     }
 
     suspend fun updateCoffee(coffee: CoffeeEntity) = withContext(Dispatchers.IO) {
@@ -361,8 +514,8 @@ class CoffeeRepository(
     }
 
     suspend fun updateRecipeField(coffeeId: String, recipeId: String, field: String, value: String) = withContext(Dispatchers.IO) {
-        val coffeeWithRecipes = coffeeDao.getCoffeeById(coffeeId) ?: return@withContext
-        val targetRecipe = coffeeWithRecipes.recipes.find { it.id == recipeId } ?: return@withContext
+        val targetRecipe = coffeeDao.getRecipeById(recipeId) ?: return@withContext
+        if (targetRecipe.coffeeId != coffeeId) return@withContext
         val updated = when (field) {
             "grinder" -> targetRecipe.copy(grinder = value)
             "grinderType" -> targetRecipe.copy(grinderType = value)
@@ -382,8 +535,8 @@ class CoffeeRepository(
     }
 
     suspend fun setRecipePublicStatus(coffeeId: String, recipeId: String, isPublic: Boolean) = withContext(Dispatchers.IO) {
-        val coffeeWithRecipes = coffeeDao.getCoffeeById(coffeeId) ?: return@withContext
-        val targetRecipe = coffeeWithRecipes.recipes.find { it.id == recipeId } ?: return@withContext
+        val targetRecipe = coffeeDao.getRecipeById(recipeId) ?: return@withContext
+        if (targetRecipe.coffeeId != coffeeId) return@withContext
         coffeeDao.updateRecipe(targetRecipe.copy(isPublic = isPublic))
     }
 
@@ -394,14 +547,28 @@ class CoffeeRepository(
         val cwr = coffeeDao.getCoffeeById(coffeeId) ?: return@withContext null
         val currentCoffee = cwr.coffee
 
-        val newCountry = result.originCountry.ifBlank { currentCoffee.displayCountry }
-        val newZone = result.originZone.ifBlank { currentCoffee.displayZone }
-        val newOrigin = if (result.origin.isNotBlank()) {
-            standardizeOriginText(result.origin)
-        } else if (newCountry.isNotBlank() && newZone.isNotBlank()) {
-            "$newCountry · $newZone"
+        val rawCountry = result.originCountry.ifBlank { currentCoffee.displayCountry }
+        val rawZone = result.originZone.ifBlank { currentCoffee.displayZone }
+        val canonicalCountry = CoffeeCountries.findCountry(rawCountry)?.canonicalName ?: rawCountry
+        val resolvedZone = if (result.originZone.isNotBlank()) {
+            CoffeeCountries.resolveCanonicalRegionForCountry(canonicalCountry, rawZone)
+                .ifBlank {
+                    val otherMatch = CoffeeCountries.findCountryAndRegionAcrossAtlas(rawZone)
+                    if (otherMatch != null && !otherMatch.first.canonicalName.equals(canonicalCountry, ignoreCase = true)) {
+                        ""
+                    } else {
+                        rawZone
+                    }
+                }
         } else {
-            newCountry.ifBlank { newZone }.ifBlank { currentCoffee.origin }
+            rawZone
+        }
+        val newOrigin = if (canonicalCountry.isNotBlank() && resolvedZone.isNotBlank()) {
+            "$canonicalCountry · $resolvedZone"
+        } else if (result.origin.isNotBlank() && canonicalCountry.isBlank() && resolvedZone.isBlank()) {
+            standardizeOriginText(result.origin)
+        } else {
+            canonicalCountry.ifBlank { resolvedZone }.ifBlank { currentCoffee.origin }
         }
 
         val trimmedRoaster = result.roaster.trim()
@@ -412,11 +579,12 @@ class CoffeeRepository(
             }
         }
 
+        val validPassportUrl = CoffeeLensParser.normalizeValidHttpUrl(result.passportUrl)
         val updatedCoffee = currentCoffee.copy(
             roaster = if (trimmedRoaster.isNotEmpty()) trimmedRoaster else currentCoffee.roaster,
             name = result.name.ifBlank { currentCoffee.name },
-            originCountry = newCountry,
-            originZone = newZone,
+            originCountry = canonicalCountry,
+            originZone = resolvedZone,
             farm = if (result.farm.isNotBlank()) result.farm else currentCoffee.farm,
             altitude = if (result.altitude.isNotBlank()) result.altitude else currentCoffee.altitude,
             origin = newOrigin,
@@ -425,6 +593,7 @@ class CoffeeRepository(
                 standardizeVarietyText(result.variety)
             } else currentCoffee.variety,
             notes = if (result.notes.isNotBlank()) result.notes else currentCoffee.notes,
+            digitalPassportUrl = validPassportUrl.ifBlank { currentCoffee.digitalPassportUrl },
             updatedAt = System.currentTimeMillis()
         )
         coffeeDao.updateCoffee(updatedCoffee)
@@ -480,6 +649,70 @@ class CoffeeRepository(
             }
         }
         coffeeDao.getCoffeeById(coffeeId)
+    }
+
+    /**
+     * Item 2: Re-scanning an existing coffee updates its Digital Passport URL and scanned fields
+     * on the existing coffee record rather than inserting a duplicate coffee.
+     */
+    suspend fun upsertCoffeeFromLens(
+        result: ParsedLensResult
+    ): String = withContext(Dispatchers.IO) {
+        val scanName = result.name.trim().lowercase()
+        val scanRoaster = result.roaster.trim().lowercase()
+        val scanCountry = result.originCountry.trim().lowercase()
+
+        val existingCoffees = coffeeDao.getAllCoffeesList()
+        val existingMatch = if (scanName.isNotBlank() && scanName != "scanned coffee") {
+            existingCoffees.firstOrNull { cwr ->
+                val cName = cwr.coffee.name.trim().lowercase()
+                val cRoaster = cwr.coffee.roaster.trim().lowercase()
+                val cCountry = cwr.coffee.displayCountry.trim().lowercase()
+                val nameMatches = cName == scanName
+                val roasterCompatible = scanRoaster.isBlank() ||
+                    cRoaster == scanRoaster ||
+                    cRoaster == "unlabeled"
+                val countryCompatible = scanCountry.isBlank() ||
+                    cCountry.isBlank() ||
+                    cCountry == scanCountry
+                nameMatches && roasterCompatible && countryCompatible
+            }
+        } else null
+
+        if (existingMatch != null) {
+            updateCoffeeFromLens(existingMatch.coffee.id, result)
+            existingMatch.coffee.id
+        } else {
+            val recipe = RecipeEntity(
+                id = "r" + System.currentTimeMillis(),
+                coffeeId = "",
+                grinder = result.grinder,
+                grinderType = result.grinderType,
+                grinderUpgrade = result.grinderUpgrade,
+                machine = result.machine,
+                dose = result.dose,
+                yieldMl = result.yieldMl,
+                time = result.time,
+                grindSetting = result.grindSetting,
+                waterTemp = result.waterTemp,
+                roast = result.roast,
+                notes = result.notes
+            )
+            addCoffee(
+                roaster = result.roaster,
+                name = result.name.ifBlank { "Scanned Coffee" },
+                originCountry = result.originCountry,
+                originZone = result.originZone,
+                farm = result.farm,
+                altitude = result.altitude,
+                origin = result.origin,
+                process = result.process,
+                variety = result.variety,
+                notes = result.notes,
+                recipe = recipe,
+                digitalPassportUrl = CoffeeLensParser.normalizeValidHttpUrl(result.passportUrl)
+            )
+        }
     }
 
     suspend fun importPublicRecipe(publicRecipe: com.example.data.model.PublicRecipe): String = withContext(Dispatchers.IO) {
@@ -652,7 +885,8 @@ class CoffeeRepository(
 
     suspend fun mergeCoffeesAndRecipes(
         incomingCoffees: List<CoffeeWithRecipes>,
-        incomingRoasters: List<RoasterEntity> = emptyList()
+        incomingRoasters: List<RoasterEntity> = emptyList(),
+        protectedRecipeIds: Set<String> = emptySet()
     ): MergeStats = withContext(Dispatchers.IO) {
         var coffeesInserted = 0
         var coffeesMerged = 0
@@ -679,8 +913,9 @@ class CoffeeRepository(
             }
         }
 
-        // 2. Fetch existing coffees with their recipes
+        // 2. Fetch existing coffees with their recipes (indexed by both ID and deduplication key)
         val existingCoffees = coffeeDao.getAllCoffeesList()
+        val existingById = existingCoffees.associateBy { it.coffee.id }.toMutableMap()
         val existingMap = existingCoffees.associateBy {
             coffeeDeduplicationKey(it.coffee.roaster, it.coffee.origin, it.coffee.variety, it.coffee.name)
         }.toMutableMap()
@@ -692,7 +927,6 @@ class CoffeeRepository(
             val canonicalRoaster = if (matchedRoaster != null) {
                 matchedRoaster.name
             } else {
-                // New roaster found in coffee entry
                 val color = SeedData.colorForRoaster(incomingRoaster, existingRoasters.size)
                 val newRoaster = RoasterEntity(
                     name = incomingRoaster,
@@ -712,14 +946,20 @@ class CoffeeRepository(
             val stdName = incoming.coffee.name.trim()
             val key = coffeeDeduplicationKey(canonicalRoaster, stdOrigin, stdVariety, stdName)
 
-            val existingMatch = existingMap[key]
+            val existingMatch = existingById[incoming.coffee.id] ?: existingMap[key]
 
             if (existingMatch != null) {
-                // MERGE INTO EXISTING COFFEE AT GRINDER RECIPE LEVEL
                 val targetCoffeeId = existingMatch.coffee.id
+                val incomingPassport = CoffeeLensParser.normalizeValidHttpUrl(incoming.coffee.digitalPassportUrl)
+                val mergedPassport = existingMatch.coffee.digitalPassportUrl.ifBlank { incomingPassport }
                 val updatedCoffee = existingMatch.coffee.copy(
                     notes = if (existingMatch.coffee.notes.isBlank()) incoming.coffee.notes else existingMatch.coffee.notes,
                     process = if (existingMatch.coffee.process.isBlank()) incoming.coffee.process else existingMatch.coffee.process,
+                    farm = if (existingMatch.coffee.farm.isBlank()) incoming.coffee.farm else existingMatch.coffee.farm,
+                    altitude = if (existingMatch.coffee.altitude.isBlank()) incoming.coffee.altitude else existingMatch.coffee.altitude,
+                    originCountry = if (existingMatch.coffee.originCountry.isBlank()) incoming.coffee.originCountry else existingMatch.coffee.originCountry,
+                    originZone = if (existingMatch.coffee.originZone.isBlank()) incoming.coffee.originZone else existingMatch.coffee.originZone,
+                    digitalPassportUrl = mergedPassport,
                     updatedAt = maxOf(existingMatch.coffee.updatedAt, incoming.coffee.updatedAt)
                 )
                 coffeeDao.updateCoffee(updatedCoffee)
@@ -727,11 +967,25 @@ class CoffeeRepository(
                 val currentRecipes = existingMatch.recipes.toMutableList()
                 for (inRec in incoming.recipes) {
                     val inGrinder = inRec.grinder.trim()
-                    val matchedRecipe = currentRecipes.find { it.grinder.trim().equals(inGrinder, ignoreCase = true) }
+                    val inMachine = inRec.machine.trim()
+
+                    // Match strictly by ID first, then by exact (grinder, machine) fallback
+                    val matchedRecipe = currentRecipes.find { it.id == inRec.id }
+                        ?: currentRecipes.find {
+                            it.grinder.trim().equals(inGrinder, ignoreCase = true) &&
+                                it.machine.trim().equals(inMachine, ignoreCase = true)
+                        }
+                        ?: currentRecipes.find {
+                            inMachine.isBlank() && it.grinder.trim().equals(inGrinder, ignoreCase = true)
+                        }
 
                     if (matchedRecipe != null) {
-                        // UPSERT: Update existing recipe for this grinder
+                        if (matchedRecipe.id in protectedRecipeIds) {
+                            // Local edit is actively syncing — do not let stale snapshot overwrite it
+                            continue
+                        }
                         val updatedRecipe = matchedRecipe.copy(
+                            grinder = if (inRec.grinder.isNotBlank()) inRec.grinder else matchedRecipe.grinder,
                             grinderType = if (inRec.grinderType.isNotBlank()) inRec.grinderType else matchedRecipe.grinderType,
                             grinderUpgrade = if (inRec.grinderUpgrade.isNotBlank()) inRec.grinderUpgrade else matchedRecipe.grinderUpgrade,
                             machine = if (inRec.machine.isNotBlank()) inRec.machine else matchedRecipe.machine,
@@ -739,6 +993,7 @@ class CoffeeRepository(
                             yieldMl = if (inRec.yieldMl.isNotBlank()) inRec.yieldMl else matchedRecipe.yieldMl,
                             time = if (inRec.time.isNotBlank()) inRec.time else matchedRecipe.time,
                             grindSetting = if (inRec.grindSetting.isNotBlank()) inRec.grindSetting else matchedRecipe.grindSetting,
+                            waterTemp = if (inRec.waterTemp.isNotBlank()) inRec.waterTemp else matchedRecipe.waterTemp,
                             roast = if (inRec.roast.isNotBlank()) inRec.roast else matchedRecipe.roast,
                             notes = if (inRec.notes.isNotBlank()) inRec.notes else matchedRecipe.notes,
                             isPublic = inRec.isPublic || matchedRecipe.isPublic
@@ -748,7 +1003,6 @@ class CoffeeRepository(
                         if (idx != -1) currentRecipes[idx] = updatedRecipe
                         recipesUpserted++
                     } else {
-                        // INSERT: New grinder recipe for this coffee
                         val newRecId = if (inRec.id.isNotBlank() && currentRecipes.none { it.id == inRec.id }) inRec.id else ("r" + System.currentTimeMillis() + "-" + (1000..9999).random())
                         val newRecipe = inRec.copy(
                             id = newRecId,
@@ -760,17 +1014,19 @@ class CoffeeRepository(
                         recipesInserted++
                     }
                 }
-                existingMap[key] = CoffeeWithRecipes(updatedCoffee, currentRecipes)
+                val mergedCwr = CoffeeWithRecipes(updatedCoffee, currentRecipes)
+                existingById[targetCoffeeId] = mergedCwr
+                existingMap[key] = mergedCwr
                 coffeesMerged++
             } else {
-                // INSERT: Brand new coffee
                 val newCoffeeId = if (incoming.coffee.id.isNotBlank() && existingCoffees.none { it.coffee.id == incoming.coffee.id }) incoming.coffee.id else ("c" + System.currentTimeMillis() + "-" + (1000..9999).random())
                 val newCoffee = incoming.coffee.copy(
                     id = newCoffeeId,
                     roaster = canonicalRoaster,
                     origin = stdOrigin,
                     variety = stdVariety,
-                    name = stdName
+                    name = stdName,
+                    digitalPassportUrl = CoffeeLensParser.normalizeValidHttpUrl(incoming.coffee.digitalPassportUrl)
                 )
                 coffeeDao.insertCoffee(newCoffee)
 
@@ -786,7 +1042,9 @@ class CoffeeRepository(
                     insertedRecipes.add(newRec)
                     recipesInserted++
                 }
-                existingMap[key] = CoffeeWithRecipes(newCoffee, insertedRecipes)
+                val insertedCwr = CoffeeWithRecipes(newCoffee, insertedRecipes)
+                existingById[newCoffeeId] = insertedCwr
+                existingMap[key] = insertedCwr
                 coffeesInserted++
             }
         }
@@ -798,6 +1056,58 @@ class CoffeeRepository(
             recipesUpserted = recipesUpserted,
             roastersAdded = roastersAdded
         )
+    }
+
+    suspend fun findDuplicateRecipeGroups(): List<DuplicateRecipeGroup> = withContext(Dispatchers.IO) {
+        val coffees = coffeeDao.getAllCoffeesList()
+        val result = mutableListOf<DuplicateRecipeGroup>()
+        coffees.forEach { cwr ->
+            if (cwr.recipes.size <= 1) return@forEach
+            val grouped = cwr.recipes
+                .sortedBy { it.orderIndex }
+                .groupBy { r ->
+                    listOf(
+                        r.grinder,
+                        r.machine,
+                        r.dose,
+                        r.yieldMl,
+                        r.time,
+                        r.grindSetting,
+                        r.waterTemp,
+                        r.roast,
+                        r.grinderType,
+                        r.grinderUpgrade,
+                        r.notes
+                    ).joinToString("|||") { it.trim().lowercase() }
+                }
+            grouped.values.forEach { recs ->
+                if (recs.size > 1) {
+                    val sample = recs.first()
+                    val hasAnyData = sample.grinder.isNotBlank() ||
+                        sample.machine.isNotBlank() ||
+                        sample.dose.isNotBlank() ||
+                        sample.yieldMl.isNotBlank()
+                    if (hasAnyData) {
+                        result.add(
+                            DuplicateRecipeGroup(
+                                coffeeId = cwr.coffee.id,
+                                coffeeName = cwr.coffee.name,
+                                roaster = cwr.coffee.roaster,
+                                keeper = recs.first(),
+                                duplicates = recs.drop(1)
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        result
+    }
+
+    suspend fun deleteDuplicateRecipesByIds(ids: List<String>) = withContext(Dispatchers.IO) {
+        if (ids.isNotEmpty()) {
+            coffeeDao.deleteRecipesByIds(ids)
+        }
     }
 
     fun buildShareText(coffee: CoffeeWithRecipes, recipe: RecipeEntity? = null): String {
@@ -884,6 +1194,7 @@ class CoffeeRepository(
             cObj.put("process", cwr.coffee.process)
             cObj.put("variety", cwr.coffee.variety)
             cObj.put("notes", cwr.coffee.notes)
+            cObj.put("digitalPassportUrl", cwr.coffee.digitalPassportUrl)
 
             val recArray = JSONArray()
             cwr.recipes.forEach { rec ->
@@ -911,7 +1222,7 @@ class CoffeeRepository(
 
     suspend fun exportToCSV(coffees: List<CoffeeWithRecipes>): String = withContext(Dispatchers.Default) {
         val sb = StringBuilder()
-        sb.append("roaster,name,country,region,farm,altitude,origin,process,variety,notes,grinder,grinderType,grinderUpgrade,machine,dose,yieldMl,time,grindSetting,roast,brewNotes\n")
+        sb.append("roaster,name,country,region,farm,altitude,origin,process,variety,notes,grinder,grinderType,grinderUpgrade,machine,dose,yieldMl,time,grindSetting,roast,brewNotes,digitalPassportUrl\n")
         coffees.forEach { cwr ->
             cwr.recipes.forEach { rec ->
                 val row = listOf(
@@ -934,7 +1245,8 @@ class CoffeeRepository(
                     rec.time,
                     rec.grindSetting,
                     rec.roast,
-                    rec.notes
+                    rec.notes,
+                    cwr.coffee.digitalPassportUrl
                 ).map { csvEscape(it) }
                 sb.append(row.joinToString(",")).append("\n")
             }
@@ -976,6 +1288,7 @@ class CoffeeRepository(
                     val altitude = cObj.optString("altitude", "")
                     val country = cObj.optString("originCountry", "")
                     val zone = cObj.optString("originZone", "")
+                    val digitalPassportUrl = CoffeeLensParser.normalizeValidHttpUrl(cObj.optString("digitalPassportUrl", ""))
                     val variety = if (rawVariety.isNotBlank()) {
                         CoffeeVarietyManager.standardizeVariety(rawVariety)
                     } else {
@@ -999,9 +1312,10 @@ class CoffeeRepository(
                         origin = origin,
                         process = process,
                         variety = variety,
-                        notes = notes
+                        notes = notes,
+                        digitalPassportUrl = digitalPassportUrl
                     )
-                    val coffeeEntity = com.example.util.CoffeeDataScanner.scanAndNormalize(rawCoffeeEntity)
+                    val coffeeEntity = com.example.util.CoffeeDataScanner.scanAndNormalize(rawCoffeeEntity, deriveRegionFallback = false)
                     val recArray = rawObj.optJSONArray("recipes") ?: cObj.optJSONArray("recipes") ?: JSONArray()
                     val recipes = mutableListOf<RecipeEntity>()
 
@@ -1109,6 +1423,7 @@ class CoffeeRepository(
                             val key = "$roaster|||$name|||$origin"
 
                             val coffeeId = "c" + System.currentTimeMillis() + i
+                            val digitalPassportUrl = CoffeeLensParser.normalizeValidHttpUrl(getVal("digitalpassporturl", -1))
                             val rawCoffee = CoffeeEntity(
                                 id = coffeeId,
                                 roaster = roaster,
@@ -1120,9 +1435,10 @@ class CoffeeRepository(
                                 origin = origin,
                                 process = process,
                                 variety = variety,
-                                notes = notes
+                                notes = notes,
+                                digitalPassportUrl = digitalPassportUrl
                             )
-                            val normalizedCoffee = com.example.util.CoffeeDataScanner.scanAndNormalize(rawCoffee)
+                            val normalizedCoffee = com.example.util.CoffeeDataScanner.scanAndNormalize(rawCoffee, deriveRegionFallback = false)
 
                             val cwr = groups.getOrPut(key) {
                                 CoffeeWithRecipes(
@@ -1223,12 +1539,12 @@ class CoffeeRepository(
         val combined = ByteArray(iv.size + encrypted.size)
         System.arraycopy(iv, 0, combined, 0, iv.size)
         System.arraycopy(encrypted, 0, combined, iv.size, encrypted.size)
-        Base64.getEncoder().encodeToString(combined)
+        Base64.encodeToString(combined, Base64.NO_WRAP)
     }
 
     suspend fun importEncryptedSyncPayload(encryptedBase64: String, passphrase: String, mode: ImportMode): Result<Int> = withContext(Dispatchers.Default) {
         try {
-            val combined = Base64.getDecoder().decode(encryptedBase64.trim())
+            val combined = Base64.decode(encryptedBase64.trim(), Base64.DEFAULT)
             val iv = ByteArray(12)
             System.arraycopy(combined, 0, iv, 0, 12)
             val cipherText = ByteArray(combined.size - 12)

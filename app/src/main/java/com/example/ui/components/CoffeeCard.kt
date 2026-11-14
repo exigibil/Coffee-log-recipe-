@@ -26,6 +26,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -33,6 +38,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -44,17 +50,21 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.lens.CoffeeLensParser
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.relation.CoffeeWithRecipes
@@ -82,13 +92,19 @@ fun CoffeeCard(
     onDeleteCoffee: (coffeeId: String) -> Unit,
     onCopyCoffee: (coffee: CoffeeWithRecipes, recipe: RecipeEntity?) -> Unit,
     onOpenKnowledge: ((coffee: CoffeeWithRecipes) -> Unit)? = null,
+    onUpdateCoffeeOrigin: ((coffeeId: String, country: String, region: String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val coffee = coffeeWithRecipes.coffee
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var recipeToDelete by remember { mutableStateOf<String?>(null) }
     var roasterDropdownExpanded by remember { mutableStateOf(false) }
     var showVarietySelector by remember { mutableStateOf(false) }
+    var showOriginEditor by remember { mutableStateOf(false) }
+    val validPassportUrl = remember(coffee.digitalPassportUrl) {
+        CoffeeLensParser.normalizeValidHttpUrl(coffee.digitalPassportUrl)
+    }
 
     Box(
         modifier = modifier
@@ -276,14 +292,33 @@ fun CoffeeCard(
                         letterSpacing = 0.5.sp
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    EditableTextCell(
-                        value = coffee.displayCountry,
-                        label = "Country",
-                        placeholder = "Country",
-                        onValueChange = { onUpdateCoffeeField(coffee.id, "originCountry", it) },
-                        modifier = Modifier.fillMaxWidth(),
-                        textStyle = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = CoffeeText)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(width = 0.5.dp, color = CoffeeBorder.copy(alpha = 0.5f), shape = RoundedCornerShape(6.dp))
+                            .background(color = CoffeeBackground.copy(alpha = 0.6f), shape = RoundedCornerShape(6.dp))
+                            .clickable { showOriginEditor = true }
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                            .testTag("cell_Country"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = coffee.displayCountry.ifBlank { "Country" },
+                            fontSize = 11.sp,
+                            fontWeight = if (coffee.displayCountry.isNotBlank()) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (coffee.displayCountry.isNotBlank()) CoffeeText else CoffeeTextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = "Select country",
+                            tint = CoffeeTextSecondary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
@@ -295,14 +330,32 @@ fun CoffeeCard(
                         letterSpacing = 0.5.sp
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    EditableTextCell(
-                        value = coffee.displayZone,
-                        label = "Region",
-                        placeholder = "Region",
-                        onValueChange = { onUpdateCoffeeField(coffee.id, "originZone", it) },
-                        modifier = Modifier.fillMaxWidth(),
-                        textStyle = TextStyle(fontSize = 11.sp, color = CoffeeTextSecondary)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(width = 0.5.dp, color = CoffeeBorder.copy(alpha = 0.5f), shape = RoundedCornerShape(6.dp))
+                            .background(color = CoffeeBackground.copy(alpha = 0.6f), shape = RoundedCornerShape(6.dp))
+                            .clickable { showOriginEditor = true }
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                            .testTag("cell_Region"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = coffee.displayZone.ifBlank { "Region" },
+                            fontSize = 11.sp,
+                            color = if (coffee.displayZone.isNotBlank()) CoffeeTextSecondary else CoffeeTextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = "Select region",
+                            tint = CoffeeTextSecondary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
                 }
 
                 Column(modifier = Modifier.weight(0.9f)) {
@@ -426,6 +479,42 @@ fun CoffeeCard(
                 )
             }
 
+            if (validPassportUrl.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = {
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(validPassportUrl))
+                            context.startActivity(intent)
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "Cannot open Digital Passport link", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_digital_passport_${coffee.id}"),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, CoffeePrimary.copy(alpha = 0.7f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = CoffeePrimary),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.QrCode2,
+                        contentDescription = "Open Digital Passport",
+                        tint = CoffeePrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Digital Passport",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeePrimary
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(4.dp))
 
             // Recipes Section
@@ -449,16 +538,18 @@ fun CoffeeCard(
             Spacer(modifier = Modifier.height(3.dp))
 
             coffeeWithRecipes.recipes.forEach { recipe ->
-                RecipeBlock(
-                    coffeeId = coffee.id,
-                    recipe = recipe,
-                    isMarkedForDeletion = recipeToDelete == recipe.id,
-                    onUpdateRecipeField = onUpdateRecipeField,
-                    onCopyRecipe = { onCopyCoffee(coffeeWithRecipes, recipe) },
-                    onDeleteRecipe = {
-                        recipeToDelete = recipe.id
-                    }
-                )
+                key(recipe.id) {
+                    RecipeBlock(
+                        coffeeId = coffee.id,
+                        recipe = recipe,
+                        isMarkedForDeletion = recipeToDelete == recipe.id,
+                        onUpdateRecipeField = onUpdateRecipeField,
+                        onCopyRecipe = { onCopyCoffee(coffeeWithRecipes, recipe) },
+                        onDeleteRecipe = {
+                            recipeToDelete = recipe.id
+                        }
+                    )
+                }
                 Spacer(modifier = Modifier.height(3.dp))
             }
 
@@ -541,6 +632,23 @@ fun CoffeeCard(
             onConfirm = { selected ->
                 onUpdateCoffeeField(coffee.id, "variety", selected)
                 showVarietySelector = false
+            }
+        )
+    }
+
+    if (showOriginEditor) {
+        CountryRegionEditorDialog(
+            initialCountry = coffee.displayCountry,
+            initialRegion = coffee.displayZone,
+            onDismiss = { showOriginEditor = false },
+            onConfirm = { newCountry, newRegion ->
+                showOriginEditor = false
+                if (onUpdateCoffeeOrigin != null) {
+                    onUpdateCoffeeOrigin(coffee.id, newCountry, newRegion)
+                } else {
+                    onUpdateCoffeeField(coffee.id, "originCountry", newCountry)
+                    onUpdateCoffeeField(coffee.id, "originZone", newRegion)
+                }
             }
         )
     }

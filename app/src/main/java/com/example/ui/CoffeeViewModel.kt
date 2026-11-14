@@ -20,6 +20,7 @@ import com.example.data.variety.CoffeeVarietyManager
 import com.example.ui.auth.StorageLocation
 import com.example.util.SearchUtils
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +66,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         CoffeeVarietyManager.init(application)
         viewModelScope.launch {
             repository.scanAndNormalizeExistingDatabaseCoffees()
+            checkForDuplicateRecipesOnce()
         }
     }
 
@@ -119,10 +121,15 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     private val _syncFeedbackMessage = MutableStateFlow<String?>(null)
     val syncFeedbackMessage: StateFlow<String?> = _syncFeedbackMessage.asStateFlow()
 
-    // Remote snapshot buffer
+    // Remote snapshot buffer & local-edit echo guard
     private var cachedRemoteCoffees: List<CoffeeEntity>? = null
     private var cachedRemoteRecipes: List<RecipeEntity>? = null
     private var cachedRemoteRoasters: List<RoasterEntity>? = null
+    private val dirtyRecipeIds = mutableSetOf<String>()
+    private var publicRecipesJob: Job? = null
+
+    private val _duplicateRecipeGroupsToConfirm = MutableStateFlow<List<com.example.data.repository.DuplicateRecipeGroup>>(emptyList())
+    val duplicateRecipeGroupsToConfirm: StateFlow<List<com.example.data.repository.DuplicateRecipeGroup>> = _duplicateRecipeGroupsToConfirm.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -156,9 +163,12 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     var editingRecipe = MutableStateFlow<Pair<String, RecipeEntity>?>(null) // coffeeId to RecipeEntity
     var copyModalText = MutableStateFlow<String?>(null)
 
-    // Community Public Recipes
+    // Community Public Recipes & User Stars
     private val _publicRecipes = MutableStateFlow<List<com.example.data.model.PublicRecipe>>(emptyList())
     val publicRecipes: StateFlow<List<com.example.data.model.PublicRecipe>> = _publicRecipes.asStateFlow()
+
+    private val _starredPublicRecipeIds = MutableStateFlow<Set<String>>(emptySet())
+    val starredPublicRecipeIds: StateFlow<Set<String>> = _starredPublicRecipeIds.asStateFlow()
 
     private val _publicRecipeSearchQuery = MutableStateFlow("")
     val publicRecipeSearchQuery: StateFlow<String> = _publicRecipeSearchQuery.asStateFlow()
@@ -296,6 +306,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
         cleanupFirestoreSync?.invoke()
         cleanupFirestoreSync = null
+        publicRecipesJob?.cancel()
+        publicRecipesJob = null
 
         if (location == StorageLocation.FIREBASE && userId != null && !databaseId.isNullOrBlank()) {
             val db = FirebaseFirestore.getInstance(databaseId)
@@ -308,14 +320,17 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 _syncStatus.value = if (_pendingChangesCount.value > 0) SyncStatus.PENDING_CHANGES else SyncStatus.SYNCED
             }
 
-            // Observe Public Community Recipes
-            viewModelScope.launch {
+            // Observe Public Community Recipes & per-user starred IDs
+            publicRecipesJob = viewModelScope.launch {
                 repo.observePublicRecipes().collect { list ->
                     _publicRecipes.value = list
+                    val ids = list.map { it.id }
+                    _starredPublicRecipeIds.value = repo.fetchUserStarredRecipeIds(userId, ids)
                 }
             }
         } else {
             firestoreRepo = null
+            _starredPublicRecipeIds.value = emptySet()
             _syncStatus.value = SyncStatus.OFFLINE
         }
     }
@@ -361,8 +376,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     val remoteCwr = remoteCoffees.map { c ->
                         CoffeeWithRecipes(c, recipesByCoffee[c.id] ?: emptyList())
                     }
-                    repository.mergeCoffeesAndRecipes(remoteCwr, remoteRoasters)
+                    val protectedIds = synchronized(dirtyRecipeIds) { dirtyRecipeIds.toSet() }
+                    repository.mergeCoffeesAndRecipes(remoteCwr, remoteRoasters, protectedIds)
                 }
+                checkForDuplicateRecipesOnce()
                 _syncStatus.value = SyncStatus.SYNCED
                 val now = System.currentTimeMillis()
                 _lastSyncTime.value = now
@@ -386,7 +403,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             val cwrList = coffees.map { c ->
                 CoffeeWithRecipes(c, recipesByCoffee[c.id] ?: emptyList())
             }
-            repository.mergeCoffeesAndRecipes(cwrList, roasters)
+            val protectedIds = synchronized(dirtyRecipeIds) { dirtyRecipeIds.toSet() }
+            repository.mergeCoffeesAndRecipes(cwrList, roasters, protectedIds)
             _syncStatus.value = SyncStatus.SYNCED
         }
     }
@@ -524,6 +542,19 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun updateCoffeeOrigin(coffeeId: String, country: String, zone: String) {
+        viewModelScope.launch {
+            _saveState.value = "saving…"
+            repository.updateCoffeeOrigin(coffeeId, country, zone)
+            executeFirebaseSyncIfEnabled {
+                database.coffeeDao().getCoffeeById(coffeeId)?.coffee?.let { updated ->
+                    firestoreRepo?.saveCoffee(activeUserId!!, updated)
+                }
+            }
+            _saveState.value = "saved"
+        }
+    }
+
     fun updateCoffeeRoaster(coffeeId: String, newRoaster: String) {
         viewModelScope.launch {
             _saveState.value = "saving…"
@@ -540,14 +571,24 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun updateRecipeField(coffeeId: String, recipeId: String, field: String, value: String) {
         viewModelScope.launch {
             _saveState.value = "saving…"
-            repository.updateRecipeField(coffeeId, recipeId, field, value)
-            executeFirebaseSyncIfEnabled {
-                val cwr = database.coffeeDao().getCoffeeById(coffeeId)
-                cwr?.recipes?.find { it.id == recipeId }?.let { updated ->
-                    firestoreRepo?.saveRecipe(activeUserId!!, updated, cwr.coffee, currentAuthorName)
+            synchronized(dirtyRecipeIds) { dirtyRecipeIds.add(recipeId) }
+            try {
+                repository.updateRecipeField(coffeeId, recipeId, field, value)
+                val updated = database.coffeeDao().getRecipeById(recipeId)
+                if (updated != null) {
+                    // Optimistically update snapshot cache so incoming cloud echoes cannot overwrite local changes
+                    cachedRemoteRecipes = cachedRemoteRecipes?.map { r ->
+                        if (r.id == recipeId) updated else r
+                    }
+                    executeFirebaseSyncIfEnabled {
+                        val coffee = database.coffeeDao().getCoffeeById(coffeeId)?.coffee
+                        firestoreRepo?.saveRecipe(activeUserId!!, updated, coffee, currentAuthorName)
+                    }
                 }
+                _saveState.value = "saved"
+            } finally {
+                synchronized(dirtyRecipeIds) { dirtyRecipeIds.remove(recipeId) }
             }
-            _saveState.value = "saved"
         }
     }
 
@@ -732,36 +773,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun addCoffeeFromLens(result: ParsedLensResult) {
         viewModelScope.launch {
             _saveState.value = "saving…"
-            val recipe = RecipeEntity(
-                id = "r" + System.currentTimeMillis(),
-                coffeeId = "",
-                grinder = result.grinder,
-                grinderType = result.grinderType,
-                grinderUpgrade = result.grinderUpgrade,
-                machine = result.machine,
-                dose = result.dose,
-                yieldMl = result.yieldMl,
-                time = result.time,
-                grindSetting = result.grindSetting,
-                waterTemp = result.waterTemp,
-                roast = result.roast,
-                notes = result.notes
-            )
-            val newCoffeeId = repository.addCoffee(
-                roaster = result.roaster,
-                name = result.name.ifBlank { "Scanned Coffee" },
-                originCountry = result.originCountry,
-                originZone = result.originZone,
-                farm = result.farm,
-                altitude = result.altitude,
-                origin = result.origin,
-                process = result.process,
-                variety = result.variety,
-                notes = result.notes,
-                recipe = recipe
-            )
+            val targetCoffeeId = repository.upsertCoffeeFromLens(result)
             executeFirebaseSyncIfEnabled {
-                database.coffeeDao().getCoffeeById(newCoffeeId)?.let { cwr ->
+                database.coffeeDao().getCoffeeById(targetCoffeeId)?.let { cwr ->
                     firestoreRepo?.saveCoffee(activeUserId!!, cwr.coffee)
                     cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee, currentAuthorName) }
                 }
@@ -804,15 +818,25 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun toggleRecipePublicStatus(coffeeId: String, recipeId: String, isPublic: Boolean, authorName: String = "Coffee Barista") {
         viewModelScope.launch {
             _saveState.value = "saving…"
-            repository.setRecipePublicStatus(coffeeId, recipeId, isPublic)
-            executeFirebaseSyncIfEnabled {
-                val cwr = database.coffeeDao().getCoffeeById(coffeeId)
-                val targetRecipe = cwr?.recipes?.find { it.id == recipeId }
-                if (targetRecipe != null && cwr.coffee != null) {
-                    firestoreRepo?.saveRecipe(activeUserId!!, targetRecipe.copy(isPublic = isPublic), cwr.coffee, authorName)
+            synchronized(dirtyRecipeIds) { dirtyRecipeIds.add(recipeId) }
+            try {
+                repository.setRecipePublicStatus(coffeeId, recipeId, isPublic)
+                val targetRecipe = database.coffeeDao().getRecipeById(recipeId)
+                val coffee = database.coffeeDao().getCoffeeById(coffeeId)?.coffee
+                if (targetRecipe != null) {
+                    cachedRemoteRecipes = cachedRemoteRecipes?.map { r ->
+                        if (r.id == recipeId) targetRecipe else r
+                    }
+                    executeFirebaseSyncIfEnabled {
+                        if (coffee != null) {
+                            firestoreRepo?.saveRecipe(activeUserId!!, targetRecipe.copy(isPublic = isPublic), coffee, authorName)
+                        }
+                    }
                 }
+                _saveState.value = "saved"
+            } finally {
+                synchronized(dirtyRecipeIds) { dirtyRecipeIds.remove(recipeId) }
             }
-            _saveState.value = "saved"
         }
     }
 
@@ -831,15 +855,71 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun deleteCommunityRecipe(publicRecipe: com.example.data.model.PublicRecipe) {
-        viewModelScope.launch {
-            _publicRecipes.value = _publicRecipes.value.filter { it.id != publicRecipe.id }
-            firestoreRepo?.deletePublicRecipe(publicRecipe.id)
+    fun toggleStarPublicRecipe(recipe: com.example.data.model.PublicRecipe) {
+        val uid = activeUserId ?: return
+        val repo = firestoreRepo ?: return
+
+        val prevStarred = _starredPublicRecipeIds.value
+        val prevRecipes = _publicRecipes.value
+        val wasStarred = recipe.id in prevStarred
+
+        // Optimistic update
+        _starredPublicRecipeIds.value = if (wasStarred) prevStarred - recipe.id else prevStarred + recipe.id
+        _publicRecipes.value = prevRecipes.map { item ->
+            if (item.id == recipe.id) {
+                val nextCount = if (wasStarred) (item.starCount - 1).coerceAtLeast(0) else item.starCount + 1
+                item.copy(starCount = nextCount)
+            } else {
+                item
+            }
         }
+
+        viewModelScope.launch {
+            try {
+                val nowStarred = repo.toggleStarPublicRecipe(recipe.id, uid)
+                val currentSet = _starredPublicRecipeIds.value
+                _starredPublicRecipeIds.value = if (nowStarred) currentSet + recipe.id else currentSet - recipe.id
+            } catch (_: Exception) {
+                // Revert optimistic change on failure
+                _starredPublicRecipeIds.value = prevStarred
+                _publicRecipes.value = prevRecipes
+            }
+        }
+    }
+
+    private suspend fun checkForDuplicateRecipesOnce() {
+        if (prefs.getBoolean("duplicate_recipe_cleanup_prompted_v1", false)) return
+        val groups = repository.findDuplicateRecipeGroups()
+        if (groups.isNotEmpty()) {
+            _duplicateRecipeGroupsToConfirm.value = groups
+        }
+    }
+
+    fun confirmDeleteDuplicateRecipes() {
+        val groups = _duplicateRecipeGroupsToConfirm.value
+        prefs.edit().putBoolean("duplicate_recipe_cleanup_prompted_v1", true).apply()
+        _duplicateRecipeGroupsToConfirm.value = emptyList()
+        if (groups.isEmpty()) return
+
+        val idsToDelete = groups.flatMap { g -> g.duplicates.map { it.id } }
+        viewModelScope.launch {
+            repository.deleteDuplicateRecipesByIds(idsToDelete)
+            executeFirebaseSyncIfEnabled {
+                idsToDelete.forEach { recId ->
+                    firestoreRepo?.deleteRecipe(activeUserId!!, recId)
+                }
+            }
+        }
+    }
+
+    fun dismissDuplicateCleanup() {
+        prefs.edit().putBoolean("duplicate_recipe_cleanup_prompted_v1", true).apply()
+        _duplicateRecipeGroupsToConfirm.value = emptyList()
     }
 
     override fun onCleared() {
         super.onCleared()
         cleanupFirestoreSync?.invoke()
+        publicRecipesJob?.cancel()
     }
 }

@@ -1,6 +1,10 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
     function isAuthenticated() {
       return request.auth != null;
     }
@@ -10,29 +14,38 @@ service cloud.firestore {
     }
 
     function isValidCoffee(data) {
-      return data.id is string && data.id.size() > 0 &&
-             data.roaster is string &&
-             data.name is string &&
-             data.origin is string;
+      return data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+             data.roaster is string && data.roaster.size() <= 200 &&
+             data.name is string && data.name.size() <= 300 &&
+             data.origin is string && data.origin.size() <= 300 &&
+             (!('originCountry' in data) || (data.originCountry is string && data.originCountry.size() <= 150)) &&
+             (!('originZone' in data) || (data.originZone is string && data.originZone.size() <= 150)) &&
+             (!('farm' in data) || (data.farm is string && data.farm.size() <= 200)) &&
+             (!('altitude' in data) || (data.altitude is string && data.altitude.size() <= 100)) &&
+             (!('digitalPassportUrl' in data) ||
+               (data.digitalPassportUrl is string &&
+                data.digitalPassportUrl.size() <= 1024 &&
+                (data.digitalPassportUrl == '' || data.digitalPassportUrl.matches('^https?://.*'))));
     }
 
     function isValidRoaster(data) {
-      return data.name is string && data.name.size() > 0;
+      return data.name is string && data.name.size() > 0 && data.name.size() <= 200;
     }
 
     function isValidRecipe(data) {
-      return data.id is string && data.id.size() > 0 &&
-             data.coffeeId is string && data.coffeeId.size() > 0;
+      return data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+             data.coffeeId is string && data.coffeeId.size() > 0 && data.coffeeId.size() <= 128;
     }
 
     function isValidPublicRecipe(data) {
-      return data.id is string && data.id.size() > 0 &&
-             data.authorId is string && data.authorId.size() > 0 &&
-             data.coffeeName is string &&
-             data.roaster is string &&
-             data.dose is string &&
-             data.yieldMl is string &&
-             data.isPublic == true;
+      return data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+             data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128 &&
+             data.coffeeName is string && data.coffeeName.size() <= 300 &&
+             data.roaster is string && data.roaster.size() <= 200 &&
+             data.dose is string && data.dose.size() <= 50 &&
+             data.yieldMl is string && data.yieldMl.size() <= 50 &&
+             data.isPublic == true &&
+             (!('starCount' in data) || (data.starCount is int && data.starCount >= 0));
     }
 
     match /users/{userId} {
@@ -58,11 +71,48 @@ service cloud.firestore {
     }
 
     match /public_recipes/{recipeId} {
-      allow read: if isAuthenticated();
-      allow create, update: if isAuthenticated() &&
-                               request.resource.data.authorId == request.auth.uid &&
-                               isValidPublicRecipe(request.resource.data);
+      allow read: if isAuthenticated() && resource.data.isPublic == true;
+      allow create: if isAuthenticated() &&
+                       request.resource.data.authorId == request.auth.uid &&
+                       isValidPublicRecipe(request.resource.data) &&
+                       request.resource.data.get('starCount', 0) == 0;
+      allow update: if isAuthenticated() &&
+                       isValidPublicRecipe(request.resource.data) &&
+                       request.resource.data.authorId == resource.data.authorId && (
+                         // Author updating their own recipe (cannot forge starCount)
+                         (resource.data.authorId == request.auth.uid &&
+                          request.resource.data.get('starCount', 0) == resource.data.get('starCount', 0)) ||
+                         // Atomic star (+1) paired with /likes/{uid} create
+                         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['starCount', 'updatedAt']) &&
+                          request.resource.data.starCount is int &&
+                          request.resource.data.starCount == resource.data.get('starCount', 0) + 1 &&
+                          !exists(/databases/$(database)/documents/public_recipes/$(recipeId)/likes/$(request.auth.uid)) &&
+                          existsAfter(/databases/$(database)/documents/public_recipes/$(recipeId)/likes/$(request.auth.uid))) ||
+                         // Atomic unstar (-1) paired with /likes/{uid} delete
+                         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['starCount', 'updatedAt']) &&
+                          request.resource.data.starCount is int &&
+                          request.resource.data.starCount >= 0 &&
+                          request.resource.data.starCount == resource.data.get('starCount', 0) - 1 &&
+                          exists(/databases/$(database)/documents/public_recipes/$(recipeId)/likes/$(request.auth.uid)) &&
+                          !existsAfter(/databases/$(database)/documents/public_recipes/$(recipeId)/likes/$(request.auth.uid)))
+                       );
       allow delete: if isAuthenticated() && resource.data.authorId == request.auth.uid;
+
+      match /likes/{userId} {
+        allow read: if isAuthenticated();
+        allow create: if isOwner(userId) &&
+                         request.resource.data.keys().hasAll(['userId', 'createdAt']) &&
+                         request.resource.data.keys().hasOnly(['userId', 'createdAt']) &&
+                         request.resource.data.userId == request.auth.uid &&
+                         exists(/databases/$(database)/documents/public_recipes/$(recipeId)) &&
+                         getAfter(/databases/$(database)/documents/public_recipes/$(recipeId)).data.starCount ==
+                           get(/databases/$(database)/documents/public_recipes/$(recipeId)).data.get('starCount', 0) + 1;
+        allow update: if false;
+        allow delete: if isOwner(userId) &&
+                         exists(/databases/$(database)/documents/public_recipes/$(recipeId)) &&
+                         getAfter(/databases/$(database)/documents/public_recipes/$(recipeId)).data.starCount ==
+                           get(/databases/$(database)/documents/public_recipes/$(recipeId)).data.get('starCount', 0) - 1;
+      }
     }
   }
 }

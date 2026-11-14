@@ -1,6 +1,6 @@
 {
   "name": "Coffee Log",
-  "description": "Specialty coffee bean and brew log tracker with Coffee Lens smart OCR and dual batch upload.",
+  "description": "Specialty coffee bean and brew log tracker with Coffee Lens smart OCR, Digital Passports, and cloud sync.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

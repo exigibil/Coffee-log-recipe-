@@ -21,6 +21,7 @@ data class PublicRecipe(
     val roast: String = "Espresso",
     val notes: String = "",
     val isPublic: Boolean = true,
+    val starCount: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )

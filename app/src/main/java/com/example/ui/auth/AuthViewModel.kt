@@ -6,6 +6,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
@@ -114,6 +115,9 @@ class AuthViewModel : ViewModel() {
             } catch (e: GetCredentialCancellationException) {
                 Log.w(TAG, "Google Sign-in was cancelled by user.", e)
                 _uiState.value = AuthUiState.Idle
+            } catch (e: NoCredentialException) {
+                Log.w(TAG, "No Google credentials found on device.", e)
+                _uiState.value = AuthUiState.Error("No Google account found on this device. Please add a Google account and try again.")
             } catch (e: Exception) {
                 Log.e(TAG, "Google Sign-in failed", e)
                 _uiState.value = AuthUiState.Error(e.localizedMessage ?: "Sign-in failed. Please try again.")

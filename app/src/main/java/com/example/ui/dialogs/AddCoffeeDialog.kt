@@ -48,6 +48,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.RoasterEntity
+import com.example.data.origin.CoffeeCountries
+import com.example.ui.components.CountryDropdownField
+import com.example.ui.components.RegionDropdownField
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
@@ -277,14 +280,21 @@ fun AddCoffeeDialog(
                             letterSpacing = 0.5.sp
                         )
                         Spacer(modifier = Modifier.height(4.dp))
-                        OutlinedTextField(
-                            value = originCountry,
-                            onValueChange = { originCountry = it },
-                            placeholder = { Text("Ethiopia", color = CoffeeTextMuted, fontSize = 11.sp) },
-                            modifier = Modifier.fillMaxWidth().testTag("input_origin_country"),
-                            singleLine = true,
-                            textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
-                            colors = coffeeTextFieldColors()
+                        CountryDropdownField(
+                            selectedCountry = originCountry,
+                            onCountrySelected = { newCountry ->
+                                originCountry = newCountry
+                                originZone = if (newCountry.isBlank()) {
+                                    ""
+                                } else if (originZone.isNotBlank()) {
+                                    CoffeeCountries.resolveCanonicalRegionForCountry(newCountry, originZone)
+                                } else {
+                                    ""
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "input_origin_country",
+                            placeholder = "Country"
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -296,14 +306,30 @@ fun AddCoffeeDialog(
                             letterSpacing = 0.5.sp
                         )
                         Spacer(modifier = Modifier.height(4.dp))
-                        OutlinedTextField(
-                            value = originZone,
-                            onValueChange = { originZone = it },
-                            placeholder = { Text("Sidamo", color = CoffeeTextMuted, fontSize = 11.sp) },
-                            modifier = Modifier.fillMaxWidth().testTag("input_origin_zone"),
-                            singleLine = true,
-                            textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
-                            colors = coffeeTextFieldColors()
+                        RegionDropdownField(
+                            selectedCountry = originCountry,
+                            selectedRegion = originZone,
+                            onRegionSelected = { newZone ->
+                                if (newZone.isBlank()) {
+                                    originZone = ""
+                                } else {
+                                    val otherMatch = CoffeeCountries.findCountryAndRegionAcrossAtlas(newZone)
+                                    val inCurrent = if (originCountry.isNotBlank()) {
+                                        CoffeeCountries.resolveCanonicalRegionForCountry(originCountry, newZone)
+                                    } else ""
+                                    if (inCurrent.isNotBlank()) {
+                                        originZone = inCurrent
+                                    } else if (otherMatch != null && (originCountry.isBlank() || !otherMatch.first.canonicalName.equals(originCountry, ignoreCase = true))) {
+                                        originCountry = otherMatch.first.canonicalName
+                                        originZone = otherMatch.second
+                                    } else {
+                                        originZone = newZone
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "input_origin_zone",
+                            placeholder = "Region"
                         )
                     }
                     Column(modifier = Modifier.weight(0.9f)) {

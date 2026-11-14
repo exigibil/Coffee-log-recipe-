@@ -169,11 +169,13 @@ fun CoffeeApp(
     val isExportViewerOpen by viewModel.isExportViewerOpen.collectAsStateWithLifecycle()
     val isCommunityRecipesOpen by viewModel.isCommunityRecipesOpen.collectAsStateWithLifecycle()
     val filteredPublicRecipes by viewModel.filteredPublicRecipes.collectAsStateWithLifecycle()
+    val starredPublicRecipeIds by viewModel.starredPublicRecipeIds.collectAsStateWithLifecycle()
     val publicSearchQuery by viewModel.publicRecipeSearchQuery.collectAsStateWithLifecycle()
     val copyModalText by viewModel.copyModalText.collectAsStateWithLifecycle()
     val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
     val sortAscending by viewModel.sortAscending.collectAsStateWithLifecycle()
     val normalizationHistory by viewModel.normalizationHistory.collectAsStateWithLifecycle()
+    val duplicateRecipeGroups by viewModel.duplicateRecipeGroupsToConfirm.collectAsStateWithLifecycle()
 
     var isRoasterFilterDialogOpen by remember { mutableStateOf(false) }
     var isNormalizationHistoryOpen by remember { mutableStateOf(false) }
@@ -1055,6 +1057,9 @@ fun CoffeeApp(
                                         knowledgeTargetCoffee = targetCoffee
                                         knowledgeInitialTab = com.example.ui.dialogs.KnowledgeTab.ORIGINS
                                         isCoffeeKnowledgeOpen = true
+                                    },
+                                    onUpdateCoffeeOrigin = { id, country, zone ->
+                                        viewModel.updateCoffeeOrigin(id, country, zone)
                                     }
                                 )
                             }
@@ -1114,6 +1119,9 @@ fun CoffeeApp(
                             },
                             onCopyCoffee = { coffee, recipe ->
                                 viewModel.openCopyModal(coffee, recipe)
+                            },
+                            onUpdateCoffeeOrigin = { id, country, zone ->
+                                viewModel.updateCoffeeOrigin(id, country, zone)
                             }
                         )
                     }
@@ -1307,10 +1315,83 @@ fun CoffeeApp(
             onImportRecipe = { recipe ->
                 viewModel.importCommunityRecipe(recipe)
             },
-            onDeleteRecipe = { recipe ->
-                viewModel.deleteCommunityRecipe(recipe)
+            starredRecipeIds = starredPublicRecipeIds,
+            onToggleStar = { recipe ->
+                viewModel.toggleStarPublicRecipe(recipe)
             },
             onDismiss = { viewModel.isCommunityRecipesOpen.value = false }
+        )
+    }
+
+    if (duplicateRecipeGroups.isNotEmpty()) {
+        val totalDuplicateCount = duplicateRecipeGroups.sumOf { it.duplicates.size }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { viewModel.dismissDuplicateCleanup() },
+            containerColor = CoffeeSurface,
+            title = {
+                Text(
+                    text = "Duplicate Recipes Found",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeeText
+                )
+            },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Found $totalDuplicateCount duplicate recipe(s) with identical grinder, machine, and brew parameters:",
+                        fontSize = 12.sp,
+                        color = CoffeeTextSecondary,
+                        lineHeight = 17.sp
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    duplicateRecipeGroups.take(5).forEach { grp ->
+                        val k = grp.keeper
+                        val summary = listOfNotNull(
+                            k.grinder.takeIf { it.isNotBlank() },
+                            k.machine.takeIf { it.isNotBlank() },
+                            if (k.dose.isNotBlank() || k.yieldMl.isNotBlank()) "${k.dose}g / ${k.yieldMl}ml" else null
+                        ).joinToString(" · ")
+                        Text(
+                            text = "• ${grp.roaster} – ${grp.coffeeName} (+${grp.duplicates.size} duplicate${if (grp.duplicates.size > 1) "s" else ""}: $summary)",
+                            fontSize = 11.sp,
+                            color = CoffeeText,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
+                    }
+                    if (duplicateRecipeGroups.size > 5) {
+                        Text(
+                            text = "…and ${duplicateRecipeGroups.size - 5} more coffee(s)",
+                            fontSize = 11.sp,
+                            color = CoffeeTextMuted
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Remove duplicate copies and keep one recipe per parameter set?",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CoffeePrimary
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.confirmDeleteDuplicateRecipes() },
+                    colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                    modifier = Modifier.testTag("btn_confirm_remove_duplicate_recipes")
+                ) {
+                    Text("Remove Duplicates", color = CoffeeOnPrimary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { viewModel.dismissDuplicateCleanup() },
+                    modifier = Modifier.testTag("btn_dismiss_duplicate_cleanup")
+                ) {
+                    Text("Keep All", color = CoffeeTextSecondary)
+                }
+            }
         )
     }
 
