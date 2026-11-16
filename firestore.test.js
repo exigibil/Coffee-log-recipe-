@@ -75,7 +75,14 @@ beforeEach(async () => {
   }
 });
 
-test("Unauthenticated caller is denied reading and writing coffees and public_recipes", async () => {
+const googleClaims = { firebase: { sign_in_provider: "google.com" } };
+const anonClaims = { firebase: { sign_in_provider: "anonymous" } };
+
+function authedDb(uid) {
+  return testEnv.authenticatedContext(uid, googleClaims).firestore();
+}
+
+test("Unauthenticated and anonymous callers are denied reading and writing coffees and public_recipes", async () => {
   const unauthDb = testEnv.unauthenticatedContext().firestore();
   await assertFails(
     unauthDb.collection("users").doc(ALICE_UID).collection("coffees").get()
@@ -86,10 +93,22 @@ test("Unauthenticated caller is denied reading and writing coffees and public_re
   await assertFails(
     unauthDb.collection("public_recipes").doc("r1").set(samplePublicRecipe("r1", ALICE_UID))
   );
+
+  // Anonymous auth must also be rejected everywhere (Item 11)
+  const anonDb = testEnv.authenticatedContext("anon_user_1", anonClaims).firestore();
+  await assertFails(
+    anonDb.collection("public_recipes").where("isPublic", "==", true).get()
+  );
+  await assertFails(
+    anonDb.collection("public_recipes").doc("r_anon").set(samplePublicRecipe("r_anon", "anon_user_1"))
+  );
+  await assertFails(
+    anonDb.collection("users").doc("anon_user_1").collection("coffees").doc("c1").set(sampleCoffee("c1"))
+  );
 });
 
 test("User coffee accepts valid https digitalPassportUrl and rejects javascript URL", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const aliceDb = authedDb(ALICE_UID);
 
   await assertSucceeds(
     aliceDb
@@ -97,7 +116,7 @@ test("User coffee accepts valid https digitalPassportUrl and rejects javascript 
       .doc(ALICE_UID)
       .collection("coffees")
       .doc("c1")
-      .set(sampleCoffee("c1"))
+      .set(sampleCoffee("c1", { roastLevel: "Medium", roastDate: "22.09.2026" }))
   );
 
   await assertFails(
@@ -110,14 +129,53 @@ test("User coffee accepts valid https digitalPassportUrl and rejects javascript 
   );
 
   // Cross-user isolation
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const bobDb = authedDb(BOB_UID);
   await assertFails(
     bobDb.collection("users").doc(ALICE_UID).collection("coffees").doc("c1").get()
   );
 });
 
-test("Public recipe create must start at starCount 0 and matches query", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+test("User custom_regions enforces ownership and valid place-name constraints", async () => {
+  const aliceDb = authedDb(ALICE_UID);
+  const bobDb = authedDb(BOB_UID);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("custom_regions").doc("rwanda__gisagara").set({
+      id: "rwanda__gisagara",
+      countryCanonical: "Rwanda",
+      regionCanonical: "Gisagara",
+      isCustom: true,
+      createdAt: 1700000000000,
+    })
+  );
+
+  // Reject too-short / non-custom entries
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("custom_regions").doc("bad").set({
+      id: "bad",
+      countryCanonical: "Rwanda",
+      regionCanonical: "X",
+      isCustom: true,
+      createdAt: 1700000000000,
+    })
+  );
+
+  // Cross-user read denied
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("custom_regions").get()
+  );
+});
+
+test("Public recipe create must start at starCount 0, enforce authorId == uid, and match query", async () => {
+  const aliceDb = authedDb(ALICE_UID);
+
+  // Author spoofing fails
+  await assertFails(
+    aliceDb
+      .collection("public_recipes")
+      .doc("rec_spoof")
+      .set(samplePublicRecipe("rec_spoof", BOB_UID, { starCount: 0 }))
+  );
 
   // Forging initial stars fails
   await assertFails(
@@ -136,7 +194,7 @@ test("Public recipe create must start at starCount 0 and matches query", async (
   );
 
   // Query aligned with rule
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const bobDb = authedDb(BOB_UID);
   await assertSucceeds(
     bobDb.collection("public_recipes").where("isPublic", "==", true).get()
   );
@@ -151,7 +209,7 @@ test("Community recipe star enforces max 1 star per user via atomic batch and al
       .set(samplePublicRecipe("rec_star", ALICE_UID, { starCount: 0 }));
   });
 
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const bobDb = authedDb(BOB_UID);
   const recipeRef = bobDb.collection("public_recipes").doc("rec_star");
   const bobLikeRef = recipeRef.collection("likes").doc(BOB_UID);
 
@@ -196,9 +254,9 @@ test("Non-owner cannot delete community public_recipe; owner can delete own", as
       .set(samplePublicRecipe("rec_owned", ALICE_UID));
   });
 
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const bobDb = authedDb(BOB_UID);
   await assertFails(bobDb.collection("public_recipes").doc("rec_owned").delete());
 
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const aliceDb = authedDb(ALICE_UID);
   await assertSucceeds(aliceDb.collection("public_recipes").doc("rec_owned").delete());
 });

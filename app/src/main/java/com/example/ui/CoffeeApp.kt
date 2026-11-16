@@ -1060,6 +1060,9 @@ fun CoffeeApp(
                                     },
                                     onUpdateCoffeeOrigin = { id, country, zone ->
                                         viewModel.updateCoffeeOrigin(id, country, zone)
+                                    },
+                                    onCustomRegionAdded = { country, region ->
+                                        viewModel.addCustomRegion(country, region)
                                     }
                                 )
                             }
@@ -1122,6 +1125,9 @@ fun CoffeeApp(
                             },
                             onUpdateCoffeeOrigin = { id, country, zone ->
                                 viewModel.updateCoffeeOrigin(id, country, zone)
+                            },
+                            onCustomRegionAdded = { country, region ->
+                                viewModel.addCustomRegion(country, region)
                             }
                         )
                     }
@@ -1181,6 +1187,12 @@ fun CoffeeApp(
             },
             onAddNewRoaster = { newName ->
                 viewModel.addRoaster(newName)
+            },
+            onConfirmWithDetails = { roaster, name, country, zone, farm, altitude, process, variety, notes, roastLevel, roastDate ->
+                viewModel.addCoffee(roaster, name, country, zone, farm, altitude, process, variety, notes, roastLevel, roastDate)
+            },
+            onCustomRegionAdded = { country, region ->
+                viewModel.addCustomRegion(country, region)
             }
         )
     }
@@ -1246,6 +1258,10 @@ fun CoffeeApp(
             },
             onUpdateExisting = { coffeeId, result ->
                 viewModel.updateCoffeeFromLens(coffeeId, result)
+            },
+            viewModel = viewModel,
+            onCustomRegionAdded = { country, region ->
+                viewModel.addCustomRegion(country, region)
             }
         )
     }

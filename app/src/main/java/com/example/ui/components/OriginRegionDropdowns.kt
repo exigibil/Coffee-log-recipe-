@@ -206,13 +206,15 @@ fun RegionDropdownField(
     modifier: Modifier = Modifier,
     testTag: String = "dropdown_origin_zone",
     placeholder: String = "Select region",
-    onRequireCountryFirst: (() -> Unit)? = null
+    onRequireCountryFirst: (() -> Unit)? = null,
+    onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
     var showCustomRegionDialog by remember { mutableStateOf(false) }
     var customRegionText by remember(selectedRegion) { mutableStateOf(selectedRegion) }
+    var customRegionVersion by remember { mutableStateOf(0) }
 
-    val regionInfos = remember(selectedCountry) {
+    val regionInfos = remember(selectedCountry, expanded, customRegionVersion) {
         CoffeeCountries.regionsForCountry(selectedCountry)
     }
     val hasCountry = selectedCountry.isNotBlank()
@@ -318,12 +320,32 @@ fun RegionDropdownField(
                         DropdownMenuItem(
                             text = {
                                 Column {
-                                    Text(
-                                        text = info.canonicalName,
-                                        color = if (isSelected) CoffeePrimary else CoffeeText,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        fontSize = 13.sp
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = info.canonicalName,
+                                            color = if (isSelected) CoffeePrimary else CoffeeText,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            fontSize = 13.sp
+                                        )
+                                        if (info.isCustom) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .background(CoffeePrimary.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
+                                                    .border(0.5.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Custom",
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = CoffeePrimary
+                                                )
+                                            }
+                                        }
+                                    }
                                     if (info.aliases.isNotEmpty()) {
                                         Text(
                                             text = info.aliases.take(3).joinToString(", "),
@@ -407,11 +429,24 @@ fun RegionDropdownField(
                     onClick = {
                         showCustomRegionDialog = false
                         val trimmed = customRegionText.trim()
-                        val resolved = if (selectedCountry.isNotBlank()) {
-                            CoffeeCountries.resolveCanonicalRegionForCountry(selectedCountry, trimmed)
-                                .ifBlank { trimmed }
-                        } else trimmed
-                        onRegionSelected(resolved)
+                        if (trimmed.isBlank()) {
+                            onRegionSelected("")
+                        } else if (selectedCountry.isNotBlank()) {
+                            val existingMatch = CoffeeCountries.resolveCanonicalRegionForCountry(selectedCountry, trimmed)
+                            if (existingMatch.isNotBlank()) {
+                                onRegionSelected(existingMatch)
+                            } else {
+                                val registered = CoffeeCountries.registerCustomRegion(selectedCountry, trimmed)
+                                val finalName = registered?.second ?: CoffeeCountries.cleanTitleCasePlace(trimmed)
+                                if (registered != null) {
+                                    customRegionVersion++
+                                    onCustomRegionAdded?.invoke(registered.first, registered.second)
+                                }
+                                onRegionSelected(finalName)
+                            }
+                        } else {
+                            onRegionSelected(CoffeeCountries.cleanTitleCasePlace(trimmed))
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
                     modifier = Modifier.testTag("btn_confirm_custom_region")
@@ -433,7 +468,8 @@ fun CountryRegionEditorDialog(
     initialCountry: String,
     initialRegion: String,
     onDismiss: () -> Unit,
-    onConfirm: (country: String, region: String) -> Unit
+    onConfirm: (country: String, region: String) -> Unit,
+    onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null
 ) {
     var country by remember { mutableStateOf(initialCountry) }
     var region by remember { mutableStateOf(initialRegion) }
@@ -496,7 +532,8 @@ fun CountryRegionEditorDialog(
                         region = newRegion
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    testTag = "dialog_region_dropdown"
+                    testTag = "dialog_region_dropdown",
+                    onCustomRegionAdded = onCustomRegionAdded
                 )
             }
         },

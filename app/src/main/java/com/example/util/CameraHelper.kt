@@ -23,7 +23,9 @@ import com.example.data.lens.LabelLanguageDictionary
 import com.example.data.lens.OcrLineBox
 import com.example.data.lens.OcrScanPage
 import com.google.mlkit.vision.barcode.BarcodeScanner
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
@@ -51,8 +53,23 @@ class CameraHelper(private val context: Context) {
         private const val TAG = "CameraHelper"
     }
 
-    private val recognizer: TextRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-    private val barcodeScanner: BarcodeScanner = BarcodeScanning.getClient()
+    @Volatile
+    private var isRecognizerInitialized = false
+    @Volatile
+    private var isBarcodeScannerInitialized = false
+
+    private val recognizer: TextRecognizer by lazy {
+        isRecognizerInitialized = true
+        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    }
+    private val barcodeScanner: BarcodeScanner by lazy {
+        isBarcodeScannerInitialized = true
+        BarcodeScanning.getClient(
+            BarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                .build()
+        )
+    }
     private val cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
     private var cameraProvider: ProcessCameraProvider? = null
@@ -321,8 +338,11 @@ class CameraHelper(private val context: Context) {
                 }
         }
 
-    private fun extractValidPassportUrl(barcodes: List<com.google.mlkit.vision.barcode.common.Barcode>): String {
+    private fun extractValidPassportUrl(barcodes: List<Barcode>): String {
         for (barcode in barcodes) {
+            if (barcode.format != Barcode.FORMAT_QR_CODE && barcode.format != Barcode.FORMAT_UNKNOWN) {
+                continue
+            }
             val candidates = listOfNotNull(
                 barcode.rawValue?.trim(),
                 barcode.url?.url?.trim()
@@ -620,7 +640,11 @@ class CameraHelper(private val context: Context) {
     fun shutdown() {
         stopCamera()
         cameraExecutor.shutdown()
-        recognizer.close()
-        barcodeScanner.close()
+        if (isRecognizerInitialized) {
+            recognizer.close()
+        }
+        if (isBarcodeScannerInitialized) {
+            barcodeScanner.close()
+        }
     }
 }

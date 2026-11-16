@@ -17,6 +17,8 @@
         "variety": { "type": "string" },
         "notes": { "type": "string" },
         "digitalPassportUrl": { "type": "string" },
+        "roastLevel": { "type": "string" },
+        "roastDate": { "type": "string" },
         "createdAt": { "type": "integer" },
         "updatedAt": { "type": "integer" }
       },
@@ -50,6 +52,7 @@
         "yieldMl": { "type": "string" },
         "time": { "type": "string" },
         "grindSetting": { "type": "string" },
+        "waterTemp": { "type": "string" },
         "roast": { "type": "string" },
         "notes": { "type": "string" },
         "isPublic": { "type": "boolean" },
@@ -97,6 +100,19 @@
         "createdAt": { "type": "integer" }
       },
       "required": ["userId", "createdAt"]
+    },
+    "CustomRegion": {
+      "title": "CustomRegion",
+      "description": "User-added or scan-discovered custom coffee origin region scoped to a country",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "countryCanonical": { "type": "string" },
+        "regionCanonical": { "type": "string" },
+        "isCustom": { "type": "boolean" },
+        "createdAt": { "type": "integer" }
+      },
+      "required": ["id", "countryCanonical", "regionCanonical", "isCustom"]
     }
   },
   "firestore": {
@@ -111,6 +127,10 @@
     "/users/{userId}/recipes/{recipeId}": {
       "schema": { "$ref": "#/entities/Recipe" },
       "description": "User specific recipes"
+    },
+    "/users/{userId}/custom_regions/{regionId}": {
+      "schema": { "$ref": "#/entities/CustomRegion" },
+      "description": "User custom coffee origin regions per country"
     },
     "/public_recipes/{recipeId}": {
       "schema": { "$ref": "#/entities/PublicRecipe" },

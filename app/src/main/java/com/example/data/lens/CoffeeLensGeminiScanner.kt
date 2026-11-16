@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.util.Log
 import com.example.data.origin.CoffeeCountries
 import com.example.data.variety.CoffeeVarietyManager
+import com.example.util.TempUnitHelper
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Schema
@@ -44,35 +45,44 @@ object CoffeeLensGeminiScanner {
                 "grindSetting" to Schema.string(
                     description = "Grind size/setting strictly in range 0.1-30.0 (e.g. '6.8'). Empty string if not visible."
                 ),
+                "waterTemp" to Schema.string(
+                    description = "Water brewing temperature in Celsius (e.g. '93°C', range 80-100°C). Convert Kelvin or Fahrenheit if labeled with unit. NEVER use SCA score like 'Scor SCA 86'. Empty string if missing."
+                ),
                 "roaster" to Schema.string(
-                    description = "Roaster name only if clearly written in text on the bag (never guess from an unlabeled symbol/single-letter logo). Empty string if not found."
+                    description = "Roaster brand name only if clearly written (even vertically/rotated 90 degrees). Strip generic phrases like 'Coffee Roasters', 'Roastery', 'Specialty Coffee', 'Coffee Co'. Website domain (e.g. www.evoque.coffee -> 'Evoque', www.cafeo.ro -> 'Morra Origini') may identify roaster. Empty string if only an unlabeled logo."
                 ),
                 "name" to Schema.string(
-                    description = "Coffee/lot name cleanly formatted (e.g. 'Aroresa'). Empty string if not visible."
+                    description = "Dedicated coffee/lot name if printed (and not roaster, generic phrase like '100% Arabica', or 'Coffee Roasters'). If no separate lot name is printed, use translated English origin (e.g. 'Ethiopia Sidamo Bombe', 'Rwanda Gisagara'). Empty string if neither exists."
                 ),
                 "country" to Schema.string(
-                    description = "Origin country translated to canonical English (e.g. 'Ethiopia', 'Colombia'). Empty string if not visible."
+                    description = "Origin country translated to canonical English (e.g. 'Ethiopia', 'Colombia', 'Rwanda'). Empty string if not visible."
                 ),
                 "region" to Schema.string(
-                    description = "Origin region/zone (e.g. 'Sidama' or 'Huila, Pitalito'). Empty string if not visible."
+                    description = "Exact origin region/zone visibly printed on label (e.g. 'Sidama', 'Gisagara'). NEVER invent extra district words not printed on the bag. Empty string if not visible."
                 ),
                 "altitude" to Schema.string(
-                    description = "Altitude range or meters (e.g. '1800-2200m'). Empty string if not visible."
+                    description = "Altitude range or meters literally printed on bag (e.g. '1600-1800m', '2000m'). Never guess from country knowledge. Empty string if not visible."
                 ),
                 "producer" to Schema.string(
-                    description = "Farm, estate, grower, or producer (e.g. 'Smallholder Farmers', 'Finca Las Marias'). Empty string if not visible."
+                    description = "Farm, estate, grower, or producer (e.g. 'Smallholder Farmers', 'Testi Coffee', 'Finca Las Marias'). Empty string if not visible."
                 ),
                 "process" to Schema.string(
                     description = "Processing method translated to English ONLY if listed as process/processing/procesare or standalone process tag (never taken from flavor notes). Empty string if missing."
                 ),
                 "variety" to Schema.string(
-                    description = "Coffee variety/cultivar (e.g. 'Heirloom', 'Pink Bourbon', 'SL28, SL34'). Empty string if not visible."
+                    description = "Coffee variety/cultivar (e.g. 'Heirloom', 'Pink Bourbon', 'Red Bourbon'). Never return '100% Arabica' as variety. Empty string if not visible."
                 ),
                 "notes" to Schema.string(
-                    description = "Tasting/flavor notes translated to clean English, comma-separated (e.g. 'Papaya, Passion fruit, Grapefruit'). Empty string if not visible."
+                    description = "Tasting/flavor notes translated to clean English, comma-separated (e.g. 'Tropical fruits, strawberries, bergamot'). Empty string if not visible."
                 ),
                 "roast" to Schema.string(
-                    description = "Roast profile ONLY if clearly indicated or marked (e.g. filled dot/highlight/circle next to 'Filter', 'Espresso', or 'Omni'). Empty string if unmarked or missing."
+                    description = "Brew/roast profile ONLY: 'Espresso', 'Filter', 'Moka pot', 'Ibrik', or 'Omni' when clearly selected/marked or singly printed. Empty string if unmarked or missing. NEVER put 'Light', 'Medium', or 'Dark' here."
+                ),
+                "roastLevel" to Schema.string(
+                    description = "Roast degree/level if printed (e.g. 'Light', 'Medium', 'Dark' from 'Medium Roast' / 'Tip de prăjire: Medium Roast'). Empty string if not visible."
+                ),
+                "roastDate" to Schema.string(
+                    description = "Roast date as printed on bag (e.g. '19 Oct 2026', '22.09.2026'). Empty string if not visible."
                 )
             )
         )
@@ -99,29 +109,30 @@ object CoffeeLensGeminiScanner {
         }
 
         val roasterHint = if (knownRoasters.isNotEmpty()) {
-            "Known roasters in the user's library (match ONLY if the roaster's name actually appears printed on the bag; if only a monogram/G logo is drawn without the roaster word, leave 'roaster' empty): ${knownRoasters.joinToString(", ")}."
+            "Known roasters in the user's library (match ONLY if the roaster's brand actually appears printed on the bag; if only a monogram logo is drawn without printed text or website, leave 'roaster' empty): ${knownRoasters.joinToString(", ")}."
         } else {
-            "If the roaster's full name is not printed on the bag (e.g., only a monogram logo), leave 'roaster' as \"\"."
+            "If the roaster's brand name or website domain is not printed on the bag, leave 'roaster' as \"\"."
         }
 
         val prompt = """
             You are a precision specialty coffee bag OCR and handwriting extractor.
-            Examine all attached images (front and/or back of the same coffee bag, any language).
+            Examine all attached images (front and/or back of the same coffee bag, any language, including rotated 90° text).
             Read printed label fields AND any handwritten pen numbers written on the bag (even when overlapping printed background text).
 
             STRICT RULES:
-            1. Extract ONLY what is visibly present on the label(s). Never guess or invent missing values. Use "" for any field not visible.
-            2. Handwritten or printed brew recipe numbers MUST fall strictly within these ranges (ignore bag net weights like 250g, 500g, 1000g, dates, or barcodes):
+            1. Extract ONLY what is visibly present on the label(s). Never invent or guess unprinted words (e.g. do NOT expand "Rwanda Gisagara" into unprinted subdistricts). Use "" for any field not visible.
+            2. Handwritten or printed brew recipe numbers MUST fall strictly within these ranges (ignore bag weights like 250g/500g/1000g, SCA scores like "Scor SCA 86", dates, altitudes, or EAN barcodes):
                - dose: 17.0 to 20.0 (grams)
                - yieldMl: 35.0 to 40.0 (ml)
                - time: 22 to 40 (seconds)
                - grindSetting: 0.1 to 30.0
-               Note: Handwritten decimals sometimes use comma ',' (convert to dot '.'), and slash tuples like "18.2 / 6.8 / 40ml / 30 sec" mean dose=18.2, grindSetting=6.8, yieldMl=40, time=30.
-            3. Multi-language labels (English, Romanian, Italian, Spanish, French, German, Portuguese, etc.): translate 'country', 'process', 'variety', and tasting 'notes' to canonical English.
-            4. 'process': ONLY extract from an explicit Process/Procesare/Lavorazione/Proceso/Traitement/Aufbereitung field or standalone process label. NEVER infer 'Honey', 'Natural', or 'Dry' from flavor notes!
-            5. 'roast': Check visual roast profile indicators (filled circle ●, dot, checkmark, highlight) among Filter / Espresso / Omni. Return "Filter", "Espresso", or "Omni" ONLY if one option is visibly marked/selected; otherwise "".
-            6. $roasterHint
-            7. If country and subregions appear together like "Ethiopia" + "Sidama, Aroresa", put country="Ethiopia" and region="Sidama" (or "Sidama, Aroresa" if not the bag name). If name has a slight OCR spelling variant like "AROROESA" when region shows "Aroresa", return clean name="Aroresa".
+               Note: Numbers may appear in ANY order and decimals may use comma ',' (convert to '.'). Respect attached units (`g`, `ml`, `s`/`sec`). Example: "18,2/7/30/40ml" -> dose=18.2, grindSetting=7, time=30, yieldMl=40.
+            3. Roaster: NEVER output generic phrases like "Coffee Roasters", "Roasters", "Roastery", "Specialty Coffee", or "Coffee Co". Find the adjacent brand word (even rotated 90°, e.g. "evoque COFFEE ROASTERS" -> "Evoque"). Domain names (www.evoque.coffee -> "Evoque") also identify roasters; "Cafeo Direct"/"www.cafeo.ro" is Morra Origini.
+            4. Coffee Name: Use a real lot/product name if present (never roaster, domain, "100% Arabica", "Scor SCA 86"). If no separate name exists, use English-translated origin (e.g. "Etiopia, Sidamo, Bombe" -> "Ethiopia Sidamo Bombe"; "Origine: Rwanda Gisagara" -> "Rwanda Gisagara").
+            5. Multi-language labels (EN/RO/IT/ES/FR/DE/PT): translate 'country', 'process', 'variety', and 'notes' to canonical English. 'process' ONLY from explicit process field/tag, never from flavor notes. Never put "100% Arabica" in 'variety'.
+            6. 'roast': ONLY return "Espresso", "Filter", "Moka pot", "Ibrik", or "Omni" when visibly marked (filled dot ●, checkmark) or singly printed (e.g. "ESPRESSO"). Leave "" if multiple unmarked options or missing. Put "Light"/"Medium"/"Dark" roast degrees (e.g. "Medium Roast") in 'roastLevel', NEVER in 'roast'.
+            7. $roasterHint
+            8. Ignore EAN/UPC barcodes completely; only read URLs from text/QR context.
         """.trimIndent()
 
         return try {
@@ -153,9 +164,6 @@ object CoffeeLensGeminiScanner {
         }
     }
 
-    /**
-     * Parses strict structured JSON returned by Gemini Vision, validating numeric bounds and canonicalizing fields.
-     */
     fun parseStrictJson(jsonString: String): ParsedLensResult {
         val json = JSONObject(jsonString)
 
@@ -173,12 +181,38 @@ object CoffeeLensGeminiScanner {
         val validYield = validateRangeNumber(rawYield, 35.0, 40.0)
         val validTime = validateRangeNumber(rawTime, 22.0, 40.0)
         val validGrind = validateRangeNumber(rawGrind, 0.1, 30.0)
+        val validTemp = TempUnitHelper.parseLabelTemperatureToCelsius(cleanStr("waterTemp"), hasTempHeader = true)
 
-        val roaster = cleanStr("roaster")
-        val name = cleanStr("name")
+        val rawRoaster = cleanStr("roaster")
+        val roaster = if (LabelLanguageDictionary.isGenericRoasterPhrase(rawRoaster)) {
+            ""
+        } else {
+            val stripped = LabelLanguageDictionary.stripGenericRoasterSuffix(rawRoaster)
+            if (stripped.isBlank()) "" else LabelLanguageDictionary.titleCaseBrand(stripped)
+        }
+
+        val rawName = cleanStr("name")
+        val name = if (rawName.contains("100% arabica", ignoreCase = true) ||
+            LabelLanguageDictionary.isGenericRoasterPhrase(rawName) ||
+            rawName.contains("scor sca", ignoreCase = true)
+        ) {
+            ""
+        } else {
+            rawName
+        }
+
         val rawCountry = cleanStr("country")
         val rawRegion = cleanStr("region")
-        val (canonicalCountry, canonicalRegion) = CoffeeCountries.resolveCountryAndRegion(rawCountry, rawRegion)
+        val (canonicalCountry, resolvedZone) = CoffeeCountries.resolveCountryAndRegion(rawCountry, rawRegion)
+        val finalZone = if (resolvedZone.isNotBlank()) {
+            resolvedZone
+        } else if (canonicalCountry.isNotBlank() && CoffeeCountries.isValidCustomPlaceName(rawRegion)) {
+            // Keep clean single-region name (registration happens safely when verified against printed text in merge)
+            CoffeeCountries.cleanTitleCasePlace(rawRegion)
+        } else {
+            ""
+        }
+
         val altitude = formatAltitudeIfPresent(cleanStr("altitude"))
         val producer = cleanStr("producer")
 
@@ -188,7 +222,7 @@ object CoffeeLensGeminiScanner {
         } else ""
 
         val rawVariety = cleanStr("variety")
-        val canonicalVariety = if (rawVariety.isNotBlank()) {
+        val canonicalVariety = if (rawVariety.isNotBlank() && !rawVariety.contains("arabica", ignoreCase = true)) {
             val translated = LabelLanguageDictionary.translateVariety(rawVariety)
             CoffeeVarietyManager.standardizeVariety(translated, null).ifBlank { translated }
         } else ""
@@ -199,24 +233,28 @@ object CoffeeLensGeminiScanner {
         } else ""
 
         val rawRoast = cleanStr("roast")
-        val canonicalRoast = when (LabelLanguageDictionary.normalizeHeaderToken(rawRoast)) {
-            "filter", "filtru", "filtro", "filtre", "filterkaffee", "coado" -> "Filter"
-            "espresso" -> "Espresso"
-            "omni", "omni roast", "omniroast" -> "Omni"
-            else -> ""
-        }
+        val canonicalRoast = LabelLanguageDictionary.translateRoast(rawRoast)
+
+        val rawRoastLevel = cleanStr("roastLevel")
+        val canonicalRoastLevel = LabelLanguageDictionary.translateRoastLevel(rawRoastLevel)
+            .ifBlank {
+                // If model mistakenly put Light/Medium/Dark inside roast, recover it into roastLevel
+                LabelLanguageDictionary.translateRoastLevel(rawRoast)
+            }
+
+        val roastDate = cleanStr("roastDate")
 
         val origin = when {
-            canonicalCountry.isNotBlank() && canonicalRegion.isNotBlank() -> "$canonicalCountry · $canonicalRegion"
+            canonicalCountry.isNotBlank() && finalZone.isNotBlank() -> "$canonicalCountry · $finalZone"
             canonicalCountry.isNotBlank() && producer.isNotBlank() -> "$canonicalCountry · $producer"
-            else -> canonicalCountry.ifBlank { canonicalRegion }
+            else -> canonicalCountry.ifBlank { finalZone }
         }
 
         return ParsedLensResult(
             roaster = roaster,
             name = name,
             originCountry = canonicalCountry,
-            originZone = canonicalRegion,
+            originZone = finalZone,
             farm = producer,
             altitude = altitude,
             origin = origin,
@@ -227,7 +265,10 @@ object CoffeeLensGeminiScanner {
             yieldMl = validYield,
             time = validTime,
             grindSetting = validGrind,
-            roast = canonicalRoast
+            waterTemp = validTemp,
+            roast = canonicalRoast,
+            roastLevel = canonicalRoastLevel,
+            roastDate = roastDate
         )
     }
 

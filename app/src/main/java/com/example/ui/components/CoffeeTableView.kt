@@ -57,12 +57,15 @@ import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
+import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSuccess
 import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
+import com.example.util.TempDisplayUnit
+import com.example.util.TempUnitHelper
 
 data class TableRowItem(
     val coffeeWithRecipes: CoffeeWithRecipes,
@@ -79,7 +82,8 @@ fun CoffeeTableView(
     onDeleteRecipe: (coffeeId: String, recipeId: String) -> Unit,
     onCopyCoffee: (coffee: CoffeeWithRecipes, recipe: RecipeEntity?) -> Unit,
     modifier: Modifier = Modifier,
-    onUpdateCoffeeOrigin: ((coffeeId: String, country: String, region: String) -> Unit)? = null
+    onUpdateCoffeeOrigin: ((coffeeId: String, country: String, region: String) -> Unit)? = null,
+    onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null
 ) {
     val tableRows = coffees.flatMap { cwr ->
         cwr.recipes.map { recipe -> TableRowItem(cwr, recipe) }
@@ -88,6 +92,7 @@ fun CoffeeTableView(
 
     var recipeToDelete by remember { mutableStateOf<Pair<String, String>?>(null) } // (coffeeId, recipeId)
     var editingOriginCoffee by remember { mutableStateOf<com.example.data.local.entity.CoffeeEntity?>(null) }
+    var tableTempUnit by remember { mutableStateOf(TempDisplayUnit.CELSIUS) }
 
     val infiniteTransition = rememberInfiniteTransition(label = "tableHalo")
     val haloPulse by infiniteTransition.animateFloat(
@@ -128,6 +133,8 @@ fun CoffeeTableView(
                     TableHeaderCell("FARM", 130.dp)
                     TableHeaderCell("PROCESS", 110.dp)
                     TableHeaderCell("VARIETY", 120.dp)
+                    TableHeaderCell("ROAST LEVEL", 100.dp)
+                    TableHeaderCell("ROAST DATE", 105.dp)
                     TableHeaderCell("GRINDER", 140.dp)
                     TableHeaderCell("TYPE", 90.dp)
                     TableHeaderCell("UPGRADE", 120.dp)
@@ -136,7 +143,41 @@ fun CoffeeTableView(
                     TableHeaderCell("YIELD", 70.dp)
                     TableHeaderCell("TIME", 70.dp)
                     TableHeaderCell("GRIND", 80.dp)
-                    TableHeaderCell("ROAST", 100.dp)
+                    TableHeaderCell("ROAST", 105.dp)
+                    Row(
+                        modifier = Modifier.width(105.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "TEMP",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeTextMuted,
+                            letterSpacing = 0.5.sp
+                        )
+                        Box(
+                            modifier = Modifier
+                                .background(CoffeePrimary.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
+                                .border(0.5.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                                .clickable {
+                                    tableTempUnit = if (tableTempUnit == TempDisplayUnit.CELSIUS) {
+                                        TempDisplayUnit.KELVIN
+                                    } else {
+                                        TempDisplayUnit.CELSIUS
+                                    }
+                                }
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                .testTag("table_toggle_temp_unit")
+                        ) {
+                            Text(
+                                text = tableTempUnit.label,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CoffeePrimary
+                            )
+                        }
+                    }
                     TableHeaderCell("COFFEE NOTES", 160.dp)
                     TableHeaderCell("PERSONAL MEMO", 180.dp)
                     TableHeaderCell("VISIBILITY", 85.dp)
@@ -247,6 +288,22 @@ fun CoffeeTableView(
                                 onValueChange = { onUpdateCoffeeField(c.id, "variety", it) }
                             )
                         }
+                        // Roast Level
+                        Box(modifier = Modifier.width(100.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = c.roastLevel,
+                                label = "Roast Level",
+                                onValueChange = { onUpdateCoffeeField(c.id, "roastLevel", it) }
+                            )
+                        }
+                        // Roast Date
+                        Box(modifier = Modifier.width(105.dp).padding(horizontal = 4.dp)) {
+                            EditableTextCell(
+                                value = c.roastDate,
+                                label = "Roast Date",
+                                onValueChange = { onUpdateCoffeeField(c.id, "roastDate", it) }
+                            )
+                        }
                         // Grinder
                         Box(modifier = Modifier.width(140.dp).padding(horizontal = 4.dp)) {
                             EditableTextCell(
@@ -312,12 +369,25 @@ fun CoffeeTableView(
                                 onValueChange = { onUpdateRecipeField(c.id, r.id, "grindSetting", it) }
                             )
                         }
-                        // Roast
-                        Box(modifier = Modifier.width(100.dp).padding(horizontal = 4.dp)) {
+                        // Roast Profile (5 options)
+                        Box(modifier = Modifier.width(105.dp).padding(horizontal = 4.dp)) {
+                            RoastProfileSelectorCell(
+                                selectedProfile = r.roast,
+                                onProfileSelected = { onUpdateRecipeField(c.id, r.id, "roast", it) },
+                                testTag = "table_roast_profile_${r.id}"
+                            )
+                        }
+                        // Water Temp
+                        Box(modifier = Modifier.width(105.dp).padding(horizontal = 4.dp)) {
+                            val displayedTemp = TempUnitHelper.formatForDisplay(r.waterTemp, tableTempUnit)
                             EditableTextCell(
-                                value = r.roast,
-                                label = "Roast",
-                                onValueChange = { onUpdateRecipeField(c.id, r.id, "roast", it) }
+                                value = displayedTemp,
+                                label = "Water Temp (${tableTempUnit.label})",
+                                placeholder = if (tableTempUnit == TempDisplayUnit.KELVIN) "366.15 K" else "93°C",
+                                onValueChange = { rawInput ->
+                                    val stored = TempUnitHelper.parseUserInputToCelsiusStorage(rawInput, tableTempUnit)
+                                    onUpdateRecipeField(c.id, r.id, "waterTemp", stored)
+                                }
                             )
                         }
                         // Coffee Notes
@@ -482,7 +552,8 @@ fun CoffeeTableView(
                     onUpdateCoffeeField(target.id, "originCountry", newCountry)
                     onUpdateCoffeeField(target.id, "originZone", newRegion)
                 }
-            }
+            },
+            onCustomRegionAdded = onCustomRegionAdded
         )
     }
 }

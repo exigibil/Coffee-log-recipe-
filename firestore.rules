@@ -6,7 +6,10 @@ service cloud.firestore {
     }
 
     function isAuthenticated() {
-      return request.auth != null;
+      return request.auth != null &&
+             ('firebase' in request.auth.token) &&
+             ('sign_in_provider' in request.auth.token.firebase) &&
+             request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
     function isOwner(userId) {
@@ -22,6 +25,8 @@ service cloud.firestore {
              (!('originZone' in data) || (data.originZone is string && data.originZone.size() <= 150)) &&
              (!('farm' in data) || (data.farm is string && data.farm.size() <= 200)) &&
              (!('altitude' in data) || (data.altitude is string && data.altitude.size() <= 100)) &&
+             (!('roastLevel' in data) || (data.roastLevel is string && data.roastLevel.size() <= 100)) &&
+             (!('roastDate' in data) || (data.roastDate is string && data.roastDate.size() <= 100)) &&
              (!('digitalPassportUrl' in data) ||
                (data.digitalPassportUrl is string &&
                 data.digitalPassportUrl.size() <= 1024 &&
@@ -35,6 +40,13 @@ service cloud.firestore {
     function isValidRecipe(data) {
       return data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
              data.coffeeId is string && data.coffeeId.size() > 0 && data.coffeeId.size() <= 128;
+    }
+
+    function isValidCustomRegion(data) {
+      return data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+             data.countryCanonical is string && data.countryCanonical.size() > 0 && data.countryCanonical.size() <= 100 &&
+             data.regionCanonical is string && data.regionCanonical.size() >= 2 && data.regionCanonical.size() <= 40 &&
+             data.isCustom == true;
     }
 
     function isValidPublicRecipe(data) {
@@ -66,6 +78,12 @@ service cloud.firestore {
       match /recipes/{recipeId} {
         allow read: if isOwner(userId);
         allow create, update: if isOwner(userId) && isValidRecipe(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /custom_regions/{regionId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidCustomRegion(request.resource.data);
         allow delete: if isOwner(userId);
       }
     }

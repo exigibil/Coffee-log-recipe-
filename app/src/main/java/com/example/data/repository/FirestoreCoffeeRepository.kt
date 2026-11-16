@@ -2,8 +2,10 @@ package com.example.data.repository
 
 import android.util.Log
 import com.example.data.local.entity.CoffeeEntity
+import com.example.data.local.entity.CustomRegionEntity
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
+import com.example.data.local.entity.buildCustomRegionId
 import com.example.data.model.PublicRecipe
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
@@ -24,7 +26,8 @@ class FirestoreCoffeeRepository(
         userId: String,
         onCoffeesUpdated: (List<CoffeeEntity>) -> Unit,
         onRecipesUpdated: (List<RecipeEntity>) -> Unit,
-        onRoastersUpdated: (List<RoasterEntity>) -> Unit
+        onRoastersUpdated: (List<RoasterEntity>) -> Unit,
+        onCustomRegionsUpdated: (List<CustomRegionEntity>) -> Unit = {}
     ): () -> Unit {
         val userDoc = db.collection("users").document(userId)
 
@@ -56,6 +59,8 @@ class FirestoreCoffeeRepository(
                                 variety = doc.getString("variety") ?: "",
                                 notes = doc.getString("notes") ?: "",
                                 digitalPassportUrl = digitalPassportUrl,
+                                roastLevel = doc.getString("roastLevel") ?: "",
+                                roastDate = doc.getString("roastDate") ?: "",
                                 createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
                                 updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis()
                             )
@@ -85,10 +90,11 @@ class FirestoreCoffeeRepository(
                                 grinderUpgrade = doc.getString("grinderUpgrade") ?: "",
                                 machine = doc.getString("machine") ?: "",
                                 dose = doc.getString("dose") ?: "",
-                                yieldMl = doc.getString("yieldMl") ?: "40",
+                                yieldMl = doc.getString("yieldMl") ?: "",
                                 time = doc.getString("time") ?: "",
                                 grindSetting = doc.getString("grindSetting") ?: "",
-                                roast = doc.getString("roast") ?: "Espresso",
+                                waterTemp = doc.getString("waterTemp") ?: "",
+                                roast = doc.getString("roast") ?: "",
                                 notes = doc.getString("notes") ?: "",
                                 isPublic = doc.getBoolean("isPublic") ?: false,
                                 orderIndex = (doc.getLong("orderIndex") ?: 0L).toInt()
@@ -127,11 +133,54 @@ class FirestoreCoffeeRepository(
                 }
             }
 
+        val customRegionsReg: ListenerRegistration = userDoc.collection("custom_regions")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.w(TAG, "Error listening to custom_regions", error)
+                    return@addSnapshotListener
+                }
+                if (snapshot != null) {
+                    val regions = snapshot.documents.mapNotNull { doc ->
+                        try {
+                            val countryCanonical = doc.getString("countryCanonical") ?: ""
+                            val regionCanonical = doc.getString("regionCanonical") ?: ""
+                            if (countryCanonical.isBlank() || regionCanonical.isBlank()) return@mapNotNull null
+                            CustomRegionEntity(
+                                id = doc.getString("id") ?: doc.id,
+                                countryCanonical = countryCanonical,
+                                regionCanonical = regionCanonical,
+                                isCustom = doc.getBoolean("isCustom") ?: true,
+                                createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
+                            )
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Failed to parse custom region doc: ${doc.id}", e)
+                            null
+                        }
+                    }
+                    onCustomRegionsUpdated(regions)
+                }
+            }
+
         return {
             coffeesReg.remove()
             recipesReg.remove()
             roastersReg.remove()
+            customRegionsReg.remove()
         }
+    }
+
+    suspend fun saveCustomRegion(userId: String, region: CustomRegionEntity) {
+        val docId = region.id.ifBlank { buildCustomRegionId(region.countryCanonical, region.regionCanonical) }
+        val docRef = db.collection("users").document(userId)
+            .collection("custom_regions").document(docId)
+        val data = mapOf(
+            "id" to docId,
+            "countryCanonical" to region.countryCanonical,
+            "regionCanonical" to region.regionCanonical,
+            "isCustom" to true,
+            "createdAt" to region.createdAt
+        )
+        docRef.set(data).await()
     }
 
     suspend fun saveCoffee(userId: String, coffee: CoffeeEntity) {
@@ -150,6 +199,8 @@ class FirestoreCoffeeRepository(
             "variety" to coffee.variety,
             "notes" to coffee.notes,
             "digitalPassportUrl" to coffee.digitalPassportUrl,
+            "roastLevel" to coffee.roastLevel,
+            "roastDate" to coffee.roastDate,
             "createdAt" to coffee.createdAt,
             "updatedAt" to coffee.updatedAt
         )
@@ -180,6 +231,7 @@ class FirestoreCoffeeRepository(
             "yieldMl" to recipe.yieldMl,
             "time" to recipe.time,
             "grindSetting" to recipe.grindSetting,
+            "waterTemp" to recipe.waterTemp,
             "roast" to recipe.roast,
             "notes" to recipe.notes,
             "isPublic" to recipe.isPublic,
@@ -289,10 +341,10 @@ class FirestoreCoffeeRepository(
                                 grinderUpgrade = doc.getString("grinderUpgrade") ?: "",
                                 machine = doc.getString("machine") ?: "",
                                 dose = doc.getString("dose") ?: "",
-                                yieldMl = doc.getString("yieldMl") ?: "40",
+                                yieldMl = doc.getString("yieldMl") ?: "",
                                 time = doc.getString("time") ?: "",
                                 grindSetting = doc.getString("grindSetting") ?: "",
-                                roast = doc.getString("roast") ?: "Espresso",
+                                roast = doc.getString("roast") ?: "",
                                 notes = doc.getString("notes") ?: "",
                                 isPublic = doc.getBoolean("isPublic") ?: true,
                                 starCount = (doc.getLong("starCount") ?: 0L).toInt().coerceAtLeast(0),
@@ -390,7 +442,8 @@ class FirestoreCoffeeRepository(
         coffees: List<CoffeeEntity>,
         recipes: List<RecipeEntity>,
         roasters: List<RoasterEntity>,
-        authorName: String = "Coffee Barista"
+        authorName: String = "Coffee Barista",
+        customRegions: List<CustomRegionEntity> = emptyList()
     ) {
         coffees.forEach { saveCoffee(userId, it) }
         recipes.forEach { recipe ->
@@ -398,6 +451,27 @@ class FirestoreCoffeeRepository(
             saveRecipe(userId, recipe, coffee, authorName)
         }
         roasters.forEach { saveRoaster(userId, it) }
+        customRegions.forEach { saveCustomRegion(userId, it) }
+    }
+
+    suspend fun fetchCustomRegions(userId: String): List<CustomRegionEntity> {
+        val snap = db.collection("users").document(userId).collection("custom_regions").get().await()
+        return snap.documents.mapNotNull { doc ->
+            try {
+                val countryCanonical = doc.getString("countryCanonical") ?: ""
+                val regionCanonical = doc.getString("regionCanonical") ?: ""
+                if (countryCanonical.isBlank() || regionCanonical.isBlank()) return@mapNotNull null
+                CustomRegionEntity(
+                    id = doc.getString("id") ?: doc.id,
+                    countryCanonical = countryCanonical,
+                    regionCanonical = regionCanonical,
+                    isCustom = doc.getBoolean("isCustom") ?: true,
+                    createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
+                )
+            } catch (_: Exception) {
+                null
+            }
+        }
     }
 
     suspend fun fetchAllUserData(userId: String): Triple<List<CoffeeEntity>, List<RecipeEntity>, List<RoasterEntity>> {
@@ -425,6 +499,8 @@ class FirestoreCoffeeRepository(
                     variety = doc.getString("variety") ?: "",
                     notes = doc.getString("notes") ?: "",
                     digitalPassportUrl = digitalPassportUrl,
+                    roastLevel = doc.getString("roastLevel") ?: "",
+                    roastDate = doc.getString("roastDate") ?: "",
                     createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
                     updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis()
                 )
@@ -444,10 +520,11 @@ class FirestoreCoffeeRepository(
                     grinderUpgrade = doc.getString("grinderUpgrade") ?: "",
                     machine = doc.getString("machine") ?: "",
                     dose = doc.getString("dose") ?: "",
-                    yieldMl = doc.getString("yieldMl") ?: "40",
+                    yieldMl = doc.getString("yieldMl") ?: "",
                     time = doc.getString("time") ?: "",
                     grindSetting = doc.getString("grindSetting") ?: "",
-                    roast = doc.getString("roast") ?: "Espresso",
+                    waterTemp = doc.getString("waterTemp") ?: "",
+                    roast = doc.getString("roast") ?: "",
                     notes = doc.getString("notes") ?: "",
                     isPublic = doc.getBoolean("isPublic") ?: false,
                     orderIndex = (doc.getLong("orderIndex") ?: 0L).toInt()

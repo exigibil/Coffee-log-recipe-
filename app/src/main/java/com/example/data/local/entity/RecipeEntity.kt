@@ -29,7 +29,7 @@ data class RecipeEntity(
     val time: String = "",
     val grindSetting: String = "",
     val waterTemp: String = "",
-    val roast: String = "Espresso",
+    val roast: String = "",
     val notes: String = "",
     val isPublic: Boolean = false,
     val orderIndex: Int = 0

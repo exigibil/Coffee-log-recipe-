@@ -39,7 +39,7 @@ interface CoffeeDao {
     suspend fun insertCoffees(coffees: List<CoffeeEntity>)
 
     @Update
-    suspend fun updateCoffee(coffee: CoffeeEntity)
+    suspend fun updateCoffee(coffee: CoffeeEntity): Int
 
     @Delete
     suspend fun deleteCoffee(coffee: CoffeeEntity)
@@ -54,7 +54,7 @@ interface CoffeeDao {
     suspend fun insertRecipes(recipes: List<RecipeEntity>)
 
     @Update
-    suspend fun updateRecipe(recipe: RecipeEntity)
+    suspend fun updateRecipe(recipe: RecipeEntity): Int
 
     @Delete
     suspend fun deleteRecipe(recipe: RecipeEntity)

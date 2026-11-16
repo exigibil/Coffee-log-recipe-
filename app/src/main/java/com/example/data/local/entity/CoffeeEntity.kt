@@ -56,6 +56,8 @@ data class CoffeeEntity(
     val variety: String,
     val notes: String,
     val digitalPassportUrl: String = "",
+    val roastLevel: String = "",
+    val roastDate: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 ) {
@@ -81,6 +83,8 @@ data class CoffeeEntity(
         variety = variety,
         notes = notes,
         digitalPassportUrl = "",
+        roastLevel = "",
+        roastDate = "",
         createdAt = System.currentTimeMillis(),
         updatedAt = System.currentTimeMillis()
     )

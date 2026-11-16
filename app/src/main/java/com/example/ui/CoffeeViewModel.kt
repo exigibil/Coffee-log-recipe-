@@ -2,25 +2,41 @@ package com.example.ui
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.lens.BrewParamField
+import com.example.data.lens.BrewRecipeOrderPrefs
+import com.example.data.lens.CoffeeLensGeminiScanner
 import com.example.data.lens.CoffeeLensParser
+import com.example.data.lens.GeminiVisionOutcome
+import com.example.data.lens.OcrScanPage
 import com.example.data.lens.ParsedLensResult
 import com.example.data.local.CoffeeDatabase
 import com.example.data.local.entity.CoffeeEntity
+import com.example.data.local.entity.CustomRegionEntity
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.entity.originCountry
 import com.example.data.local.entity.region
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.data.origin.CoffeeCountries
 import com.example.data.repository.CoffeeRepository
 import com.example.data.repository.FirestoreCoffeeRepository
-import com.example.data.repository.ImportMode
 import com.example.data.variety.CoffeeVarietyManager
 import com.example.ui.auth.StorageLocation
+import com.example.ui.dialogs.LensMode
+import com.example.util.CameraHelper
+import com.example.util.ScannedPhotoResult
 import com.example.util.SearchUtils
+import com.example.util.TempDisplayUnit
+import com.example.util.TempUnitHelper
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +44,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class ViewMode {
     CARDS,
@@ -51,10 +69,82 @@ enum class CoffeeSortOption(val displayName: String) {
 }
 
 
+enum class LensSide {
+    SIDE_1,
+    SIDE_2
+}
+
+enum class LensSideStatus {
+    IDLE,
+    QUEUED,
+    ANALYZING,
+    DONE,
+    FAILED
+}
+
+data class LensSideScanState(
+    val uri: Uri? = null,
+    val status: LensSideStatus = LensSideStatus.IDLE,
+    val page: OcrScanPage? = null,
+    val errorMessage: String? = null
+)
+
+data class LensQueueState(
+    val mode: LensMode = LensMode.ADD_NEW,
+    val selectedCoffeeId: String? = null,
+    val side1: LensSideScanState = LensSideScanState(),
+    val side2: LensSideScanState = LensSideScanState(),
+    val rawText: String = "",
+    val parsedResult: ParsedLensResult = ParsedLensResult(),
+    val scanStatusMessage: String? = null,
+    val scanErrorDetail: String? = null,
+    val isGeminiRunning: Boolean = false
+) {
+    val hasAnySideLoaded: Boolean
+        get() = side1.uri != null || side2.uri != null
+    val loadedSidesCount: Int
+        get() = listOfNotNull(side1.uri, side2.uri).size
+    val isScanningAny: Boolean
+        get() = side1.status == LensSideStatus.QUEUED ||
+            side1.status == LensSideStatus.ANALYZING ||
+            side2.status == LensSideStatus.QUEUED ||
+            side2.status == LensSideStatus.ANALYZING ||
+            isGeminiRunning
+}
+
 class CoffeeViewModel(application: Application) : AndroidViewModel(application) {
     private val database = CoffeeDatabase.getDatabase(application)
-    val repository = CoffeeRepository(database.coffeeDao(), database.roasterDao(), viewModelScope)
+    val repository = CoffeeRepository(
+        coffeeDao = database.coffeeDao(),
+        roasterDao = database.roasterDao(),
+        coroutineScope = viewModelScope,
+        customRegionDao = database.customRegionDao()
+    )
     private val prefs = application.getSharedPreferences("coffee_settings_prefs", Context.MODE_PRIVATE)
+    private var cameraHelperInstance: CameraHelper? = null
+    private fun getOrCreateCameraHelper(): CameraHelper {
+        return cameraHelperInstance ?: CameraHelper(getApplication()).also { cameraHelperInstance = it }
+    }
+
+    internal var lensPhotoScannerOverride: (suspend (Uri) -> ScannedPhotoResult)? = null
+    internal var lensGeminiOverride: (suspend (List<Bitmap>, List<String>) -> GeminiVisionOutcome)? = null
+
+    private data class ScanQueueTask(
+        val side: LensSide,
+        val uri: Uri,
+        val generation: Long
+    )
+
+    private val _lensState = MutableStateFlow(LensQueueState())
+    val lensState: StateFlow<LensQueueState> = _lensState.asStateFlow()
+
+    private var side1Generation = 0L
+    private var side2Generation = 0L
+    private var side1Bitmap: Bitmap? = null
+    private var side2Bitmap: Bitmap? = null
+    private var activeOcrJob: Job? = null
+    private var activeGeminiJob: Job? = null
+    private val scanQueueChannel = Channel<ScanQueueTask>(Channel.UNLIMITED)
 
     val allCoffees: StateFlow<List<CoffeeWithRecipes>> = repository.allCoffees
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -62,8 +152,12 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     val allRoasters: StateFlow<List<RoasterEntity>> = repository.allRoasters
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val allCustomRegions: StateFlow<List<CustomRegionEntity>> = repository.allCustomRegions
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     init {
         CoffeeVarietyManager.init(application)
+        startLensScanWorker()
         viewModelScope.launch {
             repository.scanAndNormalizeExistingDatabaseCoffees()
             checkForDuplicateRecipesOnce()
@@ -286,12 +380,16 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun matchQuery(cwr: CoffeeWithRecipes, q: String): Boolean {
         val c = cwr.coffee
-        if (SearchUtils.matchesAny(q, c.name, c.roaster, c.origin, c.process, c.variety, c.notes, c.farm, c.altitude, c.displayCountry, c.displayZone)) {
+        if (SearchUtils.matchesAny(
+                q, c.name, c.roaster, c.origin, c.process, c.variety, c.notes,
+                c.farm, c.altitude, c.displayCountry, c.displayZone, c.roastLevel, c.roastDate
+            )
+        ) {
             return true
         }
 
         return cwr.recipes.any { r ->
-            SearchUtils.matchesAny(q, r.grinder, r.machine, r.grindSetting, r.roast, r.grinderUpgrade, r.notes)
+            SearchUtils.matchesAny(q, r.grinder, r.machine, r.grindSetting, r.roast, r.waterTemp, r.grinderUpgrade, r.notes)
         }
     }
 
@@ -353,6 +451,11 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             onRoastersUpdated = { remoteRoasters ->
                 cachedRemoteRoasters = remoteRoasters
                 dispatchRemoteMergeIfReady()
+            },
+            onCustomRegionsUpdated = { remoteRegions ->
+                viewModelScope.launch {
+                    repository.mergeCustomRegions(remoteRegions)
+                }
             }
         )
 
@@ -361,16 +464,22 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val currentCoffees = allCoffees.first()
                 val currentRoasters = allRoasters.first()
-                if (currentCoffees.isNotEmpty()) {
+                val currentCustomRegions = database.customRegionDao().getAllCustomRegions()
+                if (currentCoffees.isNotEmpty() || currentCustomRegions.isNotEmpty()) {
                     repo.syncAllLocalToFirebase(
                         userId = userId,
                         coffees = currentCoffees.map { it.coffee },
                         recipes = currentCoffees.flatMap { it.recipes },
                         roasters = currentRoasters,
-                        authorName = currentAuthorName
+                        authorName = currentAuthorName,
+                        customRegions = currentCustomRegions
                     )
                 }
                 val (remoteCoffees, remoteRecipes, remoteRoasters) = repo.fetchAllUserData(userId)
+                val remoteCustomRegions = repo.fetchCustomRegions(userId)
+                if (remoteCustomRegions.isNotEmpty()) {
+                    repository.mergeCustomRegions(remoteCustomRegions)
+                }
                 if (remoteCoffees.isNotEmpty() || remoteRecipes.isNotEmpty()) {
                     val recipesByCoffee = remoteRecipes.groupBy { it.coffeeId }
                     val remoteCwr = remoteCoffees.map { c ->
@@ -444,6 +553,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
                     val currentCoffees = allCoffees.first()
                     val currentRoasters = allRoasters.first()
+                    val currentCustomRegions = database.customRegionDao().getAllCustomRegions()
 
                     // 1. Upload local data to Firebase
                     repo.syncAllLocalToFirebase(
@@ -451,11 +561,16 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                         coffees = currentCoffees.map { it.coffee },
                         recipes = currentCoffees.flatMap { it.recipes },
                         roasters = currentRoasters,
-                        authorName = currentAuthorName
+                        authorName = currentAuthorName,
+                        customRegions = currentCustomRegions
                     )
 
                     // 2. Fetch all remote data from Firebase
                     val (remoteCoffees, remoteRecipes, remoteRoasters) = repo.fetchAllUserData(activeUserId!!)
+                    val remoteCustomRegions = repo.fetchCustomRegions(activeUserId!!)
+                    if (remoteCustomRegions.isNotEmpty()) {
+                        repository.mergeCustomRegions(remoteCustomRegions)
+                    }
 
                     // 3. Merge remote into local Room with grinder-level upsert & canonical roaster matching
                     val recipesByCoffee = remoteRecipes.groupBy { it.coffeeId }
@@ -542,14 +657,28 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun addCustomRegion(country: String, region: String) {
+        if (country.isBlank() || region.isBlank()) return
+        viewModelScope.launch {
+            val saved = repository.addCustomRegion(country, region) ?: return@launch
+            executeFirebaseSyncIfEnabled {
+                firestoreRepo?.saveCustomRegion(activeUserId!!, saved)
+            }
+        }
+    }
+
     fun updateCoffeeOrigin(coffeeId: String, country: String, zone: String) {
         viewModelScope.launch {
             _saveState.value = "saving…"
             repository.updateCoffeeOrigin(coffeeId, country, zone)
+            val savedCustom = if (country.isNotBlank() && zone.isNotBlank()) {
+                repository.addCustomRegion(country, zone)
+            } else null
             executeFirebaseSyncIfEnabled {
                 database.coffeeDao().getCoffeeById(coffeeId)?.coffee?.let { updated ->
                     firestoreRepo?.saveCoffee(activeUserId!!, updated)
                 }
+                savedCustom?.let { firestoreRepo?.saveCustomRegion(activeUserId!!, it) }
             }
             _saveState.value = "saved"
         }
@@ -586,6 +715,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
                 _saveState.value = "saved"
+            } catch (_: Exception) {
+                _saveState.value = "error"
             } finally {
                 synchronized(dirtyRecipeIds) { dirtyRecipeIds.remove(recipeId) }
             }
@@ -601,7 +732,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         altitude: String = "",
         process: String,
         variety: String,
-        notes: String
+        notes: String,
+        roastLevel: String = "",
+        roastDate: String = ""
     ) {
         viewModelScope.launch {
             _saveState.value = "saving…"
@@ -614,12 +747,19 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 altitude = altitude,
                 process = process,
                 variety = variety,
-                notes = notes
+                notes = notes,
+                roastLevel = roastLevel,
+                roastDate = roastDate
             )
             executeFirebaseSyncIfEnabled {
                 database.coffeeDao().getCoffeeById(newCoffeeId)?.let { cwr ->
                     firestoreRepo?.saveCoffee(activeUserId!!, cwr.coffee)
                     cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee, currentAuthorName) }
+                }
+                if (originCountry.isNotBlank() && originZone.isNotBlank()) {
+                    repository.addCustomRegion(originCountry, originZone)?.let { reg ->
+                        firestoreRepo?.saveCustomRegion(activeUserId!!, reg)
+                    }
                 }
             }
             _saveState.value = "saved"
@@ -635,7 +775,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         process: String,
         variety: String,
         notes: String
-    ) = addCoffee(roaster, name, originCountry, originZone, "", "", process, variety, notes)
+    ) = addCoffee(roaster, name, originCountry, originZone, "", "", process, variety, notes, "", "")
 
     fun addCoffee(roaster: String, name: String, origin: String, process: String, variety: String, notes: String) {
         viewModelScope.launch {
@@ -663,18 +803,44 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun addRecipe(coffeeId: String) {
+    fun createRecipe(coffeeId: String, template: RecipeEntity? = null) {
         viewModelScope.launch {
             _saveState.value = "saving…"
-            repository.addRecipe(coffeeId)
+            val created = repository.createRecipe(coffeeId, template)
             executeFirebaseSyncIfEnabled {
                 val cwr = database.coffeeDao().getCoffeeById(coffeeId)
-                cwr?.recipes?.forEach { r ->
-                    firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee, currentAuthorName)
+                cwr?.coffee?.let { coffee ->
+                    firestoreRepo?.saveRecipe(activeUserId!!, created, coffee, currentAuthorName)
                 }
             }
             _saveState.value = "saved"
         }
+    }
+
+    fun updateRecipe(recipe: RecipeEntity) {
+        viewModelScope.launch {
+            _saveState.value = "saving…"
+            synchronized(dirtyRecipeIds) { dirtyRecipeIds.add(recipe.id) }
+            try {
+                repository.updateRecipe(recipe)
+                cachedRemoteRecipes = cachedRemoteRecipes?.map { r ->
+                    if (r.id == recipe.id) recipe else r
+                }
+                executeFirebaseSyncIfEnabled {
+                    val coffee = database.coffeeDao().getCoffeeById(recipe.coffeeId)?.coffee
+                    firestoreRepo?.saveRecipe(activeUserId!!, recipe, coffee, currentAuthorName)
+                }
+                _saveState.value = "saved"
+            } catch (_: Exception) {
+                _saveState.value = "error"
+            } finally {
+                synchronized(dirtyRecipeIds) { dirtyRecipeIds.remove(recipe.id) }
+            }
+        }
+    }
+
+    fun addRecipe(coffeeId: String) {
+        createRecipe(coffeeId)
     }
 
     fun deleteRecipe(coffeeId: String, recipeId: String) {
@@ -765,21 +931,555 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // Lens Smart Scanning feature
+    // Lens Smart Scanning & Non-Blocking Async FIFO Queue
     fun parseLensText(text: String): ParsedLensResult {
-        return CoffeeLensParser.parse(text)
+        val knownRoasters = knownRoasterNamesSnapshot()
+        val order = BrewRecipeOrderPrefs.loadPreferredOrder(getApplication())
+        return CoffeeLensParser.parse(text, knownRoasters, allCoffees.value, order)
+    }
+
+    private fun knownRoasterNamesSnapshot(): List<String> {
+        val fromCoffees = allCoffees.value.map { it.coffee.roaster }
+            .filter { it.isNotBlank() && !it.equals("Unlabeled", ignoreCase = true) }
+        val fromEntities = allRoasters.value.map { it.name }
+            .filter { it.isNotBlank() && !it.equals("Unlabeled", ignoreCase = true) }
+        return (fromCoffees + fromEntities).distinct().sorted()
+    }
+
+    private fun updateSideState(side: LensSide, transform: (LensSideScanState) -> LensSideScanState) {
+        _lensState.update { cur ->
+            if (side == LensSide.SIDE_1) {
+                cur.copy(side1 = transform(cur.side1))
+            } else {
+                cur.copy(side2 = transform(cur.side2))
+            }
+        }
+    }
+
+    private fun startLensScanWorker() {
+        viewModelScope.launch {
+            for (task in scanQueueChannel) {
+                val expectedGen = when (task.side) {
+                    LensSide.SIDE_1 -> side1Generation
+                    LensSide.SIDE_2 -> side2Generation
+                }
+                if (task.generation != expectedGen) continue
+
+                updateSideState(task.side) {
+                    it.copy(status = LensSideStatus.ANALYZING, errorMessage = null)
+                }
+                val sideLabel = if (task.side == LensSide.SIDE_1) "Side 1" else "Side 2"
+                _lensState.update {
+                    it.copy(
+                        scanStatusMessage = "Scanning $sideLabel with OCR & rotation detection…",
+                        scanErrorDetail = null
+                    )
+                }
+
+                var scannedPageResult: OcrScanPage? = null
+                var scannedHasContent = false
+                var scannedErrorMsg: String? = null
+                var scannedCompleted = false
+
+                val ocrJob = launch(Dispatchers.IO) {
+                    try {
+                        val scanned = if (lensPhotoScannerOverride != null) {
+                            lensPhotoScannerOverride!!.invoke(task.uri)
+                        } else {
+                            getOrCreateCameraHelper().scanPageAndBitmapFromUriAwait(task.uri)
+                        }
+                        val latestGen = when (task.side) {
+                            LensSide.SIDE_1 -> side1Generation
+                            LensSide.SIDE_2 -> side2Generation
+                        }
+                        if (task.generation != latestGen) {
+                            try {
+                                if (scanned.uprightBitmap != null && !scanned.uprightBitmap.isRecycled) {
+                                    scanned.uprightBitmap.recycle()
+                                }
+                            } catch (_: Throwable) {}
+                            return@launch
+                        }
+
+                        if (task.side == LensSide.SIDE_1) {
+                            recycleBitmap(side1Bitmap)
+                            side1Bitmap = scanned.uprightBitmap
+                        } else {
+                            recycleBitmap(side2Bitmap)
+                            side2Bitmap = scanned.uprightBitmap
+                        }
+
+                        val hasContent = scanned.uprightBitmap != null ||
+                            scanned.page.text.isNotBlank() ||
+                            scanned.page.barcodeUrl.isNotBlank()
+                        scannedPageResult = scanned.page
+                        scannedHasContent = hasContent
+                        scannedErrorMsg = if (hasContent) null else "Unable to read photo"
+                        scannedCompleted = true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        val latestGen = when (task.side) {
+                            LensSide.SIDE_1 -> side1Generation
+                            LensSide.SIDE_2 -> side2Generation
+                        }
+                        if (task.generation == latestGen) {
+                            scannedHasContent = false
+                            scannedErrorMsg = t.localizedMessage ?: "Scan failed"
+                            scannedCompleted = true
+                        }
+                    }
+                }
+                activeOcrJob = ocrJob
+                ocrJob.join()
+
+                val curGenAfter = when (task.side) {
+                    LensSide.SIDE_1 -> side1Generation
+                    LensSide.SIDE_2 -> side2Generation
+                }
+                if (task.generation != curGenAfter) continue
+
+                if (scannedCompleted) {
+                    updateSideState(task.side) {
+                        it.copy(
+                            status = if (scannedHasContent) LensSideStatus.DONE else LensSideStatus.FAILED,
+                            page = scannedPageResult ?: it.page,
+                            errorMessage = scannedErrorMsg
+                        )
+                    }
+                }
+
+                mergeCurrentOcrPages()
+
+                val stateAfter = _lensState.value
+                val stillWaitingForOcr = stateAfter.side1.status == LensSideStatus.QUEUED ||
+                    stateAfter.side1.status == LensSideStatus.ANALYZING ||
+                    stateAfter.side2.status == LensSideStatus.QUEUED ||
+                    stateAfter.side2.status == LensSideStatus.ANALYZING
+
+                if (!stillWaitingForOcr && scanQueueChannel.isEmpty) {
+                    runGeminiForLoadedBitmaps()
+                }
+            }
+        }
+    }
+
+    private fun mergeCurrentOcrPages() {
+        val state = _lensState.value
+        val pages = listOfNotNull(state.side1.page, state.side2.page)
+            .filter { it.text.isNotBlank() || it.barcodeUrl.isNotBlank() }
+        val combinedText = pages.map { it.text.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
+        val barcodeUrl = pages.firstOrNull { it.barcodeUrl.isNotBlank() }?.barcodeUrl.orEmpty()
+        val knownRoasters = knownRoasterNamesSnapshot()
+        val preferredOrder = BrewRecipeOrderPrefs.loadPreferredOrder(getApplication())
+
+        var parsed = if (pages.isNotEmpty()) {
+            CoffeeLensParser.parsePages(
+                pages = pages,
+                knownRoasters = knownRoasters,
+                existingCoffees = allCoffees.value,
+                preferredRecipeOrder = preferredOrder
+            ).let { res ->
+                if (barcodeUrl.isNotBlank() && res.passportUrl.isBlank()) res.copy(passportUrl = barcodeUrl) else res
+            }
+        } else {
+            ParsedLensResult(rawText = combinedText, passportUrl = barcodeUrl)
+        }
+
+        if (state.mode == LensMode.UPDATE_EXISTING) {
+            val targetId = state.selectedCoffeeId
+            val chosen = if (targetId != null) {
+                allCoffees.value.find { it.coffee.id == targetId }
+            } else null
+            if (chosen != null) {
+                parsed = applyCoffeeToParsedResult(chosen, parsed, overwriteIdentity = false)
+            }
+        }
+
+        _lensState.update {
+            it.copy(
+                rawText = combinedText,
+                parsedResult = parsed,
+                scanStatusMessage = when {
+                    it.loadedSidesCount == 0 -> null
+                    parsed.hasAnyDetectedData() -> "OCR complete for ${it.loadedSidesCount} side(s)"
+                    combinedText.isNotBlank() -> "OCR text captured — fill any missing fields"
+                    else -> it.scanStatusMessage
+                },
+                scanErrorDetail = if (
+                    it.loadedSidesCount > 0 &&
+                    pages.isEmpty() &&
+                    it.side1.status != LensSideStatus.QUEUED &&
+                    it.side1.status != LensSideStatus.ANALYZING &&
+                    it.side2.status != LensSideStatus.QUEUED &&
+                    it.side2.status != LensSideStatus.ANALYZING
+                ) {
+                    "No readable text found on loaded photo(s)"
+                } else null
+            )
+        }
+    }
+
+    private suspend fun runGeminiForLoadedBitmaps() {
+        val bitmaps = listOfNotNull(side1Bitmap, side2Bitmap).filter { !it.isRecycled }
+        val stateSnapshot = _lensState.value
+        val pages = listOfNotNull(stateSnapshot.side1.page, stateSnapshot.side2.page)
+            .filter { it.text.isNotBlank() || it.barcodeUrl.isNotBlank() }
+        val combinedText = stateSnapshot.rawText
+        val barcodeUrl = pages.firstOrNull { it.barcodeUrl.isNotBlank() }?.barcodeUrl.orEmpty()
+        val offlineParsed = stateSnapshot.parsedResult
+        val knownRoasters = knownRoasterNamesSnapshot()
+        val preferredOrder = BrewRecipeOrderPrefs.loadPreferredOrder(getApplication())
+
+        if (bitmaps.isEmpty()) return
+
+        activeGeminiJob?.cancel()
+        val gen1AtStart = side1Generation
+        val gen2AtStart = side2Generation
+
+        _lensState.update {
+            it.copy(
+                isGeminiRunning = true,
+                scanStatusMessage = "Analyzing handwriting & label with Gemini Vision…",
+                scanErrorDetail = null
+            )
+        }
+
+        val job = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val outcome = if (lensGeminiOverride != null) {
+                    lensGeminiOverride!!.invoke(bitmaps, knownRoasters)
+                } else {
+                    CoffeeLensGeminiScanner.extractFromImages(bitmaps, knownRoasters)
+                }
+                if (gen1AtStart != side1Generation || gen2AtStart != side2Generation) return@launch
+
+                when (outcome) {
+                    is GeminiVisionOutcome.Success -> {
+                        var merged = CoffeeLensParser.mergeGeminiAndOcr(
+                            gemini = outcome.result,
+                            ocr = offlineParsed,
+                            rawText = combinedText,
+                            barcodeUrl = barcodeUrl,
+                            preferredRecipeOrder = preferredOrder
+                        )
+                        if (_lensState.value.mode == LensMode.UPDATE_EXISTING) {
+                            val targetId = _lensState.value.selectedCoffeeId
+                            val chosen = targetId?.let { id -> allCoffees.value.find { it.coffee.id == id } }
+                            if (chosen != null) {
+                                merged = applyCoffeeToParsedResult(chosen, merged, overwriteIdentity = false)
+                            }
+                        }
+                        if (merged.originCountry.isNotBlank() && merged.originZone.isNotBlank()) {
+                            repository.addCustomRegion(merged.originCountry, merged.originZone)
+                        }
+                        _lensState.update {
+                            it.copy(
+                                isGeminiRunning = false,
+                                parsedResult = merged,
+                                scanStatusMessage = "Scanned ${it.loadedSidesCount} photo(s) with Gemini Vision + OCR ✓",
+                                scanErrorDetail = null
+                            )
+                        }
+                    }
+                    is GeminiVisionOutcome.Failure -> {
+                        _lensState.update {
+                            it.copy(
+                                isGeminiRunning = false,
+                                scanStatusMessage = if (offlineParsed.hasAnyDetectedData() || combinedText.isNotBlank()) {
+                                    "Offline OCR applied (${outcome.errorMessage})"
+                                } else null,
+                                scanErrorDetail = if (!offlineParsed.hasAnyDetectedData() && combinedText.isBlank()) {
+                                    "No text detected. ${outcome.errorMessage}"
+                                } else null
+                            )
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                if (gen1AtStart == side1Generation && gen2AtStart == side2Generation) {
+                    _lensState.update { it.copy(isGeminiRunning = false) }
+                }
+            }
+        }
+        activeGeminiJob = job
+        job.join()
+    }
+
+    fun enqueueLensSidePhoto(side: LensSide, uri: Uri) {
+        activeGeminiJob?.cancel()
+        val currentAnalyzingSide = when {
+            _lensState.value.side1.status == LensSideStatus.ANALYZING -> LensSide.SIDE_1
+            _lensState.value.side2.status == LensSideStatus.ANALYZING -> LensSide.SIDE_2
+            else -> null
+        }
+        if (currentAnalyzingSide == side) {
+            activeOcrJob?.cancel()
+        }
+
+        val gen = if (side == LensSide.SIDE_1) {
+            recycleBitmap(side1Bitmap)
+            side1Bitmap = null
+            ++side1Generation
+        } else {
+            recycleBitmap(side2Bitmap)
+            side2Bitmap = null
+            ++side2Generation
+        }
+
+        _lensState.update { cur ->
+            val nextSide = LensSideScanState(uri = uri, status = LensSideStatus.QUEUED)
+            cur.copy(
+                side1 = if (side == LensSide.SIDE_1) nextSide else cur.side1,
+                side2 = if (side == LensSide.SIDE_2) nextSide else cur.side2,
+                rawText = "",
+                parsedResult = ParsedLensResult(),
+                isGeminiRunning = false,
+                scanStatusMessage = "Queued ${if (side == LensSide.SIDE_1) "Side 1" else "Side 2"} for OCR…",
+                scanErrorDetail = null
+            )
+        }
+        scanQueueChannel.trySend(ScanQueueTask(side, uri, gen))
+    }
+
+    fun enqueueLensPhotos(uris: List<Uri>) {
+        val capped = uris.take(2)
+        if (capped.isEmpty()) return
+        if (capped.size == 1) {
+            enqueueLensSidePhoto(LensSide.SIDE_1, capped[0])
+        } else {
+            // Queue both sides back-to-back without dropping Side 1 when Side 2 arrives
+            activeGeminiJob?.cancel()
+            activeOcrJob?.cancel()
+            recycleBitmap(side1Bitmap); side1Bitmap = null
+            recycleBitmap(side2Bitmap); side2Bitmap = null
+            val g1 = ++side1Generation
+            val g2 = ++side2Generation
+            _lensState.update { cur ->
+                cur.copy(
+                    side1 = LensSideScanState(uri = capped[0], status = LensSideStatus.QUEUED),
+                    side2 = LensSideScanState(uri = capped[1], status = LensSideStatus.QUEUED),
+                    rawText = "",
+                    parsedResult = ParsedLensResult(),
+                    isGeminiRunning = false,
+                    scanStatusMessage = "Queued 2 photos for OCR…",
+                    scanErrorDetail = null
+                )
+            }
+            scanQueueChannel.trySend(ScanQueueTask(LensSide.SIDE_1, capped[0], g1))
+            scanQueueChannel.trySend(ScanQueueTask(LensSide.SIDE_2, capped[1], g2))
+        }
+    }
+
+    fun retryLensSide(side: LensSide) {
+        val uri = if (side == LensSide.SIDE_1) _lensState.value.side1.uri else _lensState.value.side2.uri
+        if (uri != null) enqueueLensSidePhoto(side, uri)
+    }
+
+    fun rescanLoadedLensPhotos() {
+        val s1 = _lensState.value.side1.uri
+        val s2 = _lensState.value.side2.uri
+        when {
+            s1 != null && s2 != null -> enqueueLensPhotos(listOf(s1, s2))
+            s1 != null -> enqueueLensSidePhoto(LensSide.SIDE_1, s1)
+            s2 != null -> enqueueLensSidePhoto(LensSide.SIDE_2, s2)
+        }
+    }
+
+    fun clearLensSide(side: LensSide) {
+        activeGeminiJob?.cancel()
+        if ((side == LensSide.SIDE_1 && _lensState.value.side1.status == LensSideStatus.ANALYZING) ||
+            (side == LensSide.SIDE_2 && _lensState.value.side2.status == LensSideStatus.ANALYZING)
+        ) {
+            activeOcrJob?.cancel()
+        }
+        if (side == LensSide.SIDE_1) {
+            side1Generation++
+            recycleBitmap(side1Bitmap)
+            side1Bitmap = null
+        } else {
+            side2Generation++
+            recycleBitmap(side2Bitmap)
+            side2Bitmap = null
+        }
+        _lensState.update { cur ->
+            cur.copy(
+                side1 = if (side == LensSide.SIDE_1) LensSideScanState() else cur.side1,
+                side2 = if (side == LensSide.SIDE_2) LensSideScanState() else cur.side2,
+                rawText = "",
+                parsedResult = ParsedLensResult(),
+                isGeminiRunning = false,
+                scanStatusMessage = null,
+                scanErrorDetail = null
+            )
+        }
+        if (_lensState.value.hasAnySideLoaded) {
+            mergeCurrentOcrPages()
+        }
+    }
+
+    fun clearAllLensState() {
+        activeGeminiJob?.cancel()
+        activeOcrJob?.cancel()
+        side1Generation++
+        side2Generation++
+        recycleBitmap(side1Bitmap); side1Bitmap = null
+        recycleBitmap(side2Bitmap); side2Bitmap = null
+        _lensState.update { cur ->
+            LensQueueState(mode = cur.mode, selectedCoffeeId = cur.selectedCoffeeId)
+        }
+    }
+
+    fun setLensMode(mode: LensMode) {
+        _lensState.update { cur ->
+            var nextResult = cur.parsedResult
+            var nextSelectedId = cur.selectedCoffeeId
+            if (mode == LensMode.UPDATE_EXISTING) {
+                val chosen = (nextSelectedId?.let { id -> allCoffees.value.find { it.coffee.id == id } })
+                    ?: allCoffees.value.firstOrNull()
+                if (chosen != null) {
+                    nextSelectedId = chosen.coffee.id
+                    nextResult = applyCoffeeToParsedResult(
+                        chosen,
+                        cur.parsedResult,
+                        overwriteIdentity = cur.parsedResult.name.isBlank() && cur.parsedResult.roaster.isBlank()
+                    )
+                }
+            }
+            cur.copy(mode = mode, selectedCoffeeId = nextSelectedId, parsedResult = nextResult)
+        }
+    }
+
+    fun setSelectedLensCoffee(coffeeId: String) {
+        _lensState.update { cur ->
+            val chosen = allCoffees.value.find { it.coffee.id == coffeeId }
+            val nextResult = if (chosen != null) {
+                applyCoffeeToParsedResult(chosen, cur.parsedResult, overwriteIdentity = true)
+            } else cur.parsedResult
+            cur.copy(selectedCoffeeId = coffeeId, parsedResult = nextResult)
+        }
+    }
+
+    fun updateLensRawText(rawText: String) {
+        val parsed = parseLensText(rawText)
+        _lensState.update { cur ->
+            cur.copy(rawText = rawText, parsedResult = parsed, scanStatusMessage = null, scanErrorDetail = null)
+        }
+    }
+
+    fun updateLensParsedResult(transform: (ParsedLensResult) -> ParsedLensResult) {
+        _lensState.update { cur ->
+            cur.copy(parsedResult = transform(cur.parsedResult))
+        }
+    }
+
+    fun applyLiveCameraPage(page: OcrScanPage) {
+        val knownRoasters = knownRoasterNamesSnapshot()
+        val preferredOrder = BrewRecipeOrderPrefs.loadPreferredOrder(getApplication())
+        val parsed = CoffeeLensParser.parsePages(
+            pages = listOf(page),
+            knownRoasters = knownRoasters,
+            existingCoffees = allCoffees.value,
+            preferredRecipeOrder = preferredOrder
+        )
+        _lensState.update { cur ->
+            val preservedUrl = parsed.passportUrl.ifBlank {
+                CoffeeLensParser.normalizeValidHttpUrl(page.barcodeUrl)
+                    .ifBlank { cur.parsedResult.passportUrl }
+            }
+            val nextParsed = if (preservedUrl != parsed.passportUrl) {
+                parsed.copy(passportUrl = preservedUrl)
+            } else parsed
+            cur.copy(rawText = page.text, parsedResult = nextParsed)
+        }
+    }
+
+    fun swapAmbiguousRecipeOrder() {
+        _lensState.update { cur ->
+            val alts = cur.parsedResult.recipeAlternatives
+            if (alts.size <= 1) return@update cur
+            val currentIdx = alts.indexOfFirst { it.orderLabel == cur.parsedResult.recipeAppliedOrder }
+            val nextIdx = if (currentIdx < 0) 0 else (currentIdx + 1) % alts.size
+            val chosen = alts[nextIdx]
+            BrewRecipeOrderPrefs.savePreferredOrder(getApplication(), chosen.fieldsOrder)
+            cur.copy(
+                parsedResult = cur.parsedResult.copy(
+                    dose = chosen.dose,
+                    grindSetting = chosen.grind,
+                    yieldMl = chosen.yieldMl,
+                    time = chosen.time,
+                    recipeAppliedOrder = chosen.orderLabel,
+                    recipeNeedsCheck = true
+                )
+            )
+        }
+    }
+
+    private fun applyCoffeeToParsedResult(
+        cwr: CoffeeWithRecipes,
+        current: ParsedLensResult,
+        overwriteIdentity: Boolean
+    ): ParsedLensResult {
+        val c = cwr.coffee
+        val r = cwr.recipes.firstOrNull()
+        val country = c.displayCountry
+        val zone = c.displayZone
+        val alt = if (c.altitude.isNotBlank()) c.altitude else c.displayAltitude
+        val fullOrigin = if (country.isNotBlank() && zone.isNotBlank()) {
+            "$country · $zone"
+        } else {
+            country.ifBlank { zone }.ifBlank { c.displayOrigin }
+        }
+        return current.copy(
+            roaster = if (overwriteIdentity) c.roaster.ifBlank { current.roaster } else current.roaster.ifBlank { c.roaster },
+            name = if (overwriteIdentity) c.name.ifBlank { current.name } else current.name.ifBlank { c.name },
+            originCountry = if (overwriteIdentity) country.ifBlank { current.originCountry } else current.originCountry.ifBlank { country },
+            originZone = if (overwriteIdentity) zone.ifBlank { current.originZone } else current.originZone.ifBlank { zone },
+            farm = if (overwriteIdentity) c.farm.ifBlank { current.farm } else current.farm.ifBlank { c.farm },
+            altitude = if (overwriteIdentity) alt.ifBlank { current.altitude } else current.altitude.ifBlank { alt },
+            origin = if (overwriteIdentity) fullOrigin.ifBlank { current.origin } else current.origin.ifBlank { fullOrigin },
+            process = if (overwriteIdentity) c.process.ifBlank { current.process } else current.process.ifBlank { c.process },
+            variety = if (overwriteIdentity) c.variety.ifBlank { current.variety } else current.variety.ifBlank { c.variety },
+            notes = if (overwriteIdentity) c.notes.ifBlank { current.notes } else current.notes.ifBlank { c.notes },
+            roastLevel = if (overwriteIdentity) c.roastLevel.ifBlank { current.roastLevel } else current.roastLevel.ifBlank { c.roastLevel },
+            roastDate = if (overwriteIdentity) c.roastDate.ifBlank { current.roastDate } else current.roastDate.ifBlank { c.roastDate },
+            dose = current.dose.ifBlank { r?.dose.orEmpty() },
+            yieldMl = current.yieldMl.ifBlank { r?.yieldMl.orEmpty() },
+            time = current.time.ifBlank { r?.time.orEmpty() },
+            grindSetting = current.grindSetting.ifBlank { r?.grindSetting.orEmpty() },
+            waterTemp = current.waterTemp.ifBlank { r?.waterTemp.orEmpty() },
+            grinder = current.grinder.ifBlank { r?.grinder.orEmpty() },
+            grinderType = if (current.grinderType != "Original") current.grinderType else r?.grinderType.orEmpty().ifBlank { "Original" },
+            grinderUpgrade = current.grinderUpgrade.ifBlank { r?.grinderUpgrade.orEmpty() },
+            machine = current.machine.ifBlank { r?.machine.orEmpty() },
+            roast = current.roast.ifBlank { r?.roast.orEmpty() },
+            passportUrl = current.passportUrl.ifBlank { c.digitalPassportUrl }
+        )
+    }
+
+    private fun recycleBitmap(bmp: Bitmap?) {
+        try {
+            if (bmp != null && !bmp.isRecycled) bmp.recycle()
+        } catch (_: Throwable) {}
     }
 
     fun addCoffeeFromLens(result: ParsedLensResult) {
         viewModelScope.launch {
             _saveState.value = "saving…"
             val targetCoffeeId = repository.upsertCoffeeFromLens(result)
+            val savedCustom = if (result.originCountry.isNotBlank() && result.originZone.isNotBlank()) {
+                repository.addCustomRegion(result.originCountry, result.originZone)
+            } else null
             executeFirebaseSyncIfEnabled {
                 database.coffeeDao().getCoffeeById(targetCoffeeId)?.let { cwr ->
                     firestoreRepo?.saveCoffee(activeUserId!!, cwr.coffee)
                     cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee, currentAuthorName) }
                 }
+                savedCustom?.let { firestoreRepo?.saveCustomRegion(activeUserId!!, it) }
             }
+            clearAllLensState()
             _saveState.value = "saved"
             isLensOpen.value = false
         }
@@ -793,14 +1493,19 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 _saveState.value = "error"
                 return@launch
             }
+            val savedCustom = if (result.originCountry.isNotBlank() && result.originZone.isNotBlank()) {
+                repository.addCustomRegion(result.originCountry, result.originZone)
+            } else null
 
             executeFirebaseSyncIfEnabled {
                 firestoreRepo?.saveCoffee(activeUserId!!, updatedCwr.coffee)
                 updatedCwr.recipes.forEach { r ->
                     firestoreRepo?.saveRecipe(activeUserId!!, r, updatedCwr.coffee, currentAuthorName)
                 }
+                savedCustom?.let { firestoreRepo?.saveCustomRegion(activeUserId!!, it) }
             }
 
+            clearAllLensState()
             _saveState.value = "saved"
             isLensOpen.value = false
         }
@@ -921,5 +1626,12 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         super.onCleared()
         cleanupFirestoreSync?.invoke()
         publicRecipesJob?.cancel()
+        activeOcrJob?.cancel()
+        activeGeminiJob?.cancel()
+        scanQueueChannel.close()
+        recycleBitmap(side1Bitmap); side1Bitmap = null
+        recycleBitmap(side2Bitmap); side2Bitmap = null
+        cameraHelperInstance?.shutdown()
+        cameraHelperInstance = null
     }
 }

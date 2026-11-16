@@ -1,11 +1,18 @@
 package com.example.data.origin
 
+import com.example.data.local.entity.CustomRegionEntity
 import com.example.util.SearchUtils
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.min
 
 data class CoffeeRegionInfo(
     val canonicalName: String,
-    val aliases: List<String> = emptyList()
+    val aliases: List<String> = emptyList(),
+    val isCustom: Boolean = false
 ) {
     fun allNames(): List<String> = (listOf(canonicalName) + aliases).distinct()
 }
@@ -31,7 +38,7 @@ object CoffeeCountries {
             canonicalName = "Ethiopia",
             aliases = listOf("Etiopia", "Aethiopia", "Éthiopie", "Ethiopie", "Äthiopien", "Athiopien", "Etiopía"),
             regions = listOf(
-                reg("Sidama", "Sidamo", "Bensa", "Aroresa", "Arbegona", "Chire", "Dale"),
+                reg("Sidama", "Sidamo", "Bensa", "Bombe", "Aroresa", "Arbegona", "Chire", "Dale"),
                 reg("Yirgacheffe", "Yirgachefe", "Yirgachef", "Gedeb", "Kochere", "Idido", "Wenago", "Chelbessa", "Halo Beriti"),
                 reg("Guji", "Uraga", "Hambela", "Adola", "Kercha", "Shakiso", "Bule Hora"),
                 reg("Limu", "Limmu"),
@@ -476,11 +483,149 @@ object CoffeeCountries {
         }
     }
 
+    private val customRegionsByCountry = ConcurrentHashMap<String, List<String>>()
+    private val _customRegionsFlow = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+    val customRegionsFlow: StateFlow<Map<String, List<String>>> = _customRegionsFlow.asStateFlow()
+
+    fun syncCustomRegions(entities: List<CustomRegionEntity>) {
+        val grouped = LinkedHashMap<String, MutableList<String>>()
+        val seen = HashSet<String>()
+        for (entity in entities) {
+            val canonicalCountry = findCountry(entity.countryCanonical)?.canonicalName ?: continue
+            val cleanRegion = cleanTitleCasePlace(entity.regionCanonical)
+            if (cleanRegion.isBlank()) continue
+            // Never duplicate an existing static region or alias
+            val existingStatic = COUNTRIES.firstOrNull { it.canonicalName == canonicalCountry }?.regions.orEmpty()
+            if (existingStatic.any { r -> r.allNames().any { SearchUtils.normalize(it) == SearchUtils.normalize(cleanRegion) } }) {
+                continue
+            }
+            val dedupKey = "${SearchUtils.normalize(canonicalCountry)}|${SearchUtils.normalize(cleanRegion)}"
+            if (seen.add(dedupKey)) {
+                grouped.getOrPut(canonicalCountry) { mutableListOf() }.add(cleanRegion)
+            }
+        }
+        customRegionsByCountry.clear()
+        grouped.forEach { (k, v) -> customRegionsByCountry[k] = v.toList() }
+        _customRegionsFlow.value = grouped.mapValues { it.value.toList() }
+    }
+
+    fun clearCustomRegions() {
+        customRegionsByCountry.clear()
+        _customRegionsFlow.value = emptyMap()
+    }
+
+    fun registerCustomRegion(countryName: String, rawRegionName: String): Pair<String, String>? {
+        val country = findCountry(countryName) ?: return null
+        val cleaned = cleanTitleCasePlace(rawRegionName)
+        if (!isValidCustomPlaceName(cleaned)) return null
+        val normTarget = SearchUtils.normalize(cleaned)
+
+        // Check static regions & aliases first (accent/case insensitive)
+        country.regions.forEach { region ->
+            if (region.allNames().any { SearchUtils.normalize(it) == normTarget }) {
+                return country.canonicalName to region.canonicalName
+            }
+        }
+
+        // Check custom regions already registered for this country
+        val current = customRegionsByCountry[country.canonicalName].orEmpty()
+        current.firstOrNull { SearchUtils.normalize(it) == normTarget }?.let { existing ->
+            return country.canonicalName to existing
+        }
+
+        val updated = (current + cleaned).distinctBy { SearchUtils.normalize(it) }
+        customRegionsByCountry[country.canonicalName] = updated
+        _customRegionsFlow.value = customRegionsByCountry.mapValues { it.value.toList() }
+        return country.canonicalName to cleaned
+    }
+
+    fun cleanTitleCasePlace(raw: String): String {
+        val trimmed = raw.trim().replace(Regex("""\s+"""), " ")
+        if (trimmed.isBlank()) return ""
+        return trimmed.split(" ").joinToString(" ") { word ->
+            word.split("-").joinToString("-") { part ->
+                val lower = part.lowercase(Locale.ROOT)
+                lower.replaceFirstChar { ch ->
+                    if (ch.isLowerCase()) ch.titlecase(Locale.ROOT) else ch.toString()
+                }
+            }
+        }
+    }
+
+    private val BLOCKED_CUSTOM_REGION_WORDS = setOf(
+        "region", "regiune", "zone", "zona", "origin", "origine", "origen", "country", "tara",
+        "herkunft", "process", "procesare", "processing", "variety", "varietate", "varietal",
+        "altitude", "altitudine", "farm", "ferma", "finca", "grower", "producer", "producator",
+        "roaster", "prajitor", "roast", "prajire", "notes", "note", "tasting", "arome",
+        "coffee", "cafea", "roasters", "roastery", "specialty", "arabica", "robusta", "sca",
+        "scor", "score", "washed", "natural", "naturala", "spalata", "honey", "anaerobic",
+        "fermented", "espresso", "filter", "filtru", "omni", "moka", "ibrik", "ibric",
+        "medium", "light", "dark", "medie", "single", "lot", "micro", "microlot",
+        "unknown", "random", "text", "none", "null", "n/a", "other", "explore",
+        "cantitate", "neta", "data", "prajirii", "distribuita", "srl", "direct", "org",
+        "www", "http", "https", "gram", "grams",
+        "aa", "ab", "pb", "shb", "shg", "g1", "g2", "supremo", "excelso", "peaberry",
+        "factory", "cooperative", "station"
+    )
+
+    fun isValidCustomPlaceName(
+        candidate: String,
+        roasterHints: List<String> = emptyList()
+    ): Boolean {
+        val trimmed = candidate.trim().replace(Regex("""\s+"""), " ")
+        if (trimmed.length !in 2..40) return false
+        // Letters, spaces, hyphens, apostrophes only (no digits or punctuation symbols)
+        if (!Regex("""^[\p{L}][\p{L}\s'\-]{0,38}[\p{L}]$""").matches(trimmed)) return false
+
+        val norm = SearchUtils.normalize(trimmed)
+        if (norm.length !in 2..40) return false
+
+        // Must not be a known country
+        if (findCountry(trimmed) != null) return false
+
+        val words = norm.split(" ").filter { it.isNotBlank() }
+        if (words.isEmpty() || words.size > 4) return false
+
+        // Reject if any word is a blocked label/process/generic word
+        if (words.any { it in BLOCKED_CUSTOM_REGION_WORDS }) return false
+
+        // Reject if matching a known roaster hint
+        if (roasterHints.any { hint ->
+                val nh = SearchUtils.normalize(hint)
+                nh.isNotBlank() && (nh == norm || norm.contains(nh) || nh.contains(norm))
+            }) {
+            return false
+        }
+
+        // Reject common flavor notes / non-place descriptors
+        val flavorKeywords = setOf(
+            "strawberry", "strawberries", "capsuni", "bergamot", "bergamota", "mango",
+            "peach", "piersica", "pineapple", "ananas", "citrus", "citrice", "chocolate",
+            "ciocolata", "caramel", "jasmine", "iasomie", "berry", "berries", "fructe",
+            "tropical", "tropicale", "blueberry", "afine", "cherry", "cirese", "apple",
+            "mar", "vanilla", "vanilie", "hazelnut", "alune", "almond", "migdale",
+            "grapefruit", "papaya", "passion", "lemon", "orange", "plum", "prune", "honey"
+        )
+        if (words.any { it in flavorKeywords }) return false
+
+        return true
+    }
+
     /**
-     * Returns canonical region definitions for the given country (by name or alias).
+     * Returns canonical region definitions for the given country (static Atlas + synced custom regions).
      */
     fun regionsForCountry(countryName: String): List<CoffeeRegionInfo> {
-        return findCountry(countryName)?.regions ?: emptyList()
+        val country = findCountry(countryName) ?: return emptyList()
+        val customs = customRegionsByCountry[country.canonicalName].orEmpty()
+        val existingNorms = country.regions
+            .flatMap { it.allNames() }
+            .map { SearchUtils.normalize(it) }
+            .toSet()
+        val customInfos = customs
+            .filter { SearchUtils.normalize(it) !in existingNorms }
+            .distinctBy { SearchUtils.normalize(it) }
+            .map { CoffeeRegionInfo(canonicalName = it, isCustom = true) }
+        return country.regions + customInfos
     }
 
     /**
@@ -538,6 +683,7 @@ object CoffeeCountries {
      */
     fun resolveCanonicalRegionForCountry(countryName: String, rawRegionText: String): String {
         val country = findCountry(countryName) ?: return ""
+        val regions = regionsForCountry(country.canonicalName)
         val raw = rawRegionText.trim()
         if (raw.isBlank()) return ""
 
@@ -552,12 +698,12 @@ object CoffeeCountries {
         // Pass 1: Exact / alias segment match (in segment order so primary region wins)
         for (seg in segments) {
             // Check canonical match first in this segment
-            for (region in country.regions) {
+            for (region in regions) {
                 if (SearchUtils.normalize(region.canonicalName) == seg) {
                     return region.canonicalName
                 }
             }
-            for (region in country.regions) {
+            for (region in regions) {
                 if (region.aliases.any { SearchUtils.normalize(it) == seg }) {
                     return region.canonicalName
                 }
@@ -566,13 +712,13 @@ object CoffeeCountries {
 
         // Pass 2: Word-boundary match across full normalized string or segments (handles e.g. "Pitalito Region")
         for (seg in segments) {
-            for (region in country.regions) {
+            for (region in regions) {
                 val candCanon = SearchUtils.normalize(region.canonicalName)
                 if (candCanon.length >= 3 && Regex("""\b${Regex.escape(candCanon)}\b""").containsMatchIn(seg)) {
                     return region.canonicalName
                 }
             }
-            for (region in country.regions) {
+            for (region in regions) {
                 for (alias in region.aliases) {
                     val candAlias = SearchUtils.normalize(alias)
                     if (candAlias.length >= 3 && Regex("""\b${Regex.escape(candAlias)}\b""").containsMatchIn(seg)) {
@@ -583,7 +729,7 @@ object CoffeeCountries {
         }
 
         // Full-text word-boundary check (in case multi-word text had separators stripped oddly)
-        for (region in country.regions) {
+        for (region in regions) {
             for (cand in region.allNames()) {
                 val normCand = SearchUtils.normalize(cand)
                 if (normCand.length >= 3 && Regex("""\b${Regex.escape(normCand)}\b""").containsMatchIn(normFull)) {
@@ -610,7 +756,7 @@ object CoffeeCountries {
 
         for (token in wordTokens) {
             if (token.length < 4) continue
-            for (region in country.regions) {
+            for (region in regions) {
                 val names = region.allNames()
                 for ((idx, candRaw) in names.withIndex()) {
                     val cand = SearchUtils.normalize(candRaw)

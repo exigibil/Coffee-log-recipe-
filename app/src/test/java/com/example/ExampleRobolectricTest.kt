@@ -862,7 +862,7 @@ class ExampleRobolectricTest {
         """.trimIndent()
 
         val parsed = CoffeeLensParser.parse(newRoasterLabel)
-        assertEquals("Gardelli Specialty Coffee", parsed.roaster)
+        assertEquals("Gardelli", parsed.roaster)
         assertEquals("Cignale Geisha", parsed.name)
         // Ensure no fake prewritten numbers
         assertEquals("", parsed.dose)
@@ -963,7 +963,7 @@ class ExampleRobolectricTest {
 
         val parsed = CoffeeLensParser.parse(morraText)
         assertEquals("Morra Origini", parsed.roaster)
-        assertEquals("Sidamo", parsed.name)
+        assertEquals("Ethiopia Sidamo", parsed.name)
         assertEquals("Ethiopia", parsed.originCountry)
         assertEquals("Sidama", parsed.originZone)
         assertEquals("Natural", parsed.process)

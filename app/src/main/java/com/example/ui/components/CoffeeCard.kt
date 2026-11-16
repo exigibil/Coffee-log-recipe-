@@ -79,6 +79,10 @@ import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
+import com.example.util.TempDisplayUnit
+import com.example.util.TempUnitHelper
+
+val ROAST_PROFILE_OPTIONS = listOf("Espresso", "Filter", "Moka pot", "Ibrik", "Omni")
 
 @Composable
 fun CoffeeCard(
@@ -93,7 +97,8 @@ fun CoffeeCard(
     onCopyCoffee: (coffee: CoffeeWithRecipes, recipe: RecipeEntity?) -> Unit,
     onOpenKnowledge: ((coffee: CoffeeWithRecipes) -> Unit)? = null,
     onUpdateCoffeeOrigin: ((coffeeId: String, country: String, region: String) -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val coffee = coffeeWithRecipes.coffee
@@ -460,6 +465,50 @@ fun CoffeeCard(
 
             Spacer(modifier = Modifier.height(3.dp))
 
+            // Roast Level & Roast Date row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "ROAST LEVEL",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        letterSpacing = 0.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(1.dp))
+                    EditableTextCell(
+                        value = coffee.roastLevel,
+                        label = "Roast Level",
+                        placeholder = "Light / Medium / Dark",
+                        onValueChange = { onUpdateCoffeeField(coffee.id, "roastLevel", it) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "ROAST DATE",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        letterSpacing = 0.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(1.dp))
+                    EditableTextCell(
+                        value = coffee.roastDate,
+                        label = "Roast Date",
+                        placeholder = "e.g. 22.09.2026",
+                        onValueChange = { onUpdateCoffeeField(coffee.id, "roastDate", it) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(3.dp))
+
             // Tasting Notes
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
@@ -649,7 +698,8 @@ fun CoffeeCard(
                     onUpdateCoffeeField(coffee.id, "originCountry", newCountry)
                     onUpdateCoffeeField(coffee.id, "originZone", newRegion)
                 }
-            }
+            },
+            onCustomRegionAdded = onCustomRegionAdded
         )
     }
 }
@@ -663,7 +713,8 @@ fun RecipeBlock(
     onCopyRecipe: () -> Unit,
     onDeleteRecipe: () -> Unit
 ) {
-    var grinderTypeMenuExpanded by remember { mutableStateOf(false) }
+    var grinderTypeMenuExpanded by remember(recipe.id) { mutableStateOf(false) }
+    var tempUnit by remember(recipe.id) { mutableStateOf(TempDisplayUnit.CELSIUS) }
 
     val infiniteTransition = rememberInfiniteTransition(label = "halo")
     val haloPulse by infiniteTransition.animateFloat(
@@ -897,27 +948,90 @@ fun RecipeBlock(
                     label = "GRIND",
                     value = recipe.grindSetting,
                     onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "grindSetting", it) },
-                    modifier = Modifier.weight(1.2f)
+                    modifier = Modifier.weight(1.1f)
                 )
-                RecipeParamCell(
-                    label = "ROAST",
-                    value = recipe.roast,
-                    onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "roast", it) },
-                    modifier = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1.1f)) {
+                    Text(
+                        text = "ROAST",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        letterSpacing = 0.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    RoastProfileSelectorCell(
+                        selectedProfile = recipe.roast,
+                        onProfileSelected = { onUpdateRecipeField(coffeeId, recipe.id, "roast", it) },
+                        modifier = Modifier.fillMaxWidth(),
+                        testTag = "roast_profile_select_${recipe.id}"
+                    )
+                }
             }
 
-            if (recipe.waterTemp.isNotBlank()) {
-                Spacer(modifier = Modifier.height(3.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    RecipeParamCell(
-                        label = "WATER TEMP",
-                        value = recipe.waterTemp,
-                        onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "waterTemp", it) },
-                        modifier = Modifier.weight(1f)
+            Spacer(modifier = Modifier.height(3.dp))
+
+            // Water Temp row with C / K display unit toggle (always stored in Celsius)
+            val displayedWaterTemp = TempUnitHelper.formatForDisplay(recipe.waterTemp, tempUnit)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "WATER TEMP",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeTextMuted,
+                            letterSpacing = 0.5.sp
+                        )
+                        Row(
+                            modifier = Modifier
+                                .background(CoffeeSurfaceVariant, RoundedCornerShape(999.dp))
+                                .border(0.5.dp, CoffeeBorder, RoundedCornerShape(999.dp))
+                                .padding(1.dp)
+                                .testTag("toggle_temp_unit_${recipe.id}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TempDisplayUnit.entries.forEach { unitOption ->
+                                val isActive = tempUnit == unitOption
+                                Box(
+                                    modifier = Modifier
+                                        .background(
+                                            color = if (isActive) CoffeePrimary else Color.Transparent,
+                                            shape = RoundedCornerShape(999.dp)
+                                        )
+                                        .clickable { tempUnit = unitOption }
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                        .testTag("temp_unit_${unitOption.name.lowercase()}_${recipe.id}")
+                                ) {
+                                    Text(
+                                        text = unitOption.label,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isActive) CoffeeBackground else CoffeeTextMuted
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    EditableTextCell(
+                        value = displayedWaterTemp,
+                        label = "Water Temp (${tempUnit.label})",
+                        placeholder = if (tempUnit == TempDisplayUnit.KELVIN) "e.g. 366.15 K" else "e.g. 93°C",
+                        onValueChange = { rawInput ->
+                            val stored = TempUnitHelper.parseUserInputToCelsiusStorage(rawInput, tempUnit)
+                            onUpdateRecipeField(coffeeId, recipe.id, "waterTemp", stored)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("recipe_water_temp_${recipe.id}")
                     )
                 }
             }
@@ -985,5 +1099,78 @@ fun RecipeParamCell(
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+@Composable
+fun RoastProfileSelectorCell(
+    selectedProfile: String,
+    onProfileSelected: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = "roast_profile_select"
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(width = 0.5.dp, color = CoffeeBorder.copy(alpha = 0.5f), shape = RoundedCornerShape(6.dp))
+                .background(color = CoffeeBackground.copy(alpha = 0.6f), shape = RoundedCornerShape(6.dp))
+                .clickable { expanded = true }
+                .padding(horizontal = 5.dp, vertical = 2.dp)
+                .testTag(testTag),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = selectedProfile.ifBlank { "—" },
+                fontSize = 12.sp,
+                color = if (selectedProfile.isNotBlank()) CoffeeText else CoffeeTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = Icons.Default.ArrowDropDown,
+                contentDescription = "Select roast profile",
+                tint = CoffeeTextSecondary,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(CoffeeSurfaceVariant)
+        ) {
+            if (selectedProfile.isNotBlank()) {
+                DropdownMenuItem(
+                    text = { Text("Clear", color = CoffeeTextMuted, fontSize = 12.sp) },
+                    onClick = {
+                        expanded = false
+                        onProfileSelected("")
+                    }
+                )
+            }
+            ROAST_PROFILE_OPTIONS.forEach { option ->
+                val isSelected = selectedProfile.equals(option, ignoreCase = true)
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = option,
+                            color = if (isSelected) CoffeePrimary else CoffeeText,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            fontSize = 13.sp
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onProfileSelected(option)
+                    },
+                    modifier = Modifier.testTag("${testTag}_${option.lowercase().replace(" ", "_")}")
+                )
+            }
+        }
     }
 }

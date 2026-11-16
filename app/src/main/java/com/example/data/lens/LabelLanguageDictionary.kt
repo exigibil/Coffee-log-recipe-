@@ -19,6 +19,8 @@ enum class CanonicalField {
     VARIETY,
     NOTES,
     ROAST_PROFILE,
+    ROAST_LEVEL,
+    ROAST_DATE,
     DOSE,
     YIELD,
     TIME,
@@ -82,7 +84,9 @@ object LabelLanguageDictionary {
                 CanonicalField.PROCESS to listOf("process", "processing", "processing method", "method", "fermentation"),
                 CanonicalField.VARIETY to listOf("variety", "varieties", "varietal", "varietals", "cultivar", "cultivars"),
                 CanonicalField.NOTES to listOf("notes", "note", "tasting notes", "flavor notes", "flavour notes", "taste", "aroma", "flavors", "flavours", "sensory", "cup profile"),
-                CanonicalField.ROAST_PROFILE to listOf("roast", "roasting", "roast level", "roast profile", "roasting profile"),
+                CanonicalField.ROAST_PROFILE to listOf("roast", "roasting", "roast profile", "roasting profile", "brew method", "preparation", "brew style"),
+                CanonicalField.ROAST_LEVEL to listOf("roast level", "roast degree", "roasting level"),
+                CanonicalField.ROAST_DATE to listOf("roast date", "roasted on", "roasted date", "roasting date"),
                 CanonicalField.DOSE to listOf("dose", "in", "coffee in", "weight in"),
                 CanonicalField.YIELD to listOf("yield", "out", "beverage weight", "liquid", "output"),
                 CanonicalField.TIME to listOf("time", "brew time", "extraction time", "seconds"),
@@ -137,6 +141,14 @@ object LabelLanguageDictionary {
             roastTranslations = mapOf(
                 "espresso" to "Espresso",
                 "filter" to "Filter",
+                "moka" to "Moka pot",
+                "moka pot" to "Moka pot",
+                "mokapot" to "Moka pot",
+                "ibrik" to "Ibrik",
+                "ibric" to "Ibrik",
+                "cezve" to "Ibrik",
+                "turkish" to "Ibrik",
+                "turkish coffee" to "Ibrik",
                 "omni" to "Omni",
                 "omni roast" to "Omni",
                 "omniroast" to "Omni"
@@ -164,7 +176,9 @@ object LabelLanguageDictionary {
                 CanonicalField.PROCESS to listOf("procesare", "proces", "metoda de procesare", "fermentare"),
                 CanonicalField.VARIETY to listOf("varietate", "varietati", "soi"),
                 CanonicalField.NOTES to listOf("note", "note de degustare", "arome", "gust", "profil aromatic"),
-                CanonicalField.ROAST_PROFILE to listOf("profil prajire", "profil de prajire", "grad de prajire", "tip de prajire", "prajire"),
+                CanonicalField.ROAST_PROFILE to listOf("profil prajire", "profil de prajire", "metoda de preparare", "mod de preparare", "mod preparare", "preparare", "metoda preparare", "metoda", "prajire"),
+                CanonicalField.ROAST_LEVEL to listOf("grad de prajire", "tip de prajire", "nivel de prajire"),
+                CanonicalField.ROAST_DATE to listOf("data prajirii", "data de prajire", "prajita la", "prajit la"),
                 CanonicalField.DOSE to listOf("doza"),
                 CanonicalField.YIELD to listOf("cantitate", "lichid", "rezultat", "extractie lichida"),
                 CanonicalField.TIME to listOf("timp", "durata", "secunde"),
@@ -192,7 +206,13 @@ object LabelLanguageDictionary {
             ),
             roastTranslations = mapOf(
                 "filtru" to "Filter",
-                "ibric" to "Filter"
+                "espresso" to "Espresso",
+                "moka" to "Moka pot",
+                "moka pot" to "Moka pot",
+                "ibric" to "Ibrik",
+                "ibrik" to "Ibrik",
+                "cafea la ibric" to "Ibrik",
+                "omni" to "Omni"
             ),
             flavorTranslations = mapOf(
                 "papaya" to "papaya",
@@ -303,7 +323,9 @@ object LabelLanguageDictionary {
                 CanonicalField.PROCESS to listOf("lavorazione", "processo", "metodo di lavorazione", "trattamento"),
                 CanonicalField.VARIETY to listOf("varieta", "varietal", "cultivar"),
                 CanonicalField.NOTES to listOf("note", "note di degustazione", "aromi", "sapori", "gusto", "profilo aromatico"),
-                CanonicalField.ROAST_PROFILE to listOf("tostatura", "profilo di tostatura"),
+                CanonicalField.ROAST_PROFILE to listOf("tostatura", "profilo di tostatura", "preparazione", "metodo di preparazione"),
+                CanonicalField.ROAST_LEVEL to listOf("grado di tostatura", "livello di tostatura"),
+                CanonicalField.ROAST_DATE to listOf("data di tostatura", "tostato il"),
                 CanonicalField.DOSE to listOf("dose", "dosi"),
                 CanonicalField.YIELD to listOf("resa", "estratto", "bevanda"),
                 CanonicalField.TIME to listOf("tempo", "durata", "secondi"),
@@ -323,7 +345,11 @@ object LabelLanguageDictionary {
                 "decaffeinato" to "Decaf"
             ),
             roastTranslations = mapOf(
-                "filtro" to "Filter"
+                "filtro" to "Filter",
+                "moka" to "Moka pot",
+                "caffettiera moka" to "Moka pot",
+                "ibrik" to "Ibrik",
+                "espresso" to "Espresso"
             ),
             flavorTranslations = mapOf(
                 "frutto della passione" to "passion fruit",
@@ -375,7 +401,9 @@ object LabelLanguageDictionary {
                 CanonicalField.PROCESS to listOf("proceso", "procesamiento", "beneficio"),
                 CanonicalField.VARIETY to listOf("variedad", "variedades", "varietal"),
                 CanonicalField.NOTES to listOf("notas", "notas de cata", "sabores", "perfil de sabor", "aromas"),
-                CanonicalField.ROAST_PROFILE to listOf("tueste", "perfil de tueste", "nivel de tueste"),
+                CanonicalField.ROAST_PROFILE to listOf("tueste", "perfil de tueste", "preparacion", "metodo de preparacion"),
+                CanonicalField.ROAST_LEVEL to listOf("nivel de tueste", "grado de tueste"),
+                CanonicalField.ROAST_DATE to listOf("fecha de tueste", "tostado el"),
                 CanonicalField.DOSE to listOf("dosis"),
                 CanonicalField.YIELD to listOf("rendimiento", "bebida", "salida"),
                 CanonicalField.TIME to listOf("tiempo", "duracion", "segundos"),
@@ -397,7 +425,11 @@ object LabelLanguageDictionary {
                 "descafeinado" to "Decaf"
             ),
             roastTranslations = mapOf(
-                "filtro" to "Filter"
+                "filtro" to "Filter",
+                "moka" to "Moka pot",
+                "cafetera italiana" to "Moka pot",
+                "ibrik" to "Ibrik",
+                "espresso" to "Espresso"
             ),
             flavorTranslations = mapOf(
                 "maracuya" to "passion fruit",
@@ -451,7 +483,9 @@ object LabelLanguageDictionary {
                 CanonicalField.PROCESS to listOf("traitement", "procede", "methode", "fermentation"),
                 CanonicalField.VARIETY to listOf("variete", "varietes", "varietal"),
                 CanonicalField.NOTES to listOf("notes", "notes de degustation", "saveurs", "aromes", "profil aromatique"),
-                CanonicalField.ROAST_PROFILE to listOf("torrefaction", "profil de torrefaction"),
+                CanonicalField.ROAST_PROFILE to listOf("torrefaction", "profil de torrefaction", "preparation", "methode de preparation"),
+                CanonicalField.ROAST_LEVEL to listOf("niveau de torrefaction", "degre de torrefaction"),
+                CanonicalField.ROAST_DATE to listOf("date de torrefaction", "torrefie le"),
                 CanonicalField.DOSE to listOf("dose"),
                 CanonicalField.YIELD to listOf("rendement", "sortie", "boisson"),
                 CanonicalField.TIME to listOf("temps", "duree", "secondes"),
@@ -472,7 +506,12 @@ object LabelLanguageDictionary {
                 "decafeine" to "Decaf"
             ),
             roastTranslations = mapOf(
-                "filtre" to "Filter"
+                "filtre" to "Filter",
+                "moka" to "Moka pot",
+                "cafetiere italienne" to "Moka pot",
+                "ibrik" to "Ibrik",
+                "turc" to "Ibrik",
+                "espresso" to "Espresso"
             ),
             flavorTranslations = mapOf(
                 "fruit de la passion" to "passion fruit",
@@ -515,7 +554,9 @@ object LabelLanguageDictionary {
                 CanonicalField.PROCESS to listOf("aufbereitung", "prozess", "verarbeitung"),
                 CanonicalField.VARIETY to listOf("sorte", "sorten", "varietat", "varietaet"),
                 CanonicalField.NOTES to listOf("geschmack", "geschmacksnoten", "aromen", "noten", "geschmacksprofil"),
-                CanonicalField.ROAST_PROFILE to listOf("rostung", "roestung", "rostgrad", "rostprofil"),
+                CanonicalField.ROAST_PROFILE to listOf("rostung", "roestung", "rostprofil", "zubereitung"),
+                CanonicalField.ROAST_LEVEL to listOf("rostgrad", "roestgrad"),
+                CanonicalField.ROAST_DATE to listOf("rostdatum", "roestdatum", "gerostet am"),
                 CanonicalField.DOSE to listOf("dosis", "menge", "kaffeemehl"),
                 CanonicalField.YIELD to listOf("ertrag", "bezug", "ausbeute"),
                 CanonicalField.TIME to listOf("zeit", "durchlaufzeit", "sekunden"),
@@ -535,7 +576,12 @@ object LabelLanguageDictionary {
                 "entkoffeiniert" to "Decaf"
             ),
             roastTranslations = mapOf(
-                "filterkaffee" to "Filter"
+                "filterkaffee" to "Filter",
+                "moka" to "Moka pot",
+                "mokkakocher" to "Moka pot",
+                "ibrik" to "Ibrik",
+                "mokka" to "Ibrik",
+                "espresso" to "Espresso"
             ),
             flavorTranslations = mapOf(
                 "maracuja" to "passion fruit",
@@ -582,7 +628,9 @@ object LabelLanguageDictionary {
                 CanonicalField.PROCESS to listOf("processamento", "processo"),
                 CanonicalField.VARIETY to listOf("variedade", "variedades"),
                 CanonicalField.NOTES to listOf("notas", "notas sensoriais", "sabores", "aromas"),
-                CanonicalField.ROAST_PROFILE to listOf("torra", "perfil de torra", "nivel de torra"),
+                CanonicalField.ROAST_PROFILE to listOf("torra", "perfil de torra", "preparo", "metodo de preparo"),
+                CanonicalField.ROAST_LEVEL to listOf("nivel de torra", "grau de torra"),
+                CanonicalField.ROAST_DATE to listOf("data da torra", "torrado em"),
                 CanonicalField.DOSE to listOf("dose"),
                 CanonicalField.YIELD to listOf("rendimento", "bebida", "extracao"),
                 CanonicalField.TIME to listOf("tempo", "duracao", "segundos"),
@@ -600,7 +648,10 @@ object LabelLanguageDictionary {
                 "descafeinado" to "Decaf"
             ),
             roastTranslations = mapOf(
-                "coado" to "Filter"
+                "coado" to "Filter",
+                "moka" to "Moka pot",
+                "ibrik" to "Ibrik",
+                "espresso" to "Espresso"
             ),
             flavorTranslations = mapOf(
                 "maracuja" to "passion fruit",
@@ -875,6 +926,188 @@ object LabelLanguageDictionary {
         if (norm.isBlank()) return ""
         roastLookup[norm]?.let { return it }
         return ""
+    }
+
+    private val roastLevelLookup: Map<String, String> = mapOf(
+        "light roast" to "Light",
+        "light" to "Light",
+        "light medium" to "Medium-Light",
+        "light-medium" to "Medium-Light",
+        "medium light" to "Medium-Light",
+        "medium-light" to "Medium-Light",
+        "medium roast" to "Medium",
+        "medium" to "Medium",
+        "medium dark" to "Medium-Dark",
+        "medium-dark" to "Medium-Dark",
+        "dark roast" to "Dark",
+        "dark" to "Dark",
+        "usor" to "Light",
+        "usoara" to "Light",
+        "deschis" to "Light",
+        "deschisa" to "Light",
+        "mediu" to "Medium",
+        "medie" to "Medium",
+        "prajire medie" to "Medium",
+        "intens" to "Dark",
+        "intensa" to "Dark",
+        "intunecata" to "Dark",
+        "chiara" to "Light",
+        "tostatura chiara" to "Light",
+        "tostatura media" to "Medium",
+        "tostatura scura" to "Dark",
+        "scura" to "Dark",
+        "medio" to "Medium",
+        "oscuro" to "Dark",
+        "suave" to "Light",
+        "hell" to "Light",
+        "mittel" to "Medium",
+        "dunkel" to "Dark"
+    )
+
+    fun translateRoastLevel(raw: String): String {
+        val norm = normalizeHeaderToken(raw)
+        if (norm.isBlank()) return ""
+        roastLevelLookup[norm]?.let { return it }
+        for ((k, v) in roastLevelLookup.entries.sortedByDescending { it.key.length }) {
+            if (Regex("""\b${Regex.escape(k)}\b""").containsMatchIn(norm)) {
+                return v
+            }
+        }
+        return ""
+    }
+
+    val GENERIC_ROASTER_PHRASES: Set<String> = setOf(
+        "coffee roasters",
+        "specialty coffee roasters",
+        "speciality coffee roasters",
+        "coffee roaster",
+        "roasters",
+        "roastery",
+        "coffee roastery",
+        "specialty coffee",
+        "speciality coffee",
+        "coffee co",
+        "coffee company",
+        "torrefazione",
+        "roesterei",
+        "rosterei",
+        "prajitorie",
+        "prajitorie de cafea"
+    )
+
+    fun isGenericRoasterPhrase(raw: String): Boolean {
+        val norm = normalizeHeaderToken(raw)
+        return GENERIC_ROASTER_PHRASES.contains(norm)
+    }
+
+    fun stripGenericRoasterSuffix(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return ""
+        if (isGenericRoasterPhrase(trimmed)) return ""
+        var current = trimmed
+        for (phrase in GENERIC_ROASTER_PHRASES.sortedByDescending { it.length }) {
+            val suffixRegex = Regex("""(?i)\s+${Regex.escape(phrase)}\.?$""")
+            val prefixRegex = Regex("""(?i)^${Regex.escape(phrase)}\s+""")
+            current = current.replace(suffixRegex, "").replace(prefixRegex, "").trim()
+        }
+        return current
+    }
+
+    fun titleCaseBrand(raw: String): String {
+        return raw.trim()
+            .split(Regex("""\s+"""))
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { word ->
+                if (word.length <= 2 && word.all { it.isUpperCase() }) word
+                else word.lowercase().replaceFirstChar { c -> if (c.isLowerCase()) c.titlecase() else c.toString() }
+            }
+    }
+
+    /**
+     * Finds a brand word/phrase located adjacent (before, after, above, or below in 2D space,
+     * including rotated ~90° vertical text) to a generic roaster phrase such as "COFFEE ROASTERS".
+     * Generic phrases themselves are NEVER returned.
+     */
+    fun extractBrandAdjacentToGenericRoaster(lines: List<OcrLineBox>): String {
+        if (lines.isEmpty()) return ""
+
+        val genericBoxes = lines.filter { box ->
+            val norm = normalizeHeaderToken(box.text)
+            GENERIC_ROASTER_PHRASES.any { phrase ->
+                norm == phrase || Regex("""\b${Regex.escape(phrase)}\b""").containsMatchIn(norm)
+            }
+        }
+        if (genericBoxes.isEmpty()) return ""
+
+        // 1. Check inline first: e.g. "evoque COFFEE ROASTERS" -> strip generic suffix -> "Evoque"
+        for (gBox in genericBoxes) {
+            val stripped = stripGenericRoasterSuffix(gBox.text)
+            if (isPlausibleBrandCandidate(stripped)) {
+                return titleCaseBrand(stripped)
+            }
+        }
+
+        // 2. Look across 2D neighbor boxes (handles horizontal stacked lines AND 90°-rotated logo blocks)
+        var bestCandidate = ""
+        var bestDistance = Float.MAX_VALUE
+
+        for (gBox in genericBoxes) {
+            val refScale = max(gBox.width, gBox.height).toFloat().coerceAtLeast(24f)
+            val maxReach = refScale * 2.4f
+
+            for (cand in lines) {
+                if (cand === gBox) continue
+                val text = cand.text.trim()
+                if (!isPlausibleBrandCandidate(text)) continue
+
+                val dx = max(0, max(cand.left - gBox.right, gBox.left - cand.right)).toFloat()
+                val dy = max(0, max(cand.top - gBox.bottom, gBox.top - cand.bottom)).toFloat()
+                val edgeDist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                if (edgeDist > maxReach) continue
+
+                // Prefer boxes with matching rotation angle (e.g. both ~90° or both ~0°)
+                val angleDiff = abs(cand.angle - gBox.angle).let { diff ->
+                    val mod = diff % 360f
+                    if (mod > 180f) 360f - mod else mod
+                }
+                val sameAxisOrientation = (cand.height > cand.width) == (gBox.height > gBox.width)
+                val orientationPenalty = when {
+                    angleDiff <= 20f || sameAxisOrientation -> 0f
+                    else -> refScale * 0.65f
+                }
+
+                val weightedScore = edgeDist + orientationPenalty
+                if (weightedScore < bestDistance) {
+                    bestDistance = weightedScore
+                    bestCandidate = text
+                }
+            }
+        }
+
+        return if (bestCandidate.isNotBlank()) titleCaseBrand(bestCandidate) else ""
+    }
+
+    fun isPlausibleBrandCandidate(raw: String): Boolean {
+        val trimmed = raw.trim()
+        if (trimmed.length !in 2..32) return false
+        if (isGenericRoasterPhrase(trimmed)) return false
+        val norm = normalizeHeaderToken(trimmed)
+        if (norm.isBlank()) return false
+        if (norm.contains("http") || norm.contains("www.") || norm.contains("@")) return false
+        if (norm.contains("100 arabica") || norm == "arabica" || norm == "explore") return false
+        if (norm.contains("scor sca") || norm.startsWith("sca ")) return false
+        if (matchHeaderPhrase(trimmed) != null || matchLineAsHeader(trimmed) != null) return false
+        if (CoffeeCountries.findCountry(trimmed) != null) return false
+        if (translateProcess(trimmed).isNotBlank()) return false
+        if (translateRoast(trimmed).isNotBlank()) return false
+        if (translateRoastLevel(trimmed).isNotBlank()) return false
+        if (containsKnownFlavorWord(trimmed)) return false
+        val letters = trimmed.count { it.isLetter() }
+        val digits = trimmed.count { it.isDigit() }
+        if (letters < 2 || digits > letters) return false
+        val words = norm.split(" ").filter { it.isNotBlank() }
+        if (words.size > 4) return false
+        return true
     }
 
     fun translateVariety(raw: String): String {

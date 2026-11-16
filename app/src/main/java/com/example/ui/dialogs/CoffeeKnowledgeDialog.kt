@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -35,11 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -69,10 +67,10 @@ import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
 
 enum class KnowledgeTab(val title: String, val icon: ImageVector) {
-    ORIGINS("ORIGINS", Icons.Default.Public),
-    VARIETIES("VARIETIES", Icons.Default.Spa),
-    PROCESSING("PROCESSING", Icons.Default.WaterDrop),
-    SCIENCE("SCIENCE", Icons.Default.Science)
+    ORIGINS("Origins", Icons.Default.Public),
+    VARIETIES("Varieties", Icons.Default.Spa),
+    PROCESSING("Process", Icons.Default.WaterDrop),
+    SCIENCE("Brew", Icons.Default.Science)
 }
 
 @Composable
@@ -180,51 +178,62 @@ fun CoffeeKnowledgeDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Scrollable Tabs
-                ScrollableTabRow(
-                    selectedTabIndex = selectedTabIndex,
-                    containerColor = CoffeeSurface,
-                    contentColor = CoffeePrimary,
-                    edgePadding = 0.dp,
-                    indicator = { tabPositions ->
-                        TabRowDefaults.SecondaryIndicator(
-                            Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
-                            color = CoffeePrimary,
-                            height = 3.dp
-                        )
-                    },
-                    divider = { HorizontalDivider(color = CoffeeBorder) },
+                // Compact fixed single-line 4-tab bar (fits at 360dp and large font scales without scrolling)
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .testTag("knowledge_tab_bar"),
+                    shape = RoundedCornerShape(10.dp),
+                    color = CoffeeSurface,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
                 ) {
-                    tabs.forEachIndexed { index, tab ->
-                        val isSelected = selectedTabIndex == index
-                        Tab(
-                            selected = isSelected,
-                            onClick = { selectedTabIndex = index },
-                            modifier = Modifier
-                                .testTag("knowledge_tab_${tab.name.lowercase()}"),
-                            text = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(15.dp),
-                                        tint = if (isSelected) CoffeePrimary else CoffeeTextMuted
-                                    )
-                                    Text(
-                                        text = tab.title,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) CoffeePrimary else CoffeeTextMuted
-                                    )
-                                }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        tabs.forEachIndexed { index, tab ->
+                            val isSelected = selectedTabIndex == index
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isSelected) CoffeePrimary.copy(alpha = 0.16f) else Color.Transparent)
+                                    .clickable { selectedTabIndex = index }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                                    .testTag("knowledge_tab_${tab.name.lowercase()}"),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.title,
+                                    modifier = Modifier.size(15.dp),
+                                    tint = if (isSelected) CoffeePrimary else CoffeeTextMuted
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = tab.title,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) CoffeePrimary else CoffeeTextMuted,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.65f)
+                                        .height(2.dp)
+                                        .clip(RoundedCornerShape(1.dp))
+                                        .background(if (isSelected) CoffeePrimary else Color.Transparent)
+                                )
                             }
-                        )
+                        }
                     }
                 }
 
