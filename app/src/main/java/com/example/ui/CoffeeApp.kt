@@ -176,6 +176,7 @@ fun CoffeeApp(
     val sortAscending by viewModel.sortAscending.collectAsStateWithLifecycle()
     val normalizationHistory by viewModel.normalizationHistory.collectAsStateWithLifecycle()
     val duplicateRecipeGroups by viewModel.duplicateRecipeGroupsToConfirm.collectAsStateWithLifecycle()
+    val startupWarning by viewModel.startupWarning.collectAsStateWithLifecycle()
 
     var isRoasterFilterDialogOpen by remember { mutableStateOf(false) }
     var isNormalizationHistoryOpen by remember { mutableStateOf(false) }
@@ -908,6 +909,38 @@ fun CoffeeApp(
 
             Spacer(modifier = Modifier.height(4.dp))
 
+            if (!startupWarning.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .background(CoffeeDanger.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                        .border(1.dp, CoffeeDanger.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag("startup_warning_banner"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = startupWarning ?: "",
+                        color = CoffeeText,
+                        fontSize = 11.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = { viewModel.dismissStartupWarning() },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Dismiss warning",
+                            tint = CoffeeTextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
             // Main List Area
             if (coffees.isEmpty()) {
                 Box(
@@ -936,7 +969,7 @@ fun CoffeeApp(
                     }
                 }
             } else if (viewMode == ViewMode.CARDS) {
-                // Group items based on active sort option
+                // Group items based on active sort option (case-insensitive to match sort order)
                 val groupedList = remember(coffees, sortOption) {
                     val list = mutableListOf<CardListItem>()
                     var lastGroupKey: String? = null
@@ -948,7 +981,7 @@ fun CoffeeApp(
                             CoffeeSortOption.VARIETY -> item.coffee.variety.ifBlank { "Unknown Variety" }
                             CoffeeSortOption.PROCESS -> item.coffee.process.ifBlank { "Unknown Process" }
                         }
-                        if (groupKey != lastGroupKey) {
+                        if (lastGroupKey == null || !groupKey.equals(lastGroupKey, ignoreCase = true)) {
                             val roasterName = if (sortOption == CoffeeSortOption.ROASTER_DEFAULT) item.coffee.roaster else null
                             list.add(CardListItem.Header(title = groupKey, roaster = roasterName))
                             lastGroupKey = groupKey
@@ -973,14 +1006,15 @@ fun CoffeeApp(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                     items(
-                        items = groupedList,
-                        key = {
-                            when (it) {
-                                is CardListItem.Header -> "header_${it.title}"
-                                is CardListItem.Item -> "coffee_${it.coffeeWithRecipes.coffee.id}"
+                        count = groupedList.size,
+                        key = { index ->
+                            when (val item = groupedList[index]) {
+                                is CardListItem.Header -> "header_${index}_${item.title}"
+                                is CardListItem.Item -> "coffee_${item.coffeeWithRecipes.coffee.id}"
                             }
                         }
-                    ) { listItem ->
+                    ) { index ->
+                        val listItem = groupedList[index]
                         when (listItem) {
                             is CardListItem.Header -> {
                                 val roasterObj = listItem.roaster?.let { rName -> roasters.find { it.name == rName } }
@@ -1188,8 +1222,8 @@ fun CoffeeApp(
             onAddNewRoaster = { newName ->
                 viewModel.addRoaster(newName)
             },
-            onConfirmWithDetails = { roaster, name, country, zone, farm, altitude, process, variety, notes, roastLevel, roastDate ->
-                viewModel.addCoffee(roaster, name, country, zone, farm, altitude, process, variety, notes, roastLevel, roastDate)
+            onConfirmWithDetails = { roaster, name, country, zone, farm, altitude, process, variety, notes, roastLevel ->
+                viewModel.addCoffee(roaster, name, country, zone, farm, altitude, process, variety, notes, roastLevel)
             },
             onCustomRegionAdded = { country, region ->
                 viewModel.addCustomRegion(country, region)

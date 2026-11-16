@@ -79,17 +79,39 @@ class CoffeeRepository(
     private val _normalizationHistory = kotlinx.coroutines.flow.MutableStateFlow<List<NormalizationSnapshot>>(emptyList())
     val normalizationHistory: kotlinx.coroutines.flow.StateFlow<List<NormalizationSnapshot>> = _normalizationHistory
 
+    private val initialSeedReady = kotlinx.coroutines.CompletableDeferred<Unit>()
+    @Volatile
+    var lastInitError: Throwable? = null
+        private set
+
+    suspend fun awaitInitialSeed() = initialSeedReady.await()
+
     init {
-        coroutineScope.launch {
-            if (customRegionDao != null) {
-                CoffeeCountries.syncCustomRegions(customRegionDao.getAllCustomRegions())
-                launch {
-                    customRegionDao.observeAllCustomRegions().collectLatest { list ->
-                        CoffeeCountries.syncCustomRegions(list)
+        coroutineScope.launch(Dispatchers.IO) {
+            try {
+                if (customRegionDao != null) {
+                    CoffeeCountries.syncCustomRegions(customRegionDao.getAllCustomRegions())
+                    launch {
+                        try {
+                            customRegionDao.observeAllCustomRegions().collectLatest { list ->
+                                CoffeeCountries.syncCustomRegions(list)
+                            }
+                        } catch (ce: kotlinx.coroutines.CancellationException) {
+                            throw ce
+                        } catch (t: Throwable) {
+                            android.util.Log.e("CoffeeRepository", "Custom region observer failed", t)
+                        }
                     }
                 }
+                initSeedIfNeeded()
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                lastInitError = t
+                android.util.Log.e("CoffeeRepository", "Initial repository setup failed", t)
+            } finally {
+                initialSeedReady.complete(Unit)
             }
-            initSeedIfNeeded()
         }
     }
 
@@ -263,8 +285,7 @@ class CoffeeRepository(
         notes: String,
         recipe: RecipeEntity? = null,
         digitalPassportUrl: String = "",
-        roastLevel: String = "",
-        roastDate: String = ""
+        roastLevel: String = ""
     ): String = withContext(Dispatchers.IO) {
         val trimmedRoaster = roaster.trim()
         if (trimmedRoaster.isNotEmpty()) {
@@ -316,7 +337,6 @@ class CoffeeRepository(
             notes = notes,
             digitalPassportUrl = validPassportUrl,
             roastLevel = roastLevel.trim(),
-            roastDate = roastDate.trim(),
             createdAt = System.currentTimeMillis(),
             updatedAt = System.currentTimeMillis()
         )
@@ -497,7 +517,6 @@ class CoffeeRepository(
                 updatedAt = System.currentTimeMillis()
             )
             "roastLevel" -> current.copy(roastLevel = value.trim(), updatedAt = System.currentTimeMillis())
-            "roastDate" -> current.copy(roastDate = value.trim(), updatedAt = System.currentTimeMillis())
             else -> current
         }
         if (field == "originZone" && updated.originCountry.isNotBlank() && updated.originZone.isNotBlank()) {
@@ -710,7 +729,6 @@ class CoffeeRepository(
             notes = if (result.notes.isNotBlank()) result.notes else currentCoffee.notes,
             digitalPassportUrl = validPassportUrl.ifBlank { currentCoffee.digitalPassportUrl },
             roastLevel = result.roastLevel.ifBlank { currentCoffee.roastLevel },
-            roastDate = result.roastDate.ifBlank { currentCoffee.roastDate },
             updatedAt = System.currentTimeMillis()
         )
         coffeeDao.updateCoffee(updatedCoffee)
@@ -828,8 +846,7 @@ class CoffeeRepository(
                 notes = result.notes,
                 recipe = recipe,
                 digitalPassportUrl = CoffeeLensParser.normalizeValidHttpUrl(result.passportUrl),
-                roastLevel = result.roastLevel,
-                roastDate = result.roastDate
+                roastLevel = result.roastLevel
             )
         }
     }
@@ -1080,7 +1097,6 @@ class CoffeeRepository(
                     originZone = if (existingMatch.coffee.originZone.isBlank()) incoming.coffee.originZone else existingMatch.coffee.originZone,
                     digitalPassportUrl = mergedPassport,
                     roastLevel = if (existingMatch.coffee.roastLevel.isBlank()) incoming.coffee.roastLevel else existingMatch.coffee.roastLevel,
-                    roastDate = if (existingMatch.coffee.roastDate.isBlank()) incoming.coffee.roastDate else existingMatch.coffee.roastDate,
                     updatedAt = maxOf(existingMatch.coffee.updatedAt, incoming.coffee.updatedAt)
                 )
                 coffeeDao.updateCoffee(updatedCoffee)
@@ -1317,7 +1333,6 @@ class CoffeeRepository(
             cObj.put("notes", cwr.coffee.notes)
             cObj.put("digitalPassportUrl", cwr.coffee.digitalPassportUrl)
             cObj.put("roastLevel", cwr.coffee.roastLevel)
-            cObj.put("roastDate", cwr.coffee.roastDate)
 
             val recArray = JSONArray()
             cwr.recipes.forEach { rec ->
@@ -1346,7 +1361,7 @@ class CoffeeRepository(
 
     suspend fun exportToCSV(coffees: List<CoffeeWithRecipes>): String = withContext(Dispatchers.Default) {
         val sb = StringBuilder()
-        sb.append("roaster,name,country,region,farm,altitude,origin,process,variety,notes,grinder,grinderType,grinderUpgrade,machine,dose,yieldMl,time,grindSetting,waterTemp,roast,brewNotes,digitalPassportUrl,roastLevel,roastDate\n")
+        sb.append("roaster,name,country,region,farm,altitude,origin,process,variety,notes,grinder,grinderType,grinderUpgrade,machine,dose,yieldMl,time,grindSetting,waterTemp,roast,brewNotes,digitalPassportUrl,roastLevel\n")
         coffees.forEach { cwr ->
             cwr.recipes.forEach { rec ->
                 val row = listOf(
@@ -1372,8 +1387,7 @@ class CoffeeRepository(
                     rec.roast,
                     rec.notes,
                     cwr.coffee.digitalPassportUrl,
-                    cwr.coffee.roastLevel,
-                    cwr.coffee.roastDate
+                    cwr.coffee.roastLevel
                 ).map { csvEscape(it) }
                 sb.append(row.joinToString(",")).append("\n")
             }
@@ -1417,7 +1431,6 @@ class CoffeeRepository(
                     val zone = cObj.optString("originZone", "")
                     val digitalPassportUrl = CoffeeLensParser.normalizeValidHttpUrl(cObj.optString("digitalPassportUrl", ""))
                     val roastLevel = cObj.optString("roastLevel", "")
-                    val roastDate = cObj.optString("roastDate", "")
                     val variety = if (rawVariety.isNotBlank()) {
                         CoffeeVarietyManager.standardizeVariety(rawVariety)
                     } else {
@@ -1443,8 +1456,7 @@ class CoffeeRepository(
                         variety = variety,
                         notes = notes,
                         digitalPassportUrl = digitalPassportUrl,
-                        roastLevel = roastLevel,
-                        roastDate = roastDate
+                        roastLevel = roastLevel
                     )
                     val coffeeEntity = com.example.util.CoffeeDataScanner.scanAndNormalize(rawCoffeeEntity, deriveRegionFallback = false)
                     val recArray = rawObj.optJSONArray("recipes") ?: cObj.optJSONArray("recipes") ?: JSONArray()
@@ -1558,7 +1570,6 @@ class CoffeeRepository(
                             val coffeeId = "c" + System.currentTimeMillis() + i
                             val digitalPassportUrl = CoffeeLensParser.normalizeValidHttpUrl(getVal("digitalpassporturl", -1))
                             val roastLevel = getVal("roastlevel", -1)
-                            val roastDate = getVal("roastdate", -1)
                             val rawCoffee = CoffeeEntity(
                                 id = coffeeId,
                                 roaster = roaster,
@@ -1572,8 +1583,7 @@ class CoffeeRepository(
                                 variety = variety,
                                 notes = notes,
                                 digitalPassportUrl = digitalPassportUrl,
-                                roastLevel = roastLevel,
-                                roastDate = roastDate
+                                roastLevel = roastLevel
                             )
                             val normalizedCoffee = com.example.util.CoffeeDataScanner.scanAndNormalize(rawCoffee, deriveRegionFallback = false)
 

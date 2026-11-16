@@ -60,7 +60,6 @@ class FirestoreCoffeeRepository(
                                 notes = doc.getString("notes") ?: "",
                                 digitalPassportUrl = digitalPassportUrl,
                                 roastLevel = doc.getString("roastLevel") ?: "",
-                                roastDate = doc.getString("roastDate") ?: "",
                                 createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
                                 updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis()
                             )
@@ -200,7 +199,6 @@ class FirestoreCoffeeRepository(
             "notes" to coffee.notes,
             "digitalPassportUrl" to coffee.digitalPassportUrl,
             "roastLevel" to coffee.roastLevel,
-            "roastDate" to coffee.roastDate,
             "createdAt" to coffee.createdAt,
             "updatedAt" to coffee.updatedAt
         )
@@ -500,7 +498,6 @@ class FirestoreCoffeeRepository(
                     notes = doc.getString("notes") ?: "",
                     digitalPassportUrl = digitalPassportUrl,
                     roastLevel = doc.getString("roastLevel") ?: "",
-                    roastDate = doc.getString("roastDate") ?: "",
                     createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
                     updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis()
                 )

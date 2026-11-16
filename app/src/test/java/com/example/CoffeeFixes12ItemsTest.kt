@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -114,7 +115,6 @@ class CoffeeFixes12ItemsTest {
         assertEquals("Rwanda Gisagara", parsed.name)
         assertEquals("Washed", parsed.process)
         assertEquals("Medium", parsed.roastLevel)
-        assertEquals("22.09.2026", parsed.roastDate)
         assertEquals("", parsed.roast) // No explicit brew profile -> stays empty
         assertEquals("", parsed.passportUrl) // EAN barcode & bare cafeo.ro without QR/passport path is not a passport URL
 
@@ -129,6 +129,44 @@ class CoffeeFixes12ItemsTest {
         val countGisagara = CoffeeCountries.regionsForCountry("Rwanda")
             .count { it.canonicalName.contains("gisagar", ignoreCase = true) || it.canonicalName.contains("gîșagar", ignoreCase = true) }
         assertEquals(1, countGisagara)
+    }
+
+    @Test
+    fun testRoastDateIgnoredInLensScanAcrossFormatsAndDoesNotBreakSlashRecipes() {
+        val labelWithDatesOnly = """
+            Guido
+            Roasted on: 18/09/26
+            Data prajirii: 22.09.2026
+            2026-10-19
+            Roast Date 19 Oct 2026
+            Origine: Ethiopia Guji
+            Procesare: Natural
+        """.trimIndent()
+        val parsed = CoffeeLensParser.parse(labelWithDatesOnly)
+        assertEquals("Guido", parsed.roaster)
+        assertEquals("Ethiopia", parsed.originCountry)
+        assertEquals("Guji", parsed.originZone)
+        assertEquals("Ethiopia Guji", parsed.name)
+        assertEquals("Natural", parsed.process)
+        assertEquals("", parsed.dose)
+        assertEquals("", parsed.grindSetting)
+        assertEquals("", parsed.yieldMl)
+        assertEquals("", parsed.time)
+        assertEquals("", parsed.notes)
+        assertEquals("", parsed.roast)
+
+        // Ensure 4-number slash recipes like 18/10/36/28 are NOT falsely stripped as dates
+        val labelWithRecipeAndDate = """
+            Guido
+            Ethiopia Guji
+            Roasted on: 18/09/26
+            18/10/36/28
+        """.trimIndent()
+        val parsedRecipe = CoffeeLensParser.parse(labelWithRecipeAndDate)
+        assertEquals("18", parsedRecipe.dose)
+        assertEquals("10", parsedRecipe.grindSetting)
+        assertEquals("36", parsedRecipe.yieldMl)
+        assertEquals("28", parsedRecipe.time)
     }
 
     @Test
@@ -199,6 +237,10 @@ class CoffeeFixes12ItemsTest {
                         "INSERT INTO coffees (id, roaster, name, originCountry, originZone, farm, altitude, origin, process, variety, notes, digitalPassportUrl, createdAt, updatedAt) " +
                             "VALUES ('c_v8', 'Morra Origini', 'Rwanda Gisagara', 'Rwanda', 'Gisagara', '', '1600-1800m', 'Rwanda · Gisagara', 'Washed', 'Bourbon', '', '', 100, 100)"
                     )
+                    db.execSQL(
+                        "INSERT INTO recipes (id, coffeeId, grinder, grinderType, grinderUpgrade, machine, dose, yieldMl, time, grindSetting, waterTemp, roast, notes, isPublic, orderIndex) " +
+                            "VALUES ('r_v8', 'c_v8', 'Mignon', 'Original', '', 'Lelit', '18', '38', '28', '5', '93°C', 'Espresso', '', 0, 0)"
+                    )
                 }
 
                 override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
@@ -208,7 +250,11 @@ class CoffeeFixes12ItemsTest {
         FrameworkSQLiteOpenHelperFactory().create(helperConfig).writableDatabase.close()
 
         val roomDb = Room.databaseBuilder(context, CoffeeDatabase::class.java, dbFile.absolutePath)
-            .addMigrations(CoffeeDatabase.MIGRATION_8_9)
+            .addMigrations(
+                CoffeeDatabase.MIGRATION_8_9,
+                CoffeeDatabase.MIGRATION_9_10,
+                CoffeeDatabase.MIGRATION_10_11
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -216,7 +262,8 @@ class CoffeeFixes12ItemsTest {
         assertTrue(loaded != null)
         assertEquals("Rwanda Gisagara", loaded!!.coffee.name)
         assertEquals("", loaded.coffee.roastLevel)
-        assertEquals("", loaded.coffee.roastDate)
+        assertEquals(1, loaded.recipes.size)
+        assertEquals("r_v8", loaded.recipes.first().id)
 
         // CustomRegionDao should now work and be persisted in v9
         val repo = CoffeeRepository(
@@ -289,7 +336,6 @@ class CoffeeFixes12ItemsTest {
         assertEquals("Heirloom", parsed.variety)
         assertEquals("Natural", parsed.process)
         assertEquals("Espresso", parsed.roast)
-        assertEquals("19 Oct 2026", parsed.roastDate)
         assertEquals("18.2", parsed.dose)
         assertEquals("7", parsed.grindSetting)
         assertEquals("30", parsed.time)
@@ -395,6 +441,15 @@ class CoffeeFixes12ItemsTest {
                 )
             }
         }
+
+        // Verify C/K toggle sits right next to "WATER TEMP" label (not pushed to opposite edge)
+        val labelBounds = composeRule.onNodeWithText("WATER TEMP").performScrollTo().getUnclippedBoundsInRoot()
+        val toggleBounds = composeRule.onNodeWithTag("toggle_temp_unit_r-temp").performScrollTo().getUnclippedBoundsInRoot()
+        assertTrue(toggleBounds.left >= labelBounds.right)
+        assertTrue((toggleBounds.left - labelBounds.right) <= 24.dp)
+
+        // Verify Roast Date field is completely absent from CoffeeCard
+        composeRule.onAllNodesWithText("ROAST DATE").assertCountEquals(0)
 
         // Toggle °C -> K inside CoffeeCard recipe block
         composeRule.onNodeWithTag("recipe_water_temp_r-temp").performScrollTo().assertTextContains("93°C")
@@ -645,4 +700,267 @@ class CoffeeFixes12ItemsTest {
         assertTrue(b1.left < b2.left && b2.left < b3.left && b3.left < b4.left)
         assertTrue((b1.bottom - b1.top) >= 48.dp)
     }
+
+    @Test
+    fun testMainActivityStartsWithoutCrashing() {
+        val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertFalse(activity.isFinishing)
+        assertFalse(activity.isDestroyed)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun testRoomLegacyV1AndLegacyV10WithRoastDateMigrateSafelyToV11PreservingAllData() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // 1) Legacy v1 schema -> v11 preserving coffee + recipe rows
+        val v1File = File(context.cacheDir, "migration_v1_to_v11_${System.currentTimeMillis()}.db")
+        if (v1File.exists()) v1File.delete()
+        val v1Helper = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(v1File.absolutePath)
+            .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `coffees` (
+                            `id` TEXT NOT NULL PRIMARY KEY,
+                            `roaster` TEXT NOT NULL,
+                            `name` TEXT NOT NULL,
+                            `origin` TEXT NOT NULL,
+                            `process` TEXT NOT NULL,
+                            `variety` TEXT NOT NULL,
+                            `notes` TEXT NOT NULL,
+                            `createdAt` INTEGER NOT NULL,
+                            `updatedAt` INTEGER NOT NULL
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `recipes` (
+                            `id` TEXT NOT NULL PRIMARY KEY,
+                            `coffeeId` TEXT NOT NULL,
+                            `grinder` TEXT NOT NULL,
+                            `grinderType` TEXT NOT NULL,
+                            `grinderUpgrade` TEXT NOT NULL,
+                            `machine` TEXT NOT NULL,
+                            `dose` TEXT NOT NULL,
+                            `yieldMl` TEXT NOT NULL,
+                            `time` TEXT NOT NULL,
+                            `grindSetting` TEXT NOT NULL,
+                            `roast` TEXT NOT NULL,
+                            `notes` TEXT NOT NULL,
+                            `isPublic` INTEGER NOT NULL,
+                            `orderIndex` INTEGER NOT NULL
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        "INSERT INTO coffees (id, roaster, name, origin, process, variety, notes, createdAt, updatedAt) " +
+                            "VALUES ('c_v1', 'Guido', 'Ethiopia Guji', 'Ethiopia · Guji', 'Natural', 'Heirloom', 'Peach', 10, 10)"
+                    )
+                    db.execSQL(
+                        "INSERT INTO recipes (id, coffeeId, grinder, grinderType, grinderUpgrade, machine, dose, yieldMl, time, grindSetting, roast, notes, isPublic, orderIndex) " +
+                            "VALUES ('r_v1', 'c_v1', 'Mignon', 'Original', '', 'Lelit', '18', '38', '28', '5', 'Espresso', '', 0, 0)"
+                    )
+                }
+
+                override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+            })
+            .build()
+        FrameworkSQLiteOpenHelperFactory().create(v1Helper).writableDatabase.close()
+
+        val migratedV1Db = Room.databaseBuilder(context, CoffeeDatabase::class.java, v1File.absolutePath)
+            .addMigrations(
+                CoffeeDatabase.MIGRATION_1_5,
+                CoffeeDatabase.MIGRATION_2_5,
+                CoffeeDatabase.MIGRATION_3_5,
+                CoffeeDatabase.MIGRATION_4_5,
+                CoffeeDatabase.MIGRATION_5_6,
+                CoffeeDatabase.MIGRATION_6_7,
+                CoffeeDatabase.MIGRATION_7_8,
+                CoffeeDatabase.MIGRATION_8_9,
+                CoffeeDatabase.MIGRATION_9_10,
+                CoffeeDatabase.MIGRATION_10_11
+            )
+            .allowMainThreadQueries()
+            .build()
+
+        val loadedV1 = migratedV1Db.coffeeDao().getCoffeeById("c_v1")
+        assertTrue(loadedV1 != null)
+        assertEquals("Ethiopia Guji", loadedV1!!.coffee.name)
+        assertEquals(1, loadedV1.recipes.size)
+        assertEquals("18", loadedV1.recipes.first().dose)
+        migratedV1Db.close()
+        v1File.delete()
+
+        // 2) Legacy v10 DB that still carries removed roastDate column -> v11 rebuild removes roastDate & keeps all rows
+        val v10File = File(context.cacheDir, "migration_v10_roastdate_to_v11_${System.currentTimeMillis()}.db")
+        if (v10File.exists()) v10File.delete()
+        val v10Helper = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(v10File.absolutePath)
+            .callback(object : SupportSQLiteOpenHelper.Callback(10) {
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `coffees` (
+                            `id` TEXT NOT NULL PRIMARY KEY,
+                            `roaster` TEXT NOT NULL,
+                            `name` TEXT NOT NULL,
+                            `originCountry` TEXT NOT NULL,
+                            `originZone` TEXT NOT NULL,
+                            `farm` TEXT NOT NULL,
+                            `altitude` TEXT NOT NULL,
+                            `origin` TEXT NOT NULL,
+                            `process` TEXT NOT NULL,
+                            `variety` TEXT NOT NULL,
+                            `notes` TEXT NOT NULL,
+                            `digitalPassportUrl` TEXT NOT NULL,
+                            `roastLevel` TEXT NOT NULL,
+                            `roastDate` TEXT NOT NULL,
+                            `createdAt` INTEGER NOT NULL,
+                            `updatedAt` INTEGER NOT NULL
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `recipes` (
+                            `id` TEXT NOT NULL PRIMARY KEY,
+                            `coffeeId` TEXT NOT NULL,
+                            `grinder` TEXT NOT NULL,
+                            `grinderType` TEXT NOT NULL,
+                            `grinderUpgrade` TEXT NOT NULL,
+                            `machine` TEXT NOT NULL,
+                            `dose` TEXT NOT NULL,
+                            `yieldMl` TEXT NOT NULL,
+                            `time` TEXT NOT NULL,
+                            `grindSetting` TEXT NOT NULL,
+                            `waterTemp` TEXT NOT NULL,
+                            `roast` TEXT NOT NULL,
+                            `notes` TEXT NOT NULL,
+                            `isPublic` INTEGER NOT NULL,
+                            `orderIndex` INTEGER NOT NULL,
+                            FOREIGN KEY(`coffeeId`) REFERENCES `coffees`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_recipes_coffeeId` ON `recipes` (`coffeeId`)")
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `roasters` (
+                            `name` TEXT NOT NULL PRIMARY KEY,
+                            `bgHex` TEXT NOT NULL,
+                            `textHex` TEXT NOT NULL,
+                            `chipHex` TEXT NOT NULL,
+                            `orderIndex` INTEGER NOT NULL
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `custom_regions` (
+                            `id` TEXT NOT NULL PRIMARY KEY,
+                            `countryCanonical` TEXT NOT NULL,
+                            `regionCanonical` TEXT NOT NULL,
+                            `isCustom` INTEGER NOT NULL,
+                            `createdAt` INTEGER NOT NULL
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_custom_regions_countryCanonical_regionCanonical` ON `custom_regions` (`countryCanonical`, `regionCanonical`)")
+                    db.execSQL(
+                        "INSERT INTO coffees (id, roaster, name, originCountry, originZone, farm, altitude, origin, process, variety, notes, digitalPassportUrl, roastLevel, roastDate, createdAt, updatedAt) " +
+                            "VALUES ('c_v10', 'Evoque', 'Ethiopia Sidamo Bombe', 'Ethiopia', 'Sidama', 'Testi', '2000m', 'Ethiopia · Sidama', 'Natural', 'Heirloom', 'Berries', 'https://evoque.coffee/p/1', 'Medium', '2026-09-22', 200, 200)"
+                    )
+                    db.execSQL(
+                        "INSERT INTO recipes (id, coffeeId, grinder, grinderType, grinderUpgrade, machine, dose, yieldMl, time, grindSetting, waterTemp, roast, notes, isPublic, orderIndex) " +
+                            "VALUES ('r_v10', 'c_v10', 'Mignon', 'Original', '', 'Lelit', '18.2', '40', '30', '7', '93°C', 'Espresso', '', 0, 0)"
+                    )
+                    db.execSQL(
+                        "INSERT INTO custom_regions (id, countryCanonical, regionCanonical, isCustom, createdAt) " +
+                            "VALUES ('cr_1', 'Rwanda', 'Gisagara', 1, 200)"
+                    )
+                }
+
+                override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+            })
+            .build()
+        FrameworkSQLiteOpenHelperFactory().create(v10Helper).writableDatabase.close()
+
+        val migratedV10Db = Room.databaseBuilder(context, CoffeeDatabase::class.java, v10File.absolutePath)
+            .addMigrations(CoffeeDatabase.MIGRATION_10_11)
+            .allowMainThreadQueries()
+            .build()
+
+        val loadedV10 = migratedV10Db.coffeeDao().getCoffeeById("c_v10")
+        assertTrue(loadedV10 != null)
+        assertEquals("Ethiopia Sidamo Bombe", loadedV10!!.coffee.name)
+        assertEquals("https://evoque.coffee/p/1", loadedV10.coffee.digitalPassportUrl)
+        assertEquals(1, loadedV10.recipes.size)
+        assertEquals(1, migratedV10Db.customRegionDao().getAllCustomRegions().size)
+
+        // Confirm roastDate column is stripped after v10 -> v11 rebuild
+        val cols = mutableSetOf<String>()
+        migratedV10Db.openHelper.writableDatabase.query("PRAGMA table_info(`coffees`)").use { c ->
+            val idx = c.getColumnIndex("name")
+            while (c.moveToNext()) {
+                if (idx >= 0) cols.add(c.getString(idx))
+            }
+        }
+        assertFalse("roastDate" in cols)
+
+        migratedV10Db.close()
+        v10File.delete()
+        Unit
+    }
+
+    @Test
+    fun testCoffeeAppCaseMixedRoastersRenderWithoutDuplicateHeaderKeyCrash() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = CoffeeViewModel(app)
+        val now = System.currentTimeMillis()
+        val dao = CoffeeDatabase.getDatabase(app).coffeeDao()
+        dao.insertCoffee(
+            CoffeeEntity(
+                id = "c-mix-upper",
+                roaster = "Guido",
+                name = "Mixed Case Lot A",
+                originCountry = "Ethiopia",
+                originZone = "Guji",
+                origin = "Ethiopia · Guji",
+                process = "Natural",
+                variety = "Heirloom",
+                notes = "",
+                createdAt = now,
+                updatedAt = now
+            )
+        )
+        dao.insertCoffee(
+            CoffeeEntity(
+                id = "c-mix-lower",
+                roaster = "guido",
+                name = "Mixed Case Lot B",
+                originCountry = "Colombia",
+                originZone = "Huila",
+                origin = "Colombia · Huila",
+                process = "Washed",
+                variety = "Caturra",
+                notes = "",
+                createdAt = now,
+                updatedAt = now
+            )
+        )
+
+        composeRule.setContent {
+            com.example.ui.CoffeeApp(viewModel = vm)
+        }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Coffee Log").assertIsDisplayed()
+        Unit
+    }
 }
+

@@ -87,8 +87,7 @@ fun AddCoffeeDialog(
         process: String,
         variety: String,
         notes: String,
-        roastLevel: String,
-        roastDate: String
+        roastLevel: String
     ) -> Unit)? = null,
     onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null
 ) {
@@ -111,7 +110,6 @@ fun AddCoffeeDialog(
     var process by remember { mutableStateOf("Washed") }
     var variety by remember { mutableStateOf("") }
     var roastLevel by remember { mutableStateOf("") }
-    var roastDate by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var roasterDropdownExpanded by remember { mutableStateOf(false) }
     var showNewRoasterInput by remember { mutableStateOf(false) }
@@ -465,47 +463,24 @@ fun AddCoffeeDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Roast Level & Roast Date
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "ROAST LEVEL",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CoffeeTextMuted,
-                            letterSpacing = 0.5.sp
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        OutlinedTextField(
-                            value = roastLevel,
-                            onValueChange = { roastLevel = it },
-                            placeholder = { Text("e.g. Medium", color = CoffeeTextMuted) },
-                            modifier = Modifier.fillMaxWidth().testTag("input_roast_level"),
-                            singleLine = true,
-                            colors = coffeeTextFieldColors()
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "ROAST DATE",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CoffeeTextMuted,
-                            letterSpacing = 0.5.sp
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        OutlinedTextField(
-                            value = roastDate,
-                            onValueChange = { roastDate = it },
-                            placeholder = { Text("e.g. 22.09.2026", color = CoffeeTextMuted) },
-                            modifier = Modifier.fillMaxWidth().testTag("input_roast_date"),
-                            singleLine = true,
-                            colors = coffeeTextFieldColors()
-                        )
-                    }
+                // Roast Level
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "ROAST LEVEL",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        letterSpacing = 0.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    OutlinedTextField(
+                        value = roastLevel,
+                        onValueChange = { roastLevel = it },
+                        placeholder = { Text("e.g. Medium", color = CoffeeTextMuted) },
+                        modifier = Modifier.fillMaxWidth().testTag("input_roast_level"),
+                        singleLine = true,
+                        colors = coffeeTextFieldColors()
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -557,8 +532,7 @@ fun AddCoffeeDialog(
                                 process.trim(),
                                 stdVariety,
                                 notes.trim(),
-                                roastLevel.trim(),
-                                roastDate.trim()
+                                roastLevel.trim()
                             )
                         } else {
                             onConfirm(effectiveRoaster, trimmedName, originCountry.trim(), originZone.trim(), farm.trim(), altitude.trim(), process.trim(), stdVariety, notes.trim())

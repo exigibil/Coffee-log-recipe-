@@ -465,46 +465,23 @@ fun CoffeeCard(
 
             Spacer(modifier = Modifier.height(3.dp))
 
-            // Roast Level & Roast Date row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "ROAST LEVEL",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeeTextMuted,
-                        letterSpacing = 0.5.sp
-                    )
-                    Spacer(modifier = Modifier.height(1.dp))
-                    EditableTextCell(
-                        value = coffee.roastLevel,
-                        label = "Roast Level",
-                        placeholder = "Light / Medium / Dark",
-                        onValueChange = { onUpdateCoffeeField(coffee.id, "roastLevel", it) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "ROAST DATE",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeeTextMuted,
-                        letterSpacing = 0.5.sp
-                    )
-                    Spacer(modifier = Modifier.height(1.dp))
-                    EditableTextCell(
-                        value = coffee.roastDate,
-                        label = "Roast Date",
-                        placeholder = "e.g. 22.09.2026",
-                        onValueChange = { onUpdateCoffeeField(coffee.id, "roastDate", it) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+            // Roast Level
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "ROAST LEVEL",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeeTextMuted,
+                    letterSpacing = 0.5.sp
+                )
+                Spacer(modifier = Modifier.height(1.dp))
+                EditableTextCell(
+                    value = coffee.roastLevel,
+                    label = "Roast Level",
+                    placeholder = "Light / Medium / Dark",
+                    onValueChange = { onUpdateCoffeeField(coffee.id, "roastLevel", it) },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             Spacer(modifier = Modifier.height(3.dp))
@@ -980,7 +957,7 @@ fun RecipeBlock(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(

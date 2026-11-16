@@ -80,9 +80,6 @@ object CoffeeLensGeminiScanner {
                 ),
                 "roastLevel" to Schema.string(
                     description = "Roast degree/level if printed (e.g. 'Light', 'Medium', 'Dark' from 'Medium Roast' / 'Tip de prăjire: Medium Roast'). Empty string if not visible."
-                ),
-                "roastDate" to Schema.string(
-                    description = "Roast date as printed on bag (e.g. '19 Oct 2026', '22.09.2026'). Empty string if not visible."
                 )
             )
         )
@@ -133,6 +130,7 @@ object CoffeeLensGeminiScanner {
             6. 'roast': ONLY return "Espresso", "Filter", "Moka pot", "Ibrik", or "Omni" when visibly marked (filled dot ●, checkmark) or singly printed (e.g. "ESPRESSO"). Leave "" if multiple unmarked options or missing. Put "Light"/"Medium"/"Dark" roast degrees (e.g. "Medium Roast") in 'roastLevel', NEVER in 'roast'.
             7. $roasterHint
             8. Ignore EAN/UPC barcodes completely; only read URLs from text/QR context.
+            9. Completely IGNORE roast dates, best-before dates, and packaging dates (e.g. "Roast Date", "Roasted on", "Data prajirii", "Prajita la", "22.09.2026", "18/09/26", "19 Oct 2026"). Never copy roast dates into 'name', 'notes', 'roastLevel', 'waterTemp', or recipe numbers.
         """.trimIndent()
 
         return try {
@@ -242,8 +240,6 @@ object CoffeeLensGeminiScanner {
                 LabelLanguageDictionary.translateRoastLevel(rawRoast)
             }
 
-        val roastDate = cleanStr("roastDate")
-
         val origin = when {
             canonicalCountry.isNotBlank() && finalZone.isNotBlank() -> "$canonicalCountry · $finalZone"
             canonicalCountry.isNotBlank() && producer.isNotBlank() -> "$canonicalCountry · $producer"
@@ -267,8 +263,7 @@ object CoffeeLensGeminiScanner {
             grindSetting = validGrind,
             waterTemp = validTemp,
             roast = canonicalRoast,
-            roastLevel = canonicalRoastLevel,
-            roastDate = roastDate
+            roastLevel = canonicalRoastLevel
         )
     }
 

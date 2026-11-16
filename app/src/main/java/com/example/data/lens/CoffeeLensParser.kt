@@ -42,7 +42,6 @@ data class ParsedLensResult(
     val machine: String = "",
     val roast: String = "",
     val roastLevel: String = "",
-    val roastDate: String = "",
     val recipeNeedsCheck: Boolean = false,
     val recipeAppliedOrder: String = "",
     val recipeAlternatives: List<RecipeCandidate> = emptyList()
@@ -59,7 +58,6 @@ data class ParsedLensResult(
             notes.isNotBlank() ||
             roast.isNotBlank() ||
             roastLevel.isNotBlank() ||
-            roastDate.isNotBlank() ||
             dose.isNotBlank() ||
             yieldMl.isNotBlank() ||
             time.isNotBlank() ||
@@ -230,8 +228,7 @@ object CoffeeLensParser {
                 grinderType = if (merged.grinderType != "Original") merged.grinderType else if (indiv.grinderType != "Original") indiv.grinderType else combinedResult.grinderType,
                 grinderUpgrade = merged.grinderUpgrade.ifBlank { indiv.grinderUpgrade }.ifBlank { combinedResult.grinderUpgrade },
                 roast = merged.roast.ifBlank { indiv.roast }.ifBlank { combinedResult.roast },
-                roastLevel = merged.roastLevel.ifBlank { indiv.roastLevel }.ifBlank { combinedResult.roastLevel },
-                roastDate = merged.roastDate.ifBlank { indiv.roastDate }.ifBlank { combinedResult.roastDate }
+                roastLevel = merged.roastLevel.ifBlank { indiv.roastLevel }.ifBlank { combinedResult.roastLevel }
             )
         }
 
@@ -267,8 +264,7 @@ object CoffeeLensParser {
             waterTemp = merged.waterTemp.ifBlank { combinedResult.waterTemp },
             passportUrl = normalizeValidHttpUrl(merged.passportUrl.ifBlank { combinedResult.passportUrl }),
             roast = merged.roast.ifBlank { combinedResult.roast },
-            roastLevel = merged.roastLevel.ifBlank { combinedResult.roastLevel },
-            roastDate = merged.roastDate.ifBlank { combinedResult.roastDate }
+            roastLevel = merged.roastLevel.ifBlank { combinedResult.roastLevel }
         )
 
         return applyExistingLibraryAutocomplete(preLib, combinedText, existingCoffees)
@@ -341,7 +337,6 @@ object CoffeeLensParser {
             it in listOf("Espresso", "Filter", "Moka pot", "Ibrik", "Omni")
         }.orEmpty().ifBlank { ocr.roast }
         val validRoastLevel = gemini.roastLevel.ifBlank { ocr.roastLevel }
-        val validRoastDate = gemini.roastDate.ifBlank { ocr.roastDate }
 
         val geminiHasRecipe = gemini.dose.isNotBlank() || gemini.yieldMl.isNotBlank() ||
             gemini.time.isNotBlank() || gemini.grindSetting.isNotBlank()
@@ -379,7 +374,6 @@ object CoffeeLensParser {
             machine = ocr.machine,
             roast = validRoast,
             roastLevel = validRoastLevel,
-            roastDate = validRoastDate,
             recipeNeedsCheck = if (!geminiHasRecipe) (ocr.recipeNeedsCheck || (fallbackHandwritten?.needsCheck == true)) else false,
             recipeAppliedOrder = if (!geminiHasRecipe) ocr.recipeAppliedOrder.ifBlank { fallbackHandwritten?.appliedOrder.orEmpty() } else "",
             recipeAlternatives = if (!geminiHasRecipe) ocr.recipeAlternatives.ifEmpty { fallbackHandwritten?.alternatives.orEmpty() } else emptyList()
@@ -410,29 +404,34 @@ object CoffeeLensParser {
             emptyMap()
         }
 
+        // Completely ignore roast date lines/phrases during Lens scan parsing
+        val filteredLines = lines.filterNot { isRoastDateLine(it) }
+        val effectiveLines = if (filteredLines.isNotEmpty()) filteredLines else lines
+        val filteredFullText = effectiveLines.joinToString(" ")
+
         val allRoasterCandidates = (knownRoasters + KNOWN_ROASTERS)
             .distinct()
             .filter { it.isNotBlank() && !it.equals("Unlabeled", ignoreCase = true) }
 
         val detectedRoaster = detectRoaster(
-            fullText = fullText,
-            lines = lines,
+            fullText = filteredFullText,
+            lines = effectiveLines,
             pageLines = page.lines,
             spatialFields = spatialFields,
             allRoasterCandidates = allRoasterCandidates
         )
 
-        val detectedProcess = detectProcess(lines = lines, spatialFields = spatialFields)
+        val detectedProcess = detectProcess(lines = effectiveLines, spatialFields = spatialFields)
 
         val detectedVariety = detectVariety(
-            fullText = fullText,
-            lines = lines,
+            fullText = filteredFullText,
+            lines = effectiveLines,
             spatialFields = spatialFields
         )
 
         val originResult = detectOriginCountryAndRegion(
-            fullText = fullText,
-            lines = lines,
+            fullText = filteredFullText,
+            lines = effectiveLines,
             spatialFields = spatialFields,
             detectedRoaster = detectedRoaster,
             detectedProcess = detectedProcess,
@@ -442,7 +441,7 @@ object CoffeeLensParser {
         val detectedRegion = originResult.region
 
         val detectedFarm = detectProducerOrFarm(
-            lines = lines,
+            lines = effectiveLines,
             spatialFields = spatialFields
         )
 
@@ -450,39 +449,38 @@ object CoffeeLensParser {
         val spatialAltitude = spatialFields[CanonicalField.ALTITUDE].orEmpty()
         val detectedAltitude = if (spatialAltitude.isNotBlank()) {
             CoffeeDataScanner.extractAltitude(normalizeMultilingualText(spatialAltitude)).first
-                .ifBlank { CoffeeDataScanner.extractAltitude(fullText).first }
+                .ifBlank { CoffeeDataScanner.extractAltitude(filteredFullText).first }
         } else {
-            CoffeeDataScanner.extractAltitude(fullText).first
+            CoffeeDataScanner.extractAltitude(filteredFullText).first
         }
 
         var grinderType = "Original"
         var grinderUpgrade = ""
-        if (containsWord(fullText, "upgrade") || containsWord(fullText, "ssp") ||
-            containsWord(fullText, "with sita") || containsWord(fullText, "burrs")
+        if (containsWord(filteredFullText, "upgrade") || containsWord(filteredFullText, "ssp") ||
+            containsWord(filteredFullText, "with sita") || containsWord(filteredFullText, "burrs")
         ) {
             grinderType = "Upgrade"
             grinderUpgrade = when {
-                containsWord(fullText, "ssp") -> "SSP Burrs"
-                containsWord(fullText, "sita") -> "With sita"
+                containsWord(filteredFullText, "ssp") -> "SSP Burrs"
+                containsWord(filteredFullText, "sita") -> "With sita"
                 else -> "Upgraded"
             }
         }
 
-        val detectedRoast = detectRoastProfile(lines, fullText, spatialFields)
-        val detectedRoastLevel = detectRoastLevel(lines, spatialFields)
-        val detectedRoastDate = detectRoastDate(lines, fullText, spatialFields)
+        val detectedRoast = detectRoastProfile(effectiveLines, filteredFullText, spatialFields)
+        val detectedRoastLevel = detectRoastLevel(effectiveLines, spatialFields)
 
-        val recipe = extractStrictRecipeNumbers(fullText, spatialFields, preferredRecipeOrder)
-        val detectedWaterTemp = detectWaterTemp(fullText, spatialFields)
+        val recipe = extractStrictRecipeNumbers(filteredFullText, spatialFields, preferredRecipeOrder)
+        val detectedWaterTemp = detectWaterTemp(filteredFullText, spatialFields)
 
         // Strict QR passport URL or explicit http/www url
         val detectedPassportUrl = normalizeValidHttpUrl(page.barcodeUrl)
-            .ifBlank { detectPassportUrl(fullText) }
+            .ifBlank { detectPassportUrl(filteredFullText) }
 
-        val detectedNotes = detectAndTranslateNotes(lines, spatialFields)
+        val detectedNotes = detectAndTranslateNotes(effectiveLines, spatialFields)
 
         val rawDetectedName = detectCoffeeName(
-            lines = lines,
+            lines = effectiveLines,
             spatialFields = spatialFields,
             detectedRoaster = detectedRoaster,
             allRoasterCandidates = allRoasterCandidates,
@@ -495,7 +493,7 @@ object CoffeeLensParser {
             printedOriginFallback = originResult.translatedOriginFallback
         )
 
-        val cleanedName = cleanNameAgainstRegion(rawDetectedName, detectedRegion, detectedCountry, fullText)
+        val cleanedName = cleanNameAgainstRegion(rawDetectedName, detectedRegion, detectedCountry, filteredFullText)
         val detectedOrigin = buildOriginString(detectedCountry, detectedRegion, detectedFarm, "")
 
         val baseResult = ParsedLensResult(
@@ -522,7 +520,6 @@ object CoffeeLensParser {
             machine = "",
             roast = detectedRoast,
             roastLevel = detectedRoastLevel,
-            roastDate = detectedRoastDate,
             recipeNeedsCheck = recipe.needsCheck,
             recipeAppliedOrder = recipe.appliedOrder,
             recipeAlternatives = recipe.alternatives
@@ -1254,38 +1251,6 @@ object CoffeeLensParser {
         return ""
     }
 
-    private fun detectRoastDate(
-        lines: List<String>,
-        fullText: String,
-        spatialFields: Map<CanonicalField, String>
-    ): String {
-        spatialFields[CanonicalField.ROAST_DATE]?.trim()?.let { raw ->
-            val cleaned = cleanRoastDateValue(raw)
-            if (cleaned.isNotBlank()) return cleaned
-        }
-        for (i in lines.indices) {
-            val header = LabelLanguageDictionary.matchLineAsHeader(lines[i])
-            if (header?.field == CanonicalField.ROAST_DATE) {
-                val valStr = header.inlineValue.ifBlank { lines.getOrNull(i + 1).orEmpty() }
-                val cleaned = cleanRoastDateValue(valStr)
-                if (cleaned.isNotBlank()) return cleaned
-            }
-        }
-        val inlineDateRegex = Regex(
-            """(?i)(?:roast(?:ed)?\s*(?:date|on)|data\s*(?:de\s*)?pr[ăa]jirii|pr[ăa]jit[ăa]?\s*la|data\s*di\s*tostatura|fecha\s*de\s*tueste|torrefie\s*le)\s*[:=-]?\s*(\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4})"""
-        )
-        inlineDateRegex.find(fullText)?.let { m ->
-            val cleaned = cleanRoastDateValue(m.groupValues[1])
-            if (cleaned.isNotBlank()) return cleaned
-        }
-        return ""
-    }
-
-    private fun cleanRoastDateValue(raw: String): String {
-        val dateRegex = Regex("""(\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4}|\d{4}-\d{2}-\d{2})""")
-        return dateRegex.find(raw.trim())?.groupValues?.get(1)?.trim().orEmpty()
-    }
-
     private fun extractStrictRecipeNumbers(
         fullText: String,
         spatialFields: Map<CanonicalField, String>,
@@ -1392,12 +1357,46 @@ object CoffeeLensParser {
         )
     }
 
+    private fun isRoastDateLine(line: String): Boolean {
+        val trimmed = line.trim()
+        if (trimmed.isBlank()) return false
+        val header = LabelLanguageDictionary.matchLineAsHeader(trimmed)
+        if (header?.field == CanonicalField.ROAST_DATE) return true
+
+        val dateOnlyPattern1 = Regex("""(?<![\d./-])(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:(?:19|20)?\d{2})(?![\d./-])""")
+        val dateOnlyPattern2 = Regex("""(?<![\d./-])(?:19|20)\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\d|3[01])(?![\d./-])""")
+        val dateMonthPattern1 = Regex("""(?i)\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ian|mai|iun|iul|noi|ene|abr|ago|dic|fev|avr|juin|juil|aout|dez|okt|marz|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)[a-z]*\.?\s*\d{2,4}\b""")
+        val dateMonthPattern2 = Regex("""(?i)\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{2,4}\b""")
+
+        val hasDate = dateOnlyPattern1.containsMatchIn(trimmed) ||
+            dateOnlyPattern2.containsMatchIn(trimmed) ||
+            dateMonthPattern1.containsMatchIn(trimmed) ||
+            dateMonthPattern2.containsMatchIn(trimmed)
+
+        val norm = SearchUtils.normalize(trimmed)
+        val hasRoastDateKeyword = Regex("""\b(?:roast(?:ed|ing)?\s*(?:date|on)|data\s*(?:de\s*)?prajiri[i]?|prajit[ae]?\s*la|data\s*di\s*tostatura|tostato\s*il|fecha\s*de\s*tueste|tostado\s*el|date\s*de\s*torrefaction|torrefie\s*le|rostdatum|roestdatum|gerostet\s*am|data\s*da\s*torra|torrado\s*em|best\s*before|lot\s*date)\b""").containsMatchIn(norm)
+
+        if (hasRoastDateKeyword && (hasDate || trimmed.length <= 45)) {
+            return true
+        }
+
+        val strippedDateOnly = trimmed
+            .replace(dateOnlyPattern1, "")
+            .replace(dateOnlyPattern2, "")
+            .replace(dateMonthPattern1, "")
+            .replace(dateMonthPattern2, "")
+            .replace(Regex("""[\s:=-]+"""), "")
+        return strippedDateOnly.isEmpty()
+    }
+
     private fun stripNonRecipeNumericNoise(text: String): String {
         return text
-            // Calendar dates (numeric and month-name like "19 Oct 2026")
-            .replace(Regex("""\b(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}\b"""), " ")
-            .replace(Regex("""\b(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.\d{2}\b"""), " ")
-            .replace(Regex("""(?i)\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{2,4}\b"""), " ")
+            // Calendar dates (4-digit & 2-digit year with ., /, or -, plus ISO yyyy-mm-dd and localized month names)
+            .replace(Regex("""(?<![\d./-])(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}(?![\d./-])"""), " ")
+            .replace(Regex("""(?<![\d./-])(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-]\d{2}(?![\d./-])"""), " ")
+            .replace(Regex("""(?<![\d./-])(?:19|20)\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\d|3[01])(?![\d./-])"""), " ")
+            .replace(Regex("""(?i)\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ian|mai|iun|iul|noi|ene|abr|ago|dic|fev|avr|juin|juil|aout|dez|okt|marz|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)[a-z]*\.?\s*\d{2,4}\b"""), " ")
+            .replace(Regex("""(?i)\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{2,4}\b"""), " ")
             // SCA / cupping score (e.g. "Scor SCA 86")
             .replace(Regex("""(?i)\b(?:scor(?:e)?\s*sca|sca(?:\s*scor(?:e)?)?|cupping\s*scor(?:e)?|punctaj)\s*[:=]?\s*\d{2,3}(?:\.\d+)?\b"""), " ")
             // 100% Arabica
@@ -1773,14 +1772,17 @@ object CoffeeLensParser {
                 norm.contains("1000 g") || norm.contains("250 g") || norm.contains("500 g") ||
                 norm.contains("1000ge") || norm.contains("1 kg") || norm.contains("cantitate") ||
                 norm.contains("cafeo") || norm.contains("dorobantilor") || norm.contains("timisoara") ||
-                norm.contains("telefon") || norm.contains("prajita") || norm.contains("ambalat") ||
+                norm.contains("telefon") || norm.contains("prajita") || norm.contains("prajirii") ||
+                norm.contains("roast date") || norm.contains("roasted") ||
+                norm.contains("ambalat") ||
                 norm.contains("distribuita") || norm.contains("termen") || norm.contains("valabilitate") ||
                 norm.contains("recomandam") || norm.contains("roasted by") ||
                 norm.contains("www.") || norm.contains("http") ||
                 norm.contains("scor sca") || norm.startsWith("sca ") ||
                 norm.contains("arabica") ||
-                cleaned.matches(Regex(""".*\d{2}\.\d{2}\.\d{4}.*""")) ||
-                cleaned.matches(Regex(""".*\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{2,4}.*""", RegexOption.IGNORE_CASE)) ||
+                cleaned.matches(Regex(""".*\d{1,2}[./-]\d{1,2}[./-]\d{2,4}.*""")) ||
+                cleaned.matches(Regex(""".*\d{4}[./-]\d{1,2}[./-]\d{1,2}.*""")) ||
+                cleaned.matches(Regex(""".*\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ian|mai|iun|iul|noi|ene|abr|ago|dic|fev|avr|juin|juil|aout|dez|okt|marz|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)[a-z]*\.?\s+\d{2,4}.*""", RegexOption.IGNORE_CASE)) ||
                 cleaned.matches(Regex(""".*\d{3,}\s*m\b.*""")) ||
                 cleaned.matches(Regex(""".*\d{6,}.*"""))
 
@@ -2085,7 +2087,6 @@ object CoffeeLensParser {
         val finalVariety = result.variety.ifBlank { c.variety }
         val finalNotes = result.notes.ifBlank { c.notes }
         val finalRoastLevel = result.roastLevel.ifBlank { c.roastLevel }
-        val finalRoastDate = result.roastDate.ifBlank { c.roastDate }
 
         return result.copy(
             roaster = finalRoaster,
@@ -2098,8 +2099,7 @@ object CoffeeLensParser {
             process = finalProcess,
             variety = finalVariety,
             notes = finalNotes,
-            roastLevel = finalRoastLevel,
-            roastDate = finalRoastDate
+            roastLevel = finalRoastLevel
         )
     }
 }

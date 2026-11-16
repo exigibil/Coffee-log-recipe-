@@ -134,7 +134,6 @@ fun CoffeeTableView(
                     TableHeaderCell("PROCESS", 110.dp)
                     TableHeaderCell("VARIETY", 120.dp)
                     TableHeaderCell("ROAST LEVEL", 100.dp)
-                    TableHeaderCell("ROAST DATE", 105.dp)
                     TableHeaderCell("GRINDER", 140.dp)
                     TableHeaderCell("TYPE", 90.dp)
                     TableHeaderCell("UPGRADE", 120.dp)
@@ -294,14 +293,6 @@ fun CoffeeTableView(
                                 value = c.roastLevel,
                                 label = "Roast Level",
                                 onValueChange = { onUpdateCoffeeField(c.id, "roastLevel", it) }
-                            )
-                        }
-                        // Roast Date
-                        Box(modifier = Modifier.width(105.dp).padding(horizontal = 4.dp)) {
-                            EditableTextCell(
-                                value = c.roastDate,
-                                label = "Roast Date",
-                                onValueChange = { onUpdateCoffeeField(c.id, "roastDate", it) }
                             )
                         }
                         // Grinder

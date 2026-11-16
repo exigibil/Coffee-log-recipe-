@@ -38,19 +38,35 @@ sealed interface AuthUiState {
 }
 
 class AuthViewModel : ViewModel() {
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth? = try {
+        Firebase.auth
+    } catch (t: Throwable) {
+        Log.e(TAG, "Failed to initialize FirebaseAuth", t)
+        null
+    }
 
     private val _uiState = MutableStateFlow<AuthUiState>(AuthUiState.Idle)
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
-    private val _currentUser = MutableStateFlow<FirebaseUser?>(auth.currentUser)
+    private val _currentUser = MutableStateFlow<FirebaseUser?>(
+        try {
+            auth?.currentUser
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to read currentUser", t)
+            null
+        }
+    )
     val currentUser: StateFlow<FirebaseUser?> = _currentUser.asStateFlow()
 
     private val _storageLocation = MutableStateFlow<StorageLocation?>(null)
     val storageLocation: StateFlow<StorageLocation?> = _storageLocation.asStateFlow()
 
     private val authStateListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-        val user = firebaseAuth.currentUser
+        val user = try {
+            firebaseAuth.currentUser
+        } catch (_: Throwable) {
+            null
+        }
         _currentUser.value = user
         if (user != null) {
             _uiState.value = AuthUiState.Success(user)
@@ -60,9 +76,13 @@ class AuthViewModel : ViewModel() {
     }
 
     init {
-        auth.addAuthStateListener(authStateListener)
-        if (auth.currentUser != null) {
-            _storageLocation.value = StorageLocation.FIREBASE
+        try {
+            auth?.addAuthStateListener(authStateListener)
+            if (_currentUser.value != null) {
+                _storageLocation.value = StorageLocation.FIREBASE
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to attach AuthStateListener", t)
         }
     }
 
@@ -98,10 +118,15 @@ class AuthViewModel : ViewModel() {
 
                 val credential = result.credential
                 if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    val firebaseAuth = auth
+                    if (firebaseAuth == null) {
+                        _uiState.value = AuthUiState.Error("Firebase Authentication is unavailable on this device.")
+                        return@launch
+                    }
                     val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
                     val idToken = googleIdTokenCredential.idToken
                     val firebaseCredential = GoogleAuthProvider.getCredential(idToken, null)
-                    val authResult = auth.signInWithCredential(firebaseCredential).await()
+                    val authResult = firebaseAuth.signInWithCredential(firebaseCredential).await()
                     val user = authResult.user
                     if (user != null) {
                         _storageLocation.value = StorageLocation.FIREBASE
@@ -126,13 +151,20 @@ class AuthViewModel : ViewModel() {
     }
 
     fun signOut() {
-        auth.signOut()
+        try {
+            auth?.signOut()
+        } catch (t: Throwable) {
+            Log.w(TAG, "Sign-out error", t)
+        }
         _storageLocation.value = null
         _uiState.value = AuthUiState.Idle
     }
 
     override fun onCleared() {
         super.onCleared()
-        auth.removeAuthStateListener(authStateListener)
+        try {
+            auth?.removeAuthStateListener(authStateListener)
+        } catch (_: Throwable) {
+        }
     }
 }

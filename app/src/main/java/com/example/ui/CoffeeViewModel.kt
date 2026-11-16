@@ -155,12 +155,34 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     val allCustomRegions: StateFlow<List<CustomRegionEntity>> = repository.allCustomRegions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val _startupWarning = MutableStateFlow<String?>(null)
+    val startupWarning: StateFlow<String?> = _startupWarning.asStateFlow()
+
+    fun dismissStartupWarning() {
+        _startupWarning.value = null
+    }
+
     init {
-        CoffeeVarietyManager.init(application)
-        startLensScanWorker()
-        viewModelScope.launch {
-            repository.scanAndNormalizeExistingDatabaseCoffees()
-            checkForDuplicateRecipesOnce()
+        val startupExceptionHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
+            android.util.Log.e("CoffeeViewModel", "Startup initialization failed", throwable)
+            _startupWarning.value = "Local storage warning: ${throwable.localizedMessage ?: "Startup error"}"
+        }
+        viewModelScope.launch(Dispatchers.IO + startupExceptionHandler) {
+            try {
+                CoffeeVarietyManager.init(application)
+                startLensScanWorker()
+                repository.awaitInitialSeed()
+                repository.lastInitError?.let { err ->
+                    _startupWarning.value = "Database startup warning: ${err.localizedMessage ?: "Could not load local data"}"
+                }
+                repository.scanAndNormalizeExistingDatabaseCoffees()
+                checkForDuplicateRecipesOnce()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                android.util.Log.e("CoffeeViewModel", "Startup coroutine error", t)
+                _startupWarning.value = "Startup warning: ${t.localizedMessage ?: "Please check storage settings"}"
+            }
         }
     }
 
@@ -382,7 +404,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         val c = cwr.coffee
         if (SearchUtils.matchesAny(
                 q, c.name, c.roaster, c.origin, c.process, c.variety, c.notes,
-                c.farm, c.altitude, c.displayCountry, c.displayZone, c.roastLevel, c.roastDate
+                c.farm, c.altitude, c.displayCountry, c.displayZone, c.roastLevel
             )
         ) {
             return true
@@ -408,23 +430,36 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         publicRecipesJob = null
 
         if (location == StorageLocation.FIREBASE && userId != null && !databaseId.isNullOrBlank()) {
-            val db = FirebaseFirestore.getInstance(databaseId)
-            val repo = FirestoreCoffeeRepository(db)
-            firestoreRepo = repo
+            try {
+                val db = FirebaseFirestore.getInstance(databaseId)
+                val repo = FirestoreCoffeeRepository(db)
+                firestoreRepo = repo
 
-            if (_isAutoSyncEnabled.value) {
-                startFirestoreSync(userId, repo)
-            } else {
-                _syncStatus.value = if (_pendingChangesCount.value > 0) SyncStatus.PENDING_CHANGES else SyncStatus.SYNCED
-            }
-
-            // Observe Public Community Recipes & per-user starred IDs
-            publicRecipesJob = viewModelScope.launch {
-                repo.observePublicRecipes().collect { list ->
-                    _publicRecipes.value = list
-                    val ids = list.map { it.id }
-                    _starredPublicRecipeIds.value = repo.fetchUserStarredRecipeIds(userId, ids)
+                if (_isAutoSyncEnabled.value) {
+                    startFirestoreSync(userId, repo)
+                } else {
+                    _syncStatus.value = if (_pendingChangesCount.value > 0) SyncStatus.PENDING_CHANGES else SyncStatus.SYNCED
                 }
+
+                // Observe Public Community Recipes & per-user starred IDs
+                publicRecipesJob = viewModelScope.launch {
+                    try {
+                        repo.observePublicRecipes().collect { list ->
+                            _publicRecipes.value = list
+                            val ids = list.map { it.id }
+                            _starredPublicRecipeIds.value = repo.fetchUserStarredRecipeIds(userId, ids)
+                        }
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (t: Throwable) {
+                        android.util.Log.w("CoffeeViewModel", "Public recipes observer error", t)
+                    }
+                }
+            } catch (t: Throwable) {
+                android.util.Log.e("CoffeeViewModel", "Failed to initialize Firestore sync", t)
+                firestoreRepo = null
+                _syncStatus.value = SyncStatus.OFFLINE
+                _startupWarning.value = "Cloud sync paused: ${t.localizedMessage ?: "Connection unavailable"}"
             }
         } else {
             firestoreRepo = null
@@ -733,8 +768,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         process: String,
         variety: String,
         notes: String,
-        roastLevel: String = "",
-        roastDate: String = ""
+        roastLevel: String = ""
     ) {
         viewModelScope.launch {
             _saveState.value = "saving…"
@@ -748,8 +782,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 process = process,
                 variety = variety,
                 notes = notes,
-                roastLevel = roastLevel,
-                roastDate = roastDate
+                roastLevel = roastLevel
             )
             executeFirebaseSyncIfEnabled {
                 database.coffeeDao().getCoffeeById(newCoffeeId)?.let { cwr ->
@@ -775,7 +808,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         process: String,
         variety: String,
         notes: String
-    ) = addCoffee(roaster, name, originCountry, originZone, "", "", process, variety, notes, "", "")
+    ) = addCoffee(roaster, name, originCountry, originZone, "", "", process, variety, notes, "")
 
     fun addCoffee(roaster: String, name: String, origin: String, process: String, variety: String, notes: String) {
         viewModelScope.launch {
@@ -1444,7 +1477,6 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             variety = if (overwriteIdentity) c.variety.ifBlank { current.variety } else current.variety.ifBlank { c.variety },
             notes = if (overwriteIdentity) c.notes.ifBlank { current.notes } else current.notes.ifBlank { c.notes },
             roastLevel = if (overwriteIdentity) c.roastLevel.ifBlank { current.roastLevel } else current.roastLevel.ifBlank { c.roastLevel },
-            roastDate = if (overwriteIdentity) c.roastDate.ifBlank { current.roastDate } else current.roastDate.ifBlank { c.roastDate },
             dose = current.dose.ifBlank { r?.dose.orEmpty() },
             yieldMl = current.yieldMl.ifBlank { r?.yieldMl.orEmpty() },
             time = current.time.ifBlank { r?.time.orEmpty() },

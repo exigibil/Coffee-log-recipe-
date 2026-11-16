@@ -240,7 +240,6 @@ fun CoffeeLensDialog(
                 variety = if (overwriteIdentity) c.variety.ifBlank { current.variety } else current.variety.ifBlank { c.variety },
                 notes = if (overwriteIdentity) c.notes.ifBlank { current.notes } else current.notes.ifBlank { c.notes },
                 roastLevel = if (overwriteIdentity) c.roastLevel.ifBlank { current.roastLevel } else current.roastLevel.ifBlank { c.roastLevel },
-                roastDate = if (overwriteIdentity) c.roastDate.ifBlank { current.roastDate } else current.roastDate.ifBlank { c.roastDate },
                 dose = current.dose.ifBlank { r?.dose.orEmpty() },
                 yieldMl = current.yieldMl.ifBlank { r?.yieldMl.orEmpty() },
                 time = current.time.ifBlank { r?.time.orEmpty() },
@@ -1358,33 +1357,17 @@ fun CoffeeLensDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Roast Level & Roast Date
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("ROAST LEVEL", fontSize = 9.sp, color = CoffeeTextMuted)
-                        OutlinedTextField(
-                            value = parsedResult.roastLevel,
-                            onValueChange = { v -> updateParsed { it.copy(roastLevel = v) } },
-                            placeholder = { Text("Light / Medium / Dark", color = CoffeeTextMuted, fontSize = 11.sp) },
-                            singleLine = true,
-                            colors = coffeeTextFieldColors(),
-                            modifier = Modifier.testTag("input_lens_roast_level")
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("ROAST DATE", fontSize = 9.sp, color = CoffeeTextMuted)
-                        OutlinedTextField(
-                            value = parsedResult.roastDate,
-                            onValueChange = { v -> updateParsed { it.copy(roastDate = v) } },
-                            placeholder = { Text("e.g. 22.09.2026", color = CoffeeTextMuted, fontSize = 11.sp) },
-                            singleLine = true,
-                            colors = coffeeTextFieldColors(),
-                            modifier = Modifier.testTag("input_lens_roast_date")
-                        )
-                    }
+                // Roast Level
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text("ROAST LEVEL", fontSize = 9.sp, color = CoffeeTextMuted)
+                    OutlinedTextField(
+                        value = parsedResult.roastLevel,
+                        onValueChange = { v -> updateParsed { it.copy(roastLevel = v) } },
+                        placeholder = { Text("Light / Medium / Dark", color = CoffeeTextMuted, fontSize = 11.sp) },
+                        singleLine = true,
+                        colors = coffeeTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth().testTag("input_lens_roast_level")
+                    )
                 }
 
                 // Autocomplete Suggestion Chips for Process & Variety
@@ -1655,7 +1638,7 @@ fun CoffeeLensDialog(
                     Column(modifier = Modifier.weight(1.1f)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("WATER TEMP", fontSize = 9.sp, color = CoffeeTextMuted)

@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [CoffeeEntity::class, RecipeEntity::class, RoasterEntity::class, CustomRegionEntity::class],
-    version = 9,
+    version = 11,
     exportSchema = false
 )
 abstract class CoffeeDatabase : RoomDatabase() {
@@ -29,41 +29,295 @@ abstract class CoffeeDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: CoffeeDatabase? = null
 
+        private fun tableExists(db: SupportSQLiteDatabase, tableName: String): Boolean {
+            db.query(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1",
+                arrayOf(tableName)
+            ).use { cursor ->
+                return cursor.moveToFirst()
+            }
+        }
+
+        private fun getTableColumns(db: SupportSQLiteDatabase, tableName: String): Set<String> {
+            if (!tableExists(db, tableName)) return emptySet()
+            val columns = mutableSetOf<String>()
+            db.query("PRAGMA table_info(`$tableName`)").use { cursor ->
+                val nameIdx = cursor.getColumnIndex("name")
+                while (cursor.moveToNext()) {
+                    if (nameIdx >= 0) {
+                        columns.add(cursor.getString(nameIdx))
+                    }
+                }
+            }
+            return columns
+        }
+
+        private fun ensureColumn(
+            db: SupportSQLiteDatabase,
+            tableName: String,
+            columnName: String,
+            columnDef: String
+        ) {
+            val cols = getTableColumns(db, tableName)
+            if (cols.isNotEmpty() && columnName !in cols) {
+                db.execSQL("ALTER TABLE `$tableName` ADD COLUMN `$columnName` $columnDef")
+            }
+        }
+
+        private fun ensureCustomRegionsTable(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `custom_regions` (
+                    `id` TEXT NOT NULL,
+                    `countryCanonical` TEXT NOT NULL,
+                    `regionCanonical` TEXT NOT NULL,
+                    `isCustom` INTEGER NOT NULL DEFAULT 1,
+                    `createdAt` INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_custom_regions_countryCanonical_regionCanonical` ON `custom_regions` (`countryCanonical`, `regionCanonical`)")
+        }
+
+        private fun ensureRoastersTable(db: SupportSQLiteDatabase) {
+            if (!tableExists(db, "roasters")) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `roasters` (
+                        `name` TEXT NOT NULL,
+                        `bgHex` TEXT NOT NULL,
+                        `textHex` TEXT NOT NULL,
+                        `chipHex` TEXT NOT NULL,
+                        `orderIndex` INTEGER NOT NULL,
+                        PRIMARY KEY(`name`)
+                    )
+                    """.trimIndent()
+                )
+            } else {
+                ensureColumn(db, "roasters", "bgHex", "TEXT NOT NULL DEFAULT '#261E1A'")
+                ensureColumn(db, "roasters", "textHex", "TEXT NOT NULL DEFAULT '#F7F2EE'")
+                ensureColumn(db, "roasters", "chipHex", "TEXT NOT NULL DEFAULT '#362E28'")
+                ensureColumn(db, "roasters", "orderIndex", "INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        private fun rebuildCoffeesAndRecipesToCurrentSchema(db: SupportSQLiteDatabase) {
+            ensureRoastersTable(db)
+            ensureCustomRegionsTable(db)
+
+            val coffeeCols = getTableColumns(db, "coffees")
+            val recipeCols = getTableColumns(db, "recipes")
+
+            fun coffeeSelectExpr(col: String, fallbackSql: String): String =
+                if (col in coffeeCols) "COALESCE(`$col`, $fallbackSql)" else fallbackSql
+
+            fun recipeSelectExpr(col: String, fallbackSql: String): String =
+                if (col in recipeCols) "COALESCE(`$col`, $fallbackSql)" else fallbackSql
+
+            db.execSQL("DROP TABLE IF EXISTS `coffees_new`")
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `coffees_new` (
+                    `id` TEXT NOT NULL,
+                    `roaster` TEXT NOT NULL,
+                    `name` TEXT NOT NULL,
+                    `originCountry` TEXT NOT NULL,
+                    `originZone` TEXT NOT NULL,
+                    `farm` TEXT NOT NULL,
+                    `altitude` TEXT NOT NULL,
+                    `origin` TEXT NOT NULL,
+                    `process` TEXT NOT NULL,
+                    `variety` TEXT NOT NULL,
+                    `notes` TEXT NOT NULL,
+                    `digitalPassportUrl` TEXT NOT NULL,
+                    `roastLevel` TEXT NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    `updatedAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent()
+            )
+
+            if (coffeeCols.isNotEmpty() && "id" in coffeeCols) {
+                db.execSQL(
+                    """
+                    INSERT OR REPLACE INTO `coffees_new` (
+                        `id`, `roaster`, `name`, `originCountry`, `originZone`, `farm`, `altitude`,
+                        `origin`, `process`, `variety`, `notes`, `digitalPassportUrl`, `roastLevel`,
+                        `createdAt`, `updatedAt`
+                    )
+                    SELECT
+                        `id`,
+                        ${coffeeSelectExpr("roaster", "''")},
+                        ${coffeeSelectExpr("name", "''")},
+                        ${coffeeSelectExpr("originCountry", "''")},
+                        ${coffeeSelectExpr("originZone", "''")},
+                        ${coffeeSelectExpr("farm", "''")},
+                        ${coffeeSelectExpr("altitude", "''")},
+                        ${coffeeSelectExpr("origin", "''")},
+                        ${coffeeSelectExpr("process", "''")},
+                        ${coffeeSelectExpr("variety", "''")},
+                        ${coffeeSelectExpr("notes", "''")},
+                        ${coffeeSelectExpr("digitalPassportUrl", "''")},
+                        ${coffeeSelectExpr("roastLevel", "''")},
+                        ${coffeeSelectExpr("createdAt", "0")},
+                        ${coffeeSelectExpr("updatedAt", "0")}
+                    FROM `coffees`
+                    WHERE `id` IS NOT NULL
+                    """.trimIndent()
+                )
+            }
+
+            db.execSQL("DROP TABLE IF EXISTS `recipes_backup`")
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `recipes_backup` (
+                    `id` TEXT NOT NULL,
+                    `coffeeId` TEXT NOT NULL,
+                    `grinder` TEXT NOT NULL,
+                    `grinderType` TEXT NOT NULL,
+                    `grinderUpgrade` TEXT NOT NULL,
+                    `machine` TEXT NOT NULL,
+                    `dose` TEXT NOT NULL,
+                    `yieldMl` TEXT NOT NULL,
+                    `time` TEXT NOT NULL,
+                    `grindSetting` TEXT NOT NULL,
+                    `waterTemp` TEXT NOT NULL,
+                    `roast` TEXT NOT NULL,
+                    `notes` TEXT NOT NULL,
+                    `isPublic` INTEGER NOT NULL,
+                    `orderIndex` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent()
+            )
+
+            if (recipeCols.isNotEmpty() && "id" in recipeCols && "coffeeId" in recipeCols) {
+                db.execSQL(
+                    """
+                    INSERT OR REPLACE INTO `recipes_backup` (
+                        `id`, `coffeeId`, `grinder`, `grinderType`, `grinderUpgrade`, `machine`,
+                        `dose`, `yieldMl`, `time`, `grindSetting`, `waterTemp`, `roast`, `notes`,
+                        `isPublic`, `orderIndex`
+                    )
+                    SELECT
+                        `id`,
+                        `coffeeId`,
+                        ${recipeSelectExpr("grinder", "''")},
+                        ${recipeSelectExpr("grinderType", "'Original'")},
+                        ${recipeSelectExpr("grinderUpgrade", "''")},
+                        ${recipeSelectExpr("machine", "''")},
+                        ${recipeSelectExpr("dose", "''")},
+                        ${recipeSelectExpr("yieldMl", "''")},
+                        ${recipeSelectExpr("time", "''")},
+                        ${recipeSelectExpr("grindSetting", "''")},
+                        ${recipeSelectExpr("waterTemp", "''")},
+                        ${recipeSelectExpr("roast", "''")},
+                        ${recipeSelectExpr("notes", "''")},
+                        ${recipeSelectExpr("isPublic", "0")},
+                        ${recipeSelectExpr("orderIndex", "0")}
+                    FROM `recipes`
+                    WHERE `id` IS NOT NULL AND `coffeeId` IN (SELECT `id` FROM `coffees_new`)
+                    """.trimIndent()
+                )
+            }
+
+            db.execSQL("DROP TABLE IF EXISTS `recipes`")
+            db.execSQL("DROP TABLE IF EXISTS `coffees`")
+            db.execSQL("ALTER TABLE `coffees_new` RENAME TO `coffees`")
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `recipes` (
+                    `id` TEXT NOT NULL,
+                    `coffeeId` TEXT NOT NULL,
+                    `grinder` TEXT NOT NULL,
+                    `grinderType` TEXT NOT NULL,
+                    `grinderUpgrade` TEXT NOT NULL,
+                    `machine` TEXT NOT NULL,
+                    `dose` TEXT NOT NULL,
+                    `yieldMl` TEXT NOT NULL,
+                    `time` TEXT NOT NULL,
+                    `grindSetting` TEXT NOT NULL,
+                    `waterTemp` TEXT NOT NULL,
+                    `roast` TEXT NOT NULL,
+                    `notes` TEXT NOT NULL,
+                    `isPublic` INTEGER NOT NULL,
+                    `orderIndex` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`),
+                    FOREIGN KEY(`coffeeId`) REFERENCES `coffees`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_recipes_coffeeId` ON `recipes` (`coffeeId`)")
+            db.execSQL("INSERT INTO `recipes` SELECT `id`, `coffeeId`, `grinder`, `grinderType`, `grinderUpgrade`, `machine`, `dose`, `yieldMl`, `time`, `grindSetting`, `waterTemp`, `roast`, `notes`, `isPublic`, `orderIndex` FROM `recipes_backup`")
+            db.execSQL("DROP TABLE IF EXISTS `recipes_backup`")
+        }
+
+        private fun ensureCoffeeColumnDefaultsForLegacy(db: SupportSQLiteDatabase) {
+            ensureColumn(db, "coffees", "originCountry", "TEXT NOT NULL DEFAULT ''")
+            ensureColumn(db, "coffees", "originZone", "TEXT NOT NULL DEFAULT ''")
+            ensureColumn(db, "coffees", "farm", "TEXT NOT NULL DEFAULT ''")
+            ensureColumn(db, "coffees", "altitude", "TEXT NOT NULL DEFAULT ''")
+            ensureColumn(db, "coffees", "origin", "TEXT NOT NULL DEFAULT ''")
+            ensureColumn(db, "coffees", "process", "TEXT NOT NULL DEFAULT ''")
+            ensureColumn(db, "coffees", "variety", "TEXT NOT NULL DEFAULT ''")
+            ensureColumn(db, "coffees", "notes", "TEXT NOT NULL DEFAULT ''")
+            ensureColumn(db, "coffees", "digitalPassportUrl", "TEXT NOT NULL DEFAULT ''")
+            ensureColumn(db, "coffees", "roastLevel", "TEXT NOT NULL DEFAULT ''")
+            ensureColumn(db, "coffees", "createdAt", "INTEGER NOT NULL DEFAULT 0")
+            ensureColumn(db, "coffees", "updatedAt", "INTEGER NOT NULL DEFAULT 0")
+            ensureRoastersTable(db)
+        }
+
+        val MIGRATION_1_5 = object : Migration(1, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) = ensureCoffeeColumnDefaultsForLegacy(db)
+        }
+        val MIGRATION_2_5 = object : Migration(2, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) = ensureCoffeeColumnDefaultsForLegacy(db)
+        }
+        val MIGRATION_3_5 = object : Migration(3, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) = ensureCoffeeColumnDefaultsForLegacy(db)
+        }
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) = ensureCoffeeColumnDefaultsForLegacy(db)
+        }
+
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE coffees ADD COLUMN altitude TEXT NOT NULL DEFAULT ''")
+                ensureColumn(db, "coffees", "altitude", "TEXT NOT NULL DEFAULT ''")
             }
         }
 
         val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE recipes ADD COLUMN waterTemp TEXT NOT NULL DEFAULT ''")
+                ensureColumn(db, "recipes", "waterTemp", "TEXT NOT NULL DEFAULT ''")
             }
         }
 
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE coffees ADD COLUMN digitalPassportUrl TEXT NOT NULL DEFAULT ''")
+                ensureColumn(db, "coffees", "digitalPassportUrl", "TEXT NOT NULL DEFAULT ''")
             }
         }
 
         val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE coffees ADD COLUMN roastLevel TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE coffees ADD COLUMN roastDate TEXT NOT NULL DEFAULT ''")
-                db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS `custom_regions` (
-                        `id` TEXT NOT NULL,
-                        `countryCanonical` TEXT NOT NULL,
-                        `regionCanonical` TEXT NOT NULL,
-                        `isCustom` INTEGER NOT NULL DEFAULT 1,
-                        `createdAt` INTEGER NOT NULL DEFAULT 0,
-                        PRIMARY KEY(`id`)
-                    )
-                    """.trimIndent()
-                )
-                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_custom_regions_countryCanonical_regionCanonical` ON `custom_regions` (`countryCanonical`, `regionCanonical`)")
+                ensureColumn(db, "coffees", "roastLevel", "TEXT NOT NULL DEFAULT ''")
+                ensureColumn(db, "coffees", "roastDate", "TEXT NOT NULL DEFAULT ''")
+                ensureCustomRegionsTable(db)
+            }
+        }
+
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                rebuildCoffeesAndRecipesToCurrentSchema(db)
+            }
+        }
+
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                rebuildCoffeesAndRecipesToCurrentSchema(db)
             }
         }
 
@@ -73,8 +327,11 @@ abstract class CoffeeDatabase : RoomDatabase() {
                     context.applicationContext,
                     CoffeeDatabase::class.java,
                     "coffee_log.db"
-                ).addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
-                    .build()
+                ).addMigrations(
+                    MIGRATION_1_5, MIGRATION_2_5, MIGRATION_3_5, MIGRATION_4_5,
+                    MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
+                    MIGRATION_9_10, MIGRATION_10_11
+                ).build()
                 INSTANCE = instance
                 instance
             }
