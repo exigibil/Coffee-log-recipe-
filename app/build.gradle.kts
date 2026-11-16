@@ -16,8 +16,8 @@ android {
         applicationId = "com.aistudio.applet.wclhpi"
         minSdk = 24
         targetSdk = 36
-        versionCode = 44
-        versionName = "44.0"
+        versionCode = 45
+        versionName = "45.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -110,8 +110,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.room.runtime)
-    implementation(libs.coil.compose)
-    implementation(libs.converter.moshi)
+    // implementation(libs.coil.compose)
+    // implementation(libs.converter.moshi)
     implementation(libs.firebase.ai)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.auth)
@@ -122,13 +122,13 @@ dependencies {
     implementation(libs.firebase.appcheck.debug)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.logging.interceptor)
-    implementation(libs.moshi.kotlin)
-    implementation(libs.okhttp)
-    implementation(libs.retrofit)
+    // implementation(libs.logging.interceptor)
+    // implementation(libs.moshi.kotlin)
+    // implementation(libs.okhttp)
+    // implementation(libs.retrofit)
 
     ksp(libs.androidx.room.compiler)
-    ksp(libs.moshi.kotlin.codegen)
+    // ksp(libs.moshi.kotlin.codegen)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
