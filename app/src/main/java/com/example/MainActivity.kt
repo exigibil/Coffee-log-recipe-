@@ -57,9 +57,13 @@ import com.example.util.configureAppCheck
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Configure App Check before rendering Compose UI or executing Firebase operations
-        configureAppCheck(this, intent)
         CrashReporter.install(this)
+        try {
+            // Configure App Check before rendering Compose UI or executing Firebase operations
+            configureAppCheck(this, intent)
+        } catch (t: Throwable) {
+            android.util.Log.e("MainActivity", "App Check configuration failed during startup", t)
+        }
         enableEdgeToEdge()
         setContent {
             CoffeeLogTheme {

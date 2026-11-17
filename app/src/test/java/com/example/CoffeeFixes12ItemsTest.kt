@@ -1098,6 +1098,38 @@ class CoffeeFixes12ItemsTest {
         )
         assertTrue(modelMsg.contains("gemini-3.8-flash"))
     }
+
+    @Test
+    fun testCameraHelperShutdownAndPostShutdownCallsDoNotThrow() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val helper = CameraHelper(context)
+        assertFalse(helper.isClosed)
+
+        helper.pauseLiveAnalysis()
+        helper.shutdown()
+        assertTrue(helper.isClosed)
+
+        // Calling shutdown twice and invoking scan APIs after shutdown must never throw RejectedExecutionException
+        helper.shutdown()
+        val bmp = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        helper.scanTextFromBitmap(bmp, onSuccess = {}, onError = {})
+        var uriError: Throwable? = null
+        helper.scanTextAndBarcodeFromUri(
+            uri = Uri.parse("content://test/after_shutdown.jpg"),
+            onSuccess = { _, _ -> },
+            onError = { uriError = it }
+        )
+        assertTrue(uriError is IllegalStateException)
+        bmp.recycle()
+    }
+
+    @Test
+    fun testDebugAppCheckHelperProvidedInDebugAndConfigureAppCheckIsSafe() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        assertTrue(com.example.util.getDebugAppCheckProviderFactory() != null)
+        // Must not throw even when FirebaseApp / Play Services is unavailable in headless unit tests
+        com.example.util.configureAppCheck(context, null)
+    }
 }
 
 
