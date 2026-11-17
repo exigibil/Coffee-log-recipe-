@@ -53,11 +53,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -276,6 +279,13 @@ fun CoffeeLensDialog(
         }
     }
 
+    LaunchedEffect(isLiveCameraActive) {
+        if (!isLiveCameraActive) {
+            isTorchEnabled = false
+            cameraHelper.stopCamera()
+        }
+    }
+
     // Permission launcher for CameraX live scanning
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -288,17 +298,25 @@ fun CoffeeLensDialog(
     }
 
     val coroutineScope = rememberCoroutineScope()
+    var localScanJob by remember { mutableStateOf<Job?>(null) }
 
     fun processUploadedPhotosLocal(uris: List<Uri>) {
         if (uris.isEmpty()) return
         val cappedUris = uris.take(2)
+        localScanJob?.cancel()
         localScannedPhotoUris = cappedUris
         localIsProcessingOcr = true
 
         resetScanFields()
         localScanStatusMessage = "Running OCR & rotation detection…"
 
-        coroutineScope.launch {
+        val localHandler = CoroutineExceptionHandler { _, throwable ->
+            localScanStatusMessage = null
+            localScanErrorDetail = throwable.localizedMessage ?: throwable.javaClass.simpleName
+            localIsProcessingOcr = false
+        }
+
+        localScanJob = coroutineScope.launch(localHandler) {
             val pages = mutableListOf<OcrScanPage>()
             val uprightBitmaps = mutableListOf<android.graphics.Bitmap>()
             var foundBarcodeUrl = ""
@@ -391,13 +409,38 @@ fun CoffeeLensDialog(
                 localScanStatusMessage = null
                 localScanErrorDetail = t.localizedMessage ?: t.javaClass.simpleName
             } finally {
-                for (bmp in uprightBitmaps) {
-                    try {
-                        if (!bmp.isRecycled) bmp.recycle()
-                    } catch (_: Throwable) {
-                    }
-                }
+                uprightBitmaps.clear()
                 localIsProcessingOcr = false
+            }
+        }
+    }
+
+    fun handlePickedSide1(uri: Uri?) {
+        if (uri != null) {
+            if (viewModel != null) {
+                viewModel.enqueueLensSidePhoto(LensSide.SIDE_1, uri)
+            } else {
+                val next = if (localScannedPhotoUris.size >= 2) {
+                    listOf(uri, localScannedPhotoUris[1])
+                } else {
+                    listOf(uri)
+                }
+                processUploadedPhotosLocal(next)
+            }
+        }
+    }
+
+    fun handlePickedSide2(uri: Uri?) {
+        if (uri != null) {
+            if (viewModel != null) {
+                viewModel.enqueueLensSidePhoto(LensSide.SIDE_2, uri)
+            } else {
+                val next = if (localScannedPhotoUris.isNotEmpty()) {
+                    listOf(localScannedPhotoUris[0], uri)
+                } else {
+                    listOf(uri)
+                }
+                processUploadedPhotosLocal(next)
             }
         }
     }
@@ -415,37 +458,85 @@ fun CoffeeLensDialog(
         }
     }
 
-    // Individual Side 1 (Front) and Side 2 (Back) single-photo pickers (non-blocking)
-    val side1PickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri: Uri? ->
-        if (uri != null) {
+    // Fallback GetMultipleContents / GetContent when Photo Picker isn't available on minimal emulators
+    val fallbackMultiContentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetMultipleContents()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
             if (viewModel != null) {
-                viewModel.enqueueLensSidePhoto(LensSide.SIDE_1, uri)
+                viewModel.enqueueLensPhotos(uris)
             } else {
-                val next = if (localScannedPhotoUris.size >= 2) {
-                    listOf(uri, localScannedPhotoUris[1])
-                } else {
-                    listOf(uri)
-                }
-                processUploadedPhotosLocal(next)
+                processUploadedPhotosLocal(uris)
             }
         }
     }
 
+    val fallbackSide1ContentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? -> handlePickedSide1(uri) }
+
+    val fallbackSide2ContentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? -> handlePickedSide2(uri) }
+
+    // Individual Side 1 (Front) and Side 2 (Back) single-photo pickers (non-blocking)
+    val side1PickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? -> handlePickedSide1(uri) }
+
     val side2PickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            if (viewModel != null) {
-                viewModel.enqueueLensSidePhoto(LensSide.SIDE_2, uri)
-            } else {
-                val next = if (localScannedPhotoUris.isNotEmpty()) {
-                    listOf(localScannedPhotoUris[0], uri)
-                } else {
-                    listOf(uri)
+    ) { uri: Uri? -> handlePickedSide2(uri) }
+
+    fun launchMultiPhotoPickerSafely() {
+        localScanErrorDetail = null
+        try {
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        } catch (t: Throwable) {
+            Log.w("CoffeeLensDialog", "PickMultipleVisualMedia unavailable, trying GetMultipleContents", t)
+            try {
+                fallbackMultiContentLauncher.launch("image/*")
+            } catch (t2: Throwable) {
+                Log.w("CoffeeLensDialog", "GetMultipleContents unavailable, trying single Side 1", t2)
+                try {
+                    fallbackSide1ContentLauncher.launch("image/*")
+                } catch (t3: Throwable) {
+                    Toast.makeText(context, "No photo picker available on this device", Toast.LENGTH_SHORT).show()
                 }
-                processUploadedPhotosLocal(next)
+            }
+        }
+    }
+
+    fun launchSide1PickerSafely() {
+        localScanErrorDetail = null
+        try {
+            side1PickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        } catch (t: Throwable) {
+            Log.w("CoffeeLensDialog", "Side 1 PickVisualMedia unavailable, falling back to GetContent", t)
+            try {
+                fallbackSide1ContentLauncher.launch("image/*")
+            } catch (t2: Throwable) {
+                Toast.makeText(context, "No photo picker available on this device", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun launchSide2PickerSafely() {
+        localScanErrorDetail = null
+        try {
+            side2PickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        } catch (t: Throwable) {
+            Log.w("CoffeeLensDialog", "Side 2 PickVisualMedia unavailable, falling back to GetContent", t)
+            try {
+                fallbackSide2ContentLauncher.launch("image/*")
+            } catch (t2: Throwable) {
+                Toast.makeText(context, "No photo picker available on this device", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -693,41 +784,58 @@ fun CoffeeLensDialog(
                     ) {
                         AndroidView(
                             factory = { ctx ->
-                                val previewView = PreviewView(ctx)
-                                cameraHelper.startCamera(
-                                    lifecycleOwner = lifecycleOwner,
-                                    previewView = previewView,
-                                    onTextRecognized = { text ->
-                                        if (viewModel == null) localRawText = text
-                                    },
-                                    onError = {
-                                        Log.e("CoffeeLens", "Camera error", it)
-                                    },
-                                    onPageRecognized = { page ->
-                                        if (viewModel != null) {
-                                            viewModel.applyLiveCameraPage(page)
-                                        } else {
-                                            localRawText = page.text
-                                            val preferredOrder = BrewRecipeOrderPrefs.loadPreferredOrder(context)
-                                            val parsed = CoffeeLensParser.parsePages(
-                                                pages = listOf(page),
-                                                knownRoasters = knownRoasterNames,
-                                                existingCoffees = allCoffees,
-                                                preferredRecipeOrder = preferredOrder
-                                            )
-                                            val preservedUrl = parsed.passportUrl.ifBlank {
-                                                CoffeeLensParser.normalizeValidHttpUrl(page.barcodeUrl)
-                                                    .ifBlank { parsedResult.passportUrl }
+                                PreviewView(ctx).apply {
+                                    // TextureView (COMPATIBLE) avoids SurfaceView window/Z-order crashes inside Compose Dialogs
+                                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                                }.also { previewView ->
+                                    try {
+                                        cameraHelper.startCamera(
+                                            lifecycleOwner = lifecycleOwner,
+                                            previewView = previewView,
+                                            onTextRecognized = { text ->
+                                                if (viewModel == null) localRawText = text
+                                            },
+                                            onError = { err ->
+                                                Log.e("CoffeeLens", "Camera error", err)
+                                                isLiveCameraActive = false
+                                                isTorchEnabled = false
+                                                localScanErrorDetail = "Live camera unavailable: ${err.localizedMessage ?: "No camera found"}. Upload a photo instead."
+                                                Toast.makeText(
+                                                    context,
+                                                    "Live camera unavailable — upload label photo(s) instead",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            },
+                                            onPageRecognized = { page ->
+                                                if (viewModel != null) {
+                                                    viewModel.applyLiveCameraPage(page)
+                                                } else {
+                                                    localRawText = page.text
+                                                    val preferredOrder = BrewRecipeOrderPrefs.loadPreferredOrder(context)
+                                                    val parsed = CoffeeLensParser.parsePages(
+                                                        pages = listOf(page),
+                                                        knownRoasters = knownRoasterNames,
+                                                        existingCoffees = allCoffees,
+                                                        preferredRecipeOrder = preferredOrder
+                                                    )
+                                                    val preservedUrl = parsed.passportUrl.ifBlank {
+                                                        CoffeeLensParser.normalizeValidHttpUrl(page.barcodeUrl)
+                                                            .ifBlank { parsedResult.passportUrl }
+                                                    }
+                                                    localParsedResult = if (preservedUrl != parsed.passportUrl) {
+                                                        parsed.copy(passportUrl = preservedUrl)
+                                                    } else {
+                                                        parsed
+                                                    }
+                                                }
                                             }
-                                            localParsedResult = if (preservedUrl != parsed.passportUrl) {
-                                                parsed.copy(passportUrl = preservedUrl)
-                                            } else {
-                                                parsed
-                                            }
-                                        }
+                                        )
+                                    } catch (t: Throwable) {
+                                        Log.e("CoffeeLens", "PreviewView / Camera init failed", t)
+                                        isLiveCameraActive = false
+                                        localScanErrorDetail = "Camera failed to start: ${t.localizedMessage ?: "Unavailable"}"
                                     }
-                                )
-                                previewView
+                                }
                             },
                             modifier = Modifier.fillMaxSize()
                         )
@@ -741,20 +849,27 @@ fun CoffeeLensDialog(
                             },
                             onSaveToLog = {
                                 isLiveCameraActive = false
+                                isTorchEnabled = false
                                 cameraHelper.stopCamera()
-                                if (lensMode == LensMode.UPDATE_EXISTING && (selectedCoffeeId != null || activeSelectedCoffee != null)) {
-                                    val targetId = selectedCoffeeId ?: activeSelectedCoffee!!.coffee.id
-                                    onUpdateExisting(targetId, parsedResult)
+                                if (lensMode == LensMode.UPDATE_EXISTING) {
+                                    val targetId = selectedCoffeeId ?: activeSelectedCoffee?.coffee?.id
+                                    if (targetId != null) {
+                                        onUpdateExisting(targetId, parsedResult)
+                                    } else {
+                                        handleSaveNew(parsedResult)
+                                    }
                                 } else {
                                     handleSaveNew(parsedResult)
                                 }
                             },
                             onOpenDetails = {
                                 isLiveCameraActive = false
+                                isTorchEnabled = false
                                 cameraHelper.stopCamera()
                             },
                             onCloseCamera = {
                                 isLiveCameraActive = false
+                                isTorchEnabled = false
                                 cameraHelper.stopCamera()
                             },
                             rawOcrText = rawText,
@@ -773,9 +888,16 @@ fun CoffeeLensDialog(
                         val permission = Manifest.permission.CAMERA
                         if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
                             isLiveCameraActive = !isLiveCameraActive
-                            if (!isLiveCameraActive) cameraHelper.stopCamera()
+                            if (!isLiveCameraActive) {
+                                isTorchEnabled = false
+                                cameraHelper.stopCamera()
+                            }
                         } else {
-                            cameraPermissionLauncher.launch(permission)
+                            try {
+                                cameraPermissionLauncher.launch(permission)
+                            } catch (t: Throwable) {
+                                Toast.makeText(context, "Unable to request camera permission", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxWidth().testTag("btn_lens_live_camera"),
@@ -813,18 +935,7 @@ fun CoffeeLensDialog(
                             if (isAnySideLoaded) CoffeePrimary else CoffeeBorder,
                             RoundedCornerShape(10.dp)
                         )
-                        .clickable {
-                            try {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            } catch (t: Throwable) {
-                                Log.w("CoffeeLensDialog", "Multi-photo picker fallback to Side 1", t)
-                                side1PickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            }
-                        }
+                        .clickable { launchMultiPhotoPickerSafely() }
                         .padding(horizontal = 12.dp, vertical = 9.dp)
                         .testTag("btn_lens_pick_photos")
                 ) {
@@ -916,11 +1027,7 @@ fun CoffeeLensDialog(
                         buttonTestTag = "btn_lens_pick_side1",
                         retryTestTag = "btn_retry_side1",
                         clearTestTag = "btn_clear_side1",
-                        onPick = {
-                            side1PickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
+                        onPick = { launchSide1PickerSafely() },
                         onRetry = {
                             if (viewModel != null) viewModel.retryLensSide(LensSide.SIDE_1)
                             else if (localScannedPhotoUris.isNotEmpty()) processUploadedPhotosLocal(localScannedPhotoUris)
@@ -938,11 +1045,7 @@ fun CoffeeLensDialog(
                         buttonTestTag = "btn_lens_pick_side2",
                         retryTestTag = "btn_retry_side2",
                         clearTestTag = "btn_clear_side2",
-                        onPick = {
-                            side2PickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
+                        onPick = { launchSide2PickerSafely() },
                         onRetry = {
                             if (viewModel != null) viewModel.retryLensSide(LensSide.SIDE_2)
                             else if (localScannedPhotoUris.size >= 2) processUploadedPhotosLocal(localScannedPhotoUris)

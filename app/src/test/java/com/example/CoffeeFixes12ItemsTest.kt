@@ -962,5 +962,91 @@ class CoffeeFixes12ItemsTest {
         composeRule.onNodeWithText("Coffee Log").assertIsDisplayed()
         Unit
     }
+
+    @Test
+    fun testLensConcurrencyNoBitmapRecycleCrashAndGeminiErrorFallback() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = CoffeeViewModel(app)
+
+        val geminiStarted = CompletableDeferred<Unit>()
+        val geminiGate = CompletableDeferred<Unit>()
+        var capturedBitmapRef: Bitmap? = null
+
+        vm.lensPhotoScannerOverride = {
+            ScannedPhotoResult(
+                page = OcrScanPage(text = "Dropshoot\nEthiopia Guji\nNatural\n18.2/7/30/40ml"),
+                uprightBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+            )
+        }
+        vm.lensGeminiOverride = { bitmaps, _ ->
+            capturedBitmapRef = bitmaps.firstOrNull()
+            geminiStarted.complete(Unit)
+            geminiGate.await()
+            // Ensure bitmap was NEVER prematurely recycled while Gemini compression was running
+            assertTrue(bitmaps.all { !it.isRecycled })
+            throw AssertionError("Simulated Firebase AI Error")
+        }
+
+        vm.enqueueLensSidePhoto(LensSide.SIDE_1, Uri.parse("content://test/race1.jpg"))
+        withTimeout(3000) { geminiStarted.await() }
+
+        // Trigger concurrent clear while Gemini is in flight -> must not recycle in-flight bitmap!
+        assertFalse(capturedBitmapRef!!.isRecycled)
+        vm.clearAllLensState()
+        assertFalse(capturedBitmapRef!!.isRecycled)
+        geminiGate.complete(Unit)
+        delay(50)
+
+        // Now verify throwing Error inside Gemini still leaves worker alive & falls back cleanly
+        val vm2 = CoffeeViewModel(app)
+        vm2.lensPhotoScannerOverride = {
+            ScannedPhotoResult(
+                page = OcrScanPage(text = "Dropshoot\nEthiopia Guji\nNatural\n18.2/7/30/40ml"),
+                uprightBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+            )
+        }
+        vm2.lensGeminiOverride = { _, _ ->
+            throw AssertionError("Simulated Firebase AI Init Error")
+        }
+        vm2.enqueueLensSidePhoto(LensSide.SIDE_1, Uri.parse("content://test/fallback.jpg"))
+
+        withTimeout(5000) {
+            while (
+                vm2.lensState.value.side1.status != LensSideStatus.DONE ||
+                vm2.lensState.value.isGeminiRunning ||
+                vm2.lensState.value.parsedResult.roaster.isBlank()
+            ) {
+                delay(20)
+            }
+        }
+
+        assertFalse(vm2.lensState.value.isGeminiRunning)
+        assertEquals("Dropshoot", vm2.lensState.value.parsedResult.roaster)
+        assertEquals("18.2", vm2.lensState.value.parsedResult.dose)
+    }
+
+    @Test
+    fun testLensDialogUpdateExistingEmptyLibraryAndPickersDoNotCrash() {
+        var savedCount = 0
+        composeRule.setContent {
+            CoffeeLensDialog(
+                allCoffees = emptyList(),
+                allRoasters = emptyList(),
+                onDismiss = {},
+                onSaveNew = { savedCount++ },
+                onUpdateExisting = { _, _ -> fail("Should fall back to onSaveNew when library is empty") }
+            )
+        }
+
+        composeRule.onNodeWithTag("tab_lens_update_existing").performClick()
+        composeRule.onNodeWithTag("btn_lens_pick_photos").performClick()
+        composeRule.onNodeWithTag("btn_lens_pick_side1").performClick()
+        composeRule.onNodeWithTag("btn_lens_pick_side2").performClick()
+        composeRule.onNodeWithTag("btn_lens_add_confirm").performClick()
+
+        composeRule.waitForIdle()
+        assertEquals(1, savedCount)
+    }
 }
+
 

@@ -12,12 +12,12 @@ import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import com.example.data.lens.LabelLanguageDictionary
 import com.example.data.lens.OcrLineBox
@@ -72,9 +72,13 @@ class CameraHelper(private val context: Context) {
     }
     private val cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
+    @Volatile
+    private var isShutdown = false
+    @Volatile
+    private var lastAnalyzedFrameMs = 0L
+
     private var cameraProvider: ProcessCameraProvider? = null
     private var camera: Camera? = null
-    private var imageCapture: ImageCapture? = null
     private var imageAnalysis: ImageAnalysis? = null
 
     /**
@@ -87,21 +91,35 @@ class CameraHelper(private val context: Context) {
         onError: (Throwable) -> Unit,
         onPageRecognized: ((OcrScanPage) -> Unit)? = null
     ) {
-        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        if (isShutdown) return
+        val mainExecutor = ContextCompat.getMainExecutor(context)
+        val cameraProviderFuture = try {
+            ProcessCameraProvider.getInstance(context)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Unable to obtain ProcessCameraProvider", t)
+            mainExecutor.execute { onError(t) }
+            return
+        }
+
         cameraProviderFuture.addListener({
+            if (isShutdown || lifecycleOwner.lifecycle.currentState == Lifecycle.State.DESTROYED) {
+                return@addListener
+            }
             try {
                 val provider = cameraProviderFuture.get()
                 cameraProvider = provider
+
+                val cameraSelector = when {
+                    provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) -> CameraSelector.DEFAULT_BACK_CAMERA
+                    provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) -> CameraSelector.DEFAULT_FRONT_CAMERA
+                    else -> throw IllegalStateException("No camera available on this device")
+                }
 
                 val preview = Preview.Builder()
                     .build()
                     .also {
                         it.setSurfaceProvider(previewView.surfaceProvider)
                     }
-
-                imageCapture = ImageCapture.Builder()
-                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                    .build()
 
                 imageAnalysis = ImageAnalysis.Builder()
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -112,21 +130,18 @@ class CameraHelper(private val context: Context) {
                         }
                     }
 
-                val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-
                 provider.unbindAll()
                 camera = provider.bindToLifecycle(
                     lifecycleOwner,
                     cameraSelector,
                     preview,
-                    imageCapture,
                     imageAnalysis
                 )
-            } catch (e: Exception) {
-                Log.e(TAG, "Camera binding failed", e)
-                onError(e)
+            } catch (t: Throwable) {
+                Log.e(TAG, "Camera binding failed", t)
+                onError(t)
             }
-        }, ContextCompat.getMainExecutor(context))
+        }, mainExecutor)
     }
 
     @OptIn(ExperimentalGetImage::class)
@@ -135,58 +150,113 @@ class CameraHelper(private val context: Context) {
         onTextRecognized: (String) -> Unit,
         onPageRecognized: ((OcrScanPage) -> Unit)?
     ) {
+        if (isShutdown) {
+            try {
+                imageProxy.close()
+            } catch (_: Throwable) {}
+            return
+        }
         val mediaImage = imageProxy.image
-        if (mediaImage != null) {
-            val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-            val remaining = java.util.concurrent.atomic.AtomicInteger(2)
-            var ocrTextObj: Text? = null
-            var detectedBarcodeUrl = ""
-            val lock = Any()
+        if (mediaImage == null) {
+            try {
+                imageProxy.close()
+            } catch (_: Throwable) {}
+            return
+        }
 
-            fun maybeFinish() {
-                if (remaining.decrementAndGet() == 0) {
-                    try {
-                        val page = if (ocrTextObj != null) {
-                            buildOcrScanPage(ocrTextObj!!, imageProxy.width, imageProxy.height, detectedBarcodeUrl)
-                        } else {
-                            OcrScanPage(text = "", barcodeUrl = detectedBarcodeUrl, width = imageProxy.width, height = imageProxy.height)
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastAnalyzedFrameMs < 400L) {
+            try {
+                imageProxy.close()
+            } catch (_: Throwable) {}
+            return
+        }
+        lastAnalyzedFrameMs = now
+
+        val rotationDegrees = imageProxy.imageInfo.rotationDegrees
+        val proxyWidth = imageProxy.width
+        val proxyHeight = imageProxy.height
+        val mainExecutor = ContextCompat.getMainExecutor(context)
+
+        val image = try {
+            InputImage.fromMediaImage(mediaImage, rotationDegrees)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Failed to wrap mediaImage", t)
+            try {
+                imageProxy.close()
+            } catch (_: Throwable) {}
+            return
+        }
+
+        fun finishAndClose(visionText: Text?, detectedBarcodeUrl: String) {
+            try {
+                if (!isShutdown) {
+                    val page = if (visionText != null) {
+                        buildOcrScanPage(visionText, proxyWidth, proxyHeight, detectedBarcodeUrl)
+                    } else {
+                        OcrScanPage(
+                            text = "",
+                            barcodeUrl = detectedBarcodeUrl,
+                            width = proxyWidth,
+                            height = proxyHeight
+                        )
+                    }
+                    if (page.text.isNotBlank() || page.barcodeUrl.isNotBlank()) {
+                        mainExecutor.execute {
+                            if (!isShutdown) {
+                                try {
+                                    if (page.text.isNotBlank()) onTextRecognized(page.text)
+                                    onPageRecognized?.invoke(page)
+                                } catch (cbErr: Throwable) {
+                                    Log.w(TAG, "Live OCR callback error", cbErr)
+                                }
+                            }
                         }
-                        if (page.text.isNotBlank() || page.barcodeUrl.isNotBlank()) {
-                            if (page.text.isNotBlank()) onTextRecognized(page.text)
-                            onPageRecognized?.invoke(page)
-                        }
-                    } finally {
-                        imageProxy.close()
                     }
                 }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Live frame post-processing failed", t)
+            } finally {
+                try {
+                    imageProxy.close()
+                } catch (_: Throwable) {}
             }
+        }
 
+        try {
             recognizer.process(image)
                 .addOnSuccessListener { visionText ->
-                    synchronized(lock) { ocrTextObj = visionText }
+                    if (isShutdown) {
+                        finishAndClose(visionText, "")
+                        return@addOnSuccessListener
+                    }
+                    try {
+                        barcodeScanner.process(image)
+                            .addOnSuccessListener { barcodes ->
+                                finishAndClose(visionText, extractValidPassportUrl(barcodes))
+                            }
+                            .addOnFailureListener { e ->
+                                Log.w(TAG, "Live frame barcode scan failed", e)
+                                finishAndClose(visionText, "")
+                            }
+                            .addOnCanceledListener {
+                                finishAndClose(visionText, "")
+                            }
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "Barcode scanner invocation failed", t)
+                        finishAndClose(visionText, "")
+                    }
                 }
                 .addOnFailureListener { e ->
                     Log.w(TAG, "Live frame OCR recognition failed", e)
+                    finishAndClose(null, "")
                 }
-                .addOnCompleteListener {
-                    maybeFinish()
+                .addOnCanceledListener {
+                    finishAndClose(null, "")
                 }
-
-            barcodeScanner.process(image)
-                .addOnSuccessListener { barcodes ->
-                    val found = extractValidPassportUrl(barcodes)
-                    if (found.isNotBlank()) {
-                        synchronized(lock) { detectedBarcodeUrl = found }
-                    }
-                }
-                .addOnFailureListener { e ->
-                    Log.w(TAG, "Live frame barcode scan failed", e)
-                }
-                .addOnCompleteListener {
-                    maybeFinish()
-                }
-        } else {
-            imageProxy.close()
+        } catch (t: Throwable) {
+            Log.w(TAG, "Text recognizer invocation failed", t)
+            finishAndClose(null, "")
         }
     }
 
@@ -312,31 +382,45 @@ class CameraHelper(private val context: Context) {
         return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
     }
 
-    private fun scaleBitmapForVision(source: Bitmap, maxSide: Int = 1400): Bitmap {
-        val largest = max(source.width, source.height)
-        if (largest <= maxSide) {
-            return source.copy(Bitmap.Config.ARGB_8888, false)
+    private fun scaleBitmapForVision(source: Bitmap, maxSide: Int = 1400): Bitmap? {
+        return try {
+            if (source.isRecycled || source.width <= 0 || source.height <= 0) return null
+            val largest = max(source.width, source.height)
+            if (largest <= maxSide) {
+                source.copy(Bitmap.Config.ARGB_8888, false)
+            } else {
+                val ratio = maxSide.toFloat() / largest.toFloat()
+                val dstW = (source.width * ratio).toInt().coerceAtLeast(1)
+                val dstH = (source.height * ratio).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(source, dstW, dstH, true)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Unable to scale bitmap for vision", t)
+            null
         }
-        val ratio = maxSide.toFloat() / largest.toFloat()
-        val dstW = (source.width * ratio).toInt().coerceAtLeast(1)
-        val dstH = (source.height * ratio).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(source, dstW, dstH, true)
     }
 
-    private suspend fun processVisionTextAwait(image: InputImage): Text? =
-        suspendCancellableCoroutine { cont ->
-            recognizer.process(image)
-                .addOnSuccessListener { visionText ->
-                    if (cont.isActive) cont.resume(visionText)
-                }
-                .addOnFailureListener { e ->
-                    Log.w(TAG, "ML Kit OCR failed", e)
-                    if (cont.isActive) cont.resume(null)
-                }
-                .addOnCanceledListener {
-                    if (cont.isActive) cont.resume(null)
-                }
+    private suspend fun processVisionTextAwait(image: InputImage): Text? {
+        if (isShutdown) return null
+        return suspendCancellableCoroutine { cont ->
+            try {
+                recognizer.process(image)
+                    .addOnSuccessListener { visionText ->
+                        if (cont.isActive) cont.resume(visionText)
+                    }
+                    .addOnFailureListener { e ->
+                        Log.w(TAG, "ML Kit OCR failed", e)
+                        if (cont.isActive) cont.resume(null)
+                    }
+                    .addOnCanceledListener {
+                        if (cont.isActive) cont.resume(null)
+                    }
+            } catch (t: Throwable) {
+                Log.w(TAG, "ML Kit OCR invocation failed", t)
+                if (cont.isActive) cont.resume(null)
+            }
         }
+    }
 
     private fun extractValidPassportUrl(barcodes: List<Barcode>): String {
         for (barcode in barcodes) {
@@ -359,30 +443,38 @@ class CameraHelper(private val context: Context) {
         return ""
     }
 
-    private suspend fun processBarcodeUrlAwait(image: InputImage): String =
-        suspendCancellableCoroutine { cont ->
-            barcodeScanner.process(image)
-                .addOnSuccessListener { barcodes ->
-                    val foundUrl = extractValidPassportUrl(barcodes)
-                    if (cont.isActive) cont.resume(foundUrl)
-                }
-                .addOnFailureListener { e ->
-                    Log.w(TAG, "Barcode scan failed", e)
-                    if (cont.isActive) cont.resume("")
-                }
-                .addOnCanceledListener {
-                    if (cont.isActive) cont.resume("")
-                }
+    private suspend fun processBarcodeUrlAwait(image: InputImage): String {
+        if (isShutdown) return ""
+        return suspendCancellableCoroutine { cont ->
+            try {
+                barcodeScanner.process(image)
+                    .addOnSuccessListener { barcodes ->
+                        val foundUrl = extractValidPassportUrl(barcodes)
+                        if (cont.isActive) cont.resume(foundUrl)
+                    }
+                    .addOnFailureListener { e ->
+                        Log.w(TAG, "Barcode scan failed", e)
+                        if (cont.isActive) cont.resume("")
+                    }
+                    .addOnCanceledListener {
+                        if (cont.isActive) cont.resume("")
+                    }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Barcode scan invocation failed", t)
+                if (cont.isActive) cont.resume("")
+            }
         }
+    }
 
     /**
      * Runs orientation-aware OCR + bounding-box extraction + QR scanning on a gallery photo [uri],
      * automatically detecting 0 / 90 / 180 / 270 sideways/upside-down bags and returning both
      * the upright [OcrScanPage] and an upright [Bitmap] for Gemini Vision.
-     *
-     * Caller owns [ScannedPhotoResult.uprightBitmap] and must recycle it when finished.
      */
     suspend fun scanPageAndBitmapFromUriAwait(uri: Uri): ScannedPhotoResult = withContext(Dispatchers.IO) {
+        if (isShutdown) {
+            return@withContext ScannedPhotoResult(page = OcrScanPage(text = ""), uprightBitmap = null)
+        }
         val baseBitmap = decodeExifCorrectedBitmap(uri)
         if (baseBitmap == null) {
             Log.w(TAG, "Bitmap decode failed for $uri, attempting InputImage.fromFilePath fallback")
@@ -625,26 +717,39 @@ class CameraHelper(private val context: Context) {
     }
 
     fun toggleTorch(enabled: Boolean) {
-        camera?.cameraControl?.enableTorch(enabled)
+        try {
+            if (!isShutdown && camera?.cameraInfo?.hasFlashUnit() == true) {
+                camera?.cameraControl?.enableTorch(enabled)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Unable to toggle torch", t)
+        }
     }
 
     fun stopCamera() {
         try {
             cameraProvider?.unbindAll()
             camera = null
-        } catch (e: Exception) {
-            Log.w(TAG, "Error unbinding camera", e)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Error unbinding camera", t)
         }
     }
 
     fun shutdown() {
+        isShutdown = true
         stopCamera()
-        cameraExecutor.shutdown()
-        if (isRecognizerInitialized) {
-            recognizer.close()
-        }
-        if (isBarcodeScannerInitialized) {
-            barcodeScanner.close()
-        }
+        try {
+            cameraExecutor.shutdownNow()
+        } catch (_: Throwable) {}
+        try {
+            if (isRecognizerInitialized) {
+                recognizer.close()
+            }
+        } catch (_: Throwable) {}
+        try {
+            if (isBarcodeScannerInitialized) {
+                barcodeScanner.close()
+            }
+        } catch (_: Throwable) {}
     }
 }

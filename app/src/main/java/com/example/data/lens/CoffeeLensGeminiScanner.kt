@@ -156,14 +156,20 @@ object CoffeeLensGeminiScanner {
             GeminiVisionOutcome.Failure("Gemini Vision timed out")
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Gemini Vision extraction failed", e)
-            GeminiVisionOutcome.Failure(e.localizedMessage ?: "Gemini Vision error")
+        } catch (t: Throwable) {
+            Log.e(TAG, "Gemini Vision extraction failed", t)
+            GeminiVisionOutcome.Failure(t.localizedMessage ?: t.javaClass.simpleName)
         }
     }
 
     fun parseStrictJson(jsonString: String): ParsedLensResult {
-        val json = JSONObject(jsonString)
+        val cleanedJson = jsonString.trim()
+            .removePrefix("```json")
+            .removePrefix("```JSON")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+        val json = JSONObject(cleanedJson)
 
         fun cleanStr(key: String): String {
             val v = json.optString(key, "").trim()

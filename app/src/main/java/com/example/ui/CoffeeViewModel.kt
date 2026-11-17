@@ -989,109 +989,130 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private val lensExceptionHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
+        android.util.Log.e("CoffeeViewModel", "Lens coroutine error", throwable)
+        _lensState.update {
+            it.copy(
+                isGeminiRunning = false,
+                scanErrorDetail = throwable.localizedMessage ?: throwable.javaClass.simpleName
+            )
+        }
+    }
+
     private fun startLensScanWorker() {
-        viewModelScope.launch {
+        viewModelScope.launch(lensExceptionHandler) {
             for (task in scanQueueChannel) {
-                val expectedGen = when (task.side) {
-                    LensSide.SIDE_1 -> side1Generation
-                    LensSide.SIDE_2 -> side2Generation
-                }
-                if (task.generation != expectedGen) continue
-
-                updateSideState(task.side) {
-                    it.copy(status = LensSideStatus.ANALYZING, errorMessage = null)
-                }
-                val sideLabel = if (task.side == LensSide.SIDE_1) "Side 1" else "Side 2"
-                _lensState.update {
-                    it.copy(
-                        scanStatusMessage = "Scanning $sideLabel with OCR & rotation detection…",
-                        scanErrorDetail = null
-                    )
-                }
-
-                var scannedPageResult: OcrScanPage? = null
-                var scannedHasContent = false
-                var scannedErrorMsg: String? = null
-                var scannedCompleted = false
-
-                val ocrJob = launch(Dispatchers.IO) {
-                    try {
-                        val scanned = if (lensPhotoScannerOverride != null) {
-                            lensPhotoScannerOverride!!.invoke(task.uri)
-                        } else {
-                            getOrCreateCameraHelper().scanPageAndBitmapFromUriAwait(task.uri)
-                        }
-                        val latestGen = when (task.side) {
-                            LensSide.SIDE_1 -> side1Generation
-                            LensSide.SIDE_2 -> side2Generation
-                        }
-                        if (task.generation != latestGen) {
-                            try {
-                                if (scanned.uprightBitmap != null && !scanned.uprightBitmap.isRecycled) {
-                                    scanned.uprightBitmap.recycle()
-                                }
-                            } catch (_: Throwable) {}
-                            return@launch
-                        }
-
-                        if (task.side == LensSide.SIDE_1) {
-                            recycleBitmap(side1Bitmap)
-                            side1Bitmap = scanned.uprightBitmap
-                        } else {
-                            recycleBitmap(side2Bitmap)
-                            side2Bitmap = scanned.uprightBitmap
-                        }
-
-                        val hasContent = scanned.uprightBitmap != null ||
-                            scanned.page.text.isNotBlank() ||
-                            scanned.page.barcodeUrl.isNotBlank()
-                        scannedPageResult = scanned.page
-                        scannedHasContent = hasContent
-                        scannedErrorMsg = if (hasContent) null else "Unable to read photo"
-                        scannedCompleted = true
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (t: Throwable) {
-                        val latestGen = when (task.side) {
-                            LensSide.SIDE_1 -> side1Generation
-                            LensSide.SIDE_2 -> side2Generation
-                        }
-                        if (task.generation == latestGen) {
-                            scannedHasContent = false
-                            scannedErrorMsg = t.localizedMessage ?: "Scan failed"
-                            scannedCompleted = true
-                        }
+                try {
+                    val expectedGen = when (task.side) {
+                        LensSide.SIDE_1 -> side1Generation
+                        LensSide.SIDE_2 -> side2Generation
                     }
-                }
-                activeOcrJob = ocrJob
-                ocrJob.join()
+                    if (task.generation != expectedGen) continue
 
-                val curGenAfter = when (task.side) {
-                    LensSide.SIDE_1 -> side1Generation
-                    LensSide.SIDE_2 -> side2Generation
-                }
-                if (task.generation != curGenAfter) continue
-
-                if (scannedCompleted) {
                     updateSideState(task.side) {
+                        it.copy(status = LensSideStatus.ANALYZING, errorMessage = null)
+                    }
+                    val sideLabel = if (task.side == LensSide.SIDE_1) "Side 1" else "Side 2"
+                    _lensState.update {
                         it.copy(
-                            status = if (scannedHasContent) LensSideStatus.DONE else LensSideStatus.FAILED,
-                            page = scannedPageResult ?: it.page,
-                            errorMessage = scannedErrorMsg
+                            scanStatusMessage = "Scanning $sideLabel with OCR & rotation detection…",
+                            scanErrorDetail = null
                         )
                     }
-                }
 
-                mergeCurrentOcrPages()
+                    var scannedPageResult: OcrScanPage? = null
+                    var scannedHasContent = false
+                    var scannedErrorMsg: String? = null
+                    var scannedCompleted = false
 
-                val stateAfter = _lensState.value
-                val stillWaitingForOcr = stateAfter.side1.status == LensSideStatus.QUEUED ||
-                    stateAfter.side1.status == LensSideStatus.ANALYZING ||
-                    stateAfter.side2.status == LensSideStatus.QUEUED ||
-                    stateAfter.side2.status == LensSideStatus.ANALYZING
+                    val ocrJob = launch(Dispatchers.IO + lensExceptionHandler) {
+                        try {
+                            val scanned = if (lensPhotoScannerOverride != null) {
+                                lensPhotoScannerOverride!!.invoke(task.uri)
+                            } else {
+                                getOrCreateCameraHelper().scanPageAndBitmapFromUriAwait(task.uri)
+                            }
+                            val latestGen = when (task.side) {
+                                LensSide.SIDE_1 -> side1Generation
+                                LensSide.SIDE_2 -> side2Generation
+                            }
+                            if (task.generation != latestGen) {
+                                return@launch
+                            }
 
-                if (!stillWaitingForOcr && scanQueueChannel.isEmpty) {
-                    runGeminiForLoadedBitmaps()
+                            if (task.side == LensSide.SIDE_1) {
+                                side1Bitmap = scanned.uprightBitmap
+                            } else {
+                                side2Bitmap = scanned.uprightBitmap
+                            }
+
+                            val hasContent = scanned.uprightBitmap != null ||
+                                scanned.page.text.isNotBlank() ||
+                                scanned.page.barcodeUrl.isNotBlank()
+                            scannedPageResult = scanned.page
+                            scannedHasContent = hasContent
+                            scannedErrorMsg = if (hasContent) null else "Unable to read photo"
+                            scannedCompleted = true
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (t: Throwable) {
+                            val latestGen = when (task.side) {
+                                LensSide.SIDE_1 -> side1Generation
+                                LensSide.SIDE_2 -> side2Generation
+                            }
+                            if (task.generation == latestGen) {
+                                scannedHasContent = false
+                                scannedErrorMsg = t.localizedMessage ?: "Scan failed"
+                                scannedCompleted = true
+                            }
+                        }
+                    }
+                    activeOcrJob = ocrJob
+                    ocrJob.join()
+
+                    val curGenAfter = when (task.side) {
+                        LensSide.SIDE_1 -> side1Generation
+                        LensSide.SIDE_2 -> side2Generation
+                    }
+                    if (task.generation != curGenAfter) continue
+
+                    if (scannedCompleted) {
+                        updateSideState(task.side) {
+                            it.copy(
+                                status = if (scannedHasContent) LensSideStatus.DONE else LensSideStatus.FAILED,
+                                page = scannedPageResult ?: it.page,
+                                errorMessage = scannedErrorMsg
+                            )
+                        }
+                    }
+
+                    mergeCurrentOcrPages()
+
+                    val stateAfter = _lensState.value
+                    val stillWaitingForOcr = stateAfter.side1.status == LensSideStatus.QUEUED ||
+                        stateAfter.side1.status == LensSideStatus.ANALYZING ||
+                        stateAfter.side2.status == LensSideStatus.QUEUED ||
+                        stateAfter.side2.status == LensSideStatus.ANALYZING
+
+                    if (!stillWaitingForOcr && scanQueueChannel.isEmpty) {
+                        runGeminiForLoadedBitmaps()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    android.util.Log.e("CoffeeViewModel", "Lens worker iteration failed", t)
+                    updateSideState(task.side) {
+                        it.copy(
+                            status = LensSideStatus.FAILED,
+                            errorMessage = t.localizedMessage ?: "Scan failed"
+                        )
+                    }
+                    _lensState.update {
+                        it.copy(
+                            isGeminiRunning = false,
+                            scanErrorDetail = t.localizedMessage ?: "Scan error"
+                        )
+                    }
                 }
             }
         }
@@ -1154,7 +1175,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private suspend fun runGeminiForLoadedBitmaps() {
-        val bitmaps = listOfNotNull(side1Bitmap, side2Bitmap).filter { !it.isRecycled }
+        val bitmaps = listOfNotNull(side1Bitmap, side2Bitmap)
+            .filter { !it.isRecycled && it.width > 0 && it.height > 0 }
         val stateSnapshot = _lensState.value
         val pages = listOfNotNull(stateSnapshot.side1.page, stateSnapshot.side2.page)
             .filter { it.text.isNotBlank() || it.barcodeUrl.isNotBlank() }
@@ -1178,7 +1200,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
 
-        val job = viewModelScope.launch(Dispatchers.IO) {
+        val job = viewModelScope.launch(Dispatchers.IO + lensExceptionHandler) {
             try {
                 val outcome = if (lensGeminiOverride != null) {
                     lensGeminiOverride!!.invoke(bitmaps, knownRoasters)
@@ -1231,6 +1253,21 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (t: Throwable) {
+                android.util.Log.e("CoffeeViewModel", "Gemini Vision job failed", t)
+                if (gen1AtStart == side1Generation && gen2AtStart == side2Generation) {
+                    _lensState.update {
+                        it.copy(
+                            isGeminiRunning = false,
+                            scanStatusMessage = if (offlineParsed.hasAnyDetectedData() || combinedText.isNotBlank()) {
+                                "Offline OCR applied (${t.localizedMessage ?: "AI unavailable"})"
+                            } else null,
+                            scanErrorDetail = if (!offlineParsed.hasAnyDetectedData() && combinedText.isBlank()) {
+                                "No text detected. ${t.localizedMessage ?: "Scan error"}"
+                            } else null
+                        )
+                    }
+                }
             } finally {
                 if (gen1AtStart == side1Generation && gen2AtStart == side2Generation) {
                     _lensState.update { it.copy(isGeminiRunning = false) }
@@ -1253,11 +1290,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         val gen = if (side == LensSide.SIDE_1) {
-            recycleBitmap(side1Bitmap)
             side1Bitmap = null
             ++side1Generation
         } else {
-            recycleBitmap(side2Bitmap)
             side2Bitmap = null
             ++side2Generation
         }
@@ -1286,8 +1321,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             // Queue both sides back-to-back without dropping Side 1 when Side 2 arrives
             activeGeminiJob?.cancel()
             activeOcrJob?.cancel()
-            recycleBitmap(side1Bitmap); side1Bitmap = null
-            recycleBitmap(side2Bitmap); side2Bitmap = null
+            side1Bitmap = null
+            side2Bitmap = null
             val g1 = ++side1Generation
             val g2 = ++side2Generation
             _lensState.update { cur ->
@@ -1330,11 +1365,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (side == LensSide.SIDE_1) {
             side1Generation++
-            recycleBitmap(side1Bitmap)
             side1Bitmap = null
         } else {
             side2Generation++
-            recycleBitmap(side2Bitmap)
             side2Bitmap = null
         }
         _lensState.update { cur ->
@@ -1358,8 +1391,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         activeOcrJob?.cancel()
         side1Generation++
         side2Generation++
-        recycleBitmap(side1Bitmap); side1Bitmap = null
-        recycleBitmap(side2Bitmap); side2Bitmap = null
+        side1Bitmap = null
+        side2Bitmap = null
         _lensState.update { cur ->
             LensQueueState(mode = cur.mode, selectedCoffeeId = cur.selectedCoffeeId)
         }
@@ -1409,23 +1442,27 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun applyLiveCameraPage(page: OcrScanPage) {
-        val knownRoasters = knownRoasterNamesSnapshot()
-        val preferredOrder = BrewRecipeOrderPrefs.loadPreferredOrder(getApplication())
-        val parsed = CoffeeLensParser.parsePages(
-            pages = listOf(page),
-            knownRoasters = knownRoasters,
-            existingCoffees = allCoffees.value,
-            preferredRecipeOrder = preferredOrder
-        )
-        _lensState.update { cur ->
-            val preservedUrl = parsed.passportUrl.ifBlank {
-                CoffeeLensParser.normalizeValidHttpUrl(page.barcodeUrl)
-                    .ifBlank { cur.parsedResult.passportUrl }
+        try {
+            val knownRoasters = knownRoasterNamesSnapshot()
+            val preferredOrder = BrewRecipeOrderPrefs.loadPreferredOrder(getApplication())
+            val parsed = CoffeeLensParser.parsePages(
+                pages = listOf(page),
+                knownRoasters = knownRoasters,
+                existingCoffees = allCoffees.value,
+                preferredRecipeOrder = preferredOrder
+            )
+            _lensState.update { cur ->
+                val preservedUrl = parsed.passportUrl.ifBlank {
+                    CoffeeLensParser.normalizeValidHttpUrl(page.barcodeUrl)
+                        .ifBlank { cur.parsedResult.passportUrl }
+                }
+                val nextParsed = if (preservedUrl != parsed.passportUrl) {
+                    parsed.copy(passportUrl = preservedUrl)
+                } else parsed
+                cur.copy(rawText = page.text, parsedResult = nextParsed)
             }
-            val nextParsed = if (preservedUrl != parsed.passportUrl) {
-                parsed.copy(passportUrl = preservedUrl)
-            } else parsed
-            cur.copy(rawText = page.text, parsedResult = nextParsed)
+        } catch (t: Throwable) {
+            android.util.Log.w("CoffeeViewModel", "Live camera OCR page parse error", t)
         }
     }
 
@@ -1491,55 +1528,63 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
-    private fun recycleBitmap(bmp: Bitmap?) {
-        try {
-            if (bmp != null && !bmp.isRecycled) bmp.recycle()
-        } catch (_: Throwable) {}
-    }
-
     fun addCoffeeFromLens(result: ParsedLensResult) {
-        viewModelScope.launch {
-            _saveState.value = "saving…"
-            val targetCoffeeId = repository.upsertCoffeeFromLens(result)
-            val savedCustom = if (result.originCountry.isNotBlank() && result.originZone.isNotBlank()) {
-                repository.addCustomRegion(result.originCountry, result.originZone)
-            } else null
-            executeFirebaseSyncIfEnabled {
-                database.coffeeDao().getCoffeeById(targetCoffeeId)?.let { cwr ->
-                    firestoreRepo?.saveCoffee(activeUserId!!, cwr.coffee)
-                    cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee, currentAuthorName) }
+        viewModelScope.launch(lensExceptionHandler) {
+            try {
+                _saveState.value = "saving…"
+                val targetCoffeeId = repository.upsertCoffeeFromLens(result)
+                val savedCustom = if (result.originCountry.isNotBlank() && result.originZone.isNotBlank()) {
+                    repository.addCustomRegion(result.originCountry, result.originZone)
+                } else null
+                executeFirebaseSyncIfEnabled {
+                    database.coffeeDao().getCoffeeById(targetCoffeeId)?.let { cwr ->
+                        firestoreRepo?.saveCoffee(activeUserId!!, cwr.coffee)
+                        cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee, currentAuthorName) }
+                    }
+                    savedCustom?.let { firestoreRepo?.saveCustomRegion(activeUserId!!, it) }
                 }
-                savedCustom?.let { firestoreRepo?.saveCustomRegion(activeUserId!!, it) }
+                clearAllLensState()
+                _saveState.value = "saved"
+                isLensOpen.value = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                android.util.Log.e("CoffeeViewModel", "Error adding coffee from Lens", t)
+                _saveState.value = "error"
             }
-            clearAllLensState()
-            _saveState.value = "saved"
-            isLensOpen.value = false
         }
     }
 
     fun updateCoffeeFromLens(coffeeId: String, result: ParsedLensResult) {
-        viewModelScope.launch {
-            _saveState.value = "saving…"
-            val updatedCwr = repository.updateCoffeeFromLens(coffeeId, result)
-            if (updatedCwr == null) {
-                _saveState.value = "error"
-                return@launch
-            }
-            val savedCustom = if (result.originCountry.isNotBlank() && result.originZone.isNotBlank()) {
-                repository.addCustomRegion(result.originCountry, result.originZone)
-            } else null
-
-            executeFirebaseSyncIfEnabled {
-                firestoreRepo?.saveCoffee(activeUserId!!, updatedCwr.coffee)
-                updatedCwr.recipes.forEach { r ->
-                    firestoreRepo?.saveRecipe(activeUserId!!, r, updatedCwr.coffee, currentAuthorName)
+        viewModelScope.launch(lensExceptionHandler) {
+            try {
+                _saveState.value = "saving…"
+                val updatedCwr = repository.updateCoffeeFromLens(coffeeId, result)
+                if (updatedCwr == null) {
+                    _saveState.value = "error"
+                    return@launch
                 }
-                savedCustom?.let { firestoreRepo?.saveCustomRegion(activeUserId!!, it) }
-            }
+                val savedCustom = if (result.originCountry.isNotBlank() && result.originZone.isNotBlank()) {
+                    repository.addCustomRegion(result.originCountry, result.originZone)
+                } else null
 
-            clearAllLensState()
-            _saveState.value = "saved"
-            isLensOpen.value = false
+                executeFirebaseSyncIfEnabled {
+                    firestoreRepo?.saveCoffee(activeUserId!!, updatedCwr.coffee)
+                    updatedCwr.recipes.forEach { r ->
+                        firestoreRepo?.saveRecipe(activeUserId!!, r, updatedCwr.coffee, currentAuthorName)
+                    }
+                    savedCustom?.let { firestoreRepo?.saveCustomRegion(activeUserId!!, it) }
+                }
+
+                clearAllLensState()
+                _saveState.value = "saved"
+                isLensOpen.value = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                android.util.Log.e("CoffeeViewModel", "Error updating coffee from Lens", t)
+                _saveState.value = "error"
+            }
         }
     }
 
@@ -1661,8 +1706,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         activeOcrJob?.cancel()
         activeGeminiJob?.cancel()
         scanQueueChannel.close()
-        recycleBitmap(side1Bitmap); side1Bitmap = null
-        recycleBitmap(side2Bitmap); side2Bitmap = null
+        side1Bitmap = null
+        side2Bitmap = null
         cameraHelperInstance?.shutdown()
         cameraHelperInstance = null
     }
