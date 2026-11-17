@@ -286,14 +286,26 @@ fun CoffeeLensDialog(
         }
     }
 
+    val isLabelDataLocked = parsedResult.hasAnyDetectedData()
+    LaunchedEffect(isLiveCameraActive, isLabelDataLocked) {
+        if (isLiveCameraActive && isLabelDataLocked) {
+            cameraHelper.pauseLiveAnalysis()
+        }
+    }
+
     // Permission launcher for CameraX live scanning
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) {
+            localScanErrorDetail = null
             isLiveCameraActive = true
         } else {
-            Toast.makeText(context, "Camera permission needed to scan coffee labels", Toast.LENGTH_SHORT).show()
+            isLiveCameraActive = false
+            isTorchEnabled = false
+            localScanStatusMessage = null
+            localScanErrorDetail = "Camera permission denied. Allow Camera in Settings or upload a label photo below."
+            Toast.makeText(context, "Camera permission denied — upload a label photo or enable Camera in Settings", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -321,11 +333,15 @@ fun CoffeeLensDialog(
             val uprightBitmaps = mutableListOf<android.graphics.Bitmap>()
             var foundBarcodeUrl = ""
             var photoDecodeFailureCount = 0
+            var reportedScanError: String? = null
 
             try {
                 for ((idx, uri) in cappedUris.withIndex()) {
                     try {
                         val scanned = cameraHelper.scanPageAndBitmapFromUriAwait(uri)
+                        if (scanned.errorMessage != null && reportedScanError == null) {
+                            reportedScanError = scanned.errorMessage
+                        }
                         if (scanned.uprightBitmap != null) {
                             uprightBitmaps.add(scanned.uprightBitmap)
                         } else {
@@ -339,6 +355,10 @@ fun CoffeeLensDialog(
                         }
                     } catch (e: CancellationException) {
                         throw e
+                    } catch (oom: OutOfMemoryError) {
+                        photoDecodeFailureCount++
+                        reportedScanError = CameraHelper.PHOTO_SCAN_OOM_ERROR
+                        Log.e("CoffeeLensDialog", "OutOfMemoryError scanning photo #${idx + 1} ($uri)", oom)
                     } catch (t: Throwable) {
                         photoDecodeFailureCount++
                         Log.e("CoffeeLensDialog", "Exception scanning photo #${idx + 1} ($uri)", t)
@@ -396,19 +416,30 @@ fun CoffeeLensDialog(
                 } else if (finalResult.hasAnyDetectedData()) {
                     localParsedResult = finalResult
                     localScanStatusMessage = "Offline OCR applied ✓"
+                } else if (reportedScanError != null) {
+                    localScanStatusMessage = null
+                    localScanErrorDetail = reportedScanError
                 } else if (photoDecodeFailureCount == cappedUris.size) {
                     localScanStatusMessage = null
-                    localScanErrorDetail = "Unable to decode selected image file(s)."
+                    localScanErrorDetail = CameraHelper.PHOTO_SCAN_OOM_ERROR
                 } else {
                     localScanStatusMessage = null
                     localScanErrorDetail = "OCR returned empty text for selected photo(s)."
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (oom: OutOfMemoryError) {
+                localScanStatusMessage = null
+                localScanErrorDetail = CameraHelper.PHOTO_SCAN_OOM_ERROR
             } catch (t: Throwable) {
                 localScanStatusMessage = null
                 localScanErrorDetail = t.localizedMessage ?: t.javaClass.simpleName
             } finally {
+                uprightBitmaps.forEach { bmp ->
+                    try {
+                        if (!bmp.isRecycled) bmp.recycle()
+                    } catch (_: Throwable) {}
+                }
                 uprightBitmaps.clear()
                 localIsProcessingOcr = false
             }

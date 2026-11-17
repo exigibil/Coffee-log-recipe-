@@ -123,7 +123,11 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     private val prefs = application.getSharedPreferences("coffee_settings_prefs", Context.MODE_PRIVATE)
     private var cameraHelperInstance: CameraHelper? = null
     private fun getOrCreateCameraHelper(): CameraHelper {
-        return cameraHelperInstance ?: CameraHelper(getApplication()).also { cameraHelperInstance = it }
+        val current = cameraHelperInstance
+        if (current != null && !current.isClosed) {
+            return current
+        }
+        return CameraHelper(getApplication()).also { cameraHelperInstance = it }
     }
 
     internal var lensPhotoScannerOverride: (suspend (Uri) -> ScannedPhotoResult)? = null
@@ -138,6 +142,16 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     private val _lensState = MutableStateFlow(LensQueueState())
     val lensState: StateFlow<LensQueueState> = _lensState.asStateFlow()
 
+    private val lensExceptionHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
+        android.util.Log.e("CoffeeViewModel", "Lens coroutine error", throwable)
+        _lensState.update {
+            it.copy(
+                isGeminiRunning = false,
+                scanErrorDetail = throwable.localizedMessage ?: throwable.javaClass.simpleName
+            )
+        }
+    }
+
     private var side1Generation = 0L
     private var side2Generation = 0L
     private var side1Bitmap: Bitmap? = null
@@ -145,6 +159,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     private var activeOcrJob: Job? = null
     private var activeGeminiJob: Job? = null
     private val scanQueueChannel = Channel<ScanQueueTask>(Channel.UNLIMITED)
+    private val _duplicateRecipeGroupsToConfirm = MutableStateFlow<List<com.example.data.repository.DuplicateRecipeGroup>>(emptyList())
+    val duplicateRecipeGroupsToConfirm: StateFlow<List<com.example.data.repository.DuplicateRecipeGroup>> = _duplicateRecipeGroupsToConfirm.asStateFlow()
 
     val allCoffees: StateFlow<List<CoffeeWithRecipes>> = repository.allCoffees
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -243,9 +259,6 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     private var cachedRemoteRoasters: List<RoasterEntity>? = null
     private val dirtyRecipeIds = mutableSetOf<String>()
     private var publicRecipesJob: Job? = null
-
-    private val _duplicateRecipeGroupsToConfirm = MutableStateFlow<List<com.example.data.repository.DuplicateRecipeGroup>>(emptyList())
-    val duplicateRecipeGroupsToConfirm: StateFlow<List<com.example.data.repository.DuplicateRecipeGroup>> = _duplicateRecipeGroupsToConfirm.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -558,8 +571,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         prefs.edit().putBoolean("auto_sync_enabled", enabled).apply()
 
         if (enabled) {
-            if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null && firestoreRepo != null) {
-                startFirestoreSync(activeUserId!!, firestoreRepo!!)
+            val uid = activeUserId
+            val repo = firestoreRepo
+            if (_storageLocation.value == StorageLocation.FIREBASE && uid != null && repo != null) {
+                startFirestoreSync(uid, repo)
             }
         } else {
             cleanupFirestoreSync?.invoke()
@@ -578,7 +593,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             _syncFeedbackMessage.value = "Starting full database synchronization..."
 
             try {
-                if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+                val uid = activeUserId
+                if (_storageLocation.value == StorageLocation.FIREBASE && uid != null) {
                     val repo = firestoreRepo
                     if (repo == null) {
                         _syncStatus.value = SyncStatus.PENDING_CHANGES
@@ -592,7 +608,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
                     // 1. Upload local data to Firebase
                     repo.syncAllLocalToFirebase(
-                        userId = activeUserId!!,
+                        userId = uid,
                         coffees = currentCoffees.map { it.coffee },
                         recipes = currentCoffees.flatMap { it.recipes },
                         roasters = currentRoasters,
@@ -601,8 +617,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     )
 
                     // 2. Fetch all remote data from Firebase
-                    val (remoteCoffees, remoteRecipes, remoteRoasters) = repo.fetchAllUserData(activeUserId!!)
-                    val remoteCustomRegions = repo.fetchCustomRegions(activeUserId!!)
+                    val (remoteCoffees, remoteRecipes, remoteRoasters) = repo.fetchAllUserData(uid)
+                    val remoteCustomRegions = repo.fetchCustomRegions(uid)
                     if (remoteCustomRegions.isNotEmpty()) {
                         repository.mergeCustomRegions(remoteCustomRegions)
                     }
@@ -648,12 +664,13 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         prefs.edit().putLong("last_sync_timestamp", now).apply()
     }
 
-    private suspend fun executeFirebaseSyncIfEnabled(syncAction: suspend () -> Unit) {
-        if (_storageLocation.value == StorageLocation.FIREBASE && activeUserId != null) {
+    private suspend fun executeFirebaseSyncIfEnabled(syncAction: suspend (String) -> Unit) {
+        val uid = activeUserId
+        if (_storageLocation.value == StorageLocation.FIREBASE && uid != null) {
             if (_isAutoSyncEnabled.value) {
                 try {
                     _syncStatus.value = SyncStatus.SYNCING
-                    syncAction()
+                    syncAction(uid)
                     recordSyncSuccess()
                 } catch (e: Exception) {
                     recordPendingChange()
@@ -683,9 +700,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             repository.updateCoffeeField(coffeeId, field, value)
-            executeFirebaseSyncIfEnabled {
+            executeFirebaseSyncIfEnabled { uid ->
                 database.coffeeDao().getCoffeeById(coffeeId)?.coffee?.let { updated ->
-                    firestoreRepo?.saveCoffee(activeUserId!!, updated)
+                    firestoreRepo?.saveCoffee(uid, updated)
                 }
             }
             _saveState.value = "saved"
@@ -696,8 +713,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         if (country.isBlank() || region.isBlank()) return
         viewModelScope.launch {
             val saved = repository.addCustomRegion(country, region) ?: return@launch
-            executeFirebaseSyncIfEnabled {
-                firestoreRepo?.saveCustomRegion(activeUserId!!, saved)
+            executeFirebaseSyncIfEnabled { uid ->
+                firestoreRepo?.saveCustomRegion(uid, saved)
             }
         }
     }
@@ -709,11 +726,11 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             val savedCustom = if (country.isNotBlank() && zone.isNotBlank()) {
                 repository.addCustomRegion(country, zone)
             } else null
-            executeFirebaseSyncIfEnabled {
+            executeFirebaseSyncIfEnabled { uid ->
                 database.coffeeDao().getCoffeeById(coffeeId)?.coffee?.let { updated ->
-                    firestoreRepo?.saveCoffee(activeUserId!!, updated)
+                    firestoreRepo?.saveCoffee(uid, updated)
                 }
-                savedCustom?.let { firestoreRepo?.saveCustomRegion(activeUserId!!, it) }
+                savedCustom?.let { firestoreRepo?.saveCustomRegion(uid, it) }
             }
             _saveState.value = "saved"
         }
@@ -723,9 +740,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             repository.updateCoffeeField(coffeeId, "roaster", newRoaster)
-            executeFirebaseSyncIfEnabled {
+            executeFirebaseSyncIfEnabled { uid ->
                 database.coffeeDao().getCoffeeById(coffeeId)?.coffee?.let { updated ->
-                    firestoreRepo?.saveCoffee(activeUserId!!, updated)
+                    firestoreRepo?.saveCoffee(uid, updated)
                 }
             }
             _saveState.value = "saved"
@@ -744,9 +761,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     cachedRemoteRecipes = cachedRemoteRecipes?.map { r ->
                         if (r.id == recipeId) updated else r
                     }
-                    executeFirebaseSyncIfEnabled {
+                    executeFirebaseSyncIfEnabled { uid ->
                         val coffee = database.coffeeDao().getCoffeeById(coffeeId)?.coffee
-                        firestoreRepo?.saveRecipe(activeUserId!!, updated, coffee, currentAuthorName)
+                        firestoreRepo?.saveRecipe(uid, updated, coffee, currentAuthorName)
                     }
                 }
                 _saveState.value = "saved"
@@ -784,14 +801,14 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 notes = notes,
                 roastLevel = roastLevel
             )
-            executeFirebaseSyncIfEnabled {
+            executeFirebaseSyncIfEnabled { uid ->
                 database.coffeeDao().getCoffeeById(newCoffeeId)?.let { cwr ->
-                    firestoreRepo?.saveCoffee(activeUserId!!, cwr.coffee)
-                    cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee, currentAuthorName) }
+                    firestoreRepo?.saveCoffee(uid, cwr.coffee)
+                    cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(uid, r, cwr.coffee, currentAuthorName) }
                 }
                 if (originCountry.isNotBlank() && originZone.isNotBlank()) {
                     repository.addCustomRegion(originCountry, originZone)?.let { reg ->
-                        firestoreRepo?.saveCustomRegion(activeUserId!!, reg)
+                        firestoreRepo?.saveCustomRegion(uid, reg)
                     }
                 }
             }
@@ -814,10 +831,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             val newCoffeeId = repository.addCoffee(roaster, name, origin, process, variety, notes)
-            executeFirebaseSyncIfEnabled {
+            executeFirebaseSyncIfEnabled { uid ->
                 database.coffeeDao().getCoffeeById(newCoffeeId)?.let { cwr ->
-                    firestoreRepo?.saveCoffee(activeUserId!!, cwr.coffee)
-                    cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee, currentAuthorName) }
+                    firestoreRepo?.saveCoffee(uid, cwr.coffee)
+                    cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(uid, r, cwr.coffee, currentAuthorName) }
                 }
             }
             _saveState.value = "saved"
@@ -829,8 +846,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             repository.deleteCoffee(coffeeId)
-            executeFirebaseSyncIfEnabled {
-                firestoreRepo?.deleteCoffee(activeUserId!!, coffeeId)
+            executeFirebaseSyncIfEnabled { uid ->
+                firestoreRepo?.deleteCoffee(uid, coffeeId)
             }
             _saveState.value = "saved"
         }
@@ -840,10 +857,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             val created = repository.createRecipe(coffeeId, template)
-            executeFirebaseSyncIfEnabled {
+            executeFirebaseSyncIfEnabled { uid ->
                 val cwr = database.coffeeDao().getCoffeeById(coffeeId)
                 cwr?.coffee?.let { coffee ->
-                    firestoreRepo?.saveRecipe(activeUserId!!, created, coffee, currentAuthorName)
+                    firestoreRepo?.saveRecipe(uid, created, coffee, currentAuthorName)
                 }
             }
             _saveState.value = "saved"
@@ -859,9 +876,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 cachedRemoteRecipes = cachedRemoteRecipes?.map { r ->
                     if (r.id == recipe.id) recipe else r
                 }
-                executeFirebaseSyncIfEnabled {
+                executeFirebaseSyncIfEnabled { uid ->
                     val coffee = database.coffeeDao().getCoffeeById(recipe.coffeeId)?.coffee
-                    firestoreRepo?.saveRecipe(activeUserId!!, recipe, coffee, currentAuthorName)
+                    firestoreRepo?.saveRecipe(uid, recipe, coffee, currentAuthorName)
                 }
                 _saveState.value = "saved"
             } catch (_: Exception) {
@@ -880,8 +897,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             repository.deleteRecipe(coffeeId, recipeId)
-            executeFirebaseSyncIfEnabled {
-                firestoreRepo?.deleteRecipe(activeUserId!!, recipeId)
+            executeFirebaseSyncIfEnabled { uid ->
+                firestoreRepo?.deleteRecipe(uid, recipeId)
             }
             _saveState.value = "saved"
         }
@@ -891,9 +908,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             repository.addRoaster(name)
-            executeFirebaseSyncIfEnabled {
+            executeFirebaseSyncIfEnabled { uid ->
                 database.roasterDao().getRoastersList().find { it.name.equals(name.trim(), ignoreCase = true) }?.let { roaster ->
-                    firestoreRepo?.saveRoaster(activeUserId!!, roaster)
+                    firestoreRepo?.saveRoaster(uid, roaster)
                 }
             }
             _saveState.value = "saved"
@@ -907,10 +924,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             if (_selectedRoasterFilter.value == oldName) {
                 _selectedRoasterFilter.value = newName.trim()
             }
-            executeFirebaseSyncIfEnabled {
-                firestoreRepo?.deleteRoaster(activeUserId!!, oldName)
+            executeFirebaseSyncIfEnabled { uid ->
+                firestoreRepo?.deleteRoaster(uid, oldName)
                 database.roasterDao().getRoastersList().find { it.name.equals(newName.trim(), ignoreCase = true) }?.let { roaster ->
-                    firestoreRepo?.saveRoaster(activeUserId!!, roaster)
+                    firestoreRepo?.saveRoaster(uid, roaster)
                 }
             }
             _saveState.value = "saved"
@@ -924,8 +941,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             if (_selectedRoasterFilter.value == name) {
                 _selectedRoasterFilter.value = "All"
             }
-            executeFirebaseSyncIfEnabled {
-                firestoreRepo?.deleteRoaster(activeUserId!!, name)
+            executeFirebaseSyncIfEnabled { uid ->
+                firestoreRepo?.deleteRoaster(uid, name)
             }
             _saveState.value = "saved"
         }
@@ -950,11 +967,11 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             repository.resetToSeedData()
             _selectedRoasterFilter.value = "All"
             _searchQuery.value = ""
-            executeFirebaseSyncIfEnabled {
+            executeFirebaseSyncIfEnabled { uid ->
                 val currentCoffees = allCoffees.first()
                 val currentRoasters = allRoasters.first()
                 firestoreRepo?.syncAllLocalToFirebase(
-                    userId = activeUserId!!,
+                    userId = uid,
                     coffees = currentCoffees.map { it.coffee },
                     recipes = currentCoffees.flatMap { it.recipes },
                     roasters = currentRoasters
@@ -989,16 +1006,6 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private val lensExceptionHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
-        android.util.Log.e("CoffeeViewModel", "Lens coroutine error", throwable)
-        _lensState.update {
-            it.copy(
-                isGeminiRunning = false,
-                scanErrorDetail = throwable.localizedMessage ?: throwable.javaClass.simpleName
-            )
-        }
-    }
-
     private fun startLensScanWorker() {
         viewModelScope.launch(lensExceptionHandler) {
             for (task in scanQueueChannel) {
@@ -1027,8 +1034,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
                     val ocrJob = launch(Dispatchers.IO + lensExceptionHandler) {
                         try {
-                            val scanned = if (lensPhotoScannerOverride != null) {
-                                lensPhotoScannerOverride!!.invoke(task.uri)
+                            val override = lensPhotoScannerOverride
+                            val scanned = if (override != null) {
+                                override.invoke(task.uri)
                             } else {
                                 getOrCreateCameraHelper().scanPageAndBitmapFromUriAwait(task.uri)
                             }
@@ -1037,21 +1045,22 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                                 LensSide.SIDE_2 -> side2Generation
                             }
                             if (task.generation != latestGen) {
+                                safeRecycleDeferred(scanned.uprightBitmap)
                                 return@launch
                             }
 
                             if (task.side == LensSide.SIDE_1) {
-                                side1Bitmap = scanned.uprightBitmap
+                                replaceSideBitmapSafely(LensSide.SIDE_1, scanned.uprightBitmap)
                             } else {
-                                side2Bitmap = scanned.uprightBitmap
+                                replaceSideBitmapSafely(LensSide.SIDE_2, scanned.uprightBitmap)
                             }
 
                             val hasContent = scanned.uprightBitmap != null ||
                                 scanned.page.text.isNotBlank() ||
                                 scanned.page.barcodeUrl.isNotBlank()
                             scannedPageResult = scanned.page
-                            scannedHasContent = hasContent
-                            scannedErrorMsg = if (hasContent) null else "Unable to read photo"
+                            scannedHasContent = hasContent && scanned.errorMessage == null
+                            scannedErrorMsg = scanned.errorMessage ?: if (hasContent) null else "Unable to read photo"
                             scannedCompleted = true
                         } catch (e: CancellationException) {
                             throw e
@@ -1150,6 +1159,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
 
+        val failedMsg = state.side1.errorMessage ?: state.side2.errorMessage
         _lensState.update {
             it.copy(
                 rawText = combinedText,
@@ -1160,16 +1170,16 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     combinedText.isNotBlank() -> "OCR text captured — fill any missing fields"
                     else -> it.scanStatusMessage
                 },
-                scanErrorDetail = if (
+                scanErrorDetail = when {
+                    failedMsg != null && !parsed.hasAnyDetectedData() && combinedText.isBlank() -> failedMsg
                     it.loadedSidesCount > 0 &&
-                    pages.isEmpty() &&
-                    it.side1.status != LensSideStatus.QUEUED &&
-                    it.side1.status != LensSideStatus.ANALYZING &&
-                    it.side2.status != LensSideStatus.QUEUED &&
-                    it.side2.status != LensSideStatus.ANALYZING
-                ) {
-                    "No readable text found on loaded photo(s)"
-                } else null
+                        pages.isEmpty() &&
+                        it.side1.status != LensSideStatus.QUEUED &&
+                        it.side1.status != LensSideStatus.ANALYZING &&
+                        it.side2.status != LensSideStatus.QUEUED &&
+                        it.side2.status != LensSideStatus.ANALYZING -> "No readable text found on loaded photo(s)"
+                    else -> null
+                }
             )
         }
     }
@@ -1202,8 +1212,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
         val job = viewModelScope.launch(Dispatchers.IO + lensExceptionHandler) {
             try {
-                val outcome = if (lensGeminiOverride != null) {
-                    lensGeminiOverride!!.invoke(bitmaps, knownRoasters)
+                val geminiOverride = lensGeminiOverride
+                val outcome = if (geminiOverride != null) {
+                    geminiOverride.invoke(bitmaps, knownRoasters)
                 } else {
                     CoffeeLensGeminiScanner.extractFromImages(bitmaps, knownRoasters)
                 }
@@ -1290,10 +1301,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         val gen = if (side == LensSide.SIDE_1) {
-            side1Bitmap = null
+            replaceSideBitmapSafely(LensSide.SIDE_1, null)
             ++side1Generation
         } else {
-            side2Bitmap = null
+            replaceSideBitmapSafely(LensSide.SIDE_2, null)
             ++side2Generation
         }
 
@@ -1321,8 +1332,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             // Queue both sides back-to-back without dropping Side 1 when Side 2 arrives
             activeGeminiJob?.cancel()
             activeOcrJob?.cancel()
-            side1Bitmap = null
-            side2Bitmap = null
+            replaceSideBitmapSafely(LensSide.SIDE_1, null)
+            replaceSideBitmapSafely(LensSide.SIDE_2, null)
             val g1 = ++side1Generation
             val g2 = ++side2Generation
             _lensState.update { cur ->
@@ -1365,10 +1376,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (side == LensSide.SIDE_1) {
             side1Generation++
-            side1Bitmap = null
+            replaceSideBitmapSafely(LensSide.SIDE_1, null)
         } else {
             side2Generation++
-            side2Bitmap = null
+            replaceSideBitmapSafely(LensSide.SIDE_2, null)
         }
         _lensState.update { cur ->
             cur.copy(
@@ -1396,6 +1407,58 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         _lensState.update { cur ->
             LensQueueState(mode = cur.mode, selectedCoffeeId = cur.selectedCoffeeId)
         }
+    }
+
+    fun releaseLensCameraOnDismiss() {
+        val old1 = side1Bitmap
+        val old2 = side2Bitmap
+        val runningGemini = activeGeminiJob
+        activeGeminiJob?.cancel()
+        activeOcrJob?.cancel()
+        side1Generation++
+        side2Generation++
+        side1Bitmap = null
+        side2Bitmap = null
+        _lensState.update { cur ->
+            LensQueueState(mode = cur.mode, selectedCoffeeId = cur.selectedCoffeeId)
+        }
+        safeRecycleAfterJob(old1, runningGemini)
+        safeRecycleAfterJob(old2, runningGemini)
+        cameraHelperInstance?.shutdown()
+        cameraHelperInstance = null
+    }
+
+    private fun replaceSideBitmapSafely(side: LensSide, nextBitmap: Bitmap?) {
+        val old = if (side == LensSide.SIDE_1) {
+            side1Bitmap.also { side1Bitmap = nextBitmap }
+        } else {
+            side2Bitmap.also { side2Bitmap = nextBitmap }
+        }
+        if (old != null && old !== nextBitmap) {
+            val runningGemini = activeGeminiJob
+            if (runningGemini == null || !runningGemini.isActive) {
+                safeRecycleAfterJob(old, null)
+            }
+        }
+    }
+
+    private fun safeRecycleAfterJob(bitmap: Bitmap?, job: Job?) {
+        if (bitmap == null || bitmap.isRecycled) return
+        if (job != null && job.isActive) {
+            job.invokeOnCompletion {
+                try {
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                } catch (_: Throwable) {}
+            }
+        } else {
+            try {
+                if (!bitmap.isRecycled) bitmap.recycle()
+            } catch (_: Throwable) {}
+        }
+    }
+
+    private fun safeRecycleDeferred(bitmap: Bitmap?) {
+        safeRecycleAfterJob(bitmap, activeGeminiJob)
     }
 
     fun setLensMode(mode: LensMode) {
@@ -1536,14 +1599,14 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 val savedCustom = if (result.originCountry.isNotBlank() && result.originZone.isNotBlank()) {
                     repository.addCustomRegion(result.originCountry, result.originZone)
                 } else null
-                executeFirebaseSyncIfEnabled {
+                executeFirebaseSyncIfEnabled { uid ->
                     database.coffeeDao().getCoffeeById(targetCoffeeId)?.let { cwr ->
-                        firestoreRepo?.saveCoffee(activeUserId!!, cwr.coffee)
-                        cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee, currentAuthorName) }
+                        firestoreRepo?.saveCoffee(uid, cwr.coffee)
+                        cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(uid, r, cwr.coffee, currentAuthorName) }
                     }
-                    savedCustom?.let { firestoreRepo?.saveCustomRegion(activeUserId!!, it) }
+                    savedCustom?.let { firestoreRepo?.saveCustomRegion(uid, it) }
                 }
-                clearAllLensState()
+                releaseLensCameraOnDismiss()
                 _saveState.value = "saved"
                 isLensOpen.value = false
             } catch (e: CancellationException) {
@@ -1568,15 +1631,15 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     repository.addCustomRegion(result.originCountry, result.originZone)
                 } else null
 
-                executeFirebaseSyncIfEnabled {
-                    firestoreRepo?.saveCoffee(activeUserId!!, updatedCwr.coffee)
+                executeFirebaseSyncIfEnabled { uid ->
+                    firestoreRepo?.saveCoffee(uid, updatedCwr.coffee)
                     updatedCwr.recipes.forEach { r ->
-                        firestoreRepo?.saveRecipe(activeUserId!!, r, updatedCwr.coffee, currentAuthorName)
+                        firestoreRepo?.saveRecipe(uid, r, updatedCwr.coffee, currentAuthorName)
                     }
-                    savedCustom?.let { firestoreRepo?.saveCustomRegion(activeUserId!!, it) }
+                    savedCustom?.let { firestoreRepo?.saveCustomRegion(uid, it) }
                 }
 
-                clearAllLensState()
+                releaseLensCameraOnDismiss()
                 _saveState.value = "saved"
                 isLensOpen.value = false
             } catch (e: CancellationException) {
@@ -1609,9 +1672,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     cachedRemoteRecipes = cachedRemoteRecipes?.map { r ->
                         if (r.id == recipeId) targetRecipe else r
                     }
-                    executeFirebaseSyncIfEnabled {
+                    executeFirebaseSyncIfEnabled { uid ->
                         if (coffee != null) {
-                            firestoreRepo?.saveRecipe(activeUserId!!, targetRecipe.copy(isPublic = isPublic), coffee, authorName)
+                            firestoreRepo?.saveRecipe(uid, targetRecipe.copy(isPublic = isPublic), coffee, authorName)
                         }
                     }
                 }
@@ -1626,10 +1689,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _saveState.value = "saving…"
             val newCoffeeId = repository.importPublicRecipe(publicRecipe)
-            executeFirebaseSyncIfEnabled {
+            executeFirebaseSyncIfEnabled { uid ->
                 database.coffeeDao().getCoffeeById(newCoffeeId)?.let { cwr ->
-                    firestoreRepo?.saveCoffee(activeUserId!!, cwr.coffee)
-                    cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(activeUserId!!, r, cwr.coffee) }
+                    firestoreRepo?.saveCoffee(uid, cwr.coffee)
+                    cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(uid, r, cwr.coffee) }
                 }
             }
             _saveState.value = "saved"
@@ -1686,9 +1749,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         val idsToDelete = groups.flatMap { g -> g.duplicates.map { it.id } }
         viewModelScope.launch {
             repository.deleteDuplicateRecipesByIds(idsToDelete)
-            executeFirebaseSyncIfEnabled {
+            executeFirebaseSyncIfEnabled { uid ->
                 idsToDelete.forEach { recId ->
-                    firestoreRepo?.deleteRecipe(activeUserId!!, recId)
+                    firestoreRepo?.deleteRecipe(uid, recId)
                 }
             }
         }
@@ -1703,12 +1766,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         super.onCleared()
         cleanupFirestoreSync?.invoke()
         publicRecipesJob?.cancel()
-        activeOcrJob?.cancel()
-        activeGeminiJob?.cancel()
+        releaseLensCameraOnDismiss()
         scanQueueChannel.close()
-        side1Bitmap = null
-        side2Bitmap = null
-        cameraHelperInstance?.shutdown()
-        cameraHelperInstance = null
     }
 }

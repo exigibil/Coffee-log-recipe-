@@ -27,7 +27,7 @@ sealed interface GeminiVisionOutcome {
 object CoffeeLensGeminiScanner {
 
     private const val TAG = "CoffeeLensGemini"
-    private const val MODEL_NAME = "gemini-3.8-flash"
+    const val MODEL_NAME = "gemini-3.8-flash"
     private const val TIMEOUT_MS = 60_000L
 
     private val lensSchema: Schema by lazy {
@@ -153,12 +153,38 @@ object CoffeeLensGeminiScanner {
             }
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Gemini Vision request timed out after ${TIMEOUT_MS}ms", e)
-            GeminiVisionOutcome.Failure("Gemini Vision timed out")
+            GeminiVisionOutcome.Failure("Gemini Vision timed out — offline OCR active")
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
             Log.e(TAG, "Gemini Vision extraction failed", t)
-            GeminiVisionOutcome.Failure(t.localizedMessage ?: t.javaClass.simpleName)
+            GeminiVisionOutcome.Failure(formatReadableAiError(t))
+        }
+    }
+
+    internal fun formatReadableAiError(t: Throwable): String {
+        val msg = t.localizedMessage.orEmpty()
+        val causeMsg = t.cause?.localizedMessage.orEmpty()
+        val combined = "$msg $causeMsg"
+        return when {
+            t is java.net.UnknownHostException ||
+                t is java.net.ConnectException ||
+                t is java.net.SocketTimeoutException ||
+                combined.contains("unable to resolve host", ignoreCase = true) ||
+                combined.contains("network", ignoreCase = true) ||
+                combined.contains("failed to connect", ignoreCase = true) ->
+                "No internet connection — using offline OCR"
+            combined.contains("403", ignoreCase = true) ||
+                combined.contains("app check", ignoreCase = true) ||
+                combined.contains("appcheck", ignoreCase = true) ||
+                combined.contains("attestation", ignoreCase = true) ->
+                "App Check attestation unavailable — using offline OCR"
+            combined.contains("404", ignoreCase = true) ||
+                combined.contains("not found", ignoreCase = true) ||
+                combined.contains("model", ignoreCase = true) && combined.contains("unsupported", ignoreCase = true) ->
+                "Gemini model ($MODEL_NAME) unavailable — using offline OCR"
+            msg.isNotBlank() -> msg
+            else -> t.javaClass.simpleName
         }
     }
 

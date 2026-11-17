@@ -1242,9 +1242,9 @@ fun CoffeeApp(
         )
     }
 
-    if (copyModalText != null) {
+    copyModalText?.let { modalText ->
         CopyRecipeDialog(
-            recipeText = copyModalText!!,
+            recipeText = modalText,
             onDismiss = { viewModel.copyModalText.value = null }
         )
     }
@@ -1286,7 +1286,10 @@ fun CoffeeApp(
         CoffeeLensDialog(
             allCoffees = allCoffeesList,
             allRoasters = roasters,
-            onDismiss = { viewModel.isLensOpen.value = false },
+            onDismiss = {
+                viewModel.releaseLensCameraOnDismiss()
+                viewModel.isLensOpen.value = false
+            },
             onSaveNew = { result ->
                 viewModel.addCoffeeFromLens(result)
             },

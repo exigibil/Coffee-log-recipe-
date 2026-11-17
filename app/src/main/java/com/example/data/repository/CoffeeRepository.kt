@@ -68,7 +68,7 @@ data class DuplicateRecipeGroup(
 class CoffeeRepository(
     private val coffeeDao: CoffeeDao,
     private val roasterDao: RoasterDao,
-    coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.IO),
+    coroutineScope: CoroutineScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO),
     private val customRegionDao: CustomRegionDao? = null
 ) {
     val allCoffees: Flow<List<CoffeeWithRecipes>> = coffeeDao.getAllCoffees()

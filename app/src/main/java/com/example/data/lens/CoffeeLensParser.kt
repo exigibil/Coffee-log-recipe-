@@ -888,7 +888,7 @@ object CoffeeLensParser {
 
             val countryIdx = parts.indexOfFirst { CoffeeCountries.findCountry(it) != null }
             if (countryIdx >= 0) {
-                val c = CoffeeCountries.findCountry(parts[countryIdx])!!
+                val c = CoffeeCountries.findCountry(parts[countryIdx]) ?: return
                 if (detectedCountry.isBlank()) detectedCountry = c.canonicalName
                 val regionParts = parts.filterIndexed { idx, _ -> idx != countryIdx }
                 if (regionParts.isNotEmpty() && detectedRegion.isBlank()) {
@@ -1060,7 +1060,7 @@ object CoffeeLensParser {
             if (tokens.isNotEmpty()) {
                 val countryIdx = tokens.indexOfFirst { CoffeeCountries.findCountry(it) != null }
                 val countryEnglish = if (countryIdx >= 0) {
-                    CoffeeCountries.findCountry(tokens[countryIdx])!!.canonicalName
+                    CoffeeCountries.findCountry(tokens[countryIdx])?.canonicalName ?: canonicalCountry
                 } else {
                     canonicalCountry
                 }

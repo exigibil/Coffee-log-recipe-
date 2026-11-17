@@ -63,19 +63,28 @@ object CoffeeVarietyManager {
     private val _allVarietiesFlow = MutableStateFlow<List<String>>(STANDARD_VARIETIES)
     val allVarietiesFlow: StateFlow<List<String>> = _allVarietiesFlow.asStateFlow()
 
+    @Volatile
     private var initialized = false
 
+    @Synchronized
     fun init(context: Context) {
         if (initialized) return
         initialized = true
-        val custom = getStoredCustomVarieties(context)
-        updateCombinedFlow(custom)
+        try {
+            val custom = getStoredCustomVarieties(context)
+            updateCombinedFlow(custom)
+        } catch (_: Throwable) {
+        }
     }
 
     private fun getStoredCustomVarieties(context: Context): List<String> {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val set = prefs.getStringSet(KEY_CUSTOM_VARIETIES, emptySet()) ?: emptySet()
-        return set.toList().sorted()
+        return try {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val set = prefs.getStringSet(KEY_CUSTOM_VARIETIES, emptySet()) ?: emptySet()
+            set.toList().sorted()
+        } catch (_: Throwable) {
+            emptyList()
+        }
     }
 
     fun getAllVarieties(context: Context? = null): List<String> {

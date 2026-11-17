@@ -967,6 +967,8 @@ class CoffeeFixes12ItemsTest {
     fun testLensConcurrencyNoBitmapRecycleCrashAndGeminiErrorFallback() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = CoffeeViewModel(app)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(null, vm.startupWarning.value)
 
         val geminiStarted = CompletableDeferred<Unit>()
         val geminiGate = CompletableDeferred<Unit>()
@@ -988,17 +990,25 @@ class CoffeeFixes12ItemsTest {
         }
 
         vm.enqueueLensSidePhoto(LensSide.SIDE_1, Uri.parse("content://test/race1.jpg"))
-        withTimeout(3000) { geminiStarted.await() }
+        withTimeout(3000) {
+            while (!geminiStarted.isCompleted) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                delay(15)
+            }
+        }
 
-        // Trigger concurrent clear while Gemini is in flight -> must not recycle in-flight bitmap!
+        // Trigger concurrent clear while Gemini is in flight -> must not recycle in-flight bitmap until job finishes
         assertFalse(capturedBitmapRef!!.isRecycled)
         vm.clearAllLensState()
         assertFalse(capturedBitmapRef!!.isRecycled)
         geminiGate.complete(Unit)
         delay(50)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
 
         // Now verify throwing Error inside Gemini still leaves worker alive & falls back cleanly
         val vm2 = CoffeeViewModel(app)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(null, vm2.startupWarning.value)
         vm2.lensPhotoScannerOverride = {
             ScannedPhotoResult(
                 page = OcrScanPage(text = "Dropshoot\nEthiopia Guji\nNatural\n18.2/7/30/40ml"),
@@ -1016,6 +1026,7 @@ class CoffeeFixes12ItemsTest {
                 vm2.lensState.value.isGeminiRunning ||
                 vm2.lensState.value.parsedResult.roaster.isBlank()
             ) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
                 delay(20)
             }
         }
@@ -1046,6 +1057,46 @@ class CoffeeFixes12ItemsTest {
 
         composeRule.waitForIdle()
         assertEquals(1, savedCount)
+    }
+
+    @Test
+    fun testCrashReporterKeepsLastThreeTracesAndReadsPending() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        com.example.util.CrashReporter.dismissPendingCrashTrace(context)
+        repeat(5) { idx ->
+            com.example.util.CrashReporter.persistCrashTrace(
+                context = context,
+                thread = Thread.currentThread(),
+                throwable = IllegalStateException("Test crash #$idx")
+            )
+        }
+        val files = com.example.util.CrashReporter.getSavedCrashFiles(context)
+        assertEquals(3, files.size)
+        val pending = com.example.util.CrashReporter.getPendingCrashTrace(context)
+        assertTrue(pending != null && pending.contains("Test crash #4"))
+        com.example.util.CrashReporter.dismissPendingCrashTrace(context)
+        assertEquals(null, com.example.util.CrashReporter.getPendingCrashTrace(context))
+    }
+
+    @Test
+    fun testGeminiScannerModelConstantAndErrorMessages() {
+        assertEquals("gemini-3.8-flash", com.example.data.lens.CoffeeLensGeminiScanner.MODEL_NAME)
+        assertEquals(
+            "Could not scan photo cleanly",
+            com.example.util.CameraHelper.PHOTO_SCAN_OOM_ERROR
+        )
+        val offlineMsg = com.example.data.lens.CoffeeLensGeminiScanner.formatReadableAiError(
+            java.net.UnknownHostException("Unable to resolve host")
+        )
+        assertTrue(offlineMsg.contains("offline OCR", ignoreCase = true))
+        val appCheckMsg = com.example.data.lens.CoffeeLensGeminiScanner.formatReadableAiError(
+            RuntimeException("403 App Check token invalid")
+        )
+        assertTrue(appCheckMsg.contains("App Check", ignoreCase = true))
+        val modelMsg = com.example.data.lens.CoffeeLensGeminiScanner.formatReadableAiError(
+            RuntimeException("404 Model not found")
+        )
+        assertTrue(modelMsg.contains("gemini-3.8-flash"))
     }
 }
 
