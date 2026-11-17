@@ -1261,7 +1261,7 @@ class ExampleRobolectricTest {
     fun testDatabaseNormalizationHistoryAndRevert() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java).build()
-        val repo = CoffeeRepository(db.coffeeDao(), db.roasterDao(), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job()))
+        val repo = CoffeeRepository(db.coffeeDao(), db.roasterDao(), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().apply { cancel() }))
 
         val coffee = CoffeeEntity(
             id = "test-undo-1",
@@ -1291,6 +1291,7 @@ class ExampleRobolectricTest {
         val revertedInDb = db.coffeeDao().getCoffeeById("test-undo-1")?.coffee
         assertEquals("", revertedInDb?.altitude)
         assertEquals("2000m", revertedInDb?.originZone)
+        db.close()
     }
 
     @Test

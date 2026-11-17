@@ -233,6 +233,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     private var firestoreRepo: FirestoreCoffeeRepository? = null
     private var activeUserId: String? = null
+    private val _currentUserId = MutableStateFlow<String?>(null)
+    val currentUserId: StateFlow<String?> = _currentUserId.asStateFlow()
     private var cleanupFirestoreSync: (() -> Unit)? = null
 
     // Sync State Tracking
@@ -433,6 +435,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun setStorageLocation(location: StorageLocation, userId: String? = null, databaseId: String? = null, authorName: String? = null) {
         _storageLocation.value = location
         activeUserId = userId
+        _currentUserId.value = userId
         if (!authorName.isNullOrBlank()) {
             currentAuthorName = authorName
         }
@@ -845,8 +848,12 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun deleteCoffee(coffeeId: String) {
         viewModelScope.launch {
             _saveState.value = "saving…"
+            val childRecipeIds = database.coffeeDao().getRecipesForCoffee(coffeeId).map { it.id }
             repository.deleteCoffee(coffeeId)
             executeFirebaseSyncIfEnabled { uid ->
+                childRecipeIds.forEach { recipeId ->
+                    firestoreRepo?.deleteRecipe(uid, recipeId)
+                }
                 firestoreRepo?.deleteCoffee(uid, coffeeId)
             }
             _saveState.value = "saved"
@@ -1728,6 +1735,34 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 // Revert optimistic change on failure
                 _starredPublicRecipeIds.value = prevStarred
                 _publicRecipes.value = prevRecipes
+            }
+        }
+    }
+
+    fun deletePublicCommunityRecipe(recipe: com.example.data.model.PublicRecipe) {
+        val uid = activeUserId ?: return
+        if (recipe.authorId != uid) return
+        val repo = firestoreRepo ?: return
+
+        val prevRecipes = _publicRecipes.value
+        _publicRecipes.value = prevRecipes.filterNot { it.id == recipe.id }
+
+        viewModelScope.launch {
+            _saveState.value = "saving…"
+            val deleted = repo.deletePublicRecipe(recipe.id)
+            if (deleted) {
+                val localRecipe = database.coffeeDao().getRecipeById(recipe.id)
+                if (localRecipe != null) {
+                    repository.setRecipePublicStatus(localRecipe.coffeeId, localRecipe.id, false)
+                    val coffee = database.coffeeDao().getCoffeeById(localRecipe.coffeeId)?.coffee
+                    if (coffee != null) {
+                        repo.saveRecipe(uid, localRecipe.copy(isPublic = false), coffee, currentAuthorName)
+                    }
+                }
+                _saveState.value = "saved"
+            } else {
+                _publicRecipes.value = prevRecipes
+                _saveState.value = "error"
             }
         }
     }

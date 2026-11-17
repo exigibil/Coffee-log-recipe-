@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,11 +33,13 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -46,6 +49,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,19 +86,26 @@ fun CommunityRecipesDialog(
     onImportRecipe: (PublicRecipe) -> Unit,
     starredRecipeIds: Set<String> = emptySet(),
     onToggleStar: ((PublicRecipe) -> Unit)? = null,
+    currentUserId: String? = null,
+    onDeleteRecipe: ((PublicRecipe) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     var importedRecipeId by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteRecipe by remember { mutableStateOf<PublicRecipe?>(null) }
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 24.dp, bottom = 12.dp, start = 10.dp, end = 10.dp)
+                .systemBarsPadding()
+                .padding(horizontal = 10.dp, vertical = 10.dp)
                 .testTag("dialog_community_recipes"),
             shape = RoundedCornerShape(18.dp),
             color = CoffeeBackground,
@@ -307,15 +318,19 @@ fun CommunityRecipesDialog(
                     ) {
                         LazyColumn(
                             state = communityListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp, end = 22.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("community_recipes_list"),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp, end = 28.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(cleanRecipes, key = { it.id }) { recipe ->
+                                val isOwnedByUser = !currentUserId.isNullOrBlank() && recipe.authorId == currentUserId
                                 CommunityRecipeCard(
                                     recipe = recipe,
                                     isImported = importedRecipeId == recipe.id,
                                     isStarred = recipe.id in starredRecipeIds,
+                                    isOwnedByCurrentUser = isOwnedByUser,
                                     onImport = {
                                         importedRecipeId = recipe.id
                                         onImportRecipe(recipe)
@@ -323,6 +338,9 @@ fun CommunityRecipesDialog(
                                     },
                                     onToggleStar = if (onToggleStar != null) {
                                         { onToggleStar(recipe) }
+                                    } else null,
+                                    onDelete = if (isOwnedByUser && onDeleteRecipe != null) {
+                                        { pendingDeleteRecipe = recipe }
                                     } else null
                                 )
                             }
@@ -340,12 +358,52 @@ fun CommunityRecipesDialog(
                             modifier = Modifier
                                 .align(androidx.compose.ui.Alignment.TopEnd)
                                 .fillMaxHeight()
-                                .padding(bottom = 12.dp)
+                                .padding(top = 4.dp, bottom = 12.dp)
+                                .testTag("community_fast_scroller")
                         )
                     }
                 }
             }
         }
+    }
+
+    pendingDeleteRecipe?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteRecipe = null },
+            containerColor = CoffeeSurface,
+            title = {
+                Text(
+                    text = "Remove Community Recipe?",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeeText
+                )
+            },
+            text = {
+                Text(
+                    text = "Remove \"${target.coffeeName}\" (${target.roaster}) from public Community Recipes?",
+                    fontSize = 13.sp,
+                    color = CoffeeTextSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteRecipe?.invoke(target)
+                        pendingDeleteRecipe = null
+                    },
+                    modifier = Modifier.testTag("btn_confirm_delete_public_recipe"),
+                    colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary)
+                ) {
+                    Text("Remove", color = CoffeeBackground, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteRecipe = null }) {
+                    Text("Cancel", color = CoffeeTextSecondary)
+                }
+            }
+        )
     }
 }
 
@@ -354,8 +412,10 @@ fun CommunityRecipeCard(
     recipe: PublicRecipe,
     isImported: Boolean,
     isStarred: Boolean = false,
+    isOwnedByCurrentUser: Boolean = false,
     onImport: () -> Unit,
-    onToggleStar: (() -> Unit)? = null
+    onToggleStar: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null
 ) {
     Card(
         modifier = Modifier
@@ -613,6 +673,28 @@ fun CommunityRecipeCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+
+                if (isOwnedByCurrentUser && onDelete != null) {
+                    OutlinedButton(
+                        onClick = onDelete,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_delete_public_recipe_${recipe.id}"),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = CoffeeBackground,
+                            contentColor = CoffeeTextSecondary
+                        ),
+                        border = BorderStroke(1.dp, CoffeeBorder),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Delete from Community",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }

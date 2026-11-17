@@ -287,11 +287,13 @@ class FirestoreCoffeeRepository(
         }
     }
 
-    suspend fun deletePublicRecipe(recipeId: String) {
-        try {
+    suspend fun deletePublicRecipe(recipeId: String): Boolean {
+        return try {
             db.collection("public_recipes").document(recipeId).delete().await()
+            true
         } catch (e: Exception) {
             Log.w(TAG, "Failed to delete public recipe: $recipeId", e)
+            false
         }
     }
 

@@ -161,6 +161,7 @@ fun CoffeeApp(
     val pendingChangesCount by viewModel.pendingChangesCount.collectAsStateWithLifecycle()
     val syncFeedbackMessage by viewModel.syncFeedbackMessage.collectAsStateWithLifecycle()
     val currentUser = authViewModel?.currentUser?.collectAsStateWithLifecycle()?.value
+    val activeCloudUserId by viewModel.currentUserId.collectAsStateWithLifecycle()
 
     val isAddCoffeeOpen by viewModel.isAddCoffeeOpen.collectAsStateWithLifecycle()
     val isManageRoastersOpen by viewModel.isManageRoastersOpen.collectAsStateWithLifecycle()
@@ -1371,6 +1372,10 @@ fun CoffeeApp(
             starredRecipeIds = starredPublicRecipeIds,
             onToggleStar = { recipe ->
                 viewModel.toggleStarPublicRecipe(recipe)
+            },
+            currentUserId = activeCloudUserId ?: currentUser?.uid,
+            onDeleteRecipe = { recipe ->
+                viewModel.deletePublicCommunityRecipe(recipe)
             },
             onDismiss = { viewModel.isCommunityRecipesOpen.value = false }
         )

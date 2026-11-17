@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
@@ -1130,6 +1131,227 @@ class CoffeeFixes12ItemsTest {
         // Must not throw even when FirebaseApp / Play Services is unavailable in headless unit tests
         com.example.util.configureAppCheck(context, null)
     }
+
+    @Test
+    fun testCommunityDialogScrollsToLastCardAndSupportsAuthorDeleteOnly() {
+        val ownUid = "uid-owner-1"
+        val otherUid = "uid-other-2"
+        val recipes = (1..12).map { idx ->
+            PublicRecipe(
+                id = "pub-$idx",
+                authorId = if (idx == 12) ownUid else otherUid,
+                authorName = if (idx == 12) "OwnerUser" else "OtherUser$idx",
+                coffeeName = "Lot Number $idx",
+                roaster = "Roaster $idx",
+                dose = "18g",
+                yieldMl = "36g",
+                time = "28s",
+                starCount = idx
+            )
+        }
+        var deletedRecipe: PublicRecipe? = null
+
+        composeRule.setContent {
+            com.example.ui.dialogs.CommunityRecipesDialog(
+                publicRecipes = recipes,
+                searchQuery = "",
+                onSearchQueryChange = {},
+                onImportRecipe = {},
+                starredRecipeIds = emptySet(),
+                onToggleStar = {},
+                currentUserId = ownUid,
+                onDeleteRecipe = { deletedRecipe = it },
+                onDismiss = {}
+            )
+        }
+
+        // Scroll to the very last item (index 11 -> pub-12) and assert it displays cleanly
+        composeRule.onNodeWithTag("community_recipes_list").performScrollToIndex(recipes.lastIndex)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Lot Number 12").assertIsDisplayed()
+
+        // Delete button must NOT appear on other users' recipes, ONLY on authorId == currentUserId
+        composeRule.onAllNodesWithContentDescription("Delete from Community").assertCountEquals(1)
+        composeRule.onNodeWithTag("btn_delete_public_recipe_pub-12").performClick()
+        composeRule.waitForIdle()
+
+        // Confirmation dialog triggers onDeleteRecipe
+        composeRule.onNodeWithTag("btn_confirm_delete_public_recipe").performClick()
+        composeRule.waitForIdle()
+        assertEquals("pub-12", deletedRecipe?.id)
+    }
+
+    @Test
+    fun testEvoqueOcrTypoCoffeeRostersAndHandwrittenRecipeVariants() {
+        // Vertical logo + "COFFEE ROSTERS" OCR typo + space-separated handwritten recipe
+        val typoEvoqueText = """
+            evoque
+            COFFEE ROSTERS
+            Etiopia, Sidamo, Bombe
+            Procesare: Natural
+            18,2 7 30 40
+        """.trimIndent()
+        val parsed = CoffeeLensParser.parse(typoEvoqueText)
+        assertEquals("Evoque", parsed.roaster)
+        assertEquals("Ethiopia Sidamo Bombe", parsed.name)
+        assertFalse(parsed.name.contains("roster", ignoreCase = true))
+        assertEquals("18.2", parsed.dose)
+        assertEquals("7", parsed.grindSetting)
+        assertEquals("30", parsed.time)
+        assertEquals("40", parsed.yieldMl)
+
+        // Comma-separated handwritten recipe
+        val commaParsed = CoffeeLensParser.parse("Evoque\nEtiopia Sidamo Bombe\n18.2, 7, 30, 40")
+        assertEquals("18.2", commaParsed.dose)
+        assertEquals("7", commaParsed.grindSetting)
+        assertEquals("30", commaParsed.time)
+        assertEquals("40", commaParsed.yieldMl)
+
+        // Newline-separated handwritten recipe
+        val newlineParsed = CoffeeLensParser.parse("Evoque\nEtiopia Sidamo Bombe\n18.2\n7\n30\n40")
+        assertEquals("18.2", newlineParsed.dose)
+        assertEquals("7", newlineParsed.grindSetting)
+        assertEquals("30", newlineParsed.time)
+        assertEquals("40", newlineParsed.yieldMl)
+
+        // Lowercase 'l' misread for '/' slash separator
+        val slashMistypedL = CoffeeLensParser.parse("Evoque\nEtiopia Sidamo Bombe\n18.2 l 7 l 30 l 40")
+        assertEquals("18.2", slashMistypedL.dose)
+        assertEquals("7", slashMistypedL.grindSetting)
+        assertEquals("30", slashMistypedL.time)
+        assertEquals("40", slashMistypedL.yieldMl)
+    }
+
+    @Test
+    fun testMergeGeminiAndOcrRejectsCoffeeRostersNameAndFillsHandwrittenRecipe() {
+        val rawText = """
+            evoque
+            COFFEE ROSTERS
+            Etiopia, Sidamo, Bombe
+            18,2 7 30 40
+        """.trimIndent()
+        val ocr = CoffeeLensParser.parse(rawText)
+        // Simulate Gemini returning "coffee rosters" as coffee name and only partial dose
+        val gemini = ParsedLensResult(
+            roaster = "Evoque",
+            name = "coffee rosters",
+            originCountry = "Ethiopia",
+            originZone = "Sidama",
+            dose = "18.2",
+            grindSetting = "",
+            time = "",
+            yieldMl = ""
+        )
+        val merged = CoffeeLensParser.mergeGeminiAndOcr(
+            gemini = gemini,
+            ocr = ocr,
+            rawText = rawText
+        )
+        assertEquals("Evoque", merged.roaster)
+        assertEquals("Ethiopia Sidamo Bombe", merged.name)
+        assertEquals("18.2", merged.dose)
+        assertEquals("7", merged.grindSetting)
+        assertEquals("30", merged.time)
+        assertEquals("40", merged.yieldMl)
+    }
+
+    @Test
+    fun testRealUploadedEvoqueFrontAndBackOcrErrorsExtractedCleanly() {
+        val frontOcr = OcrScanPage(
+            text = """
+                evoquc
+                COF FEE ROASTERS
+                ETIOPIA SIDAMO
+                BENSA BOMBE
+                FRUCTE TROPICALE
+                CĂPȘUNI
+                BERGAMOTĂ
+                NATURALA
+                ESPRESSO
+                WWW.EVOQUE.COFFEE
+            """.trimIndent(),
+            lines = listOf(
+                OcrLineBox(text = "evoquc", left = 40, top = 100, right = 110, bottom = 520, angle = 90f),
+                OcrLineBox(text = "COF FEE ROASTERS", left = 12, top = 110, right = 38, bottom = 500, angle = 90f),
+                OcrLineBox(text = "ETIOPIA SIDAMO", left = 180, top = 120, right = 500, bottom = 160, angle = 0f),
+                OcrLineBox(text = "BENSA BOMBE", left = 180, top = 165, right = 480, bottom = 205, angle = 0f),
+                OcrLineBox(text = "FRUCTE TROPICALE", left = 180, top = 240, right = 500, bottom = 275, angle = 0f),
+                OcrLineBox(text = "CĂPȘUNI", left = 180, top = 280, right = 360, bottom = 310, angle = 0f),
+                OcrLineBox(text = "BERGAMOTĂ", left = 180, top = 315, right = 400, bottom = 345, angle = 0f),
+                OcrLineBox(text = "NATURALA", left = 180, top = 390, right = 380, bottom = 420, angle = 0f),
+                OcrLineBox(text = "ESPRESSO", left = 180, top = 460, right = 360, bottom = 490, angle = 0f),
+                OcrLineBox(text = "WWW.EVOQUE.COFFEE", left = 180, top = 530, right = 480, bottom = 560, angle = 0f)
+            )
+        )
+        val backOcr = OcrScanPage(
+            text = """
+                CAFEA DE SPECIALITATE
+                SINGLE ORIGIN
+                ETIOPIA SIDAMO
+                BOMBE
+                O cafea procesata natural, bogata si complexa, vibrant fructata si cu o eleganta florala.
+                Termen de valabilitate: 12 luni. Perioada de odihna de la data prajirii: 3 zile
+                BOABE/250GR
+                0 704384 307648
+                evoquc
+                COF FEE ROASTERS
+                Origine Etiopia, Sidamo, Bombe
+                Ferma Testi Coffee
+                Varietatea Arablca, Heirloom
+                Procesare Naturala
+                Altitudine 2000 m
+                Aciditate Medie
+                Scor SCA 86
+                Data prajirii 19 OCT. 2026
+                18,2/7/30/hoal WWW.EVOQUE.COFFEE
+            """.trimIndent()
+        )
+        // Unrelated coffee in library that must NEVER bleed into Evoque scan
+        val otherSidamoCoffee = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "other-sidamo",
+                roaster = "Dropshoot",
+                name = "Ethiopia Sidamo",
+                originCountry = "Ethiopia",
+                originZone = "Sidama",
+                altitude = "1700m",
+                origin = "Ethiopia · Sidama",
+                process = "Washed",
+                variety = "Bourbon",
+                notes = "Citrus, pineapple",
+                roastLevel = "Light"
+            ),
+            recipes = emptyList()
+        )
+
+        val parsed = CoffeeLensParser.parsePages(
+            pages = listOf(frontOcr, backOcr),
+            knownRoasters = listOf("Guido", "Dropshoot"),
+            existingCoffees = listOf(otherSidamoCoffee)
+        )
+
+        assertEquals("Evoque", parsed.roaster)
+        assertFalse(parsed.name.contains("roster", ignoreCase = true))
+        assertFalse(parsed.name.contains("cof fee", ignoreCase = true))
+        assertTrue(parsed.name.contains("Bombe", ignoreCase = true))
+        assertEquals("Ethiopia", parsed.originCountry)
+        assertEquals("Sidama", parsed.originZone)
+        assertEquals("2000m", parsed.altitude)
+        assertEquals("Testi Coffee", parsed.farm)
+        assertEquals("Natural", parsed.process)
+        assertEquals("Heirloom", parsed.variety)
+        assertFalse(parsed.variety.contains("Arablca", ignoreCase = true))
+        assertEquals("", parsed.roastLevel)
+        assertEquals("Espresso", parsed.roast)
+        assertTrue(parsed.notes.contains("Tropical", ignoreCase = true))
+        assertTrue(parsed.notes.contains("Strawberr", ignoreCase = true))
+        assertFalse(parsed.notes.contains("pineapple", ignoreCase = true))
+        assertEquals("18.2", parsed.dose)
+        assertEquals("7", parsed.grindSetting)
+        assertEquals("30", parsed.time)
+        assertEquals("40", parsed.yieldMl)
+    }
 }
+
 
 

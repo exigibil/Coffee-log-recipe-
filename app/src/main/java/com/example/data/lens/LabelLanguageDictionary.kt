@@ -881,8 +881,61 @@ object LabelLanguageDictionary {
             return HeaderSplitResult(standaloneField, trimmed, "")
         }
 
+        // 3. Space-separated table-row header without ':' or '=' (e.g. "Ferma Testi Coffee", "Varietatea Arabica, Heirloom")
+        val normLower = SearchUtils.normalize(trimmed)
+        for ((prefix, field) in TABLE_ROW_PREFIXES) {
+            if (normLower.startsWith("$prefix ")) {
+                val words = trimmed.split(Regex("""\s+"""), limit = prefix.split(" ").size + 1)
+                val remainder = words.lastOrNull()?.trim().orEmpty()
+                if (remainder.isNotBlank()) {
+                    val headerText = words.dropLast(1).joinToString(" ")
+                    return HeaderSplitResult(field, headerText, remainder)
+                }
+            }
+        }
+
         return null
     }
+
+    private val TABLE_ROW_PREFIXES: List<Pair<String, CanonicalField>> = listOf(
+        "tip de prajire" to CanonicalField.ROAST_LEVEL,
+        "profil de prajire" to CanonicalField.ROAST_PROFILE,
+        "profil prajire" to CanonicalField.ROAST_PROFILE,
+        "roasting profile" to CanonicalField.ROAST_PROFILE,
+        "roast profile" to CanonicalField.ROAST_PROFILE,
+        "roast level" to CanonicalField.ROAST_LEVEL,
+        "data de prajire" to CanonicalField.ROAST_DATE,
+        "data prajirii" to CanonicalField.ROAST_DATE,
+        "roast date" to CanonicalField.ROAST_DATE,
+        "roasted on" to CanonicalField.ROAST_DATE,
+        "tasting notes" to CanonicalField.NOTES,
+        "flavor notes" to CanonicalField.NOTES,
+        "note degustare" to CanonicalField.NOTES,
+        "note de degustare" to CanonicalField.NOTES,
+        "metoda procesare" to CanonicalField.PROCESS,
+        "origine" to CanonicalField.ORIGIN,
+        "origini" to CanonicalField.ORIGIN,
+        "origin" to CanonicalField.ORIGIN,
+        "tara" to CanonicalField.COUNTRY,
+        "regiune" to CanonicalField.REGION,
+        "regiunea" to CanonicalField.REGION,
+        "ferma" to CanonicalField.FARM,
+        "ferme" to CanonicalField.FARM,
+        "farm" to CanonicalField.FARM,
+        "producator" to CanonicalField.PRODUCER,
+        "producer" to CanonicalField.PRODUCER,
+        "grower" to CanonicalField.PRODUCER,
+        "varietatea" to CanonicalField.VARIETY,
+        "varietate" to CanonicalField.VARIETY,
+        "variety" to CanonicalField.VARIETY,
+        "varietal" to CanonicalField.VARIETY,
+        "procesare" to CanonicalField.PROCESS,
+        "processing" to CanonicalField.PROCESS,
+        "process" to CanonicalField.PROCESS,
+        "altitudine" to CanonicalField.ALTITUDE,
+        "altitude" to CanonicalField.ALTITUDE,
+        "elevation" to CanonicalField.ALTITUDE
+    )
 
     /**
      * Checks if a single line contains MULTIPLE merged grid headers (e.g.
@@ -964,9 +1017,14 @@ object LabelLanguageDictionary {
         "dunkel" to "Dark"
     )
 
+    private val nonRoastSensoryRegex = Regex(
+        """\b(?:aciditat[a-z]*|acidit[aey]?|acidita|acidez|saure|corp[a-z]*|body|bodied|cuerpo|corpo|dulceat[a-z]*|sweetness|balans|balance|echilibru|retrogust|aftertaste)\b"""
+    )
+
     fun translateRoastLevel(raw: String): String {
         val norm = normalizeHeaderToken(raw)
         if (norm.isBlank()) return ""
+        if (nonRoastSensoryRegex.containsMatchIn(norm)) return ""
         roastLevelLookup[norm]?.let { return it }
         for ((k, v) in roastLevelLookup.entries.sortedByDescending { it.key.length }) {
             if (Regex("""\b${Regex.escape(k)}\b""").containsMatchIn(norm)) {
@@ -978,10 +1036,21 @@ object LabelLanguageDictionary {
 
     val GENERIC_ROASTER_PHRASES: Set<String> = setOf(
         "coffee roasters",
+        "coffee rosters",
         "specialty coffee roasters",
+        "specialty coffee rosters",
         "speciality coffee roasters",
+        "speciality coffee rosters",
         "coffee roaster",
+        "coffee roster",
+        "coffeeroasters",
+        "coffeerosters",
+        "coffe roasters",
+        "coffe rosters",
         "roasters",
+        "rosters",
+        "roaster",
+        "roster",
         "roastery",
         "coffee roastery",
         "specialty coffee",
@@ -991,13 +1060,91 @@ object LabelLanguageDictionary {
         "torrefazione",
         "roesterei",
         "rosterei",
+        "tostaduria",
+        "torrefaction",
         "prajitorie",
         "prajitorie de cafea"
     )
 
-    fun isGenericRoasterPhrase(raw: String): Boolean {
+    private val GENERIC_ROASTER_CORE_WORDS = listOf(
+        "roasters", "roaster", "roastery", "rosters", "roster",
+        "prajitorie", "torrefazione", "roesterei", "rosterei", "tostaduria"
+    )
+
+    private val GENERIC_MODIFIER_WORDS = setOf(
+        "coffee", "cafe", "caffe", "specialty", "speciality",
+        "artisan", "craft", "micro", "local", "fresh", "co", "company", "de", "the"
+    )
+
+    private val KNOWN_BRAND_OCR_TYPOS: Map<String, String> = mapOf(
+        "evoquc" to "Evoque",
+        "evogue" to "Evoque",
+        "evoqe" to "Evoque",
+        "evoqve" to "Evoque",
+        "cvogue" to "Evoque",
+        "cvoque" to "Evoque"
+    )
+
+    fun normalizeKnownBrandOcrTypos(raw: String): String {
         val norm = normalizeHeaderToken(raw)
-        return GENERIC_ROASTER_PHRASES.contains(norm)
+        if (norm.isBlank()) return raw.trim()
+        return KNOWN_BRAND_OCR_TYPOS[norm] ?: raw.trim()
+    }
+
+    private fun normalizeGenericRoasterText(raw: String): String {
+        return normalizeHeaderToken(raw)
+            .replace(Regex("""\bcof\s+fee\b"""), "coffee")
+            .replace(Regex("""\bco\s+ffee\b"""), "coffee")
+            .replace(Regex("""\bcoff\s+ee\b"""), "coffee")
+            .replace(Regex("""\broas\s+ters\b"""), "roasters")
+            .replace(Regex("""\bros\s+ters\b"""), "rosters")
+            .replace(Regex("""\broast\s+ers\b"""), "roasters")
+            .replace(Regex("""\broast\s+er\b"""), "roaster")
+            .replace(Regex("""\bros\s+ter\b"""), "roster")
+            .replace(Regex("""\broast\s+ery\b"""), "roastery")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+    }
+
+    private fun isFuzzyRoasterCoreWord(token: String): Boolean {
+        if (token.length < 5) return false
+        val folded = foldOcrConfusions(token)
+        return GENERIC_ROASTER_CORE_WORDS.any { core ->
+            val maxDist = if (core.length >= 7) 2 else 1
+            kotlin.math.abs(folded.length - core.length) <= maxDist && levenshtein(folded, core) <= maxDist
+        }
+    }
+
+    fun isGenericRoasterPhrase(raw: String): Boolean {
+        val norm = normalizeGenericRoasterText(raw)
+        if (norm.isBlank()) return false
+        if (GENERIC_ROASTER_PHRASES.contains(norm)) return true
+        val collapsed = norm.replace(" ", "")
+        if (GENERIC_ROASTER_PHRASES.any { it.replace(" ", "") == collapsed }) return true
+        val words = norm.split(" ").filter { it.isNotBlank() }
+        if (words.isEmpty()) return false
+        return words.any { isFuzzyRoasterCoreWord(it) } &&
+            words.all { isFuzzyRoasterCoreWord(it) || GENERIC_MODIFIER_WORDS.contains(it) }
+    }
+
+    fun containsGenericRoasterPhrase(raw: String): Boolean {
+        val norm = normalizeGenericRoasterText(raw)
+        if (norm.isBlank()) return false
+        if (isGenericRoasterPhrase(raw)) return true
+        if (GENERIC_ROASTER_PHRASES.any { phrase ->
+                Regex("""\b${Regex.escape(phrase)}\b""").containsMatchIn(norm)
+            }
+        ) {
+            return true
+        }
+        val collapsed = norm.replace(" ", "")
+        if (collapsed.contains("coffeeroasters") || collapsed.contains("coffeerosters") ||
+            collapsed.contains("coffeeroastery")
+        ) {
+            return true
+        }
+        val words = norm.split(" ").filter { it.isNotBlank() }
+        return words.any { isFuzzyRoasterCoreWord(it) }
     }
 
     fun stripGenericRoasterSuffix(raw: String): String {
@@ -1005,16 +1152,35 @@ object LabelLanguageDictionary {
         if (trimmed.isBlank()) return ""
         if (isGenericRoasterPhrase(trimmed)) return ""
         var current = trimmed
+            .replace(Regex("""(?i)\bcof\s+fee\b"""), "Coffee")
+            .replace(Regex("""(?i)\bco\s+ffee\b"""), "Coffee")
+            .replace(Regex("""(?i)\bcoff\s+ee\b"""), "Coffee")
+            .replace(Regex("""(?i)\broas\s+ters\b"""), "Roasters")
+            .replace(Regex("""(?i)\bros\s+ters\b"""), "Rosters")
         for (phrase in GENERIC_ROASTER_PHRASES.sortedByDescending { it.length }) {
             val suffixRegex = Regex("""(?i)\s+${Regex.escape(phrase)}\.?$""")
             val prefixRegex = Regex("""(?i)^${Regex.escape(phrase)}\s+""")
             current = current.replace(suffixRegex, "").replace(prefixRegex, "").trim()
         }
-        return current
+        val tokens = current.split(Regex("""\s+""")).filter { it.isNotBlank() }.toMutableList()
+        while (tokens.size >= 2 && (isFuzzyRoasterCoreWord(normalizeHeaderToken(tokens.last())) ||
+                (GENERIC_MODIFIER_WORDS.contains(normalizeHeaderToken(tokens.last())) &&
+                    isFuzzyRoasterCoreWord(normalizeHeaderToken(tokens.getOrNull(tokens.size - 2).orEmpty()))))
+        ) {
+            tokens.removeAt(tokens.lastIndex)
+        }
+        if (tokens.isNotEmpty() && isFuzzyRoasterCoreWord(normalizeHeaderToken(tokens.last()))) {
+            tokens.removeAt(tokens.lastIndex)
+        }
+        return tokens.joinToString(" ").trim()
     }
 
     fun titleCaseBrand(raw: String): String {
-        return raw.trim()
+        val corrected = normalizeKnownBrandOcrTypos(raw)
+        if (KNOWN_BRAND_OCR_TYPOS.containsKey(normalizeHeaderToken(raw))) {
+            return corrected
+        }
+        return corrected.trim()
             .split(Regex("""\s+"""))
             .filter { it.isNotBlank() }
             .joinToString(" ") { word ->
@@ -1032,10 +1198,7 @@ object LabelLanguageDictionary {
         if (lines.isEmpty()) return ""
 
         val genericBoxes = lines.filter { box ->
-            val norm = normalizeHeaderToken(box.text)
-            GENERIC_ROASTER_PHRASES.any { phrase ->
-                norm == phrase || Regex("""\b${Regex.escape(phrase)}\b""").containsMatchIn(norm)
-            }
+            containsGenericRoasterPhrase(box.text)
         }
         if (genericBoxes.isEmpty()) return ""
 

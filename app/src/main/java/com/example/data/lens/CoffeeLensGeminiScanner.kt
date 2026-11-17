@@ -49,10 +49,10 @@ object CoffeeLensGeminiScanner {
                     description = "Water brewing temperature in Celsius (e.g. '93°C', range 80-100°C). Convert Kelvin or Fahrenheit if labeled with unit. NEVER use SCA score like 'Scor SCA 86'. Empty string if missing."
                 ),
                 "roaster" to Schema.string(
-                    description = "Roaster brand name only if clearly written (even vertically/rotated 90 degrees). Strip generic phrases like 'Coffee Roasters', 'Roastery', 'Specialty Coffee', 'Coffee Co'. Website domain (e.g. www.evoque.coffee -> 'Evoque', www.cafeo.ro -> 'Morra Origini') may identify roaster. Empty string if only an unlabeled logo."
+                    description = "Roaster brand name only if clearly written (even vertically/rotated 90 degrees). Strip generic phrases like 'Coffee Roasters', 'Coffee Rosters', 'Roastery', 'Specialty Coffee', 'Coffee Co'. Website domain (e.g. www.evoque.coffee -> 'Evoque', www.cafeo.ro -> 'Morra Origini') may identify roaster. Empty string if only an unlabeled logo."
                 ),
                 "name" to Schema.string(
-                    description = "Dedicated coffee/lot name if printed (and not roaster, generic phrase like '100% Arabica', or 'Coffee Roasters'). If no separate lot name is printed, use translated English origin (e.g. 'Ethiopia Sidamo Bombe', 'Rwanda Gisagara'). Empty string if neither exists."
+                    description = "Dedicated coffee/lot name if printed (NEVER roaster, 'Coffee Roasters', 'Coffee Rosters', or '100% Arabica'). If no separate lot name is printed, use translated English origin (e.g. 'Ethiopia Sidamo Bombe', 'Rwanda Gisagara'). Empty string if neither exists."
                 ),
                 "country" to Schema.string(
                     description = "Origin country translated to canonical English (e.g. 'Ethiopia', 'Colombia', 'Rwanda'). Empty string if not visible."
@@ -118,14 +118,14 @@ object CoffeeLensGeminiScanner {
 
             STRICT RULES:
             1. Extract ONLY what is visibly present on the label(s). Never invent or guess unprinted words (e.g. do NOT expand "Rwanda Gisagara" into unprinted subdistricts). Use "" for any field not visible.
-            2. Handwritten or printed brew recipe numbers MUST fall strictly within these ranges (ignore bag weights like 250g/500g/1000g, SCA scores like "Scor SCA 86", dates, altitudes, or EAN barcodes):
+            2. CAREFULLY inspect the entire bag (corners, blank areas, margins, over printed text) for ANY handwritten pen/marker brew recipe numbers! Handwritten brew numbers MUST fall strictly within these ranges (ignore bag weights like 250g/500g/1000g, SCA scores like "Scor SCA 86", dates, altitudes, or EAN barcodes):
                - dose: 17.0 to 20.0 (grams)
                - yieldMl: 35.0 to 40.0 (ml)
                - time: 22 to 40 (seconds)
                - grindSetting: 0.1 to 30.0
-               Note: Numbers may appear in ANY order and decimals may use comma ',' (convert to '.'). Respect attached units (`g`, `ml`, `s`/`sec`). Example: "18,2/7/30/40ml" -> dose=18.2, grindSetting=7, time=30, yieldMl=40.
-            3. Roaster: NEVER output generic phrases like "Coffee Roasters", "Roasters", "Roastery", "Specialty Coffee", or "Coffee Co". Find the adjacent brand word (even rotated 90°, e.g. "evoque COFFEE ROASTERS" -> "Evoque"). Domain names (www.evoque.coffee -> "Evoque") also identify roasters; "Cafeo Direct"/"www.cafeo.ro" is Morra Origini.
-            4. Coffee Name: Use a real lot/product name if present (never roaster, domain, "100% Arabica", "Scor SCA 86"). If no separate name exists, use English-translated origin (e.g. "Etiopia, Sidamo, Bombe" -> "Ethiopia Sidamo Bombe"; "Origine: Rwanda Gisagara" -> "Rwanda Gisagara").
+               Note: Handwritten numbers may appear in ANY order, separated by '/', '-', spaces, commas, or newlines, with or without units (`g`, `ml`, `s`/`sec`), and decimals may use comma ',' (convert to '.'). Examples: "18,2/7/30/40ml" or "18.2  7  30  40" -> dose=18.2, grindSetting=7, time=30, yieldMl=40. Copy every readable handwritten value into its JSON field!
+            3. Roaster: NEVER output generic phrases like "Coffee Roasters", "Coffee Rosters", "Roasters", "Roastery", "Specialty Coffee", or "Coffee Co". Find the adjacent brand word (even rotated 90°, e.g. "evoque COFFEE ROASTERS" -> "Evoque"). Domain names (www.evoque.coffee -> "Evoque") also identify roasters; "Cafeo Direct"/"www.cafeo.ro" is Morra Origini.
+            4. Coffee Name: Use a real lot/product name if present (NEVER roaster, "Coffee Roasters", "Coffee Rosters", domain, "100% Arabica", "Scor SCA 86"). If no separate lot name exists, use English-translated origin (e.g. "Etiopia, Sidamo, Bombe" -> "Ethiopia Sidamo Bombe"; "Origine: Rwanda Gisagara" -> "Rwanda Gisagara").
             5. Multi-language labels (EN/RO/IT/ES/FR/DE/PT): translate 'country', 'process', 'variety', and 'notes' to canonical English. 'process' ONLY from explicit process field/tag, never from flavor notes. Never put "100% Arabica" in 'variety'.
             6. 'roast': ONLY return "Espresso", "Filter", "Moka pot", "Ibrik", or "Omni" when visibly marked (filled dot ●, checkmark) or singly printed (e.g. "ESPRESSO"). Leave "" if multiple unmarked options or missing. Put "Light"/"Medium"/"Dark" roast degrees (e.g. "Medium Roast") in 'roastLevel', NEVER in 'roast'.
             7. $roasterHint
@@ -223,7 +223,8 @@ object CoffeeLensGeminiScanner {
 
         val rawName = cleanStr("name")
         val name = if (rawName.contains("100% arabica", ignoreCase = true) ||
-            LabelLanguageDictionary.isGenericRoasterPhrase(rawName) ||
+            LabelLanguageDictionary.containsGenericRoasterPhrase(rawName) ||
+            (roaster.isNotBlank() && rawName.equals(roaster, ignoreCase = true)) ||
             rawName.contains("scor sca", ignoreCase = true)
         ) {
             ""
@@ -301,10 +302,8 @@ object CoffeeLensGeminiScanner {
 
     private fun validateRangeNumber(raw: String, minVal: Double, maxVal: Double): String {
         if (raw.isBlank()) return ""
-        val cleaned = raw
-            .replace(",", ".")
-            .replace(Regex("""[^\d.]"""), "")
-            .trim('.')
+        val firstNum = Regex("""\d{1,3}(?:[.,]\d{1,2})?""").find(raw)?.value ?: return ""
+        val cleaned = firstNum.replace(",", ".").trim('.')
         val num = cleaned.toDoubleOrNull() ?: return ""
         if (num < minVal || num > maxVal) return ""
         return if (num % 1.0 == 0.0 && !cleaned.contains('.')) {

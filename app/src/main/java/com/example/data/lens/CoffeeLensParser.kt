@@ -136,30 +136,44 @@ object CoffeeLensParser {
     )
 
     private val NON_NAME_EXCLUSION_PHRASES = setOf(
-        "explore", "single origin", "specialty coffee", "speciality coffee", "filter roast", "espresso roast",
-        "whole bean", "boabe", "100 arabica", "arabica", "coffee roasters", "roasters", "roaster",
+        "explore", "single origin", "cafea de specialitate", "specialty coffee", "speciality coffee",
+        "filter roast", "espresso roast", "aciditate", "acidity", "perioada de odihna",
+        "termen de valabilitate", "scor sca", "sca",
+        "whole bean", "boabe", "boabe 250gr", "250gr", "500gr", "1000gr",
+        "100 arabica", "arabica", "coffee roasters", "coffee rosters", "cof fee roasters",
+        "roasters", "rosters", "roaster", "roster",
         "roastery", "coffee roastery", "coffee co", "coffee company", "net weight", "greutate neta", "cantitate neta",
         "roasting profile", "profil prajire", "profil de prajire", "tasting notes",
         "filter", "espresso", "moka", "moka pot", "ibrik", "ibric", "omni",
-        "medium roast", "light roast", "dark roast", "medium", "light", "dark",
+        "medium roast", "light roast", "dark roast", "medium", "light", "dark", "medie", "mediu",
         "roasted coffee", "cafea prajita", "cafea proaspat prajita", "freshly roasted"
     )
 
     /**
      * Normalizes decimal commas/apostrophes inside single numbers, protects 4-digit altitudes,
-     * and fixes common OCR unit typos ("40al" / "40mi" / "40nl" -> "40 ml", "30soc" / "30soe" -> "30 sec").
+     * and fixes common OCR unit/handwriting typos ("40al" / "hoal" -> "40 ml", "30soc" -> "30 sec").
      */
     fun normalizeMultilingualText(text: String): String {
         var result = text
+            // Fix common serif OCR glyph confusions
+            .replace(Regex("""(?i)\barab[l1]ca\b"""), "Arabica")
             // Protect 4-digit altitude thousand separators (e.g. 1,700-1,850m or 1.800 m -> 1700-1850m)
             .replace(Regex("""(?i)\b([1-3])[.,](\d{3})(?=\s*(?:m\b|masl\b|meters\b|m\.a\.s\.l\.?\b|[-–—/]\s*[1-3]))"""), "$1$2")
-            // Convert comma/apostrophe ONLY when tightly flanked by digits
-            .replace(Regex("""(?<=\d)[,'](?=\d)"""), ".")
+            // Convert comma/apostrophe/middot ONLY when tightly flanked by digits
+            .replace(Regex("""(?<=\d)[,'·•](?=\d)"""), ".")
+            // Normalize handwritten "40ml" OCR misreads such as "hoal", "h0al", "homl", "4oal", "4oml"
+            .replace(Regex("""(?i)\b(?:[h4][o0](?:al|ml|mi|ne|nl|ul)|h0\s*ml|4[o0]\s*(?:al|ml|mi|ne|nl|ul))\b"""), "40 ml")
+            .replace(Regex("""(?i)(?<=[/|\\])\s*(?:40[aeiu]l|40m[1iI!])\b"""), " 40 ml")
+            // Normalize handwritten "30sec" / "3o sec" OCR misreads
+            .replace(Regex("""(?i)(?<=[/|\\:–\-;\s])3[o0]\s*(?:soe|soc|sec|s)?(?=\s*(?:$|[/|\\:–\-;\s]))"""), "30 sec")
             .replace(Regex("""(?i)(?<=\d)\s*(?:soe|soc|seg|scc|secunde|secondi|segundos|secondes|sekunden|seconds|sec)\b"""), " sec")
             .replace(Regex("""(?i)(?<=\d)\s*(?:al|mi|me|ne|nl|md|ml)\b"""), " ml")
+            // Normalize handwritten spaced dose before separator (e.g. "18 2 /" -> "18.2 /", "I8.2 /" -> "18.2 /")
+            .replace(Regex("""\b(1[7-9]|20)\s+(\d)(?=\s*[/|\\:–\-;])"""), "$1.$2")
+            .replace(Regex("""(?<=^|[/|\\:–\-;\s])[Il]([789]\.\d)(?=\s*[/|\\:–\-;])"""), "1$1")
 
         // Normalize 3-digit handwriting dose missing a decimal point (e.g. "182 /" -> "18.2 /")
-        result = result.replace(Regex("""\b(1[7-9]\d|200)\s*(?=[/|\\:–\-])""")) { match ->
+        result = result.replace(Regex("""\b(1[7-9]\d|200)\s*(?=[/|\\:–\-;])""")) { match ->
             val v = match.groupValues[1]
             "${v.substring(0, 2)}.${v.substring(2)}"
         }
@@ -322,8 +336,25 @@ object CoffeeLensParser {
         } else {
             LabelLanguageDictionary.stripGenericRoasterSuffix(rawRoaster).ifBlank { ocr.roaster }
         }
+        fun isInvalidCoffeeName(cand: String): Boolean {
+            val trimmed = cand.trim()
+            if (trimmed.isBlank()) return true
+            if (!Regex("""\p{L}{2,}""").containsMatchIn(trimmed)) return true
+            if (Regex("""\b\d+(?:[.,]\d+)?\b""").findAll(trimmed).count() >= 3) return true
+            val normCand = SearchUtils.normalize(trimmed)
+            if (normCand == "100 arabica" || normCand == "arabica") return true
+            if (normCand.contains("scor sca") || normCand.startsWith("sca ")) return true
+            if (LabelLanguageDictionary.containsGenericRoasterPhrase(trimmed)) return true
+            if (roaster.isNotBlank() && SearchUtils.normalize(roaster) == normCand) return true
+            return false
+        }
+        val rawBestName = when {
+            !isInvalidCoffeeName(gemini.name) -> gemini.name
+            !isInvalidCoffeeName(ocr.name) -> ocr.name
+            else -> buildTranslatedOriginName("", resolvedCountry, finalZone)
+        }
         val candidateName = cleanNameAgainstRegion(
-            gemini.name.ifBlank { ocr.name },
+            rawBestName,
             finalZone,
             resolvedCountry,
             rawText.ifBlank { ocr.rawText }
@@ -338,17 +369,27 @@ object CoffeeLensParser {
         }.orEmpty().ifBlank { ocr.roast }
         val validRoastLevel = gemini.roastLevel.ifBlank { ocr.roastLevel }
 
-        val geminiHasRecipe = gemini.dose.isNotBlank() || gemini.yieldMl.isNotBlank() ||
-            gemini.time.isNotBlank() || gemini.grindSetting.isNotBlank()
+        val geminiCompleteRecipe = gemini.dose.isNotBlank() && gemini.yieldMl.isNotBlank() &&
+            gemini.time.isNotBlank() && gemini.grindSetting.isNotBlank()
 
-        val fallbackHandwritten = if (!geminiHasRecipe && ocr.dose.isBlank() && rawText.isNotBlank()) {
-            extractHandwrittenOrSlashRecipe(normalizeMultilingualText(rawText), preferredRecipeOrder)
+        var finalDose = gemini.dose.ifBlank { ocr.dose }
+        var finalYield = gemini.yieldMl.ifBlank { ocr.yieldMl }
+        var finalTime = gemini.time.ifBlank { ocr.time }
+        var finalGrind = gemini.grindSetting.ifBlank { ocr.grindSetting }
+
+        val needsFallbackHw = finalDose.isBlank() || finalYield.isBlank() ||
+            finalTime.isBlank() || finalGrind.isBlank()
+        val fallbackHandwritten = if (needsFallbackHw && rawText.isNotBlank()) {
+            val cleanForRecipe = stripNonRecipeNumericNoise(normalizeMultilingualText(rawText))
+            extractHandwrittenOrSlashRecipe(cleanForRecipe, preferredRecipeOrder)
         } else null
 
-        val finalDose = gemini.dose.ifBlank { ocr.dose }.ifBlank { fallbackHandwritten?.dose.orEmpty() }
-        val finalYield = gemini.yieldMl.ifBlank { ocr.yieldMl }.ifBlank { fallbackHandwritten?.yield.orEmpty() }
-        val finalTime = gemini.time.ifBlank { ocr.time }.ifBlank { fallbackHandwritten?.time.orEmpty() }
-        val finalGrind = gemini.grindSetting.ifBlank { ocr.grindSetting }.ifBlank { fallbackHandwritten?.grind.orEmpty() }
+        if (finalDose.isBlank()) finalDose = fallbackHandwritten?.dose.orEmpty()
+        if (finalYield.isBlank()) finalYield = fallbackHandwritten?.yield.orEmpty()
+        if (finalTime.isBlank()) finalTime = fallbackHandwritten?.time.orEmpty()
+        if (finalGrind.isBlank()) finalGrind = fallbackHandwritten?.grind.orEmpty()
+
+        val preserveOcrCheck = !geminiCompleteRecipe && (ocr.recipeNeedsCheck || fallbackHandwritten?.needsCheck == true)
 
         return ParsedLensResult(
             rawText = rawText.ifBlank { ocr.rawText },
@@ -374,9 +415,9 @@ object CoffeeLensParser {
             machine = ocr.machine,
             roast = validRoast,
             roastLevel = validRoastLevel,
-            recipeNeedsCheck = if (!geminiHasRecipe) (ocr.recipeNeedsCheck || (fallbackHandwritten?.needsCheck == true)) else false,
-            recipeAppliedOrder = if (!geminiHasRecipe) ocr.recipeAppliedOrder.ifBlank { fallbackHandwritten?.appliedOrder.orEmpty() } else "",
-            recipeAlternatives = if (!geminiHasRecipe) ocr.recipeAlternatives.ifEmpty { fallbackHandwritten?.alternatives.orEmpty() } else emptyList()
+            recipeNeedsCheck = preserveOcrCheck,
+            recipeAppliedOrder = if (preserveOcrCheck) ocr.recipeAppliedOrder.ifBlank { fallbackHandwritten?.appliedOrder.orEmpty() } else "",
+            recipeAlternatives = if (preserveOcrCheck) ocr.recipeAlternatives.ifEmpty { fallbackHandwritten?.alternatives.orEmpty() } else emptyList()
         )
     }
 
@@ -556,11 +597,25 @@ object CoffeeLensParser {
         allRoasterCandidates: List<String>
     ): String {
         val normFull = SearchUtils.normalize(fullText)
+        val domainBrand = extractRoasterFromDomain(fullText)
+
+        fun reconcileWithDomain(cand: String): String {
+            if (cand.isBlank()) return ""
+            val typoFixed = LabelLanguageDictionary.normalizeKnownBrandOcrTypos(cand)
+            if (domainBrand.isNotBlank()) {
+                val nCand = SearchUtils.normalize(typoFixed)
+                val nDom = SearchUtils.normalize(domainBrand)
+                if (nCand != nDom && kotlin.math.abs(nCand.length - nDom.length) <= 2 && editDistance(nCand, nDom) <= 2) {
+                    return matchKnownRoaster(domainBrand, allRoasterCandidates).ifBlank { domainBrand }
+                }
+            }
+            return typoFixed
+        }
 
         // 1. Spatial ROASTER header first (never returning a generic phrase)
         spatialFields[CanonicalField.ROASTER]?.trim()?.let { r ->
             if (r.isNotBlank() && LabelLanguageDictionary.matchHeaderPhrase(r) == null) {
-                val finalized = finalizeRoasterCandidate(r, allRoasterCandidates)
+                val finalized = reconcileWithDomain(finalizeRoasterCandidate(r, allRoasterCandidates))
                 if (finalized.isNotBlank()) return finalized
             }
         }
@@ -571,7 +626,7 @@ object CoffeeLensParser {
             if (header?.field == CanonicalField.ROASTER) {
                 val value = header.inlineValue.ifBlank { lines.getOrNull(i + 1)?.trim().orEmpty() }
                 if (value.isNotBlank() && LabelLanguageDictionary.matchHeaderPhrase(value) == null) {
-                    val finalized = finalizeRoasterCandidate(value, allRoasterCandidates)
+                    val finalized = reconcileWithDomain(finalizeRoasterCandidate(value, allRoasterCandidates))
                     if (finalized.isNotBlank()) return finalized
                 }
             }
@@ -580,7 +635,7 @@ object CoffeeLensParser {
         // 3. ML Kit spatial bounding-box brand adjacent to generic roaster phrases (handles 90° rotated text)
         val spatialBrand = LabelLanguageDictionary.extractBrandAdjacentToGenericRoaster(pageLines)
         if (spatialBrand.isNotBlank()) {
-            val finalized = finalizeRoasterCandidate(spatialBrand, allRoasterCandidates)
+            val finalized = reconcileWithDomain(finalizeRoasterCandidate(spatialBrand, allRoasterCandidates))
             if (finalized.isNotBlank()) return finalized
         }
 
@@ -627,35 +682,32 @@ object CoffeeLensParser {
         for (idx in lines.indices) {
             val line = lines[idx]
             val norm = LabelLanguageDictionary.normalizeHeaderToken(line)
-            val containsGeneric = LabelLanguageDictionary.GENERIC_ROASTER_PHRASES.any { phrase ->
-                norm == phrase || Regex("""\b${Regex.escape(phrase)}\b""").containsMatchIn(norm)
-            }
+            val containsGeneric = LabelLanguageDictionary.containsGenericRoasterPhrase(line)
             if (!containsGeneric) continue
             if (norm.contains("100 arabica")) continue
 
             val inlineBrand = LabelLanguageDictionary.stripGenericRoasterSuffix(line)
             if (LabelLanguageDictionary.isPlausibleBrandCandidate(inlineBrand)) {
-                val finalized = finalizeRoasterCandidate(inlineBrand, allRoasterCandidates)
+                val finalized = reconcileWithDomain(finalizeRoasterCandidate(inlineBrand, allRoasterCandidates))
                 if (finalized.isNotBlank()) return finalized
             }
 
-            // Adjacent lines (above or below) when the line itself is generic ("COFFEE ROASTERS")
+            // Adjacent lines (above or below) when the line itself is generic ("COFFEE ROASTERS" / "COF FEE ROASTERS")
             if (LabelLanguageDictionary.isGenericRoasterPhrase(line)) {
                 val prev = lines.getOrNull(idx - 1)?.trim().orEmpty()
                 if (LabelLanguageDictionary.isPlausibleBrandCandidate(prev)) {
-                    val finalized = finalizeRoasterCandidate(prev, allRoasterCandidates)
+                    val finalized = reconcileWithDomain(finalizeRoasterCandidate(prev, allRoasterCandidates))
                     if (finalized.isNotBlank()) return finalized
                 }
                 val next = lines.getOrNull(idx + 1)?.trim().orEmpty()
                 if (LabelLanguageDictionary.isPlausibleBrandCandidate(next)) {
-                    val finalized = finalizeRoasterCandidate(next, allRoasterCandidates)
+                    val finalized = reconcileWithDomain(finalizeRoasterCandidate(next, allRoasterCandidates))
                     if (finalized.isNotBlank()) return finalized
                 }
             }
         }
 
         // 6. Second signal: website domain (e.g. www.evoque.coffee -> Evoque)
-        val domainBrand = extractRoasterFromDomain(fullText)
         if (domainBrand.isNotBlank()) {
             val finalized = finalizeRoasterCandidate(domainBrand, allRoasterCandidates)
             if (finalized.isNotBlank()) return finalized
@@ -735,11 +787,14 @@ object CoffeeLensParser {
     ): String {
         fun cleanAndStandardize(raw: String): String {
             val cleaned = cleanAgainstTrailingHeaders(raw)
+                .replace(Regex("""(?i)\barab[l1]ca\b"""), "Arabica")
             if (cleaned.isBlank() || LabelLanguageDictionary.matchHeaderPhrase(cleaned) != null) return ""
-            if (cleaned.contains("arabica", ignoreCase = true) || cleaned.contains("robusta", ignoreCase = true)) {
-                return ""
-            }
-            val translated = LabelLanguageDictionary.translateVariety(cleaned)
+            val strippedSpecies = cleaned
+                .replace(Regex("""(?i)\b(?:100\s*%\s*)?(?:arabica|robusta)\b[,;·/\s-]*"""), "")
+                .replace(Regex("""[,;·/\s-]+$"""), "")
+                .trim()
+            if (strippedSpecies.isBlank()) return ""
+            val translated = LabelLanguageDictionary.translateVariety(strippedSpecies)
             val std = CoffeeVarietyManager.standardizeVariety(translated, null)
             return std.ifBlank { translated }
         }
@@ -1018,6 +1073,26 @@ object CoffeeLensParser {
             }
         }
 
+        // Also capture region+subregion headlines when explicit country token wasn't on the same line (e.g. "Sidamo, Bombe")
+        if (headlineOriginRaw.isBlank() && detectedCountry.isNotBlank()) {
+            for (line in lines) {
+                if (LabelLanguageDictionary.matchLineAsHeader(line) != null) continue
+                val rm = CoffeeCountries.matchRegionInText(line, detectedCountry)
+                if (rm != null &&
+                    !line.contains(Regex("""\d""")) &&
+                    (detectedRoaster.isBlank() || !line.contains(detectedRoaster, ignoreCase = true)) &&
+                    LabelLanguageDictionary.translateProcess(line).isBlank() &&
+                    !LabelLanguageDictionary.containsKnownFlavorWord(line)
+                ) {
+                    val tokens = line.split(Regex("""[,·|/\s]+""")).filter { it.isNotBlank() }
+                    if (tokens.size in 1..3 && isPlainOriginLine(line, detectedCountry, detectedRegion)) {
+                        headlineOriginRaw = line.trim()
+                        break
+                    }
+                }
+            }
+        }
+
         val cleanedRawRegion = cleanRegionValue(detectedRegion)
         val (finalCountry, finalZone) = resolveCountryAndRegionAllowingCustom(
             rawCountry = detectedCountry,
@@ -1231,22 +1306,34 @@ object CoffeeLensParser {
         lines: List<String>,
         spatialFields: Map<CanonicalField, String>
     ): String {
+        val nonRoastAttributeRegex = Regex("""\b(?:aciditat[a-z]*|acidit[aey]?|acidita|acidez|saure|corp[a-z]*|body|bodied|cuerpo|corpo|dulceat[a-z]*|sweetness|balans|balance|echilibru|retrogust|aftertaste)\b""")
         spatialFields[CanonicalField.ROAST_LEVEL]?.let { raw ->
-            val translated = LabelLanguageDictionary.translateRoastLevel(raw)
-            if (translated.isNotBlank()) return translated
+            if (!nonRoastAttributeRegex.containsMatchIn(SearchUtils.normalize(raw))) {
+                val translated = LabelLanguageDictionary.translateRoastLevel(raw)
+                if (translated.isNotBlank()) return translated
+            }
         }
+        var prevWasNonRoastAttribute = false
         for (i in lines.indices) {
             val line = lines[i]
+            val normLine = SearchUtils.normalize(line)
+            if (nonRoastAttributeRegex.containsMatchIn(normLine)) {
+                prevWasNonRoastAttribute = true
+                continue
+            }
             val header = LabelLanguageDictionary.matchLineAsHeader(line)
             if (header?.field == CanonicalField.ROAST_LEVEL) {
                 val candidate = header.inlineValue.ifBlank { lines.getOrNull(i + 1).orEmpty() }
                 val translated = LabelLanguageDictionary.translateRoastLevel(candidate)
                 if (translated.isNotBlank()) return translated
             }
-            val direct = LabelLanguageDictionary.translateRoastLevel(line)
-            if (direct.isNotBlank() && line.split(" ").size <= 5) {
-                return direct
+            if (!prevWasNonRoastAttribute && header == null) {
+                val direct = LabelLanguageDictionary.translateRoastLevel(line)
+                if (direct.isNotBlank() && line.split(" ").size <= 5) {
+                    return direct
+                }
             }
+            prevWasNonRoastAttribute = false
         }
         return ""
     }
@@ -1318,7 +1405,7 @@ object CoffeeLensParser {
                 containsWord(cleanRecipeText, "reteta") || containsWord(cleanRecipeText, "receta") ||
                 containsWord(cleanRecipeText, "recette") || containsWord(cleanRecipeText, "rezept") ||
                 containsWord(cleanRecipeText, "ricetta") ||
-                cleanRecipeText.contains("/")
+                Regex("""\d\s*/\s*\d""").containsMatchIn(cleanRecipeText)
 
             if (hasRecipeCue && foundNumbers.isNotEmpty()) {
                 fun fmt(d: Double): String = if (d % 1.0 == 0.0) d.toInt().toString() else d.toString()
@@ -1391,12 +1478,15 @@ object CoffeeLensParser {
 
     private fun stripNonRecipeNumericNoise(text: String): String {
         return text
-            // Calendar dates (4-digit & 2-digit year with ., /, or -, plus ISO yyyy-mm-dd and localized month names)
+            // Calendar dates (4-digit & 2-digit year with ., /, or -, plus ISO yyyy-mm-dd and localized month names with O/0 OCR tolerance)
             .replace(Regex("""(?<![\d./-])(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}(?![\d./-])"""), " ")
             .replace(Regex("""(?<![\d./-])(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-]\d{2}(?![\d./-])"""), " ")
             .replace(Regex("""(?<![\d./-])(?:19|20)\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\d|3[01])(?![\d./-])"""), " ")
-            .replace(Regex("""(?i)\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ian|mai|iun|iul|noi|ene|abr|ago|dic|fev|avr|juin|juil|aout|dez|okt|marz|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)[a-z]*\.?\s*\d{2,4}\b"""), " ")
-            .replace(Regex("""(?i)\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{2,4}\b"""), " ")
+            .replace(Regex("""(?i)\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|[o0]ct|n[o0]v|dec|ian|mai|iun|iul|noi|ene|abr|ago|dic|fev|avr|juin|juil|aout|dez|[o0]kt|marz|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)[a-z]*\.?\s*\d{2,4}\b"""), " ")
+            .replace(Regex("""(?i)\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|[o0]ct|n[o0]v|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{2,4}\b"""), " ")
+            // Shelf life / rest periods / date headers ("12 luni", "3 zile", "Termen de valabilitate: 12 luni")
+            .replace(Regex("""(?i)\b\d{1,3}\s*(?:luni|lune|months?|zile|days?|ani|years?|ore|hours?)\b"""), " ")
+            .replace(Regex("""(?i)\b(?:termen\s+de\s+valabilitate|perioada\s+de\s+odihna(?:\s+de\s+la\s+data\s+prajirii)?|data\s+prajirii)\b"""), " ")
             // SCA / cupping score (e.g. "Scor SCA 86")
             .replace(Regex("""(?i)\b(?:scor(?:e)?\s*sca|sca(?:\s*scor(?:e)?)?|cupping\s*scor(?:e)?|punctaj)\s*[:=]?\s*\d{2,3}(?:\.\d+)?\b"""), " ")
             // 100% Arabica
@@ -1404,9 +1494,9 @@ object CoffeeLensParser {
             // Altitudes
             .replace(Regex("""(?i)\b\d{3,4}\s*[-–—]\s*\d{3,4}\s*(?:m|masl|meters)\b"""), " ")
             .replace(Regex("""(?i)\b\d{3,4}\s*(?:m|masl|meters)\b"""), " ")
-            // Packaging net weights (never dose)
-            .replace(Regex("""(?i)\b(?:100|150|200|227|250|340|400|500|750|1000)\s*(?:g(?:e)?|gr)\b"""), " ")
-            .replace(Regex("""(?i)\b\d+(?:\.\d+)?\s*kg\b"""), " ")
+            // Packaging net weights & bag counts (never dose: "BOABE/250GR", "250 gr", "1 kg")
+            .replace(Regex("""(?i)\b(?:boabe\s*/\s*)?(?:100|150|200|227|250|340|400|500|750|1000)\s*(?:g(?:e)?|gr)\b"""), " ")
+            .replace(Regex("""(?i)\b\d+(?:\.\d+)?\s*(?:gr|kg)\b"""), " ")
             // Explicit water temperatures (never dose/time/yield)
             .replace(Regex("""(?i)(?:water\s*temp\w*|temperatura\w*|temp)\s*[:=]?\s*\d{2,3}(?:\.\d{1,2})?\s*(?:°?\s*[CKF])?\b"""), " ")
             .replace(Regex("""(?i)(?<![\d.])\d{2,3}(?:\.\d{1,2})?\s*(?:°\s*[CF]|°|K\b)"""), " ")
@@ -1551,17 +1641,19 @@ object CoffeeLensParser {
         preferredRecipeOrder: List<BrewParamField>
     ): ExtractedRecipe? {
         val tok = """(\d{1,3}(?:\.\d{1,2})?)\s*(g|gr|ml|sec|s)?"""
-        val sep = """\s*[/|\\:–\-]\s*"""
+        val sep = """\s*(?:[/|\\:–\-;,]+|\b[lI!]\b)\s*"""
 
         val regexPatterns = listOf(
             // Intervening printed word like EXPLORE between numbers
-            Regex("""(?i)(?<![\d.])$tok$sep$tok\s*(?:[/|\\:–\-](?:\s*[A-Za-z]{2,14}\s*)?[/|\\:–\-]|[/|\\:–\-]?\s*[A-Za-z]{2,14}\s*[/|\\:–\-]|[/|\\:–\-])\s*$tok\s*(?:[/|\\:–\-]|\s+)$tok(?![\d.])"""),
-            // Standard 4-tuple: e.g. "18.2/7/30/40 ml" or "40 ml / 18.2 g / 28 sec / 6"
+            Regex("""(?i)(?<![\d.])$tok$sep$tok\s*(?:[/|\\:–\-;](?:\s*[A-Za-z]{2,14}\s*)?[/|\\:–\-;]|[/|\\:–\-;]?\s*[A-Za-z]{2,14}\s*[/|\\:–\-;]|[/|\\:–\-;])\s*$tok\s*(?:[/|\\:–\-;]|\s+)$tok(?![\d.])"""),
+            // Standard 4-tuple: e.g. "18.2/7/30/40 ml" or "40 ml / 18.2 g / 28 sec / 6" or "18.2, 7, 30, 40"
             Regex("""(?i)(?<![\d.])$tok$sep$tok$sep$tok$sep$tok(?![\d.])"""),
             // 4-tuple with space before 4th token
             Regex("""(?i)(?<![\d.])$tok$sep$tok$sep$tok\s+$tok(?![\d.])"""),
-            // Header + delimiters
-            Regex("""(?i)(?:recipe|extraction|reteta|rețetă|receta|recette|rezept|ricetta)\s*[:=|\s]+$tok$sep$tok$sep$tok$sep$tok""")
+            // Space/newline-separated 4-tuple inside tight span (common when handwritten '/' is dropped by OCR)
+            Regex("""(?i)(?<![\d.])$tok\s+$tok\s+$tok\s+$tok(?![\d.])"""),
+            // Header + delimiters or spaces
+            Regex("""(?i)(?:recipe|extraction|reteta|rețetă|receta|recette|rezept|ricetta)\s*[:=|\s]+$tok(?:\s+|[/|\\:–\-;,]+)$tok(?:\s+|[/|\\:–\-;,]+)$tok(?:\s+|[/|\\:–\-;,]+)$tok(?![\d.])""")
         )
 
         for (p in regexPatterns) {
@@ -1587,10 +1679,20 @@ object CoffeeLensParser {
             val spanStart = slice.first().range.first
             val spanEnd = slice.last().range.last
             if (spanEnd - spanStart <= 120) {
-                val spanText = normalized.substring(spanStart, spanEnd).lowercase()
-                if (spanText.contains("/") || spanText.contains("\\") || spanText.contains("|") ||
-                    spanText.contains(":") || spanText.contains("ml") || spanText.contains("sec")
-                ) {
+                val spanText = normalized.substring(spanStart, spanEnd + 1)
+                val spanLower = spanText.lowercase()
+                val hasExplicitSepOrUnit = spanLower.contains("/") || spanLower.contains("\\") ||
+                    spanLower.contains("|") || spanLower.contains(":") ||
+                    spanLower.contains("ml") || spanLower.contains("sec") ||
+                    spanLower.contains(";") || spanLower.contains(",")
+                // Also allow pure whitespace/newline-grouped handwritten blocks (<= 55 chars, no long words)
+                val nonNumberWords = spanText.replace(Regex("""\d+(?:\.\d+)?"""), " ")
+                    .split(Regex("""\s+"""))
+                    .map { it.trim() }
+                    .filter { it.length >= 4 && !setOf("brew", "recipe", "reteta", "espresso", "filter", "dose", "yield", "time", "grind", "gram", "grams", "secs", "clicks").contains(it.lowercase()) }
+                val isTightNumericBlock = (spanEnd - spanStart) <= 55 && nonNumberWords.isEmpty()
+
+                if (hasExplicitSepOrUnit || isTightNumericBlock) {
                     val tokens = slice.mapNotNull { m ->
                         val n = m.groupValues[1]
                         val u = m.groupValues[2]
@@ -1735,6 +1837,24 @@ object CoffeeLensParser {
             return LabelLanguageDictionary.translateNotesToEnglish(multiFlavorLine)
         }
 
+        // Stacked single-line flavor notes (e.g. FRUCTE TROPICALE / CĂPȘUNI / BERGAMOTĂ)
+        val stackedFlavorLines = lines.filter { line ->
+            val trimmed = line.trim()
+            val lower = SearchUtils.normalize(trimmed)
+            val wordCount = lower.split(" ").filter { it.isNotBlank() }.size
+            wordCount in 1..3 &&
+                !trimmed.contains(Regex("""\d""")) &&
+                LabelLanguageDictionary.matchLineAsHeader(trimmed) == null &&
+                LabelLanguageDictionary.translateProcess(trimmed).isBlank() &&
+                LabelLanguageDictionary.translateRoast(trimmed).isBlank() &&
+                !lower.contains("cafea") && !lower.contains("procesat") &&
+                (SENSORY_FLAVOR_WORDS.any { Regex("""\b${Regex.escape(it)}\b""").containsMatchIn(lower) } ||
+                    LabelLanguageDictionary.containsKnownFlavorWord(trimmed))
+        }
+        if (stackedFlavorLines.size >= 2) {
+            return LabelLanguageDictionary.translateNotesToEnglish(stackedFlavorLines.joinToString(", "))
+        }
+
         return ""
     }
 
@@ -1764,13 +1884,21 @@ object CoffeeLensParser {
             val cleaned = line.trim()
             val norm = SearchUtils.normalize(cleaned)
 
+            val standaloneNumberCount = Regex("""\b\d+(?:[.,]\d+)?\b""").findAll(cleaned).count()
             val isRecipeSlash = cleaned.contains(Regex("""\d+(?:\.\d+)?\s*/""")) ||
                 cleaned.contains(Regex("""/\s*\d+""")) ||
-                cleaned.contains(Regex("""\d+\s*(?:sec|seconds|s\b|g\b|ml\b)"""))
+                cleaned.contains(Regex("""\d+\s*(?:sec|seconds|s\b|g\b|ml\b)""")) ||
+                standaloneNumberCount >= 3 ||
+                cleaned.matches(Regex("""^[\d\s.,/|\-–:;lI!]+$"""))
 
             val isTechOrPackage = norm.contains("1000g") || norm.contains("250g") || norm.contains("500g") ||
                 norm.contains("1000 g") || norm.contains("250 g") || norm.contains("500 g") ||
+                norm.contains("250gr") || norm.contains("500gr") || norm.contains("1000gr") ||
                 norm.contains("1000ge") || norm.contains("1 kg") || norm.contains("cantitate") ||
+                norm.contains("boabe") || norm.contains("whole bean") ||
+                norm.contains("single origin") || norm.contains("cafea de specialitate") ||
+                norm.contains("aciditate") || norm.contains("acidity") ||
+                norm.contains("luni") || norm.contains("zile") || norm.contains("odihna") ||
                 norm.contains("cafeo") || norm.contains("dorobantilor") || norm.contains("timisoara") ||
                 norm.contains("telefon") || norm.contains("prajita") || norm.contains("prajirii") ||
                 norm.contains("roast date") || norm.contains("roasted") ||
@@ -1782,7 +1910,7 @@ object CoffeeLensParser {
                 norm.contains("arabica") ||
                 cleaned.matches(Regex(""".*\d{1,2}[./-]\d{1,2}[./-]\d{2,4}.*""")) ||
                 cleaned.matches(Regex(""".*\d{4}[./-]\d{1,2}[./-]\d{1,2}.*""")) ||
-                cleaned.matches(Regex(""".*\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ian|mai|iun|iul|noi|ene|abr|ago|dic|fev|avr|juin|juil|aout|dez|okt|marz|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)[a-z]*\.?\s+\d{2,4}.*""", RegexOption.IGNORE_CASE)) ||
+                cleaned.matches(Regex(""".*\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|[o0]ct|n[o0]v|dec|ian|mai|iun|iul|noi|ene|abr|ago|dic|fev|avr|juin|juil|aout|dez|[o0]kt|marz|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)[a-z]*\.?\s+\d{2,4}.*""", RegexOption.IGNORE_CASE)) ||
                 cleaned.matches(Regex(""".*\d{3,}\s*m\b.*""")) ||
                 cleaned.matches(Regex(""".*\d{6,}.*"""))
 
@@ -1812,6 +1940,9 @@ object CoffeeLensParser {
                 !norm.equals(SearchUtils.normalize(detectedFarm), ignoreCase = true) &&
                 !norm.equals(normNotes, ignoreCase = true) &&
                 !(normNotes.isNotBlank() && norm.contains(normNotes)) &&
+                !(normNotes.isNotBlank() && SearchUtils.normalize(LabelLanguageDictionary.translateNotesToEnglish(cleaned)).let { eng ->
+                    eng.length >= 3 && normNotes.contains(eng)
+                }) &&
                 !containsMultipleSensoryNotes(cleaned)
         }
 
@@ -1849,8 +1980,14 @@ object CoffeeLensParser {
         detectedRegion: String
     ): Boolean {
         val norm = LabelLanguageDictionary.normalizeHeaderToken(text)
+        val nonUnitWords = Regex("""\p{L}{2,}""").findAll(text)
+            .map { it.value.lowercase() }
+            .filterNot { it in setOf("ml", "gr", "sec", "min", "deg", "kg") }
+            .toList()
+        if (nonUnitWords.isEmpty()) return true
+        if (Regex("""\b\d+(?:[.,]\d+)?\b""").findAll(text).count() >= 3 && nonUnitWords.size <= 1) return true
         if (NON_NAME_EXCLUSION_PHRASES.contains(norm)) return true
-        if (LabelLanguageDictionary.isGenericRoasterPhrase(text)) return true
+        if (LabelLanguageDictionary.containsGenericRoasterPhrase(text)) return true
         if (norm.contains("100 arabica") || norm == "arabica") return true
         if (norm.contains("scor sca") || norm.startsWith("sca ")) return true
         if (norm.contains("www.") || norm.contains("http") ||
@@ -1858,7 +1995,17 @@ object CoffeeLensParser {
         ) {
             return true
         }
-        if (detectedRoaster.isNotBlank() && SearchUtils.normalize(detectedRoaster) == norm) return true
+        if (detectedRoaster.isNotBlank()) {
+            val normRoaster = SearchUtils.normalize(detectedRoaster)
+            val normTypoFixed = SearchUtils.normalize(LabelLanguageDictionary.normalizeKnownBrandOcrTypos(text))
+            if (normRoaster == norm || normRoaster == normTypoFixed) return true
+            if (normRoaster.length >= 4 && !norm.contains(" ") &&
+                kotlin.math.abs(norm.length - normRoaster.length) <= 1 &&
+                editDistance(norm, normRoaster) <= 2
+            ) {
+                return true
+            }
+        }
         if (allRoasterCandidates.any {
                 !LabelLanguageDictionary.isGenericRoasterPhrase(it) &&
                     it.length >= 3 &&
@@ -2057,6 +2204,7 @@ object CoffeeLensParser {
                 )
             roasterOk && nameOk
         } ?: existingCoffees.firstOrNull { cwr ->
+            if (normRoaster.isNotBlank()) return@firstOrNull false
             val c = cwr.coffee
             val cNameNorm = SearchUtils.normalize(c.name)
             cNameNorm.length >= 5 &&

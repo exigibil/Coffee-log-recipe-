@@ -84,17 +84,31 @@ fun FastScroller(
         }
     }
 
-    // Determine current index from either active drag or current scroll position
-    val layoutInfo = state.layoutInfo
-    val visibleItems = layoutInfo.visibleItemsInfo
-    val totalCount = layoutInfo.totalItemsCount.coerceAtLeast(itemCount)
-
-    val currentScrollProgress by remember(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset, totalCount) {
+    // Determine current scroll progress accurately across viewport + content bounds
+    val currentScrollProgress by remember(state, itemCount) {
         derivedStateOf {
-            if (totalCount <= 1) 0f
-            else {
-                val index = state.firstVisibleItemIndex.toFloat()
-                (index / (totalCount - 1).toFloat()).coerceIn(0f, 1f)
+            val info = state.layoutInfo
+            val total = info.totalItemsCount.coerceAtLeast(itemCount)
+            val visible = info.visibleItemsInfo
+            if (total <= 1 || visible.isEmpty()) {
+                0f
+            } else if (!state.canScrollBackward) {
+                0f
+            } else if (!state.canScrollForward) {
+                1f
+            } else {
+                val avgItemSize = visible.sumOf { it.size }.toFloat() / visible.size.toFloat()
+                val spacing = info.mainAxisItemSpacing.toFloat()
+                val step = (avgItemSize + spacing).coerceAtLeast(1f)
+                val totalContentHeight = (step * total - spacing).coerceAtLeast(1f)
+                val viewportHeight = (
+                    info.viewportEndOffset - info.viewportStartOffset -
+                        info.beforeContentPadding - info.afterContentPadding
+                    ).toFloat().coerceAtLeast(1f)
+                val maxScroll = (totalContentHeight - viewportHeight).coerceAtLeast(1f)
+                val scrolled = (state.firstVisibleItemIndex * step + state.firstVisibleItemScrollOffset.toFloat())
+                    .coerceAtLeast(0f)
+                (scrolled / maxScroll).coerceIn(0f, 1f)
             }
         }
     }
@@ -145,6 +159,19 @@ fun FastScroller(
         val thumbOffsetYPx = (effectiveProgress * maxTravelPx).coerceIn(0f, maxTravelPx)
         val thumbOffsetYDp = with(density) { thumbOffsetYPx.toDp() }
 
+        fun scrollToProgress(progress: Float) {
+            val clamped = progress.coerceIn(0f, 1f)
+            dragProgress = clamped
+            coroutineScope.launch {
+                if (clamped >= 0.98f) {
+                    state.scrollToItem(itemCount - 1, 100_000)
+                } else {
+                    val targetIdx = (clamped * (itemCount - 1)).roundToInt().coerceIn(0, itemCount - 1)
+                    state.scrollToItem(targetIdx)
+                }
+            }
+        }
+
         // Touch gesture detector across the full touch area
         Box(
             modifier = Modifier
@@ -153,12 +180,7 @@ fun FastScroller(
                     detectTapGestures(
                         onPress = { offset ->
                             isDragging = true
-                            val progress = (offset.y / maxHeightPx).coerceIn(0f, 1f)
-                            dragProgress = progress
-                            val targetIdx = (progress * (itemCount - 1)).roundToInt().coerceIn(0, itemCount - 1)
-                            coroutineScope.launch {
-                                state.scrollToItem(targetIdx)
-                            }
+                            scrollToProgress(offset.y / maxHeightPx)
                             tryAwaitRelease()
                             isDragging = false
                         }
@@ -168,12 +190,7 @@ fun FastScroller(
                     detectVerticalDragGestures(
                         onDragStart = { offset ->
                             isDragging = true
-                            val progress = (offset.y / maxHeightPx).coerceIn(0f, 1f)
-                            dragProgress = progress
-                            val targetIdx = (progress * (itemCount - 1)).roundToInt().coerceIn(0, itemCount - 1)
-                            coroutineScope.launch {
-                                state.scrollToItem(targetIdx)
-                            }
+                            scrollToProgress(offset.y / maxHeightPx)
                         },
                         onDragEnd = {
                             isDragging = false
@@ -183,12 +200,7 @@ fun FastScroller(
                         },
                         onVerticalDrag = { change, _ ->
                             change.consume()
-                            val progress = (change.position.y / maxHeightPx).coerceIn(0f, 1f)
-                            dragProgress = progress
-                            val targetIdx = (progress * (itemCount - 1)).roundToInt().coerceIn(0, itemCount - 1)
-                            coroutineScope.launch {
-                                state.scrollToItem(targetIdx)
-                            }
+                            scrollToProgress(change.position.y / maxHeightPx)
                         }
                     )
                 }

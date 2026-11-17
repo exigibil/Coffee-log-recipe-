@@ -408,7 +408,7 @@ class CameraHelper(private val context: Context) {
             }
 
             var sampleSize = 1
-            while ((w / sampleSize) > maxDim || (h / sampleSize) > maxDim) {
+            while ((w / (sampleSize * 2)) >= maxDim || (h / (sampleSize * 2)) >= maxDim) {
                 sampleSize *= 2
             }
 
@@ -416,9 +416,21 @@ class CameraHelper(private val context: Context) {
                 inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
+            val rawDecoded = context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, opts)
             } ?: return null
+
+            val decoded = if (max(rawDecoded.width, rawDecoded.height) > maxDim + 200) {
+                val scaled = scaleBitmapForVision(rawDecoded, maxDim)
+                if (scaled != null && scaled !== rawDecoded) {
+                    safeRecycle(rawDecoded)
+                    scaled
+                } else {
+                    rawDecoded
+                }
+            } else {
+                rawDecoded
+            }
 
             val matrix = Matrix()
             when (exifOrientation) {
