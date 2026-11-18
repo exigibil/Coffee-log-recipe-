@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -62,7 +63,8 @@ import com.example.ui.theme.CoffeeTextSecondary
 fun InfoMenuDialog(
     onDismiss: () -> Unit,
     onOpenCoffeeKnowledge: () -> Unit,
-    onOpenEspressoCompass: () -> Unit
+    onOpenEspressoCompass: () -> Unit,
+    onOpenVarietyTree: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
 
@@ -152,7 +154,7 @@ fun InfoMenuDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .border(1.5.dp, CoffeePrimary, RoundedCornerShape(12.dp))
+                            .border(1.dp, CoffeeBorder.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
                             .clickable { onOpenCoffeeKnowledge() }
                             .testTag("btn_menu_coffee_knowledge"),
                         colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant)
@@ -234,7 +236,7 @@ fun InfoMenuDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, CoffeeBorder, RoundedCornerShape(12.dp))
+                            .border(1.dp, CoffeeBorder.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
                             .clickable { onOpenEspressoCompass() }
                             .testTag("btn_menu_espresso_compass"),
                         colors = CardDefaults.cardColors(containerColor = CoffeeSurface)
@@ -311,12 +313,94 @@ fun InfoMenuDialog(
                         }
                     }
 
+                    // 3. Interactive Coffee Variety Family Tree (HTML/JS viewer)
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, CoffeeBorder.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                            .clickable { onOpenVarietyTree() }
+                            .testTag("btn_menu_variety_tree"),
+                        colors = CardDefaults.cardColors(containerColor = CoffeeSurface)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(CoffeePrimary.copy(alpha = 0.2f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AccountTree,
+                                    contentDescription = null,
+                                    tint = CoffeePrimary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "Coffee Variety Tree",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        color = CoffeeText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .background(
+                                                CoffeePrimary.copy(alpha = 0.2f),
+                                                RoundedCornerShape(4.dp)
+                                            )
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "FAMILY TREE",
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = CoffeePrimary,
+                                            softWrap = false,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "Interactive botanical lineage, branches, A–Z index & growing regions",
+                                    fontSize = 12.sp,
+                                    color = CoffeeTextMuted,
+                                    lineHeight = 16.sp
+                                )
+                            }
+
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = "Open Coffee Variety Tree",
+                                tint = CoffeePrimary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+
                     // 4. Quick Reference: Standard Brew Ratios
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder.copy(alpha = 0.55f))
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -352,7 +436,7 @@ fun InfoMenuDialog(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder.copy(alpha = 0.55f))
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {

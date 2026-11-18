@@ -330,15 +330,22 @@ object CoffeeLensParser {
             }
         }
         val farm = gemini.farm.ifBlank { ocr.farm }
-        val rawRoaster = gemini.roaster.ifBlank { ocr.roaster }
-        val roaster = if (LabelLanguageDictionary.isGenericRoasterPhrase(rawRoaster)) {
-            ocr.roaster
+        val sanitizedGeminiRoaster = if (LabelLanguageDictionary.isGenericRoasterPhrase(gemini.roaster)) {
+            ""
         } else {
-            LabelLanguageDictionary.stripGenericRoasterSuffix(rawRoaster).ifBlank { ocr.roaster }
+            LabelLanguageDictionary.stripGenericRoasterSuffix(gemini.roaster)
         }
+        val verifiedGeminiRoaster = verifyGeminiRoasterAgainstRawText(
+            geminiRoaster = sanitizedGeminiRoaster,
+            ocrRoaster = ocr.roaster,
+            rawText = rawText
+        )
+        val roaster = verifiedGeminiRoaster.ifBlank { ocr.roaster }
+
         fun isInvalidCoffeeName(cand: String): Boolean {
             val trimmed = cand.trim()
             if (trimmed.isBlank()) return true
+            if (isRecipeMashupOrExploreJunk(trimmed)) return true
             if (!Regex("""\p{L}{2,}""").containsMatchIn(trimmed)) return true
             if (Regex("""\b\d+(?:[.,]\d+)?\b""").findAll(trimmed).count() >= 3) return true
             val normCand = SearchUtils.normalize(trimmed)
@@ -351,7 +358,8 @@ object CoffeeLensParser {
         val rawBestName = when {
             !isInvalidCoffeeName(gemini.name) -> gemini.name
             !isInvalidCoffeeName(ocr.name) -> ocr.name
-            else -> buildTranslatedOriginName("", resolvedCountry, finalZone)
+            finalZone.isNotBlank() -> finalZone
+            else -> resolvedCountry
         }
         val candidateName = cleanNameAgainstRegion(
             rawBestName,
@@ -667,12 +675,32 @@ object CoffeeLensParser {
             return allRoasterCandidates.find { it.equals("Mabo", ignoreCase = true) } ?: "Mabo"
         }
 
-        // Known user/catalog roasters (skipping generic terms)
+        // Known user/catalog roasters (skipping generic terms and attribute lines like Variety/Origin/Region)
+        val nonAttributeLines = lines.filter { line ->
+            val hdr = LabelLanguageDictionary.matchLineAsHeader(line)
+            hdr == null || hdr.field == CanonicalField.ROASTER
+        }
+        val roasterEligibleNorm = SearchUtils.normalize(nonAttributeLines.joinToString(" "))
         for (candidate in allRoasterCandidates.sortedByDescending { it.length }) {
             val normCandidate = SearchUtils.normalize(candidate)
             if (normCandidate.length >= 2 && !LabelLanguageDictionary.isGenericRoasterPhrase(candidate)) {
                 val pattern = Regex("""\b${Regex.escape(normCandidate)}\b""")
-                if (pattern.containsMatchIn(normFull) || containsWord(fullText, candidate)) {
+                val isVarietyOrPlaceCollision =
+                    CoffeeCountries.findCountry(candidate) != null ||
+                        CoffeeCountries.matchRegionInText(candidate) != null ||
+                        CoffeeVarietyManager.standardizeVariety(candidate, null)
+                            .equals(candidate, ignoreCase = true)
+                val matchedOnDedicatedOrRoasterLine = if (isVarietyOrPlaceCollision) {
+                    nonAttributeLines.any { line ->
+                        val normLine = SearchUtils.normalize(line)
+                        normLine == normCandidate ||
+                            (pattern.containsMatchIn(normLine) &&
+                                LabelLanguageDictionary.containsGenericRoasterPhrase(line))
+                    }
+                } else {
+                    pattern.containsMatchIn(roasterEligibleNorm)
+                }
+                if (matchedOnDedicatedOrRoasterLine) {
                     return candidate
                 }
             }
@@ -1152,7 +1180,6 @@ object CoffeeLensParser {
             }
         }
         return when {
-            canonicalCountry.isNotBlank() && canonicalRegion.isNotBlank() -> "$canonicalCountry $canonicalRegion"
             canonicalRegion.isNotBlank() -> canonicalRegion
             canonicalCountry.isNotBlank() -> canonicalCountry
             else -> ""
@@ -1266,17 +1293,42 @@ object CoffeeLensParser {
             "Ibrik" to """(?:ibrik|ibric|cezve|turkish(?:\s*coffee)?)""",
             "Omni" to """(?:omni(?:\s*roast)?)"""
         )
-        for ((canonical, token) in patterns) {
-            val regexList = listOf(
-                Regex("""(?i)[●◉✔✓☑■]\s*$token\b"""),
-                Regex("""(?i)\b$token\s*[●◉✔✓☑■]"""),
-                Regex("""(?i)\[\s*[x✓✔]\s*\]\s*$token\b"""),
-                Regex("""(?i)\b$token\s*\(\s*(?:●|filled(?:\s+circle)?|selected|active|x)\s*\)"""),
-                Regex("""(?i)\(\s*(?:●|filled(?:\s+circle)?)\s*\)\s*$token\b""")
+        // Pass 1: Prefix markers immediately before the roast option (e.g., "O Filter ● Espresso O OMNI", "[x] Filter")
+        val prefixMatches = patterns.mapNotNull { (canonical, token) ->
+            val prefixRegexes = listOf(
+                Regex("""(?i)[●◉⦿✔✓☑■]\s*$token\b"""),
+                Regex("""(?i)\[\s*[x✓✔●]\s*\]\s*$token\b"""),
+                Regex("""(?i)\(\s*(?:●|filled(?:\s+circle)?|selected|active|x)\s*\)\s*$token\b""")
             )
-            if (regexList.any { it.containsMatchIn(text) }) {
-                return canonical
+            if (prefixRegexes.any { it.containsMatchIn(text) }) canonical else null
+        }.distinct()
+        if (prefixMatches.size == 1) {
+            return prefixMatches.first()
+        }
+
+        // Pass 1b: Bullet/asterisk marker when another option on the same text clearly uses an unfilled circle ("O Filter • Espresso O OMNI")
+        val hasUnfilledRadioOption = Regex("""(?i)(?:^|[\s/|])[o○◯☐]\s*(?:filter|filtru|filtro|filtre|filterkaffee|coado|espresso|moka|ibrik|omni)\b""").containsMatchIn(text)
+        if (hasUnfilledRadioOption) {
+            val bulletMatches = patterns.mapNotNull { (canonical, token) ->
+                if (Regex("""(?i)[•\*]\s*$token\b""").containsMatchIn(text)) canonical else null
+            }.distinct()
+            if (bulletMatches.size == 1) {
+                return bulletMatches.first()
             }
+        }
+
+        // Pass 2: Explicit suffix markers (e.g., "Espresso (filled circle)", "Espresso [x]", or trailing "Filter ●" not preceding another option)
+        val allTokensUnion = patterns.joinToString("|") { it.second }
+        val suffixMatches = patterns.mapNotNull { (canonical, token) ->
+            val suffixRegexes = listOf(
+                Regex("""(?i)\b$token\s*\(\s*(?:●|filled(?:\s+circle)?|selected|active|x)\s*\)"""),
+                Regex("""(?i)\b$token\s*\[\s*[x✓✔●]\s*\]"""),
+                Regex("""(?i)(?<![o○◯☐]\s)\b$token\s*[●◉⦿✔✓☑■](?!\s*(?:$allTokensUnion)\b)""")
+            )
+            if (suffixRegexes.any { it.containsMatchIn(text) }) canonical else null
+        }.distinct()
+        if (suffixMatches.size == 1) {
+            return suffixMatches.first()
         }
         return ""
     }
@@ -1487,6 +1539,8 @@ object CoffeeLensParser {
             // Shelf life / rest periods / date headers ("12 luni", "3 zile", "Termen de valabilitate: 12 luni")
             .replace(Regex("""(?i)\b\d{1,3}\s*(?:luni|lune|months?|zile|days?|ani|years?|ore|hours?)\b"""), " ")
             .replace(Regex("""(?i)\b(?:termen\s+de\s+valabilitate|perioada\s+de\s+odihna(?:\s+de\s+la\s+data\s+prajirii)?|data\s+prajirii)\b"""), " ")
+            // Printed background marketing words that overlap handwritten slash recipes (e.g. "EXPLORE" / "éxPLORE")
+            .replace(Regex("""(?i)\b[eéèê]xplore\b"""), " ")
             // SCA / cupping score (e.g. "Scor SCA 86")
             .replace(Regex("""(?i)\b(?:scor(?:e)?\s*sca|sca(?:\s*scor(?:e)?)?|cupping\s*scor(?:e)?|punctaj)\s*[:=]?\s*\d{2,3}(?:\.\d+)?\b"""), " ")
             // 100% Arabica
@@ -1887,8 +1941,10 @@ object CoffeeLensParser {
             val standaloneNumberCount = Regex("""\b\d+(?:[.,]\d+)?\b""").findAll(cleaned).count()
             val isRecipeSlash = cleaned.contains(Regex("""\d+(?:\.\d+)?\s*/""")) ||
                 cleaned.contains(Regex("""/\s*\d+""")) ||
+                (cleaned.contains('/') && cleaned.contains(Regex("""\d"""))) ||
                 cleaned.contains(Regex("""\d+\s*(?:sec|seconds|s\b|g\b|ml\b)""")) ||
                 standaloneNumberCount >= 3 ||
+                isRecipeMashupOrExploreJunk(cleaned) ||
                 cleaned.matches(Regex("""^[\d\s.,/|\-–:;lI!]+$"""))
 
             val isTechOrPackage = norm.contains("1000g") || norm.contains("250g") || norm.contains("500g") ||
@@ -1966,10 +2022,72 @@ object CoffeeLensParser {
             return first
         }
 
-        // Item 3 Coffee Name Fallback:
-        // Use translated printed origin (preferring explicit Origin header row over headlines),
-        // else region if only region exists, never invent.
+        // Coffee Name Fallback: use printed origin/region fallback, never invent.
         return printedOriginFallback.ifBlank { detectedRegion }
+    }
+
+    private fun verifyGeminiRoasterAgainstRawText(
+        geminiRoaster: String,
+        ocrRoaster: String,
+        rawText: String
+    ): String {
+        val candidate = geminiRoaster.trim()
+        if (candidate.isBlank()) return ""
+        if (ocrRoaster.isNotBlank()) {
+            return candidate
+        }
+        if (rawText.isBlank()) return candidate
+
+        val normCandidate = SearchUtils.normalize(candidate)
+        if (normCandidate.isBlank()) return ""
+        val normRaw = SearchUtils.normalize(rawText)
+
+        // Allow domain-derived roasters (e.g. www.evoque.coffee, www.cafeo.ro -> Morra Origini)
+        val domainBrand = extractRoasterFromDomain(rawText)
+        if (domainBrand.isNotBlank()) {
+            val nDom = SearchUtils.normalize(domainBrand)
+            if (nDom == normCandidate || editDistance(nDom, normCandidate) <= 2) {
+                return candidate
+            }
+        }
+        if (candidate.equals("Morra Origini", ignoreCase = true) &&
+            (normRaw.contains("cafeo") || normRaw.contains("morra"))
+        ) {
+            return candidate
+        }
+
+        val candidateTokens = normCandidate.split(" ").filter { it.length >= 3 }
+        if (candidateTokens.isEmpty()) return ""
+        val rawTokens = normRaw.split(" ").filter { it.length >= 3 }
+
+        val supportedByRawText = candidateTokens.all { tok ->
+            if (Regex("""\b${Regex.escape(tok)}\b""").containsMatchIn(normRaw)) {
+                true
+            } else if (tok.length >= 5) {
+                rawTokens.any { rt ->
+                    kotlin.math.abs(rt.length - tok.length) <= 1 &&
+                        rt.take(2) == tok.take(2) &&
+                        editDistance(rt, tok) <= 1
+                }
+            } else {
+                false
+            }
+        }
+        return if (supportedByRawText) candidate else ""
+    }
+
+    private fun isRecipeMashupOrExploreJunk(raw: String): Boolean {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return false
+        val norm = SearchUtils.normalize(trimmed)
+        val tokens = norm.split(" ").filter { it.isNotBlank() }
+        if (tokens.contains("explore") && (trimmed.contains('/') || trimmed.contains(Regex("""\d""")) || tokens.size <= 2)) {
+            return true
+        }
+        if (norm == "explore") return true
+        if (trimmed.contains('/') && trimmed.contains(Regex("""\d"""))) return true
+        if (Regex("""\d+\p{L}+|\p{L}+\d+""").findAll(trimmed).count() >= 2) return true
+        return false
     }
 
     private fun isExcludedAsName(
@@ -1979,6 +2097,7 @@ object CoffeeLensParser {
         detectedCountry: String,
         detectedRegion: String
     ): Boolean {
+        if (isRecipeMashupOrExploreJunk(text)) return true
         val norm = LabelLanguageDictionary.normalizeHeaderToken(text)
         val nonUnitWords = Regex("""\p{L}{2,}""").findAll(text)
             .map { it.value.lowercase() }
@@ -2213,10 +2332,13 @@ object CoffeeLensParser {
         } ?: return result
 
         val c = matchedExisting.coffee
-        val finalRoaster = when {
-            result.roaster.isBlank() && c.roaster.isNotBlank() && !c.roaster.equals("Unlabeled", ignoreCase = true) -> c.roaster
-            result.roaster.equals(c.roaster, ignoreCase = true) -> c.roaster
-            else -> result.roaster
+        // Never autofill roaster when no roaster name was printed/detected on the scanned bag
+        val finalRoaster = if (result.roaster.isBlank()) {
+            ""
+        } else if (result.roaster.equals(c.roaster, ignoreCase = true)) {
+            c.roaster
+        } else {
+            result.roaster
         }
         val finalName = if (result.name.isBlank() || SearchUtils.normalize(c.name).contains(SearchUtils.normalize(result.name))) {
             c.name

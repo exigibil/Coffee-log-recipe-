@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudQueue
@@ -34,6 +35,9 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,6 +63,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.SyncCheckState
 import com.example.ui.SyncStatus
 import com.example.ui.auth.StorageLocation
 import com.example.ui.theme.CoffeeBackground
@@ -87,6 +92,8 @@ fun SettingsDialog(
     syncFeedbackMessage: String?,
     totalCoffeesCount: Int,
     totalRecipesCount: Int,
+    syncCheckState: SyncCheckState = SyncCheckState.Idle,
+    onCheckSyncHealth: () -> Unit = {},
     onToggleAutoSync: (Boolean) -> Unit,
     onTriggerFullSync: () -> Unit,
     onSwitchStorageRequested: () -> Unit,
@@ -261,6 +268,114 @@ fun SettingsDialog(
                                 fontSize = 10.sp,
                                 color = CoffeeTextMuted
                             )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // Sync Health Verification Row
+                        val checkBg = when (syncCheckState) {
+                            is SyncCheckState.Healthy -> CoffeeSuccess.copy(alpha = 0.12f)
+                            is SyncCheckState.AttentionNeeded -> Color(0xFFE5A93C).copy(alpha = 0.14f)
+                            is SyncCheckState.Checking -> CoffeePrimary.copy(alpha = 0.12f)
+                            SyncCheckState.Idle -> CoffeeBackground.copy(alpha = 0.45f)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(checkBg, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                .testTag("sync_health_banner"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            ) {
+                                when (syncCheckState) {
+                                    is SyncCheckState.Checking -> {
+                                        CircularProgressIndicator(
+                                            color = CoffeePrimary,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    is SyncCheckState.Healthy -> {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = "Sync verified healthy",
+                                            tint = CoffeeSuccess,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    is SyncCheckState.AttentionNeeded -> {
+                                        Icon(
+                                            imageVector = Icons.Default.WarningAmber,
+                                            contentDescription = "Sync attention needed",
+                                            tint = Color(0xFFE5A93C),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    SyncCheckState.Idle -> {
+                                        Icon(
+                                            imageVector = Icons.Default.Info,
+                                            contentDescription = "Sync check idle",
+                                            tint = CoffeeTextMuted,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = when (syncCheckState) {
+                                            is SyncCheckState.Checking -> "Checking cloud sync…"
+                                            is SyncCheckState.Healthy -> "Sync All Good (${syncCheckState.localCoffees} coffees · ${syncCheckState.localRecipes} recipes)"
+                                            is SyncCheckState.AttentionNeeded -> syncCheckState.summary
+                                            SyncCheckState.Idle -> "Sync check ready"
+                                        },
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = when (syncCheckState) {
+                                            is SyncCheckState.Healthy -> CoffeeSuccess
+                                            is SyncCheckState.AttentionNeeded -> Color(0xFFE5A93C)
+                                            else -> CoffeeText
+                                        }
+                                    )
+                                    val subText = when (syncCheckState) {
+                                        is SyncCheckState.Healthy -> "Cloud (${syncCheckState.remoteCoffees} coffees, ${syncCheckState.remoteRecipes} recipes) matches local database."
+                                        is SyncCheckState.AttentionNeeded -> syncCheckState.detail
+                                        is SyncCheckState.Checking -> "Comparing local Room records with Firestore…"
+                                        SyncCheckState.Idle -> "Tap Check to verify local and cloud counts match."
+                                    }
+                                    Text(
+                                        text = subText,
+                                        fontSize = 10.sp,
+                                        color = CoffeeTextSecondary,
+                                        lineHeight = 13.sp
+                                    )
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = onCheckSyncHealth,
+                                enabled = syncCheckState !is SyncCheckState.Checking,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("btn_check_sync_health"),
+                                shape = RoundedCornerShape(8.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Check sync status",
+                                    tint = CoffeePrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Check", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = CoffeeText)
+                            }
                         }
 
                         if (!syncFeedbackMessage.isNullOrBlank()) {

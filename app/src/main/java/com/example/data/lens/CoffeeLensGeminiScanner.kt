@@ -49,10 +49,10 @@ object CoffeeLensGeminiScanner {
                     description = "Water brewing temperature in Celsius (e.g. '93°C', range 80-100°C). Convert Kelvin or Fahrenheit if labeled with unit. NEVER use SCA score like 'Scor SCA 86'. Empty string if missing."
                 ),
                 "roaster" to Schema.string(
-                    description = "Roaster brand name only if clearly written (even vertically/rotated 90 degrees). Strip generic phrases like 'Coffee Roasters', 'Coffee Rosters', 'Roastery', 'Specialty Coffee', 'Coffee Co'. Website domain (e.g. www.evoque.coffee -> 'Evoque', www.cafeo.ro -> 'Morra Origini') may identify roaster. Empty string if only an unlabeled logo."
+                    description = "Roaster brand name ONLY if literally written in text (even vertically/rotated 90 degrees) or clearly named by a printed domain (e.g. www.evoque.coffee -> 'Evoque'). If only an unlabeled monogram/icon logo (e.g. a circled 'G') is shown, return \"\". NEVER guess a roaster name."
                 ),
                 "name" to Schema.string(
-                    description = "Dedicated coffee/lot name if printed (NEVER roaster, 'Coffee Roasters', 'Coffee Rosters', or '100% Arabica'). If no separate lot name is printed, use translated English origin (e.g. 'Ethiopia Sidamo Bombe', 'Rwanda Gisagara'). Empty string if neither exists."
+                    description = "Dedicated coffee/lot name if printed (NEVER roaster, 'Coffee Roasters', 'Coffee Rosters', 'EXPLORE', slash recipe codes like '6e/G8 éxPLORE', or '100% Arabica'). If no separate lot name is printed, use the printed region name (or translated origin if written together). Empty string if neither exists."
                 ),
                 "country" to Schema.string(
                     description = "Origin country translated to canonical English (e.g. 'Ethiopia', 'Colombia', 'Rwanda'). Empty string if not visible."
@@ -105,11 +105,7 @@ object CoffeeLensGeminiScanner {
             return GeminiVisionOutcome.Failure("No valid image frames available")
         }
 
-        val roasterHint = if (knownRoasters.isNotEmpty()) {
-            "Known roasters in the user's library (match ONLY if the roaster's brand actually appears printed on the bag; if only a monogram logo is drawn without printed text or website, leave 'roaster' empty): ${knownRoasters.joinToString(", ")}."
-        } else {
-            "If the roaster's brand name or website domain is not printed on the bag, leave 'roaster' as \"\"."
-        }
+        val roasterHint = "STRICT ROASTER RULE: Only extract 'roaster' when the roaster's brand word or website domain is literally printed in text on the bag (never infer or guess a roaster such as 'Arusha' or 'Guido' from a coffee name, origin, or an unlabeled monogram/icon logo like (G)). If no roaster text/domain is printed, 'roaster' MUST be \"\"."
 
         val prompt = """
             You are a precision specialty coffee bag OCR and handwriting extractor.
@@ -124,8 +120,8 @@ object CoffeeLensGeminiScanner {
                - time: 22 to 40 (seconds)
                - grindSetting: 0.1 to 30.0
                Note: Handwritten numbers may appear in ANY order, separated by '/', '-', spaces, commas, or newlines, with or without units (`g`, `ml`, `s`/`sec`), and decimals may use comma ',' (convert to '.'). Examples: "18,2/7/30/40ml" or "18.2  7  30  40" -> dose=18.2, grindSetting=7, time=30, yieldMl=40. Copy every readable handwritten value into its JSON field!
-            3. Roaster: NEVER output generic phrases like "Coffee Roasters", "Coffee Rosters", "Roasters", "Roastery", "Specialty Coffee", or "Coffee Co". Find the adjacent brand word (even rotated 90°, e.g. "evoque COFFEE ROASTERS" -> "Evoque"). Domain names (www.evoque.coffee -> "Evoque") also identify roasters; "Cafeo Direct"/"www.cafeo.ro" is Morra Origini.
-            4. Coffee Name: Use a real lot/product name if present (NEVER roaster, "Coffee Roasters", "Coffee Rosters", domain, "100% Arabica", "Scor SCA 86"). If no separate lot name exists, use English-translated origin (e.g. "Etiopia, Sidamo, Bombe" -> "Ethiopia Sidamo Bombe"; "Origine: Rwanda Gisagara" -> "Rwanda Gisagara").
+            3. Roaster: NEVER output generic phrases like "Coffee Roasters", "Coffee Rosters", "Roasters", "Roastery", "Specialty Coffee", or "Coffee Co". Find the adjacent brand word (even rotated 90°, e.g. "evoque COFFEE ROASTERS" -> "Evoque"). Domain names (www.evoque.coffee -> "Evoque") also identify roasters; "Cafeo Direct"/"www.cafeo.ro" is Morra Origini. NEVER match roaster from an unlabeled logo or origin similarity.
+            4. Coffee Name: Use a real lot/product name if present (e.g. "ARORESA", "Bombe", "Helsar de Zarcero"). NEVER use the roaster name, "Coffee Roasters", "Coffee Rosters", "EXPLORE", "6e/G8 éxPLORE", domain, "100% Arabica", or "Scor SCA 86". If no separate lot name exists, fall back to the printed region name (e.g. "Sidama", or "Rwanda Gisagara" / "Ethiopia Sidamo Bombe" when written as an origin line).
             5. Multi-language labels (EN/RO/IT/ES/FR/DE/PT): translate 'country', 'process', 'variety', and 'notes' to canonical English. 'process' ONLY from explicit process field/tag, never from flavor notes. Never put "100% Arabica" in 'variety'.
             6. 'roast': ONLY return "Espresso", "Filter", "Moka pot", "Ibrik", or "Omni" when visibly marked (filled dot ●, checkmark) or singly printed (e.g. "ESPRESSO"). Leave "" if multiple unmarked options or missing. Put "Light"/"Medium"/"Dark" roast degrees (e.g. "Medium Roast") in 'roastLevel', NEVER in 'roast'.
             7. $roasterHint
@@ -222,10 +218,15 @@ object CoffeeLensGeminiScanner {
         }
 
         val rawName = cleanStr("name")
+        val normRawName = com.example.util.SearchUtils.normalize(rawName)
+        val hasExploreSlashNoise = normRawName.split(" ").contains("explore") ||
+            (rawName.contains('/') && rawName.contains(Regex("""\d"""))) ||
+            Regex("""\d+\p{L}+|\p{L}+\d+""").findAll(rawName).count() >= 2
         val name = if (rawName.contains("100% arabica", ignoreCase = true) ||
             LabelLanguageDictionary.containsGenericRoasterPhrase(rawName) ||
             (roaster.isNotBlank() && rawName.equals(roaster, ignoreCase = true)) ||
-            rawName.contains("scor sca", ignoreCase = true)
+            rawName.contains("scor sca", ignoreCase = true) ||
+            hasExploreSlashNoise
         ) {
             ""
         } else {

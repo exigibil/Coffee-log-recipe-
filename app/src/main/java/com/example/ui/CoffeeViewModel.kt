@@ -60,6 +60,22 @@ enum class SyncStatus {
     OFFLINE
 }
 
+sealed class SyncCheckState {
+    data object Idle : SyncCheckState()
+    data object Checking : SyncCheckState()
+    data class Healthy(
+        val localCoffees: Int,
+        val remoteCoffees: Int,
+        val localRecipes: Int,
+        val remoteRecipes: Int,
+        val checkedAt: Long
+    ) : SyncCheckState()
+    data class AttentionNeeded(
+        val summary: String,
+        val detail: String
+    ) : SyncCheckState()
+}
+
 enum class CoffeeSortOption(val displayName: String) {
     ROASTER_DEFAULT("Roaster"),
     ORIGIN_COUNTRY("Origin Country"),
@@ -254,6 +270,11 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _syncFeedbackMessage = MutableStateFlow<String?>(null)
     val syncFeedbackMessage: StateFlow<String?> = _syncFeedbackMessage.asStateFlow()
+
+    private val _syncCheckState = MutableStateFlow<SyncCheckState>(SyncCheckState.Idle)
+    val syncCheckState: StateFlow<SyncCheckState> = _syncCheckState.asStateFlow()
+
+    internal var syncHealthFetcherOverride: (suspend (String) -> Triple<List<CoffeeEntity>, List<RecipeEntity>, List<RoasterEntity>>)? = null
 
     // Remote snapshot buffer & local-edit echo guard
     private var cachedRemoteCoffees: List<CoffeeEntity>? = null
@@ -481,6 +502,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             firestoreRepo = null
             _starredPublicRecipeIds.value = emptySet()
             _syncStatus.value = SyncStatus.OFFLINE
+            _syncCheckState.value = SyncCheckState.AttentionNeeded(
+                summary = "Local storage mode",
+                detail = "Cloud sync is off. Switch to Firebase Cloud to verify backup."
+            )
         }
     }
 
@@ -546,6 +571,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 prefs.edit().putLong("last_sync_timestamp", now).apply()
                 _pendingChangesCount.value = 0
                 prefs.edit().putInt("pending_changes_count", 0).apply()
+                checkSyncHealth()
             } catch (e: Exception) {
                 _syncStatus.value = if (_pendingChangesCount.value > 0) SyncStatus.PENDING_CHANGES else SyncStatus.SYNCED
             }
@@ -640,13 +666,96 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     prefs.edit().putInt("pending_changes_count", 0).apply()
                     _syncStatus.value = SyncStatus.SYNCED
                     _syncFeedbackMessage.value = "Sync complete! ${stats.coffeesMerged} merged, ${stats.recipesUpserted} recipes updated."
+                    checkSyncHealth()
                 } else {
                     _syncStatus.value = SyncStatus.OFFLINE
                     _syncFeedbackMessage.value = "Local storage active. Switch to Firebase to sync across devices."
+                    _syncCheckState.value = SyncCheckState.AttentionNeeded(
+                        summary = "Local storage mode",
+                        detail = "Cloud sync is off. Switch to Firebase Cloud to back up and sync across devices."
+                    )
                 }
             } catch (e: Exception) {
                 _syncStatus.value = SyncStatus.PENDING_CHANGES
                 _syncFeedbackMessage.value = "Sync failed: ${e.localizedMessage ?: "Network or connection error"}"
+                _syncCheckState.value = SyncCheckState.AttentionNeeded(
+                    summary = "Sync failed",
+                    detail = e.localizedMessage ?: "Network or connection error"
+                )
+            }
+        }
+    }
+
+    fun checkSyncHealth() {
+        viewModelScope.launch {
+            _syncCheckState.value = SyncCheckState.Checking
+            val uid = activeUserId
+            val repo = firestoreRepo
+            val override = syncHealthFetcherOverride
+            if (_storageLocation.value != StorageLocation.FIREBASE || uid == null || (repo == null && override == null)) {
+                _syncStatus.value = SyncStatus.OFFLINE
+                _syncCheckState.value = SyncCheckState.AttentionNeeded(
+                    summary = "Local storage mode",
+                    detail = "Cloud sync is off. Switch to Firebase Cloud to back up and sync across devices."
+                )
+                return@launch
+            }
+
+            try {
+                repository.awaitInitialSeed()
+                val localCoffeesList = withContext(Dispatchers.IO) {
+                    database.coffeeDao().getAllCoffeesList()
+                }
+                val localCoffeeIds = localCoffeesList.map { it.coffee.id }.toSet()
+                val localRecipeIds = localCoffeesList.flatMap { it.recipes }.map { it.id }.toSet()
+                val (remoteCoffees, remoteRecipes, _) = override?.invoke(uid)
+                    ?: repo!!.fetchAllUserData(uid)
+                val remoteCoffeeIds = remoteCoffees.map { it.id }.toSet()
+                val remoteRecipeIds = remoteRecipes.map { it.id }.toSet()
+
+                val missingInCloudCoffees = (localCoffeeIds - remoteCoffeeIds).size
+                val missingLocallyCoffees = (remoteCoffeeIds - localCoffeeIds).size
+                val missingInCloudRecipes = (localRecipeIds - remoteRecipeIds).size
+                val missingLocallyRecipes = (remoteRecipeIds - localRecipeIds).size
+                val pending = _pendingChangesCount.value
+
+                if (pending == 0 &&
+                    missingInCloudCoffees == 0 &&
+                    missingLocallyCoffees == 0 &&
+                    missingInCloudRecipes == 0 &&
+                    missingLocallyRecipes == 0
+                ) {
+                    _syncStatus.value = SyncStatus.SYNCED
+                    _syncCheckState.value = SyncCheckState.Healthy(
+                        localCoffees = localCoffeeIds.size,
+                        remoteCoffees = remoteCoffeeIds.size,
+                        localRecipes = localRecipeIds.size,
+                        remoteRecipes = remoteRecipeIds.size,
+                        checkedAt = System.currentTimeMillis()
+                    )
+                } else {
+                    val details = buildList {
+                        if (pending > 0) add("$pending pending local edit(s)")
+                        if (missingInCloudCoffees > 0 || missingInCloudRecipes > 0) {
+                            add("$missingInCloudCoffees coffee(s), $missingInCloudRecipes recipe(s) waiting upload")
+                        }
+                        if (missingLocallyCoffees > 0 || missingLocallyRecipes > 0) {
+                            add("$missingLocallyCoffees coffee(s), $missingLocallyRecipes recipe(s) waiting download")
+                        }
+                    }
+                    _syncStatus.value = SyncStatus.PENDING_CHANGES
+                    _syncCheckState.value = SyncCheckState.AttentionNeeded(
+                        summary = "Sync out of date",
+                        detail = details.joinToString(" · ")
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _syncCheckState.value = SyncCheckState.AttentionNeeded(
+                    summary = "Sync check failed",
+                    detail = e.localizedMessage ?: "Unable to reach Firebase"
+                )
             }
         }
     }
@@ -656,6 +765,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         _pendingChangesCount.value = count
         prefs.edit().putInt("pending_changes_count", count).apply()
         _syncStatus.value = SyncStatus.PENDING_CHANGES
+        _syncCheckState.value = SyncCheckState.AttentionNeeded(
+            summary = "Pending local changes",
+            detail = "$count change(s) saved locally and waiting for cloud sync"
+        )
     }
 
     private fun recordSyncSuccess() {

@@ -115,6 +115,7 @@ import com.example.ui.dialogs.ShareSyncDialog
 import com.example.ui.dialogs.CommunityRecipesDialog
 import com.example.ui.dialogs.EspressoCompassDialog
 import com.example.ui.dialogs.CoffeeKnowledgeDialog
+import com.example.ui.dialogs.CoffeeVarietyTreeDialog
 import com.example.ui.dialogs.InfoMenuDialog
 import com.example.ui.dialogs.ExportFileViewerDialog
 import com.example.ui.dialogs.NormalizationHistoryDialog
@@ -151,7 +152,6 @@ fun CoffeeApp(
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val filterRoaster by viewModel.selectedRoasterFilter.collectAsStateWithLifecycle()
     val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
-    val saveState by viewModel.saveState.collectAsStateWithLifecycle()
     val storageLocation by viewModel.storageLocation.collectAsStateWithLifecycle()
     val isStorageSettingsOpen by viewModel.isStorageSettingsOpen.collectAsStateWithLifecycle()
     val isSettingsOpen by viewModel.isSettingsOpen.collectAsStateWithLifecycle()
@@ -160,6 +160,7 @@ fun CoffeeApp(
     val lastSyncTime by viewModel.lastSyncTime.collectAsStateWithLifecycle()
     val pendingChangesCount by viewModel.pendingChangesCount.collectAsStateWithLifecycle()
     val syncFeedbackMessage by viewModel.syncFeedbackMessage.collectAsStateWithLifecycle()
+    val syncCheckState by viewModel.syncCheckState.collectAsStateWithLifecycle()
     val currentUser = authViewModel?.currentUser?.collectAsStateWithLifecycle()?.value
     val activeCloudUserId by viewModel.currentUserId.collectAsStateWithLifecycle()
 
@@ -184,6 +185,7 @@ fun CoffeeApp(
     var sortDropdownExpanded by remember { mutableStateOf(false) }
     var isEspressoCompassOpen by remember { mutableStateOf(false) }
     var isCoffeeKnowledgeOpen by remember { mutableStateOf(false) }
+    var isVarietyTreeOpen by remember { mutableStateOf(false) }
     var knowledgeInitialTab by remember { mutableStateOf(com.example.ui.dialogs.KnowledgeTab.ORIGINS) }
     var knowledgeTargetCoffee by remember { mutableStateOf<CoffeeWithRecipes?>(null) }
     var isInfoMenuOpen by remember { mutableStateOf(false) }
@@ -250,129 +252,56 @@ fun CoffeeApp(
                             fontWeight = FontWeight.Bold,
                             color = CoffeeText
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .background(
-                                    color = if (saveState == "saved") CoffeeSuccess else CoffeeSurfaceVariant,
-                                    shape = RoundedCornerShape(999.dp)
-                                )
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = saveState,
-                                fontSize = 11.sp,
-                                color = if (saveState == "saved") Color(0xFFE8F7EC) else CoffeeTextMuted,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
                     }
 
-                    // Sync Indicator & Storage Badges
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    // Single unified Settings & Sync button
+                    val indicatorColor = when {
+                        syncCheckState is SyncCheckState.AttentionNeeded && storageLocation == StorageLocation.FIREBASE -> Color(0xFFE5A93C)
+                        syncStatus == SyncStatus.SYNCED -> CoffeeSuccess
+                        syncStatus == SyncStatus.PENDING_CHANGES -> Color(0xFFE5A93C)
+                        syncStatus == SyncStatus.SYNCING -> CoffeePrimary
+                        else -> CoffeeTextMuted
+                    }
+                    Surface(
+                        onClick = {
+                            viewModel.isSettingsOpen.value = true
+                            viewModel.checkSyncHealth()
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = CoffeeSurface,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_settings")
                     ) {
-                        // Visual Sync Status Indicator Badge
-                        Box(
-                            modifier = Modifier
-                                .background(
-                                    color = when (syncStatus) {
-                                        SyncStatus.SYNCED -> CoffeeSuccess.copy(alpha = 0.15f)
-                                        SyncStatus.PENDING_CHANGES -> Color(0xFFE5A93C).copy(alpha = 0.2f)
-                                        SyncStatus.SYNCING -> CoffeePrimary.copy(alpha = 0.15f)
-                                        SyncStatus.OFFLINE -> CoffeeSurfaceVariant
-                                    },
-                                    shape = RoundedCornerShape(999.dp)
-                                )
-                                .border(
-                                    1.dp,
-                                    when (syncStatus) {
-                                        SyncStatus.SYNCED -> CoffeeSuccess.copy(alpha = 0.5f)
-                                        SyncStatus.PENDING_CHANGES -> Color(0xFFE5A93C).copy(alpha = 0.6f)
-                                        SyncStatus.SYNCING -> CoffeePrimary.copy(alpha = 0.5f)
-                                        SyncStatus.OFFLINE -> CoffeeBorder
-                                    },
-                                    RoundedCornerShape(999.dp)
-                                )
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable { viewModel.isSettingsOpen.value = true }
-                                .padding(horizontal = 9.dp, vertical = 4.dp)
-                                .testTag("sync_status_badge")
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = when (syncStatus) {
-                                        SyncStatus.SYNCED -> Icons.Default.CloudDone
-                                        SyncStatus.PENDING_CHANGES -> Icons.Default.CloudQueue
-                                        SyncStatus.SYNCING -> Icons.Default.CloudSync
-                                        SyncStatus.OFFLINE -> Icons.Default.CloudOff
-                                    },
-                                    contentDescription = "Sync Status",
-                                    modifier = Modifier.size(13.dp),
-                                    tint = when (syncStatus) {
-                                        SyncStatus.SYNCED -> CoffeeSuccess
-                                        SyncStatus.PENDING_CHANGES -> Color(0xFFE5A93C)
-                                        SyncStatus.SYNCING -> CoffeePrimary
-                                        SyncStatus.OFFLINE -> CoffeeTextMuted
-                                    }
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = when (syncStatus) {
-                                        SyncStatus.SYNCED -> "Synced"
-                                        SyncStatus.PENDING_CHANGES -> if (pendingChangesCount > 0) "$pendingChangesCount Offline" else "Pending"
-                                        SyncStatus.SYNCING -> "Syncing…"
-                                        SyncStatus.OFFLINE -> "Offline"
-                                    },
-                                    fontSize = 11.sp,
-                                    color = when (syncStatus) {
-                                        SyncStatus.SYNCED -> CoffeeSuccess
-                                        SyncStatus.PENDING_CHANGES -> Color(0xFFE5A93C)
-                                        SyncStatus.SYNCING -> CoffeePrimary
-                                        SyncStatus.OFFLINE -> CoffeeTextMuted
-                                    },
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        // Storage Location Indicator Badge (Clickable to switch or view account)
-                        Box(
-                            modifier = Modifier
-                                .background(
-                                    color = if (storageLocation == StorageLocation.FIREBASE)
-                                        CoffeeSuccess.copy(alpha = 0.15f)
-                                    else CoffeeSurfaceVariant,
-                                    shape = RoundedCornerShape(999.dp)
-                                )
-                                .border(
-                                    1.dp,
-                                    if (storageLocation == StorageLocation.FIREBASE)
-                                        CoffeeSuccess.copy(alpha = 0.5f)
-                                    else CoffeeBorder,
-                                    RoundedCornerShape(999.dp)
-                                )
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable { viewModel.isSettingsOpen.value = true }
-                                .padding(horizontal = 9.dp, vertical = 4.dp)
-                                .testTag("storage_mode_badge")
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = if (storageLocation == StorageLocation.FIREBASE) "☁️ Cloud" else "📱 Local",
-                                    fontSize = 11.sp,
-                                    color = if (storageLocation == StorageLocation.FIREBASE) CoffeeSuccess else CoffeePrimary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.Default.Settings,
-                                    contentDescription = "Settings",
-                                    modifier = Modifier.size(12.dp),
-                                    tint = if (storageLocation == StorageLocation.FIREBASE) CoffeeSuccess else CoffeePrimary
-                                )
-                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(indicatorColor)
+                            )
+                            Text(
+                                text = when (syncStatus) {
+                                    SyncStatus.SYNCED -> "Settings"
+                                    SyncStatus.PENDING_CHANGES -> if (pendingChangesCount > 0) "Settings ($pendingChangesCount)" else "Settings"
+                                    SyncStatus.SYNCING -> "Syncing…"
+                                    SyncStatus.OFFLINE -> "Settings"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CoffeeText
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "Settings & Sync Status",
+                                modifier = Modifier.size(16.dp),
+                                tint = CoffeePrimary
+                            )
                         }
                     }
                 }
@@ -1315,6 +1244,8 @@ fun CoffeeApp(
             syncFeedbackMessage = syncFeedbackMessage,
             totalCoffeesCount = allCoffeesList.size,
             totalRecipesCount = allCoffeesList.sumOf { it.recipes.size },
+            syncCheckState = syncCheckState,
+            onCheckSyncHealth = { viewModel.checkSyncHealth() },
             onToggleAutoSync = { viewModel.toggleAutoSync(it) },
             onTriggerFullSync = { viewModel.triggerFullDatabaseSync() },
             onSwitchStorageRequested = {
@@ -1465,7 +1396,17 @@ fun CoffeeApp(
             onOpenEspressoCompass = {
                 isInfoMenuOpen = false
                 isEspressoCompassOpen = true
+            },
+            onOpenVarietyTree = {
+                isInfoMenuOpen = false
+                isVarietyTreeOpen = true
             }
+        )
+    }
+
+    if (isVarietyTreeOpen) {
+        CoffeeVarietyTreeDialog(
+            onDismiss = { isVarietyTreeOpen = false }
         )
     }
 

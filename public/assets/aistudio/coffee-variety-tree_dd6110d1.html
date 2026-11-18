@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Coffee variety family tree</title>
+<style>
+:root{--bg:#F2F4EF;--tx:#1E2420;--mu:#566059;--ln:#B3BEAE;--am:#9A5B0C;--te:#25695A;--ro:#A33A4C;--sf:#E4EADF;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16140F;--tx:#ECE6D8;--mu:#A69E8B;--ln:#4B4639;--am:#F0A040;--te:#7CC4A8;--ro:#E58A98;--sf:#221F18}}
+:root[data-theme="dark"]{--bg:#16140F;--tx:#ECE6D8;--mu:#A69E8B;--ln:#4B4639;--am:#F0A040;--te:#7CC4A8;--ro:#E58A98;--sf:#221F18}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--tx)}
+body{font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:0 12px 40px;max-width:760px;margin:0 auto}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+h1{font:600 1.55rem/1.15 Georgia,"Iowan Old Style",serif;margin:16px 0 4px}
+h2{font:600 1.05rem Georgia,serif;margin:18px 0 6px;color:var(--am)}h2 small{color:var(--mu);font-weight:400}
+.sub{color:var(--mu);margin:0 0 10px;font-size:.92rem}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--ln)}
+.seg{display:flex;gap:4px;background:var(--sf);padding:3px;border-radius:12px;border:1px solid var(--ln)}
+.seg button{flex:1;border:0;background:none;padding:9px 2px;border-radius:9px;font:inherit;font-size:.92rem;color:var(--tx);cursor:pointer}
+.seg [aria-pressed="true"]{background:var(--am);color:var(--bg);font-weight:600}
+.r2{display:flex;gap:8px;margin-top:8px;align-items:center}
+input{flex:1;min-width:0;font:inherit;padding:9px 12px;border-radius:10px;border:1px solid var(--ln);background:var(--sf);color:var(--tx)}
+button{font:inherit;color:var(--tx)}
+.tl{display:flex;gap:8px;margin-top:8px}.tl button,#cp,#cl{padding:8px 12px;border-radius:10px;border:1px solid var(--ln);background:var(--sf);cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--am);outline-offset:2px}
+#msg{font-size:.85rem;color:var(--mu);white-space:nowrap}
+.key{font-size:.82rem;color:var(--mu);margin:10px 0 4px}
+.q{font:600 .7rem/1 system-ui;font-style:normal;color:var(--ro);border:1px dashed var(--ro);border-radius:50%;width:15px;height:15px;display:inline-grid;place-items:center;margin-left:5px;vertical-align:middle}
+.row{background:none;border:0;padding:6px 4px;min-height:34px;text-align:left;cursor:pointer;font-size:.95rem}
+.hit{background:color-mix(in srgb,var(--am) 30%,transparent);border-radius:6px}
+.tr{list-style:none;margin:0;padding:0}
+.tr .tr{margin-left:9px;padding-left:10px;border-left:1.5px solid var(--ln)}
+.tr li{position:relative}
+.tr .tr>li::before{content:"";position:absolute;left:-10px;top:17px;width:8px;border-top:1.5px solid var(--ln)}
+.tr>li>.row{font-weight:600}
+.n{margin:0 0 0 10px;padding-left:12px;border-left:1.5px solid var(--ln)}
+#out>.n{margin-left:2px}
+summary{cursor:pointer;min-height:38px;padding:5px 0;list-style:none;display:flex;align-items:center}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";margin-left:auto;color:var(--mu);padding:0 6px}
+details[open]>summary::after{content:"\2212"}
+.nm{font:600 1rem Georgia,serif;padding:0 3px}
+.pl{margin:0 0 2px;font-size:.85rem;color:var(--te)}
+.d{margin:0 0 10px;color:var(--mu);font-size:.9rem;line-height:1.5;max-width:62ch}
+.az{display:block;width:100%;border-bottom:1px solid var(--ln);border-radius:0}.az small{display:block;color:var(--mu);font-size:.8rem}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips .row{border:1px solid var(--ln);border-radius:999px;background:var(--sf);padding:6px 12px}
+#sh{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;background:rgba(0,0,0,.45)}
+.card{background:var(--bg);width:100%;max-width:760px;margin:0 auto;border-radius:16px 16px 0 0;border:1px solid var(--ln);padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));max-height:72vh;overflow:auto}
+.card h3{font:600 1.2rem Georgia,serif;margin:0 0 8px}.card p{margin:6px 0;font-size:.93rem}.warn{color:var(--ro)}
+.src{margin-top:28px;font-size:.85rem;color:var(--mu)}.src a{color:var(--te)}.src li{margin:4px 0}
+</style>
+</head>
+<body>
+<h1>Coffee variety family tree</h1>
+<p class="sub">Tap any name for its parents, place and a short note.</p>
+<div class="bar">
+<div class="seg"><button data-v="tree" aria-pressed="true">Tree</button><button data-v="branches" aria-pressed="false">Branches</button><button data-v="az" aria-pressed="false">A–Z</button><button data-v="place" aria-pressed="false">Places</button></div>
+<div class="r2"><input id="q" type="search" placeholder="Find a variety, e.g. Ateng" aria-label="Find a variety"><span id="msg"></span></div>
+<div class="tl" id="tools" hidden><button id="ex">Expand all</button><button id="co">Collapse all</button></div>
+</div>
+<p class="key"><i class="q">?</i> means sources disagree.</p>
+<div id="out"></div>
+<div class="src"><p>Inspired by James Hoffmann’s <i>The World Atlas of Coffee</i> (Mitchell Beazley). Family links were cross-checked with World Coffee Research, Royal Coffee, Single O, Sweet Maria’s and Slow Food. The wording on this page is original.</p>
+<ul>
+<li><a href="https://varieties.worldcoffeeresearch.org/" target="_blank" rel="noopener">World Coffee Research: varieties catalog</a></li>
+<li><a href="https://royalcoffee.com/blogs/blog/indonesian-coffee-cultivars-and-varieties" target="_blank" rel="noopener">Royal Coffee: Indonesian cultivars</a></li>
+<li><a href="https://singleo.com.au/blogs/info/a-to-z-of-coffee-varieties-at-single-o" target="_blank" rel="noopener">Single O: A to Z of coffee varieties</a></li>
+<li><a href="https://library.sweetmarias.com/glossary/sigarar-utang/" target="_blank" rel="noopener">Sweet Maria’s glossary</a></li>
+<li><a href="https://www.fondazioneslowfood.com/en/?p=81534" target="_blank" rel="noopener">Slow Food: Hibrido de Timor</a></li>
+</ul><button id="cp">Copy data (JSON)</button></div>
+<div id="sh" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="st"><h3 id="st"></h3><div id="sb"></div><button id="cl">Close</button></div></div>
+<script>
+const D=[
+{n:"Coffea arabica",r:"Ethiopia & Sudan",p:"Robusta × Coffea eugenioides",d:"A natural cross of two wild species, probably in southern Sudan, that went on to diversify in Ethiopia.",c:[
+ {n:"Ethiopian landraces",r:"Ethiopia & Sudan",d:"Wild and heirloom trees that are rarely named one by one, so lots are often just labeled Heirloom.",c:[
+  {n:"Geisha (Gesha)",r:"Central America",p:"Gesha forest, Ethiopia",d:"Floral, tea-like cup. It became a star after Panamanian competitions from 2004. Many trees sold under this name are not genetically identical."},
+  {n:"Abyssinia AB1–AB7",r:"Indonesia",p:"Ethiopian seed sent to Java, 1928",d:"Seven selections were released. They look like Typica, but DNA shows Ethiopian ancestry.",c:[
+   {n:"AB3 “Java”",r:"Indonesia",p:"Abyssinia selection",d:"Moved from Java to Cameroon, then to Costa Rica in 1991, and on across the Americas."},
+   {n:"Rambung",r:"Indonesia",x:1,p:"AB7, or AB7 × Hibrido de Timor",d:"Used as another name for AB7, and elsewhere for a cross with Hibrido de Timor."}]},
+  {n:"USDA 762",r:"Ethiopia & Sudan",p:"Mizan Tafari stock, Kaffa",d:"Collected in Ethiopia and brought to Indonesia by FAO in 1955."},
+  {n:"Rume Sudan",r:"Ethiopia & Sudan",p:"Boma Plateau collection, 1942",d:"Supplies rust resistance to hybrids such as Ruiru 11, Batian and Centroamericano."}]},
+ {n:"Kenyan SL selections",r:"Kenya & East Africa",p:"Scott Laboratories, 1934–1963",d:"A breeding program that produced dozens of lines. SL-34 is listed under Bourbon.",c:[
+  {n:"SL-28",r:"Kenya & East Africa",p:"Drought-tolerant Tanzanian variety",d:"Large beans and a blackcurrant-like cup. Prone to leaf rust."}]},
+ {n:"Yemen landraces",r:"Yemen & Réunion",x:1,d:"Old trees carried out of Ethiopia. Older books call Bourbon a mutation of Typica; newer DNA work treats Typica and Bourbon as two groups from Yemen.",c:[
+  {n:"Typica",r:"Yemen & Réunion",p:"Yemeni landrace",d:"The first variety grown worldwide, also called criollo, sumatra or arabigo. Low yield but can taste excellent.",c:[
+   {n:"Maragogype",r:"Brazil",p:"Typica mutation",d:"Very large beans and low yield. Found in Brazil.",c:[
+    {n:"Pacamara",r:"Central America",p:"Pacas × Maragogype, 1958",d:"Big beans. Chocolate and fruit at best, herbal at worst. Pacas is under Bourbon."}]},
+   {n:"Pache",r:"Central America",p:"Typica mutation",d:"Dwarf tree found in Guatemala.",c:[
+    {n:"Pache Colis",r:"Central America",p:"Caturra × Pache",d:"A cross of two dwarf types."}]},
+   {n:"Mundo Novo",r:"Brazil",p:"Typica × Bourbon",d:"Hybrid found in Brazil in the 1940s. Vigorous and productive.",c:[
+    {n:"Catuai",r:"Brazil",p:"Caturra × Mundo Novo",d:"Bred in Campinas in the 1950s–60s. Short like Caturra, strong like Mundo Novo.",c:[
+     {n:"Kartika",r:"Indonesia",p:"Catuai from Portugal, 1987",d:"Good quality but very prone to rust."}]}]},
+   {n:"Kent",r:"India",p:"Selection, 1920s",d:"Chosen for rust resistance and named after a planter. It later lost much of that resistance.",c:[
+    {n:"S795",r:"India",p:"Kent × S288",d:"Released in 1946 and still common in India and Indonesia, where it is called Jember or Lini S. S288 is described as a Liberica × Arabica hybrid.",c:[
+     {n:"Onan Ganjang",r:"Indonesia",x:1,p:"S795 × Bourbon?",d:"Chosen in North Sumatra for large beans. Some say pure Arabica, others a Bourbon × S795 cross."}]}]},
+   {n:"Blawan Pasumah",r:"Indonesia",p:"Typica selection",d:"From East Java. DNA hints it is a parent of Sigarar Utang."},
+   {n:"Sumatran Typica types",r:"Indonesia",p:"Typica lines",d:"Djember, Sidikalang and Bergendal. Bergendal trees are said to be survivors of the first rust wave."},
+   {n:"Blue Mountain",r:"Other",p:"Typica derivative",d:"Grown in Jamaica."},
+   {n:"Arusha",r:"Kenya & East Africa",x:1,p:"Typica or Bourbon type",d:"Common in Tanzania and Papua New Guinea. Its exact origin is unclear."}]},
+  {n:"Bourbon",r:"Yemen & Réunion",p:"Yemeni landrace, via Réunion",d:"More productive than Typica and known for sweetness. Fruit can be red, yellow or orange.",c:[
+   {n:"Caturra",r:"Brazil",p:"Bourbon mutation, 1937",d:"Short and productive, but can overbear. Parent of Catuai, Catimor, Colombia and Castillo."},
+   {n:"Pacas",r:"Central America",p:"Bourbon mutation, 1949",d:"Found by the Pacas family in El Salvador. Low and easy to pick."},
+   {n:"Villa Sarchi",r:"Central America",p:"Bourbon mutation",d:"Dwarf type from Costa Rica. Parent of the Sarchimor family."},
+   {n:"SL-34",r:"Kenya & East Africa",p:"French Mission Bourbon",d:"Fruity but rated below SL-28 and prone to rust."},
+   {n:"Mibirizi",r:"Rwanda & Burundi",p:"Bourbon variant",d:"Named after a mission in Rwanda. Reached Burundi in the 1930s."},
+   {n:"Jackson",r:"Rwanda & Burundi",p:"Bourbon variant",d:"Another Rwandan Bourbon line."},
+   {n:"Typica Mejorado",r:"Central America",p:"Bourbon × Ethiopian landrace",d:"The name misleads: DNA places it outside the Typica line."}]}]},
+ {n:"Hibrido de Timor (Tim Tim)",r:"East Timor",p:"Arabica × Robusta",d:"A spontaneous cross found on Timor in the 1920s. Its Robusta genes sit behind most rust-resistant hybrids. It reached Aceh in 1979.",c:[
+  {n:"Catimor",r:"Other",p:"Caturra × Hibrido de Timor, 1959",d:"Bred in Portugal. Compact, productive and rust-resistant.",c:[
+   {n:"Ateng",r:"Indonesia",p:"Catimor selection",d:"Named for Aceh Tengah. Short, easy to pick and planted widely at low altitude. Also called Ateng Jaluk or Super."},
+   {n:"Andungsari",r:"Indonesia",p:"Catimor selection, 1982",d:"Dwarf, released in 1999. Needs full sun and is prone to rust.",c:[
+    {n:"Komasti",r:"Indonesia",p:"Andungsari component 3",d:"Six genotypes, so seed-grown trees vary. Big cherries and rust-resistant."}]},
+   {n:"P88",r:"Colombia",p:"Colombian Catimor",d:"Went via Kenya and Thailand to Gayo in 1989."},
+   {n:"Lempira",r:"Central America",p:"Catimor",d:"Honduran selection."},
+   {n:"IHCAFE 90",r:"Central America",x:1,p:"Catimor, or Caturra × Sarchimor",d:"Honduran. Sources disagree on its parents."},
+   {n:"Colombia (variety)",r:"Colombia",p:"Caturra × Hibrido de Timor",d:"Cenicafé’s rust-resistant line.",c:[
+    {n:"Castillo",r:"Colombia",p:"Improved Colombia variety, 2005",d:"The most planted variety in Colombia. Critics say it favors yield over flavor."}]},
+   {n:"Anacafe 14",r:"Central America",p:"Catimor × Pacamara",d:"Rust-resistant Guatemalan hybrid."},
+   {n:"Rasuna / Lasuna",r:"Indonesia",x:1,p:"Typica × Catimor?",d:"Reported parentage only."}]},
+  {n:"Sarchimor",r:"Other",p:"Villa Sarchi × Hibrido de Timor",d:"The rust-resistant sibling of Catimor.",c:[
+   {n:"T5296",r:"Other",p:"Timor Hybrid 832/2 × Villa Sarchi",d:"Reference line of the family.",c:[
+    {n:"Centroamericano (H1)",r:"Central America",p:"T5296 × Rume Sudan",d:"F1 hybrid released in 2010 with high yields."}]},
+   {n:"Obata",r:"Brazil",p:"Timor Hybrid 832/2 × Villa Sarchi 971/10",d:"Obata Rojo is the red-fruited form."},
+   {n:"Tupi and IAPAR 59",r:"Brazil",p:"Sarchimor selections",d:"Brazilian lines."},
+   {n:"Parainema",r:"Central America",p:"Sarchimor selection",d:"Honduran, for mid altitudes."},
+   {n:"Cuscatleco and Limani",r:"Central America",p:"Sarchimor selections",d:"Local names in El Salvador and Puerto Rico."},
+   {n:"San Isidro",r:"Central America",p:"Sarchimor",d:"Developed in Costa Rica with Finca Volcán Azul."},
+   {n:"Marsellesa",r:"Other",x:1,p:"Sarchimor × Caturra?",d:"Valued for cup quality and rust resistance."}]},
+  {n:"Tabi",r:"Colombia",p:"Typica × Bourbon × Timor Hybrid",d:"Released by Cenicafé in 2002."},
+  {n:"Ruiru 11",r:"Kenya & East Africa",p:"Rume Sudan, K7, SL-28, SL-34, Timor Hybrid",d:"Kenyan hybrid from 1985, made to resist rust."},
+  {n:"Batian",r:"Kenya & East Africa",p:"SL-28, SL-34, Rume Sudan, N39, K7, SL4, Timor Hybrid",d:"Newest Kenyan variety, named for a peak of Mount Kenya."},
+  {n:"Sigarar Utang",r:"Indonesia",x:1,p:"Arabica × Hibrido de Timor 831 (disputed)",d:"“Repay the debt” in Batak. Sources give three parentages: Arabica × HdT, Caturra × HdT, or HdT × Bourbon. DNA clusters it with Ateng and hints at Blawan Pasumah × HdT. Farmers often call it Super Ateng."},
+  {n:"Borbor",r:"Indonesia",p:"Hibrido de Timor × Bourbon",d:"Local Sumatran cross."},
+  {n:"Gayo Dua",r:"Indonesia",x:1,p:"Tim Tim × Bourbon (or S795)",d:"Varies because it is grown from seed."},
+  {n:"Gayo Satu",r:"Indonesia",p:"Tim Tim × local types",d:"Began as a Hibrido de Timor selection."},
+  {n:"Kopyol",r:"Indonesia",p:"Tim Tim × local types",d:"Found mostly in Bali."}]}]},
+{n:"Other species",r:"Other",d:"Species around Arabica.",c:[
+ {n:"Robusta (C. canephora)",r:"Other",d:"A parent of Arabica. Hardy and grows at low altitude."},
+ {n:"Coffea eugenioides",r:"Other",d:"The second parent of Arabica."},
+ {n:"Liberica and Excelsa",r:"Other",d:"Grown in places like the Philippines. A Liberica cross (S288) sits behind S795."}]}];
+const PL=["Ethiopia & Sudan","Yemen & Réunion","Brazil","Colombia","Central America","Kenya & East Africa","Rwanda & Burundi","India","Indonesia","East Timor","Other"];
+const flat=[];
+(function w(a,p){a.forEach(o=>{o.par=p;o.id=flat.length;flat.push(o);if(o.c)w(o.c,o)})})(D,null);
+const out=document.getElementById("out"),qi=document.getElementById("q"),msg=document.getElementById("msg"),tools=document.getElementById("tools");
+const sh=document.getElementById("sh"),st=document.getElementById("st"),sb=document.getElementById("sb");
+let view="tree";
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const hit=o=>{const q=qi.value.trim().toLowerCase();return !!q&&o.n.toLowerCase().includes(q)};
+const qm=o=>o.x?'<i class="q">?</i>':'';
+const mk=o=>'<button class="row'+(hit(o)?' hit':'')+'" data-i="'+o.id+'">'+esc(o.n)+qm(o)+'</button>';
+const tree=a=>'<ul class="tr">'+a.map(o=>'<li>'+mk(o)+(o.c?tree(o.c):'')+'</li>').join('')+'</ul>';
+const sub=o=>hit(o)||(o.c||[]).some(sub);
+const br=(a,d)=>a.map(o=>'<details class="n"'+(d<2||sub(o)?' open':'')+'><summary><span class="nm'+(hit(o)?' hit':'')+'">'+esc(o.n)+'</span>'+qm(o)+'</summary>'+(o.p?'<p class="pl">'+esc(o.p)+'</p>':'')+'<p class="d">'+esc(o.d)+'</p>'+(o.c?br(o.c,d+1):'')+'</details>').join('');
+function render(){
+ const q=qi.value.trim().toLowerCase();let h="";
+ if(view==="tree")h=tree(D);
+ else if(view==="branches")h=br(D,0);
+ else if(view==="az"){let last="";flat.filter(o=>!q||hit(o)).sort((a,b)=>a.n.localeCompare(b.n)).forEach(o=>{const l=o.n[0].toUpperCase();if(l!==last){last=l;h+="<h2>"+l+"</h2>"}h+='<button class="row az" data-i="'+o.id+'"><span>'+esc(o.n)+qm(o)+'</span><small>'+esc(o.p||(o.par?"Under "+o.par.n:""))+'</small></button>'})}
+ else PL.forEach(p=>{const a=flat.filter(o=>o.r===p&&(!q||hit(o)));if(a.length)h+="<h2>"+esc(p)+" <small>"+a.length+"</small></h2><div class=\"chips\">"+a.map(mk).join("")+"</div>"});
+ out.innerHTML=h||'<p class="d">No match.</p>';
+ tools.hidden=view!=="branches";
+ msg.textContent=q?flat.filter(hit).length+" found":"";
+ if(q){const f=out.querySelector(".hit");if(f)f.scrollIntoView({block:"center"})}}
+const path=o=>{const a=[];for(let p=o.par;p;p=p.par)a.unshift(p.n);return a.join(" › ")};
+function show(i){const o=flat[i];st.textContent=o.n;let h="";
+ if(o.p)h+="<p><b>Parents or origin:</b> "+esc(o.p)+"</p>";
+ h+="<p><b>Place:</b> "+esc(o.r)+"</p>";
+ if(o.par)h+="<p><b>Branch:</b> "+esc(path(o))+"</p>";
+ h+="<p>"+esc(o.d)+"</p>";
+ if(o.c)h+="<p><b>Below it:</b> "+o.c.map(k=>esc(k.n)).join(", ")+"</p>";
+ if(o.x)h+='<p class="warn">Sources disagree on this one.</p>';
+ sb.innerHTML=h;sh.hidden=false}
+out.addEventListener("click",e=>{const b=e.target.closest("[data-i]");if(b)show(+b.dataset.i)});
+document.querySelector(".seg").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;view=b.dataset.v;document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));render();window.scrollTo(0,0)});
+qi.addEventListener("input",render);
+document.getElementById("ex").onclick=()=>out.querySelectorAll("details").forEach(e=>e.open=true);
+document.getElementById("co").onclick=()=>out.querySelectorAll("details").forEach(e=>e.open=false);
+document.getElementById("cl").onclick=()=>{sh.hidden=true};
+sh.addEventListener("click",e=>{if(e.target===sh)sh.hidden=true});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")sh.hidden=true});
+document.getElementById("cp").onclick=()=>{
+ const t=JSON.stringify(D,(k,v)=>k==="par"||k==="id"?undefined:v,1);
+ const done=ok=>{msg.textContent=ok?"Copied":"Copy blocked"};
+ const fb=()=>{try{const a=document.createElement("textarea");a.value=t;a.style.cssText="position:fixed;top:0;opacity:0";document.body.appendChild(a);a.select();const ok=document.execCommand("copy");document.body.removeChild(a);done(ok)}catch(e){done(false)}};
+ try{navigator.clipboard.writeText(t).then(()=>done(true),fb)}catch(e){fb()}};
+render();
+</script>
+</body>
+</html>

@@ -16,9 +16,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -97,15 +98,15 @@ fun CommunityRecipesDialog(
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
+            usePlatformDefaultWidth = false
         )
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxSize()
-                .systemBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 10.dp)
+                .fillMaxWidth(0.96f)
+                .fillMaxHeight(0.92f)
+                .navigationBarsPadding()
+                .imePadding()
                 .testTag("dialog_community_recipes"),
             shape = RoundedCornerShape(18.dp),
             color = CoffeeBackground,
@@ -321,7 +322,7 @@ fun CommunityRecipesDialog(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .testTag("community_recipes_list"),
-                            contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp, end = 28.dp),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 52.dp, end = 28.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(cleanRecipes, key = { it.id }) { recipe ->
@@ -343,6 +344,9 @@ fun CommunityRecipesDialog(
                                         { pendingDeleteRecipe = recipe }
                                     } else null
                                 )
+                            }
+                            item(key = "community_list_bottom_spacer") {
+                                Spacer(modifier = Modifier.height(16.dp))
                             }
                         }
 

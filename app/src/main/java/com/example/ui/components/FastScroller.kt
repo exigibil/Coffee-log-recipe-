@@ -163,8 +163,9 @@ fun FastScroller(
             val clamped = progress.coerceIn(0f, 1f)
             dragProgress = clamped
             coroutineScope.launch {
-                if (clamped >= 0.98f) {
-                    state.scrollToItem(itemCount - 1, 100_000)
+                val totalLayoutItems = state.layoutInfo.totalItemsCount.coerceAtLeast(itemCount)
+                if (clamped >= 0.96f) {
+                    state.scrollToItem((totalLayoutItems - 1).coerceAtLeast(0), 100_000)
                 } else {
                     val targetIdx = (clamped * (itemCount - 1)).roundToInt().coerceIn(0, itemCount - 1)
                     state.scrollToItem(targetIdx)
