@@ -367,6 +367,10 @@ class UserReportedFixesTest {
         assertTrue(html.contains("\"Bourbon\":\"#F472B6\""))
         assertTrue(html.contains("writing-mode:vertical-rl"))
         assertTrue(html.contains("vtag"))
+        assertTrue(html.contains("buildTreeRoots"))
+        assertTrue(html.contains("Parent species (Arabica)"))
+        assertTrue(html.contains("br(D,0)"))
+        assertTrue(html.contains("remWeight>=5"))
         // Scrolled/visual-viewport modal centering & close controls
         assertTrue(html.contains("syncModalPosition"))
         assertTrue(html.contains("visualViewport"))

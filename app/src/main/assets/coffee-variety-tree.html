@@ -41,7 +41,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 .tr .tr>li::before{content:"";position:absolute;left:-18px;top:17px;width:12px;border-top:2px solid color-mix(in srgb,var(--br) 78%,transparent)}
 .tr .tr>li.vsep{height:0;margin:0;padding:0}
 .tr .tr>li.vsep::before{display:none}
-.vtag{position:absolute;left:-25px;top:22px;writing-mode:vertical-rl;transform:rotate(180deg);font-size:9px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--br);background:var(--bg);padding:4px 2px;line-height:1;white-space:nowrap;pointer-events:none;border-radius:4px;opacity:.95;z-index:1}
+.vtag{position:absolute;left:-25px;top:8px;writing-mode:vertical-rl;transform:rotate(180deg);font-size:9px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--br);background:var(--bg);padding:3px 2px;line-height:1;white-space:nowrap;pointer-events:none;border-radius:4px;opacity:.95;z-index:1}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--br);flex-shrink:0;box-shadow:0 0 0 2px color-mix(in srgb,var(--br) 24%,transparent)}
 .br-head{font-weight:700;color:var(--br);background:color-mix(in srgb,var(--br) 11%,transparent);border:1px solid color-mix(in srgb,var(--br) 34%,transparent);padding:5px 9px;margin:2px 0}
 .br-cnt{font-size:.7rem;font-weight:700;color:var(--bg);background:var(--br);border-radius:999px;padding:1px 6px;margin-left:2px;line-height:1.3}
@@ -173,6 +173,7 @@ const BCOL={
  "Other species":"#94A3B8"
 };
 const BSHORT={
+ "Parent species (Arabica)":"PARENTS",
  "Coffea arabica":"ARABICA",
  "Ethiopian landraces":"ETHIOPIAN",
  "Abyssinia AB1–AB7":"ABYSSINIA",
@@ -201,9 +202,30 @@ const mk=(o,showHead)=>{
  const cnt=isHead?'<span class="br-cnt">'+o.c.length+'</span>':'';
  return '<button class="row'+(isHead?' br-head':'')+(hit(o)?' hit':'')+'" style="--br:'+o.col+'" data-i="'+o.id+'">'+dot+'<span>'+esc(o.n)+qm(o)+'</span>'+cnt+'</button>';
 };
+function buildTreeRoots(){
+ const arabica=D[0],other=D[1];
+ const parents=(other&&other.c)?other.c.filter(x=>x.n.startsWith("Robusta")||x.n.startsWith("Coffea eugenioides")):[];
+ const remainingOther=(other&&other.c)?other.c.filter(x=>!x.n.startsWith("Robusta")&&!x.n.startsWith("Coffea eugenioides")):[];
+ const roots=[];
+ if(parents.length){
+  roots.push({
+   n:"Parent species (Arabica)",
+   id:other.id,
+   col:"#7CC4A8",
+   sz:1+parents.length,
+   c:parents
+  });
+ }
+ if(arabica)roots.push(arabica);
+ if(other&&remainingOther.length){
+  roots.push({n:other.n,id:other.id,col:other.col,sz:1+remainingOther.length,c:remainingOther});
+ }
+ return roots;
+}
 function legendHtml(){
  const keys=["Coffea arabica","Ethiopian landraces","Kenyan SL selections","Yemen landraces","Typica","Bourbon","Hibrido de Timor (Tim Tim)","Catimor","Sarchimor","Other species"];
- return '<div class="leg" aria-label="Branch colors">'+keys.map(k=>{
+ const parentChip='<button type="button" class="leg-chip" style="--br:#7CC4A8" data-jump-branch="parents"><span class="leg-dot"></span>PARENTS</button>';
+ return '<div class="leg" aria-label="Branch colors">'+parentChip+keys.map(k=>{
   const node=flat.find(x=>x.n===k);
   const label=BSHORT[k]||k;
   return node?'<button type="button" class="leg-chip" style="--br:'+node.col+'" data-jump="'+node.id+'"><span class="leg-dot"></span>'+esc(label)+'</button>':'';
@@ -213,14 +235,21 @@ function tree(a,parentObj){
  const bLabel=parentObj?(BSHORT[parentObj.n]||(parentObj.c&&parentObj.c.length>=2?parentObj.n.toUpperCase():"")):"";
  let itemsHtml="";
  if(parentObj&&bLabel&&a.length>=2){
+  const weights=a.map(o=>o.c?Math.min(4,o.sz):1);
+  const suffixWeights=new Array(a.length).fill(0);
+  for(let idx=a.length-1;idx>=0;idx--){
+   suffixWeights[idx]=weights[idx]+(idx+1<a.length?suffixWeights[idx+1]:0);
+  }
+  const totalBranchWeight=suffixWeights[0];
   let weightSinceTag=0;
   itemsHtml=a.map((o,idx)=>{
    let prefix="";
-   if(idx===0||(weightSinceTag>=5&&idx<a.length)){
+   const remWeight=suffixWeights[idx];
+   if((idx===0&&totalBranchWeight>=3)||(idx>0&&weightSinceTag>=6&&remWeight>=5)){
     prefix='<li class="vsep" aria-hidden="true"><span class="vtag">'+esc(bLabel)+'</span></li>';
     weightSinceTag=0;
    }
-   weightSinceTag+=(o.c?Math.min(4,o.sz):1);
+   weightSinceTag+=weights[idx];
    return prefix+'<li style="--br:'+o.col+'">'+mk(o,true)+(o.c?tree(o.c,o):'')+'</li>';
   }).join('');
  }else{
@@ -232,7 +261,7 @@ const sub=o=>hit(o)||(o.c||[]).some(sub);
 const br=(a,d)=>a.map(o=>'<details class="n" style="--br:'+o.col+'"'+(d<2||sub(o)?' open':'')+'><summary><span class="nm'+(hit(o)?' hit':'')+'">'+esc(o.n)+'</span>'+qm(o)+'</summary>'+(o.p?'<p class="pl">'+esc(o.p)+'</p>':'')+'<p class="d">'+esc(o.d)+'</p>'+(o.c?br(o.c,d+1):'')+'</details>').join('');
 function render(){
  const q=qi.value.trim().toLowerCase();let h="";
- if(view==="tree")h=legendHtml()+tree(D,null);
+ if(view==="tree")h=legendHtml()+tree(buildTreeRoots(),null);
  else if(view==="branches")h=br(D,0);
  else if(view==="az"){let last="";flat.filter(o=>!q||hit(o)).sort((a,b)=>a.n.localeCompare(b.n)).forEach(o=>{const l=o.n[0].toUpperCase();if(l!==last){last=l;h+="<h2>"+l+"</h2>"}h+='<button class="row az" style="--br:'+o.col+'" data-i="'+o.id+'"><div><span>'+esc(o.n)+qm(o)+'</span><small>'+esc(o.p||(o.par?"Under "+o.par.n:""))+'</small></div></button>'})}
  else PL.forEach(p=>{const a=flat.filter(o=>o.r===p&&(!q||hit(o)));if(a.length)h+="<h2>"+esc(p)+" <small>"+a.length+"</small></h2><div class=\"chips\">"+a.map(o=>mk(o,false)).join("")+"</div>"});
@@ -285,6 +314,8 @@ function show(i){const o=flat[i];if(!o)return;st.textContent=o.n;card.style.setP
  requestAnimationFrame(()=>{syncModalPosition();const cr=card.getBoundingClientRect();if(cr.top<0||cr.bottom>window.innerHeight){try{card.scrollIntoView({block:"center",inline:"nearest"})}catch(_){}}})}
 function hideModal(){sh.hidden=true}
 out.addEventListener("click",e=>{
+ const jp=e.target.closest("[data-jump-branch]");
+ if(jp){const target=out.querySelector(".br-head");if(target){target.scrollIntoView({behavior:"smooth",block:"center"});target.classList.add("hit");setTimeout(()=>target.classList.remove("hit"),1100)}return}
  const j=e.target.closest("[data-jump]");
  if(j){const target=out.querySelector('[data-i="'+j.dataset.jump+'"]');if(target){target.scrollIntoView({behavior:"smooth",block:"center"});target.classList.add("hit");setTimeout(()=>target.classList.remove("hit"),1100)}return}
  const b=e.target.closest("[data-i]");if(b)show(+b.dataset.i);

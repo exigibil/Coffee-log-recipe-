@@ -443,11 +443,36 @@ class CoffeeFixes12ItemsTest {
             }
         }
 
-        // Verify C/K toggle sits right next to "WATER TEMP" label (not pushed to opposite edge)
-        val labelBounds = composeRule.onNodeWithText("WATER TEMP").performScrollTo().getUnclippedBoundsInRoot()
+        // Verify C/K toggle sits directly in front of "WATER TEMP" label, temp field sits next to label on the same row,
+        // and °C / K buttons are equal squarish sizes
         val toggleBounds = composeRule.onNodeWithTag("toggle_temp_unit_r-temp").performScrollTo().getUnclippedBoundsInRoot()
-        assertTrue(toggleBounds.left >= labelBounds.right)
-        assertTrue((toggleBounds.left - labelBounds.right) <= 24.dp)
+        val labelBounds = composeRule.onNodeWithText("WATER TEMP").performScrollTo().getUnclippedBoundsInRoot()
+        val fieldBounds = composeRule.onNodeWithTag("recipe_water_temp_r-temp").performScrollTo().getUnclippedBoundsInRoot()
+        val celsiusBounds = composeRule.onNodeWithTag("temp_unit_celsius_r-temp").getUnclippedBoundsInRoot()
+        val kelvinBounds = composeRule.onNodeWithTag("temp_unit_kelvin_r-temp").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "C/K toggle (${toggleBounds.right}) must sit in front of WATER TEMP (${labelBounds.left})",
+            toggleBounds.right <= labelBounds.left + 1.dp
+        )
+        assertTrue((labelBounds.left - toggleBounds.right) <= 24.dp)
+        assertTrue(
+            "Water temp field (${fieldBounds.left}) must sit next to WATER TEMP (${labelBounds.right}) in the same row",
+            fieldBounds.left >= labelBounds.right - 1.dp
+        )
+        val labelCenterY = (labelBounds.top + labelBounds.bottom) / 2
+        val fieldCenterY = (fieldBounds.top + fieldBounds.bottom) / 2
+        assertTrue(
+            "WATER TEMP and temp input must share the same row (deltaY=${kotlin.math.abs(labelCenterY.value - fieldCenterY.value)})",
+            kotlin.math.abs(labelCenterY.value - fieldCenterY.value) <= 10f
+        )
+        val cWidth = (celsiusBounds.right - celsiusBounds.left).value
+        val kWidth = (kelvinBounds.right - kelvinBounds.left).value
+        val cHeight = (celsiusBounds.bottom - celsiusBounds.top).value
+        val kHeight = (kelvinBounds.bottom - kelvinBounds.top).value
+        assertTrue("°C ($cWidth) and K ($kWidth) must have matching width", kotlin.math.abs(cWidth - kWidth) <= 0.5f)
+        assertTrue("°C ($cHeight) and K ($kHeight) must have matching height", kotlin.math.abs(cHeight - kHeight) <= 0.5f)
+        assertTrue("C/K buttons must be squarish ($cWidth x $cHeight)", kotlin.math.abs(cWidth - cHeight) <= 4f)
 
         // Verify Roast Date field is completely absent from CoffeeCard
         composeRule.onAllNodesWithText("ROAST DATE").assertCountEquals(0)

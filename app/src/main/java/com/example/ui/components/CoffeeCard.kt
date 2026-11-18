@@ -982,70 +982,67 @@ fun RecipeBlock(
 
             Spacer(modifier = Modifier.height(3.dp))
 
-            // Water Temp row with C / K display unit toggle (always stored in Celsius)
+            // Water Temp row: [°C | K] squarish toggle in front of WATER TEMP label + value field on same row
             val displayedWaterTemp = TempUnitHelper.formatForDisplay(recipe.waterTemp, tempUnit)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.Bottom
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "WATER TEMP",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CoffeeTextMuted,
-                            letterSpacing = 0.5.sp
-                        )
-                        Row(
+                Row(
+                    modifier = Modifier
+                        .background(CoffeeSurfaceVariant, RoundedCornerShape(6.dp))
+                        .border(0.5.dp, CoffeeBorder, RoundedCornerShape(6.dp))
+                        .padding(2.dp)
+                        .testTag("toggle_temp_unit_${recipe.id}"),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TempDisplayUnit.entries.forEach { unitOption ->
+                        val isActive = tempUnit == unitOption
+                        Box(
                             modifier = Modifier
-                                .background(CoffeeSurfaceVariant, RoundedCornerShape(999.dp))
-                                .border(0.5.dp, CoffeeBorder, RoundedCornerShape(999.dp))
-                                .padding(1.dp)
-                                .testTag("toggle_temp_unit_${recipe.id}"),
-                            verticalAlignment = Alignment.CenterVertically
+                                .size(width = 24.dp, height = 22.dp)
+                                .background(
+                                    color = if (isActive) CoffeePrimary else Color.Transparent,
+                                    shape = RoundedCornerShape(4.dp)
+                                )
+                                .clickable { tempUnit = unitOption }
+                                .testTag("temp_unit_${unitOption.name.lowercase()}_${recipe.id}"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            TempDisplayUnit.entries.forEach { unitOption ->
-                                val isActive = tempUnit == unitOption
-                                Box(
-                                    modifier = Modifier
-                                        .background(
-                                            color = if (isActive) CoffeePrimary else Color.Transparent,
-                                            shape = RoundedCornerShape(999.dp)
-                                        )
-                                        .clickable { tempUnit = unitOption }
-                                        .padding(horizontal = 6.dp, vertical = 1.dp)
-                                        .testTag("temp_unit_${unitOption.name.lowercase()}_${recipe.id}")
-                                ) {
-                                    Text(
-                                        text = unitOption.label,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isActive) CoffeeBackground else CoffeeTextMuted
-                                    )
-                                }
-                            }
+                            Text(
+                                text = unitOption.label,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isActive) CoffeeBackground else CoffeeTextMuted,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    EditableTextCell(
-                        value = displayedWaterTemp,
-                        label = "Water Temp (${tempUnit.label})",
-                        placeholder = if (tempUnit == TempDisplayUnit.KELVIN) "e.g. 366.15 K" else "e.g. 93°C",
-                        onValueChange = { rawInput ->
-                            val stored = TempUnitHelper.parseUserInputToCelsiusStorage(rawInput, tempUnit)
-                            onUpdateRecipeField(coffeeId, recipe.id, "waterTemp", stored)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("recipe_water_temp_${recipe.id}")
-                    )
                 }
+                Text(
+                    text = "WATER TEMP",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeeTextMuted,
+                    letterSpacing = 0.5.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                EditableTextCell(
+                    value = displayedWaterTemp,
+                    label = "Water Temp (${tempUnit.label})",
+                    placeholder = if (tempUnit == TempDisplayUnit.KELVIN) "e.g. 366.15 K" else "e.g. 93°C",
+                    onValueChange = { rawInput ->
+                        val stored = TempUnitHelper.parseUserInputToCelsiusStorage(rawInput, tempUnit)
+                        onUpdateRecipeField(coffeeId, recipe.id, "waterTemp", stored)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("recipe_water_temp_${recipe.id}")
+                )
             }
 
             Spacer(modifier = Modifier.height(3.dp))
