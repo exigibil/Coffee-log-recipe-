@@ -2,6 +2,11 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -11,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.lens.CoffeeLensGeminiScanner
@@ -353,6 +359,18 @@ class UserReportedFixesTest {
         assertTrue(html.contains("data-theme=\"dark\""))
         assertTrue(html.contains("Coffee variety family tree"))
         assertTrue(html.contains("Coffea arabica"))
+        // Distinct per-branch color definitions & vertical spine labels
+        assertTrue(html.contains("BCOL"))
+        assertTrue(html.contains("\"Coffea arabica\":\"#F0A040\""))
+        assertTrue(html.contains("\"Ethiopian landraces\":\"#34D399\""))
+        assertTrue(html.contains("\"Typica\":\"#FBBF24\""))
+        assertTrue(html.contains("\"Bourbon\":\"#F472B6\""))
+        assertTrue(html.contains("writing-mode:vertical-rl"))
+        assertTrue(html.contains("vtag"))
+        // Scrolled/visual-viewport modal centering & close controls
+        assertTrue(html.contains("syncModalPosition"))
+        assertTrue(html.contains("visualViewport"))
+        assertTrue(html.contains("align-items:center"))
 
         var varietyTreeOpened = false
         composeRule.setContent {
@@ -382,5 +400,66 @@ class UserReportedFixesTest {
         composeRule.onNodeWithText("Coffee Variety Family Tree").assertIsDisplayed()
         composeRule.onNodeWithTag("btn_close_variety_tree").performClick()
         assertTrue(dismissed)
+    }
+
+    @Test
+    fun testRecipeCardShowsFullMultiWordGrinderNameWithoutOverlap() {
+        val coffee = CoffeeEntity(
+            id = "c-grinder-test",
+            roaster = "Guido",
+            name = "Ethiopia Sidama",
+            originCountry = "Ethiopia",
+            originZone = "Sidama",
+            origin = "Ethiopia · Sidama",
+            process = "Washed",
+            variety = "Heirloom",
+            notes = ""
+        )
+        val recipe = RecipeEntity(
+            id = "r-grinder-test",
+            coffeeId = "c-grinder-test",
+            grinder = "Eureka Mignon Specialita",
+            grinderType = "Original",
+            machine = "Lelit Anna",
+            dose = "18.2",
+            yieldMl = "40",
+            time = "28",
+            grindSetting = "1.4",
+            roast = "Espresso"
+        )
+        composeRule.setContent {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                com.example.ui.components.CoffeeCard(
+                    coffeeWithRecipes = CoffeeWithRecipes(coffee, listOf(recipe)),
+                    roasterEntity = null,
+                    allRoasters = emptyList(),
+                    onUpdateCoffeeField = { _, _, _ -> },
+                    onUpdateRecipeField = { _, _, _, _ -> },
+                    onAddRecipe = {},
+                    onDeleteRecipe = { _, _ -> },
+                    onDeleteCoffee = {},
+                    onCopyCoffee = { _, _ -> }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("recipe_grinder_r-grinder-test").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Eureka Mignon Specialita").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("toggle_public_r-grinder-test").performScrollTo().assertIsDisplayed()
+
+        val grinderBounds = composeRule.onNodeWithTag("recipe_grinder_r-grinder-test").getUnclippedBoundsInRoot()
+        val publicToggleBounds = composeRule.onNodeWithTag("toggle_public_r-grinder-test").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Grinder name width (${grinderBounds.right - grinderBounds.left}) must be generous enough for multi-word names",
+            (grinderBounds.right - grinderBounds.left) >= androidx.compose.ui.unit.Dp(160f)
+        )
+        assertTrue(
+            "Public/Original pills row (${publicToggleBounds.top}) must sit cleanly below grinder row (${grinderBounds.bottom})",
+            publicToggleBounds.top >= grinderBounds.bottom - androidx.compose.ui.unit.Dp(1f)
+        )
     }
 }

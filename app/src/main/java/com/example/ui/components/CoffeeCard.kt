@@ -737,38 +737,103 @@ fun RecipeBlock(
             .testTag("recipe_block_${recipe.id}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Recipe Header: Grinder Name + Type toggle + copy/delete buttons
+            // Recipe Header Row 1: Dedicated Grinder Name (wide & multi-word visible) + Copy / Delete icons
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Grinder Name (Editable)
-                Box(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "GRINDER",
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        letterSpacing = 0.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(1.dp))
                     EditableTextCell(
                         value = recipe.grinder,
                         label = "Grinder",
+                        placeholder = "Grinder model",
                         onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "grinder", it) },
-                        textStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = CoffeeText)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("recipe_grinder_${recipe.id}"),
+                        textStyle = TextStyle(
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CoffeeText,
+                            lineHeight = 16.sp
+                        ),
+                        singleLine = true,
+                        displayMaxLines = 2
                     )
                 }
 
                 Spacer(modifier = Modifier.width(6.dp))
 
+                Row(
+                    modifier = Modifier.padding(end = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = onCopyRecipe,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Copy Recipe",
+                            tint = CoffeeTextSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onDeleteRecipe,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Delete Recipe",
+                            tint = if (isMarkedForDeletion) haloColor else CoffeeDanger.copy(alpha = 0.8f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(5.dp))
+
+            // Recipe Header Row 2: Grinder Type (Original / Upgrade) + Public/Private Toggle
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 // Grinder Type Dropdown (Original / Upgrade)
                 Box {
-                    Box(
+                    Row(
                         modifier = Modifier
                             .background(color = CoffeeSurfaceVariant, shape = RoundedCornerShape(6.dp))
                             .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(6.dp))
                             .clickable { grinderTypeMenuExpanded = true }
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = recipe.grinderType,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (recipe.grinderType == "Upgrade") CoffeePrimary else CoffeeTextSecondary
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = "Select grinder type",
+                            tint = CoffeeTextSecondary,
+                            modifier = Modifier.size(14.dp)
                         )
                     }
 
@@ -794,67 +859,37 @@ fun RecipeBlock(
                     }
                 }
 
-                // Public/Private Community Toggle + Copy/Delete (padded away from scrollbar)
-                Row(
-                    modifier = Modifier.padding(end = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .background(
-                                color = if (recipe.isPublic) CoffeeSuccess.copy(alpha = 0.2f) else CoffeeSurfaceVariant,
-                                shape = RoundedCornerShape(999.dp)
-                            )
-                            .border(
-                                1.dp,
-                                if (recipe.isPublic) CoffeeSuccess.copy(alpha = 0.6f) else CoffeeBorder,
-                                RoundedCornerShape(999.dp)
-                            )
-                            .clickable {
-                                onUpdateRecipeField(coffeeId, recipe.id, "isPublic", (!recipe.isPublic).toString())
-                            }
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
-                            .testTag("toggle_public_${recipe.id}")
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (recipe.isPublic) Icons.Default.Public else Icons.Default.Lock,
-                                contentDescription = if (recipe.isPublic) "Public Recipe" else "Private Recipe",
-                                tint = if (recipe.isPublic) CoffeeSuccess else CoffeeTextMuted,
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = if (recipe.isPublic) "Public" else "Private",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (recipe.isPublic) CoffeeSuccess else CoffeeTextSecondary
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(4.dp))
-
-                    IconButton(
-                        onClick = onCopyRecipe,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "Copy Recipe",
-                            tint = CoffeeTextSecondary,
-                            modifier = Modifier.size(15.dp)
+                // Public/Private Community Toggle
+                Box(
+                    modifier = Modifier
+                        .background(
+                            color = if (recipe.isPublic) CoffeeSuccess.copy(alpha = 0.2f) else CoffeeSurfaceVariant,
+                            shape = RoundedCornerShape(999.dp)
                         )
-                    }
-                    IconButton(
-                        onClick = onDeleteRecipe,
-                        modifier = Modifier.size(28.dp)
-                    ) {
+                        .border(
+                            1.dp,
+                            if (recipe.isPublic) CoffeeSuccess.copy(alpha = 0.6f) else CoffeeBorder,
+                            RoundedCornerShape(999.dp)
+                        )
+                        .clickable {
+                            onUpdateRecipeField(coffeeId, recipe.id, "isPublic", (!recipe.isPublic).toString())
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .testTag("toggle_public_${recipe.id}")
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Delete Recipe",
-                            tint = if (isMarkedForDeletion) haloColor else CoffeeDanger.copy(alpha = 0.8f),
-                            modifier = Modifier.size(15.dp)
+                            imageVector = if (recipe.isPublic) Icons.Default.Public else Icons.Default.Lock,
+                            contentDescription = if (recipe.isPublic) "Public Recipe" else "Private Recipe",
+                            tint = if (recipe.isPublic) CoffeeSuccess else CoffeeTextMuted,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (recipe.isPublic) "Public" else "Private",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (recipe.isPublic) CoffeeSuccess else CoffeeTextSecondary
                         )
                     }
                 }

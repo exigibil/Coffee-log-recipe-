@@ -46,7 +46,8 @@ fun EditableTextCell(
     modifier: Modifier = Modifier,
     placeholder: String? = null,
     textStyle: TextStyle = TextStyle(fontSize = 13.sp, color = CoffeeText),
-    singleLine: Boolean = true
+    singleLine: Boolean = true,
+    displayMaxLines: Int = if (singleLine) 1 else 3
 ) {
     var showDialog by remember { mutableStateOf(false) }
     var tempText by remember(value) { mutableStateOf(value) }
@@ -71,7 +72,8 @@ fun EditableTextCell(
             Text(
                 text = value,
                 style = textStyle,
-                maxLines = if (singleLine) 1 else 3
+                maxLines = displayMaxLines,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
         }
     }

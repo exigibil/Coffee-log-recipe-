@@ -519,7 +519,7 @@ fun CommunityRecipeCard(
                     // Grinder & Machine
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -527,8 +527,9 @@ fun CommunityRecipeCard(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             color = CoffeeText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         if (recipe.machine.isNotBlank()) {
                             Text(

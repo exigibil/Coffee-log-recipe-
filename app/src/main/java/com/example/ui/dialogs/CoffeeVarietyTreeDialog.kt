@@ -182,8 +182,14 @@ fun CoffeeVarietyTreeDialog(
                         .testTag("webview_coffee_variety_tree"),
                     factory = { ctx ->
                         WebView(ctx).apply {
+                            layoutParams = android.view.ViewGroup.LayoutParams(
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                            )
                             setBackgroundColor(android.graphics.Color.parseColor("#16140F"))
                             settings.javaScriptEnabled = true
+                            settings.useWideViewPort = false
+                            settings.loadWithOverviewMode = true
                             settings.allowFileAccess = false
                             settings.allowContentAccess = false
                             @Suppress("DEPRECATION")
