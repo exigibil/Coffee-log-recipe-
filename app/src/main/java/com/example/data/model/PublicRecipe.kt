@@ -23,5 +23,9 @@ data class PublicRecipe(
     val isPublic: Boolean = true,
     val starCount: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val recipeType: String = com.example.data.local.entity.RECIPE_TYPE_ESPRESSO,
+    val brewMethod: String = "",
+    val targetWaterMl: String = "",
+    val pourStagesJson: String = ""
 )

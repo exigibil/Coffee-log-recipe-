@@ -14,10 +14,15 @@ import com.example.data.lens.GeminiVisionOutcome
 import com.example.data.lens.OcrScanPage
 import com.example.data.lens.ParsedLensResult
 import com.example.data.local.CoffeeDatabase
+import com.example.data.local.entity.BrewPourStageRecord
+import com.example.data.local.entity.BrewRecipeCodec
 import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.CustomRegionEntity
+import com.example.data.local.entity.RECIPE_TYPE_BREW
+import com.example.data.local.entity.RECIPE_TYPE_ESPRESSO
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
+import com.example.data.local.entity.isBrewRecipe
 import com.example.data.local.entity.originCountry
 import com.example.data.local.entity.region
 import com.example.data.local.relation.CoffeeWithRecipes
@@ -261,7 +266,8 @@ data class BrewStopwatchState(
     val espressoYieldGrams: String = "36",
     val espressoTargetTimeSec: String = "28",
     val espressoGrindSize: String = "2.5",
-    val espressoActualYieldGrams: String = ""
+    val espressoActualYieldGrams: String = "",
+    val brewActualYieldMl: String = ""
 ) {
     val targetWaterSumMl: Int
         get() = preparedPours.sumOf {
@@ -1330,6 +1336,45 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun addRecipe(coffeeId: String) {
         createRecipe(coffeeId)
+    }
+
+    fun addBrewRecipe(coffeeId: String, brewMethod: String = "V60") {
+        viewModelScope.launch {
+            _saveState.value = "saving…"
+            val created = repository.addBrewRecipe(coffeeId, brewMethod)
+            executeFirebaseSyncIfEnabled { uid ->
+                val cwr = database.coffeeDao().getCoffeeById(coffeeId)
+                cwr?.coffee?.let { coffee ->
+                    firestoreRepo?.saveRecipe(uid, created, coffee, currentAuthorName)
+                }
+            }
+            _saveState.value = "saved"
+        }
+    }
+
+    fun updateBrewPourStages(coffeeId: String, recipeId: String, stages: List<BrewPourStageRecord>) {
+        viewModelScope.launch {
+            _saveState.value = "saving…"
+            synchronized(dirtyRecipeIds) { dirtyRecipeIds.add(recipeId) }
+            try {
+                repository.updateBrewPourStages(coffeeId, recipeId, stages)
+                val updated = database.coffeeDao().getRecipeById(recipeId)
+                if (updated != null) {
+                    cachedRemoteRecipes = cachedRemoteRecipes?.map { r ->
+                        if (r.id == recipeId) updated else r
+                    }
+                    executeFirebaseSyncIfEnabled { uid ->
+                        val coffee = database.coffeeDao().getCoffeeById(coffeeId)?.coffee
+                        firestoreRepo?.saveRecipe(uid, updated, coffee, currentAuthorName)
+                    }
+                }
+                _saveState.value = "saved"
+            } catch (_: Exception) {
+                _saveState.value = "error"
+            } finally {
+                synchronized(dirtyRecipeIds) { dirtyRecipeIds.remove(recipeId) }
+            }
+        }
     }
 
     fun deleteRecipe(coffeeId: String, recipeId: String) {
@@ -2555,8 +2600,16 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun resetEspressoShots() {
+        _stopwatchState.update { it.copy(espressoShots = emptyList()) }
+    }
+
     fun updateStopwatchDose(value: String) {
         _stopwatchState.update { it.copy(doseGrams = value) }
+    }
+
+    fun updateStopwatchBrewActualYieldMl(value: String) {
+        _stopwatchState.update { it.copy(brewActualYieldMl = value) }
     }
 
     fun updateStopwatchTargetWater(value: String) {
@@ -2616,6 +2669,18 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun toBrewPourStageRecords(state: BrewStopwatchState): List<BrewPourStageRecord> {
+        return state.preparedPours.map { stage ->
+            val sec = ((stage.elapsedMs + 500L) / 1000L).toInt().coerceAtLeast(0)
+            BrewPourStageRecord(
+                stepNumber = stage.stepNumber,
+                label = stage.label,
+                waterMl = stage.targetWaterMl.trim(),
+                timeSec = sec
+            )
+        }
+    }
+
     private fun buildRecipeEntityFromStopwatch(
         coffeeId: String,
         state: BrewStopwatchState,
@@ -2624,13 +2689,35 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         machine: String,
         waterTemp: String
     ): RecipeEntity {
-        val yieldOut = if (state.brewType.isEspresso) {
-            state.espressoActualYieldGrams.trim().ifBlank { state.espressoYieldGrams.trim() }
-        } else {
-            state.targetWaterSumMl.takeIf { it > 0 }?.toString() ?: state.targetWaterGrams.trim()
+        if (!state.brewType.isEspresso) {
+            val stageRecords = toBrewPourStageRecords(state)
+            val summedTimeSec = BrewRecipeCodec.sumPourTimeSeconds(stageRecords).let { if (it > 0) it else totalSec }
+            val targetWaterStr = state.targetWaterSumMl.takeIf { it > 0 }?.toString()
+                ?: state.targetWaterGrams.trim()
+            val yieldOut = state.brewActualYieldMl.trim().ifBlank { targetWaterStr }
+            return RecipeEntity(
+                id = "r_${java.util.UUID.randomUUID()}",
+                coffeeId = coffeeId,
+                grinder = grinder.trim(),
+                grinderType = "Original",
+                grinderUpgrade = "",
+                machine = machine.trim(),
+                dose = state.doseGrams.trim(),
+                yieldMl = yieldOut,
+                time = "${summedTimeSec}s",
+                grindSetting = "",
+                waterTemp = waterTemp.trim(),
+                roast = "Filter",
+                notes = "", // Personal notes must NOT receive brew recipe breakdown
+                recipeType = RECIPE_TYPE_BREW,
+                brewMethod = state.brewType.displayName,
+                targetWaterMl = targetWaterStr,
+                pourStagesJson = BrewRecipeCodec.encodePourStages(stageRecords)
+            )
         }
-        val grind = if (state.brewType.isEspresso) state.espressoGrindSize.trim() else ""
-        val roastStyle = if (state.brewType.isEspresso) "Espresso" else state.brewType.displayName
+
+        val yieldOut = state.espressoActualYieldGrams.trim().ifBlank { state.espressoYieldGrams.trim() }
+        val grind = state.espressoGrindSize.trim()
         val summaryNote = buildStopwatchRecipeNoteSuffix(state, totalSec).orEmpty()
         return RecipeEntity(
             id = "r_${java.util.UUID.randomUUID()}",
@@ -2644,8 +2731,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             time = "${totalSec}s",
             grindSetting = grind,
             waterTemp = waterTemp.trim(),
-            roast = roastStyle,
-            notes = summaryNote
+            roast = "Espresso",
+            notes = summaryNote,
+            recipeType = RECIPE_TYPE_ESPRESSO
         )
     }
 
@@ -2655,26 +2743,72 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         val totalSec = ((elapsed + 500L) / 1000L).toInt().coerceAtLeast(0)
         if (totalSec <= 0) return
 
-        val formattedTime = "${totalSec}s"
         viewModelScope.launch {
             _saveState.value = "saving…"
-            synchronized(dirtyRecipeIds) { dirtyRecipeIds.add(recipeId) }
+            if (recipeId.isNotBlank()) {
+                synchronized(dirtyRecipeIds) { dirtyRecipeIds.add(recipeId) }
+            }
             try {
-                repository.updateRecipeField(coffeeId, recipeId, "time", formattedTime)
-                val existing = database.coffeeDao().getRecipeById(recipeId)
-                if (existing != null) {
+                if (!stateSnapshot.brewType.isEspresso) {
+                    val stageRecords = toBrewPourStageRecords(stateSnapshot)
+                    val summedTimeSec = BrewRecipeCodec.sumPourTimeSeconds(stageRecords).let { if (it > 0) it else totalSec }
+                    val targetWaterStr = stateSnapshot.targetWaterSumMl.takeIf { it > 0 }?.toString()
+                        ?: stateSnapshot.targetWaterGrams.trim()
+                    val yieldOut = stateSnapshot.brewActualYieldMl.trim().ifBlank { targetWaterStr }
+                    val pourJson = BrewRecipeCodec.encodePourStages(stageRecords)
+
+                    val existing = recipeId.takeIf { it.isNotBlank() }?.let { database.coffeeDao().getRecipeById(it) }
+                    if (existing != null && existing.coffeeId == coffeeId && existing.isBrewRecipe()) {
+                        val updatedBrew = existing.copy(
+                            recipeType = RECIPE_TYPE_BREW,
+                            brewMethod = stateSnapshot.brewType.displayName,
+                            dose = stateSnapshot.doseGrams.trim().ifBlank { existing.dose },
+                            targetWaterMl = targetWaterStr.ifBlank { existing.targetWaterMl },
+                            yieldMl = yieldOut.ifBlank { existing.yieldMl },
+                            time = "${summedTimeSec}s",
+                            pourStagesJson = pourJson
+                            // notes (Personal Memo) intentionally left untouched!
+                        )
+                        repository.updateRecipe(updatedBrew)
+                        cachedRemoteRecipes = cachedRemoteRecipes?.map { r ->
+                            if (r.id == existing.id) updatedBrew else r
+                        }
+                        executeFirebaseSyncIfEnabled { uid ->
+                            val coffee = database.coffeeDao().getCoffeeById(coffeeId)?.coffee
+                            firestoreRepo?.saveRecipe(uid, updatedBrew, coffee, currentAuthorName)
+                        }
+                    } else {
+                        // Coffee has no brew recipe to update -> create a brand new Brew recipe
+                        val newBrewTemplate = buildRecipeEntityFromStopwatch(
+                            coffeeId = coffeeId,
+                            state = stateSnapshot,
+                            totalSec = summedTimeSec,
+                            grinder = existing?.grinder.orEmpty(),
+                            machine = "",
+                            waterTemp = existing?.waterTemp.orEmpty()
+                        )
+                        val created = repository.createRecipe(coffeeId, newBrewTemplate)
+                        executeFirebaseSyncIfEnabled { uid ->
+                            val coffee = database.coffeeDao().getCoffeeById(coffeeId)?.coffee
+                            firestoreRepo?.saveRecipe(uid, created, coffee, currentAuthorName)
+                        }
+                    }
+                    _saveState.value = "saved"
+                    return@launch
+                }
+
+                val formattedTime = "${totalSec}s"
+                val existing = recipeId.takeIf { it.isNotBlank() }?.let { database.coffeeDao().getRecipeById(it) }
+                if (existing != null && existing.coffeeId == coffeeId && !existing.isBrewRecipe()) {
+                    repository.updateRecipeField(coffeeId, recipeId, "time", formattedTime)
                     if (stateSnapshot.doseGrams.isNotBlank()) {
                         repository.updateRecipeField(coffeeId, recipeId, "dose", stateSnapshot.doseGrams.trim())
                     }
-                    val yieldOut = if (stateSnapshot.brewType.isEspresso) {
-                        stateSnapshot.espressoActualYieldGrams.trim().ifBlank { stateSnapshot.espressoYieldGrams.trim() }
-                    } else {
-                        stateSnapshot.targetWaterSumMl.takeIf { it > 0 }?.toString() ?: stateSnapshot.targetWaterGrams.trim()
-                    }
+                    val yieldOut = stateSnapshot.espressoActualYieldGrams.trim().ifBlank { stateSnapshot.espressoYieldGrams.trim() }
                     if (yieldOut.isNotBlank()) {
                         repository.updateRecipeField(coffeeId, recipeId, "yieldMl", yieldOut)
                     }
-                    if (stateSnapshot.brewType.isEspresso && stateSnapshot.espressoGrindSize.isNotBlank()) {
+                    if (stateSnapshot.espressoGrindSize.isNotBlank()) {
                         repository.updateRecipeField(coffeeId, recipeId, "grindSetting", stateSnapshot.espressoGrindSize.trim())
                     }
                     val splitSummary = buildStopwatchRecipeNoteSuffix(stateSnapshot, totalSec)
@@ -2692,12 +2826,28 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                             firestoreRepo?.saveRecipe(uid, updated, coffee, currentAuthorName)
                         }
                     }
+                } else {
+                    val newEspressoTemplate = buildRecipeEntityFromStopwatch(
+                        coffeeId = coffeeId,
+                        state = stateSnapshot,
+                        totalSec = totalSec,
+                        grinder = existing?.grinder.orEmpty(),
+                        machine = existing?.machine.orEmpty(),
+                        waterTemp = existing?.waterTemp.orEmpty()
+                    )
+                    val created = repository.createRecipe(coffeeId, newEspressoTemplate)
+                    executeFirebaseSyncIfEnabled { uid ->
+                        val coffee = database.coffeeDao().getCoffeeById(coffeeId)?.coffee
+                        firestoreRepo?.saveRecipe(uid, created, coffee, currentAuthorName)
+                    }
                 }
                 _saveState.value = "saved"
             } catch (_: Exception) {
                 _saveState.value = "error"
             } finally {
-                synchronized(dirtyRecipeIds) { dirtyRecipeIds.remove(recipeId) }
+                if (recipeId.isNotBlank()) {
+                    synchronized(dirtyRecipeIds) { dirtyRecipeIds.remove(recipeId) }
+                }
             }
         }
     }

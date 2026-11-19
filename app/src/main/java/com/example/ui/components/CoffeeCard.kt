@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -65,8 +66,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.lens.CoffeeLensParser
+import com.example.data.local.entity.BrewPourStageRecord
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
+import com.example.data.local.entity.isBrewRecipe
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.dialogs.VarietySelectorDialog
 import com.example.ui.theme.CoffeeBackground
@@ -98,7 +101,9 @@ fun CoffeeCard(
     onOpenKnowledge: ((coffee: CoffeeWithRecipes) -> Unit)? = null,
     onUpdateCoffeeOrigin: ((coffeeId: String, country: String, region: String) -> Unit)? = null,
     modifier: Modifier = Modifier,
-    onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null
+    onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null,
+    onAddBrewRecipe: (coffeeId: String) -> Unit = {},
+    onUpdateBrewPourStages: (coffeeId: String, recipeId: String, stages: List<BrewPourStageRecord>) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     val coffee = coffeeWithRecipes.coffee
@@ -565,44 +570,94 @@ fun CoffeeCard(
 
             coffeeWithRecipes.recipes.forEach { recipe ->
                 key(recipe.id) {
-                    RecipeBlock(
-                        coffeeId = coffee.id,
-                        recipe = recipe,
-                        isMarkedForDeletion = recipeToDelete == recipe.id,
-                        onUpdateRecipeField = onUpdateRecipeField,
-                        onCopyRecipe = { onCopyCoffee(coffeeWithRecipes, recipe) },
-                        onDeleteRecipe = {
-                            recipeToDelete = recipe.id
-                        }
-                    )
+                    if (recipe.isBrewRecipe()) {
+                        BrewRecipeBlock(
+                            coffeeId = coffee.id,
+                            recipe = recipe,
+                            isMarkedForDeletion = recipeToDelete == recipe.id,
+                            onUpdateRecipeField = onUpdateRecipeField,
+                            onUpdateBrewPourStages = onUpdateBrewPourStages,
+                            onCopyRecipe = { onCopyCoffee(coffeeWithRecipes, recipe) },
+                            onDeleteRecipe = {
+                                recipeToDelete = recipe.id
+                            }
+                        )
+                    } else {
+                        RecipeBlock(
+                            coffeeId = coffee.id,
+                            recipe = recipe,
+                            isMarkedForDeletion = recipeToDelete == recipe.id,
+                            onUpdateRecipeField = onUpdateRecipeField,
+                            onCopyRecipe = { onCopyCoffee(coffeeWithRecipes, recipe) },
+                            onDeleteRecipe = {
+                                recipeToDelete = recipe.id
+                            }
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(3.dp))
             }
 
-            // Add Recipe Button
-            OutlinedButton(
-                onClick = { onAddRecipe(coffee.id) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(30.dp)
-                    .testTag("btn_add_recipe_${coffee.id}"),
-                contentPadding = PaddingValues(vertical = 0.dp),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = CoffeeTextSecondary
-                ),
-                border = ButtonDefaults.outlinedButtonBorder.copy(brush = androidx.compose.ui.graphics.SolidColor(CoffeeBorder))
+            // Add Recipe Buttons: Espresso Recipe | Brew Recipe
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "Recipe for another grinder",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                OutlinedButton(
+                    onClick = { onAddRecipe(coffee.id) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(32.dp)
+                        .testTag("btn_add_recipe_${coffee.id}"),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = CoffeeTextSecondary
+                    ),
+                    border = ButtonDefaults.outlinedButtonBorder.copy(brush = androidx.compose.ui.graphics.SolidColor(CoffeeBorder))
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "Espresso Recipe",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { onAddBrewRecipe(coffee.id) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(32.dp)
+                        .testTag("btn_add_brew_recipe_${coffee.id}"),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = CoffeePrimary
+                    ),
+                    border = ButtonDefaults.outlinedButtonBorder.copy(
+                        brush = androidx.compose.ui.graphics.SolidColor(CoffeePrimary.copy(alpha = 0.6f))
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.WaterDrop,
+                        contentDescription = null,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "Brew Recipe",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             // Confirm Delete Single Recipe Bar (placed DOWN at the bottom of the card)

@@ -3,11 +3,16 @@ package com.example.data.repository
 import com.example.data.local.dao.CoffeeDao
 import com.example.data.local.dao.CustomRegionDao
 import com.example.data.local.dao.RoasterDao
+import com.example.data.local.entity.BrewPourStageRecord
+import com.example.data.local.entity.BrewRecipeCodec
 import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.CustomRegionEntity
+import com.example.data.local.entity.RECIPE_TYPE_BREW
+import com.example.data.local.entity.RECIPE_TYPE_ESPRESSO
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.entity.buildCustomRegionId
+import com.example.data.local.entity.isBrewRecipe
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.lens.CoffeeLensParser
 import com.example.data.lens.ParsedLensResult
@@ -615,6 +620,31 @@ class CoffeeRepository(
         createRecipe(coffeeId, recipe)
     }
 
+    suspend fun addBrewRecipe(coffeeId: String, brewMethod: String = "V60"): RecipeEntity = withContext(Dispatchers.IO) {
+        val starterStages = BrewRecipeCodec.defaultStages(3)
+        val starterTargetMl = BrewRecipeCodec.sumPourWaterMl(starterStages).toString()
+        val template = RecipeEntity(
+            id = "r_${UUID.randomUUID()}",
+            coffeeId = coffeeId,
+            grinder = "",
+            grinderType = "Original",
+            grinderUpgrade = "",
+            machine = "",
+            dose = "15",
+            yieldMl = starterTargetMl,
+            time = "0s",
+            grindSetting = "",
+            waterTemp = "",
+            roast = "Filter",
+            notes = "",
+            recipeType = RECIPE_TYPE_BREW,
+            brewMethod = brewMethod,
+            targetWaterMl = starterTargetMl,
+            pourStagesJson = BrewRecipeCodec.encodePourStages(starterStages)
+        )
+        createRecipe(coffeeId, template)
+    }
+
     suspend fun updateRecipe(recipe: RecipeEntity) = withContext(Dispatchers.IO) {
         require(recipe.id.isNotBlank()) { "Cannot update recipe without an id" }
         require(recipe.coffeeId.isNotBlank()) { "Cannot update recipe without a coffeeId" }
@@ -653,12 +683,57 @@ class CoffeeRepository(
             "roast" -> targetRecipe.copy(roast = normalizedValue)
             "notes" -> targetRecipe.copy(notes = normalizedValue)
             "isPublic" -> targetRecipe.copy(isPublic = normalizedValue.toBoolean())
+            "recipeType" -> targetRecipe.copy(recipeType = normalizedValue)
+            "brewMethod" -> targetRecipe.copy(brewMethod = normalizedValue)
+            "targetWaterMl" -> targetRecipe.copy(targetWaterMl = normalizedValue)
+            "pourStagesJson" -> {
+                val decoded = BrewRecipeCodec.decodePourStages(normalizedValue)
+                if (decoded.isNotEmpty()) {
+                    val sumSec = BrewRecipeCodec.sumPourTimeSeconds(decoded)
+                    val sumMl = BrewRecipeCodec.sumPourWaterMl(decoded)
+                    targetRecipe.copy(
+                        pourStagesJson = normalizedValue,
+                        time = "${sumSec}s",
+                        targetWaterMl = if (sumMl > 0) sumMl.toString() else targetRecipe.targetWaterMl
+                    )
+                } else {
+                    targetRecipe.copy(pourStagesJson = normalizedValue)
+                }
+            }
             else -> targetRecipe
         }
         val rowsUpdated = coffeeDao.updateRecipe(updated)
         if (rowsUpdated != 1) {
             throw IllegalStateException("Expected 1 updated row for recipe '$recipeId', got $rowsUpdated.")
         }
+    }
+
+    suspend fun updateBrewPourStages(
+        coffeeId: String,
+        recipeId: String,
+        stages: List<BrewPourStageRecord>
+    ) = withContext(Dispatchers.IO) {
+        val targetRecipe = coffeeDao.getRecipeById(recipeId)
+            ?: throw IllegalStateException("Recipe '$recipeId' does not exist; cannot update pour stages.")
+        if (targetRecipe.coffeeId != coffeeId) {
+            throw IllegalStateException("Recipe '$recipeId' belongs to '${targetRecipe.coffeeId}', not '$coffeeId'.")
+        }
+        val normalized = stages.mapIndexed { index, stage ->
+            stage.copy(
+                stepNumber = index + 1,
+                label = stage.label.ifBlank { if (stages.size >= 2 && index == 0) "Bloom" else "Pour ${index + 1}" },
+                timeSec = stage.timeSec.coerceAtLeast(0)
+            )
+        }
+        val sumSec = BrewRecipeCodec.sumPourTimeSeconds(normalized)
+        val sumMl = BrewRecipeCodec.sumPourWaterMl(normalized)
+        val updated = targetRecipe.copy(
+            recipeType = RECIPE_TYPE_BREW,
+            pourStagesJson = BrewRecipeCodec.encodePourStages(normalized),
+            time = "${sumSec}s",
+            targetWaterMl = if (sumMl > 0) sumMl.toString() else targetRecipe.targetWaterMl
+        )
+        coffeeDao.updateRecipe(updated)
     }
 
     suspend fun setRecipePublicStatus(coffeeId: String, recipeId: String, isPublic: Boolean) = withContext(Dispatchers.IO) {
@@ -875,7 +950,11 @@ class CoffeeRepository(
 
         if (existingMatch != null) {
             val targetCoffeeId = existingMatch.coffee.id
-            val existingRecipe = existingMatch.recipes.find { it.grinder.trim().equals(publicRecipe.grinder.trim(), ignoreCase = true) }
+            val existingRecipe = existingMatch.recipes.find {
+                it.grinder.trim().equals(publicRecipe.grinder.trim(), ignoreCase = true) &&
+                    it.recipeType.equals(publicRecipe.recipeType, ignoreCase = true) &&
+                    it.brewMethod.equals(publicRecipe.brewMethod, ignoreCase = true)
+            }
             if (existingRecipe != null) {
                 val updated = existingRecipe.copy(
                     grinderType = publicRecipe.grinderType,
@@ -886,7 +965,11 @@ class CoffeeRepository(
                     time = publicRecipe.time,
                     grindSetting = publicRecipe.grindSetting,
                     roast = publicRecipe.roast,
-                    notes = sharedNotes
+                    notes = sharedNotes,
+                    recipeType = publicRecipe.recipeType.ifBlank { RECIPE_TYPE_ESPRESSO },
+                    brewMethod = publicRecipe.brewMethod,
+                    targetWaterMl = publicRecipe.targetWaterMl,
+                    pourStagesJson = publicRecipe.pourStagesJson
                 )
                 coffeeDao.updateRecipe(updated)
             } else {
@@ -905,7 +988,11 @@ class CoffeeRepository(
                     roast = publicRecipe.roast,
                     notes = sharedNotes,
                     isPublic = false,
-                    orderIndex = existingMatch.recipes.size
+                    orderIndex = existingMatch.recipes.size,
+                    recipeType = publicRecipe.recipeType.ifBlank { RECIPE_TYPE_ESPRESSO },
+                    brewMethod = publicRecipe.brewMethod,
+                    targetWaterMl = publicRecipe.targetWaterMl,
+                    pourStagesJson = publicRecipe.pourStagesJson
                 )
                 coffeeDao.insertRecipe(newRecipe)
             }
@@ -940,7 +1027,11 @@ class CoffeeRepository(
                 roast = publicRecipe.roast,
                 notes = sharedNotes,
                 isPublic = false,
-                orderIndex = 0
+                orderIndex = 0,
+                recipeType = publicRecipe.recipeType.ifBlank { RECIPE_TYPE_ESPRESSO },
+                brewMethod = publicRecipe.brewMethod,
+                targetWaterMl = publicRecipe.targetWaterMl,
+                pourStagesJson = publicRecipe.pourStagesJson
             )
             coffeeDao.insertRecipe(newRecipe)
             newCoffeeId
@@ -1106,14 +1197,20 @@ class CoffeeRepository(
                     val inGrinder = inRec.grinder.trim()
                     val inMachine = inRec.machine.trim()
 
-                    // Match strictly by ID first, then by exact (grinder, machine) fallback
+                    // Match strictly by ID first, then by (recipeType, grinder, machine/brewMethod)
+                    val inIsBrew = inRec.isBrewRecipe()
                     val matchedRecipe = currentRecipes.find { it.id == inRec.id }
                         ?: currentRecipes.find {
-                            it.grinder.trim().equals(inGrinder, ignoreCase = true) &&
-                                it.machine.trim().equals(inMachine, ignoreCase = true)
+                            it.isBrewRecipe() == inIsBrew &&
+                                it.grinder.trim().equals(inGrinder, ignoreCase = true) &&
+                                it.machine.trim().equals(inMachine, ignoreCase = true) &&
+                                (!inIsBrew || it.brewMethod.trim().equals(inRec.brewMethod.trim(), ignoreCase = true))
                         }
                         ?: currentRecipes.find {
-                            inMachine.isBlank() && it.grinder.trim().equals(inGrinder, ignoreCase = true)
+                            it.isBrewRecipe() == inIsBrew &&
+                                inMachine.isBlank() &&
+                                it.grinder.trim().equals(inGrinder, ignoreCase = true) &&
+                                (!inIsBrew || it.brewMethod.trim().equals(inRec.brewMethod.trim(), ignoreCase = true))
                         }
 
                     if (matchedRecipe != null) {
@@ -1133,7 +1230,11 @@ class CoffeeRepository(
                             waterTemp = if (inRec.waterTemp.isNotBlank()) inRec.waterTemp else matchedRecipe.waterTemp,
                             roast = if (inRec.roast.isNotBlank()) inRec.roast else matchedRecipe.roast,
                             notes = if (inRec.notes.isNotBlank()) inRec.notes else matchedRecipe.notes,
-                            isPublic = inRec.isPublic || matchedRecipe.isPublic
+                            isPublic = inRec.isPublic || matchedRecipe.isPublic,
+                            recipeType = if (inRec.recipeType.isNotBlank()) inRec.recipeType else matchedRecipe.recipeType,
+                            brewMethod = if (inRec.brewMethod.isNotBlank()) inRec.brewMethod else matchedRecipe.brewMethod,
+                            targetWaterMl = if (inRec.targetWaterMl.isNotBlank()) inRec.targetWaterMl else matchedRecipe.targetWaterMl,
+                            pourStagesJson = if (inRec.pourStagesJson.isNotBlank()) inRec.pourStagesJson else matchedRecipe.pourStagesJson
                         )
                         coffeeDao.updateRecipe(updatedRecipe)
                         val idx = currentRecipes.indexOfFirst { it.id == matchedRecipe.id }
@@ -1214,7 +1315,11 @@ class CoffeeRepository(
                         r.roast,
                         r.grinderType,
                         r.grinderUpgrade,
-                        r.notes
+                        r.notes,
+                        r.recipeType,
+                        r.brewMethod,
+                        r.targetWaterMl,
+                        r.pourStagesJson
                     ).joinToString("|||") { it.trim().lowercase() }
                 }
             grouped.values.forEach { recs ->
@@ -1223,7 +1328,8 @@ class CoffeeRepository(
                     val hasAnyData = sample.grinder.isNotBlank() ||
                         sample.machine.isNotBlank() ||
                         sample.dose.isNotBlank() ||
-                        sample.yieldMl.isNotBlank()
+                        sample.yieldMl.isNotBlank() ||
+                        sample.brewMethod.isNotBlank()
                     if (hasAnyData) {
                         result.add(
                             DuplicateRecipeGroup(
@@ -1277,23 +1383,49 @@ class CoffeeRepository(
 
     private fun buildRecipeBlock(recipe: RecipeEntity): String {
         val lines = mutableListOf<String>()
-        val grinderLabel = if (recipe.grinderType == "Upgrade") {
-            if (recipe.grinderUpgrade.isNotBlank()) "${recipe.grinder} (Upgrade: ${recipe.grinderUpgrade})"
-            else "${recipe.grinder} (Upgraded)"
-        } else {
-            "${recipe.grinder} (Original)"
-        }
-        lines.add("Grinder: $grinderLabel")
-        if (recipe.machine.isNotBlank()) lines.add("Machine: ${recipe.machine}")
-        if (recipe.dose.isNotBlank() || recipe.yieldMl.isNotBlank()) {
+        if (recipe.isBrewRecipe()) {
+            lines.add("Brew Method: ${recipe.brewMethod.ifBlank { "Filter Brew" }}")
+            if (recipe.grinder.isNotBlank()) {
+                val grinderLabel = if (recipe.grinderType == "Upgrade") {
+                    if (recipe.grinderUpgrade.isNotBlank()) "${recipe.grinder} (Upgrade: ${recipe.grinderUpgrade})"
+                    else "${recipe.grinder} (Upgraded)"
+                } else {
+                    "${recipe.grinder} (Original)"
+                }
+                lines.add("Grinder: $grinderLabel")
+            }
             val doseStr = recipe.dose.ifEmpty { "?" }
-            val yieldStr = recipe.yieldMl.ifEmpty { "?" }
-            val timeStr = if (recipe.time.isNotBlank()) " (${recipe.time}s)" else ""
-            lines.add("Dose: ${doseStr}g → Yield: ${yieldStr}ml$timeStr")
+            val targetStr = recipe.targetWaterMl.ifEmpty { "?" }
+            val yieldStr = recipe.yieldMl.ifEmpty { targetStr }
+            val timeStr = if (recipe.time.isNotBlank()) " (${recipe.time})" else ""
+            lines.add("Dose: ${doseStr}g · Target Water: ${targetStr}ml → Yield: ${yieldStr}ml$timeStr")
+            val stages = BrewRecipeCodec.decodePourStages(recipe.pourStagesJson)
+            if (stages.isNotEmpty()) {
+                lines.add("Pour-overs:")
+                stages.forEach { st ->
+                    lines.add("  #${st.stepNumber} ${st.label}: ${st.waterMl.ifBlank { "0" }}ml · ${st.timeSec}s")
+                }
+            }
+            if (recipe.notes.isNotBlank()) lines.add("Personal Memo: ${recipe.notes}")
+        } else {
+            val grinderLabel = if (recipe.grinderType == "Upgrade") {
+                if (recipe.grinderUpgrade.isNotBlank()) "${recipe.grinder} (Upgrade: ${recipe.grinderUpgrade})"
+                else "${recipe.grinder} (Upgraded)"
+            } else {
+                "${recipe.grinder} (Original)"
+            }
+            lines.add("Grinder: $grinderLabel")
+            if (recipe.machine.isNotBlank()) lines.add("Machine: ${recipe.machine}")
+            if (recipe.dose.isNotBlank() || recipe.yieldMl.isNotBlank()) {
+                val doseStr = recipe.dose.ifEmpty { "?" }
+                val yieldStr = recipe.yieldMl.ifEmpty { "?" }
+                val timeStr = if (recipe.time.isNotBlank()) " (${recipe.time}s)" else ""
+                lines.add("Dose: ${doseStr}g → Yield: ${yieldStr}ml$timeStr")
+            }
+            if (recipe.grindSetting.isNotBlank()) lines.add("Grind: ${recipe.grindSetting}")
+            if (recipe.roast.isNotBlank()) lines.add("Roast: ${recipe.roast}")
+            if (recipe.notes.isNotBlank()) lines.add("Personal Memo: ${recipe.notes}")
         }
-        if (recipe.grindSetting.isNotBlank()) lines.add("Grind: ${recipe.grindSetting}")
-        if (recipe.roast.isNotBlank()) lines.add("Roast: ${recipe.roast}")
-        if (recipe.notes.isNotBlank()) lines.add("Brew Notes: ${recipe.notes}")
         return lines.joinToString("\n")
     }
 
@@ -1350,6 +1482,10 @@ class CoffeeRepository(
                 rObj.put("roast", rec.roast)
                 rObj.put("notes", rec.notes)
                 rObj.put("isPublic", rec.isPublic)
+                rObj.put("recipeType", rec.recipeType)
+                rObj.put("brewMethod", rec.brewMethod)
+                rObj.put("targetWaterMl", rec.targetWaterMl)
+                rObj.put("pourStagesJson", rec.pourStagesJson)
                 recArray.put(rObj)
             }
             cObj.put("recipes", recArray)
@@ -1361,7 +1497,7 @@ class CoffeeRepository(
 
     suspend fun exportToCSV(coffees: List<CoffeeWithRecipes>): String = withContext(Dispatchers.Default) {
         val sb = StringBuilder()
-        sb.append("roaster,name,country,region,farm,altitude,origin,process,variety,notes,grinder,grinderType,grinderUpgrade,machine,dose,yieldMl,time,grindSetting,waterTemp,roast,brewNotes,digitalPassportUrl,roastLevel\n")
+        sb.append("roaster,name,country,region,farm,altitude,origin,process,variety,notes,grinder,grinderType,grinderUpgrade,machine,dose,yieldMl,time,grindSetting,waterTemp,roast,brewNotes,digitalPassportUrl,roastLevel,recipeType,brewMethod,targetWaterMl,pourStagesJson\n")
         coffees.forEach { cwr ->
             cwr.recipes.forEach { rec ->
                 val row = listOf(
@@ -1387,7 +1523,11 @@ class CoffeeRepository(
                     rec.roast,
                     rec.notes,
                     cwr.coffee.digitalPassportUrl,
-                    cwr.coffee.roastLevel
+                    cwr.coffee.roastLevel,
+                    rec.recipeType,
+                    rec.brewMethod,
+                    rec.targetWaterMl,
+                    rec.pourStagesJson
                 ).map { csvEscape(it) }
                 sb.append(row.joinToString(",")).append("\n")
             }
@@ -1481,7 +1621,11 @@ class CoffeeRepository(
                                 roast = rObj.optString("roast", ""),
                                 notes = rObj.optString("notes", ""),
                                 orderIndex = j,
-                                isPublic = rObj.optBoolean("isPublic", false)
+                                isPublic = rObj.optBoolean("isPublic", false),
+                                recipeType = rObj.optString("recipeType", RECIPE_TYPE_ESPRESSO).ifBlank { RECIPE_TYPE_ESPRESSO },
+                                brewMethod = rObj.optString("brewMethod", ""),
+                                targetWaterMl = rObj.optString("targetWaterMl", ""),
+                                pourStagesJson = rObj.optString("pourStagesJson", "")
                             )
                         )
                     }
@@ -1607,7 +1751,11 @@ class CoffeeRepository(
                                 grindSetting = getVal("grindsetting", 13),
                                 waterTemp = getVal("watertemp", -1),
                                 roast = getVal("roast", 14),
-                                notes = if (hasNamedHeaders) getVal("brewnotes", -1).ifBlank { getVal("recipe_notes", 15) } else (cells.getOrNull(15) ?: "")
+                                notes = if (hasNamedHeaders) getVal("brewnotes", -1).ifBlank { getVal("recipe_notes", 15) } else (cells.getOrNull(15) ?: ""),
+                                recipeType = if (hasNamedHeaders) getVal("recipetype", -1).ifBlank { RECIPE_TYPE_ESPRESSO } else RECIPE_TYPE_ESPRESSO,
+                                brewMethod = if (hasNamedHeaders) getVal("brewmethod", -1) else "",
+                                targetWaterMl = if (hasNamedHeaders) getVal("targetwaterml", -1) else "",
+                                pourStagesJson = if (hasNamedHeaders) getVal("pourstagesjson", -1) else ""
                             )
                             (cwr.recipes as MutableList).add(recipe)
                         }

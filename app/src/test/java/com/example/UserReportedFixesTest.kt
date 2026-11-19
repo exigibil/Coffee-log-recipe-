@@ -28,7 +28,11 @@ import com.example.data.lens.OcrLineBox
 import com.example.data.lens.OcrScanPage
 import com.example.data.lens.ParsedLensResult
 import com.example.data.local.CoffeeDatabase
+import com.example.data.local.entity.BrewPourStageRecord
+import com.example.data.local.entity.BrewRecipeCodec
 import com.example.data.local.entity.CoffeeEntity
+import com.example.data.local.entity.RECIPE_TYPE_BREW
+import com.example.data.local.entity.RECIPE_TYPE_ESPRESSO
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.model.PublicRecipe
@@ -585,14 +589,62 @@ class UserReportedFixesTest {
         val addedRecipe = viewModel.allCoffees.value
             .find { it.coffee.id == targetCoffee.coffee.id }!!
             .recipes.last()
-        assertEquals("${expectedSumSec}s", addedRecipe.time)
+        assertEquals(RECIPE_TYPE_BREW, addedRecipe.recipeType)
+        assertEquals("Snap", addedRecipe.brewMethod)
+        assertEquals("250", addedRecipe.targetWaterMl)
         assertEquals("250", addedRecipe.yieldMl)
-        assertTrue(addedRecipe.notes.contains("Snap"))
+        assertEquals("", addedRecipe.notes) // Personal notes must NOT contain brew recipe breakdown
+        val decodedStages = BrewRecipeCodec.decodePourStages(addedRecipe.pourStagesJson)
+        assertEquals(3, decodedStages.size)
+        assertEquals(250, BrewRecipeCodec.sumPourWaterMl(decodedStages))
+        val composedStageSumSec = BrewRecipeCodec.sumPourTimeSeconds(decodedStages)
+        assertEquals("${composedStageSumSec}s", addedRecipe.time)
 
-        // 4. Switch to Espresso: set dose/target yield/target time/grind size, stop fast -> verify Grind Finer suggestion
+        // 3b. Verify "Update Recipe" fallback on a coffee WITHOUT a Brew recipe adds a new Brew recipe instead of failing/overwriting Espresso
+        val espressoOnlyCoffee = viewModel.allCoffees.value.first { cwr ->
+            cwr.recipes.isNotEmpty() && cwr.recipes.none { it.recipeType == RECIPE_TYPE_BREW }
+        }
+        val espressoOnlyInitialCount = espressoOnlyCoffee.recipes.size
+        val espressoOnlyExistingId = espressoOnlyCoffee.recipes.first().id
+        composeRule.onNodeWithTag("btn_save_mode_update_recipe").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        // Pick espressoOnlyCoffee in dropdown
+        composeRule.onNodeWithTag("dropdown_stopwatch_update_target").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("${espressoOnlyCoffee.coffee.roaster} – ${espressoOnlyCoffee.coffee.name} (No brew recipe · Adds new)").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("text_update_fallback_notice").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_stopwatch_apply_recipe").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            val refreshed = viewModel.allCoffees.value.find { it.coffee.id == espressoOnlyCoffee.coffee.id }
+            (refreshed?.recipes?.size ?: 0) == espressoOnlyInitialCount + 1
+        }
+        val refreshedAfterFallback = viewModel.allCoffees.value.find { it.coffee.id == espressoOnlyCoffee.coffee.id }!!
+        val untouchedEspresso = refreshedAfterFallback.recipes.first { it.id == espressoOnlyExistingId }
+        assertEquals(RECIPE_TYPE_ESPRESSO, untouchedEspresso.recipeType)
+        val autoCreatedBrew = refreshedAfterFallback.recipes.last()
+        assertEquals(RECIPE_TYPE_BREW, autoCreatedBrew.recipeType)
+        assertEquals("Snap", autoCreatedBrew.brewMethod)
+        assertEquals("", autoCreatedBrew.notes)
+
+        // 4. Switch to Espresso: verify all 4 KPI target fields sit in ONE row
         composeRule.onNodeWithTag("tab_stopwatch_espresso").performClick()
         composeRule.waitForIdle()
         viewModel.resetStopwatch()
+        composeRule.onNodeWithTag("row_espresso_kpi_targets").performScrollTo().assertIsDisplayed()
+        val kpiDoseBounds = composeRule.onNodeWithTag("input_stopwatch_espresso_dose").getUnclippedBoundsInRoot()
+        val kpiYieldBounds = composeRule.onNodeWithTag("input_stopwatch_espresso_yield").getUnclippedBoundsInRoot()
+        val kpiTimeBounds = composeRule.onNodeWithTag("input_stopwatch_espresso_target_time").getUnclippedBoundsInRoot()
+        val kpiGrindBounds = composeRule.onNodeWithTag("input_stopwatch_espresso_grind").getUnclippedBoundsInRoot()
+        assertTrue(
+            "All 4 Espresso KPI target inputs must share one row",
+            kotlin.math.abs(kpiDoseBounds.top.value - kpiGrindBounds.top.value) < 6f &&
+                kpiDoseBounds.right <= kpiYieldBounds.left + androidx.compose.ui.unit.Dp(4f) &&
+                kpiYieldBounds.right <= kpiTimeBounds.left + androidx.compose.ui.unit.Dp(4f) &&
+                kpiTimeBounds.right <= kpiGrindBounds.left + androidx.compose.ui.unit.Dp(4f)
+        )
+
         composeRule.onNodeWithTag("input_stopwatch_espresso_dose").performScrollTo().performTextReplacement("18")
         composeRule.onNodeWithTag("input_stopwatch_espresso_yield").performScrollTo().performTextReplacement("36")
         composeRule.onNodeWithTag("input_stopwatch_espresso_target_time").performScrollTo().performTextReplacement("28")
@@ -603,13 +655,22 @@ class UserReportedFixesTest {
         composeRule.onNodeWithTag("card_espresso_kpi_advice").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Too Fast (-7.0s) · Grind Finer", substring = true).assertIsDisplayed()
 
+        // Log shot to session shot history and verify Reset button clears log
+        composeRule.onNodeWithTag("btn_stopwatch_save_shot").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("espresso_shot_row_1").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_stopwatch_reset_shots").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("espresso_shot_row_1").assertCountEquals(0)
+        assertTrue("Reset must clear espresso shot log", viewModel.stopwatchState.value.espressoShots.isEmpty())
+
         // Stopping slow at 35s recommends Grind Coarser
         viewModel.setStopwatchElapsedForTest(35_000L)
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Too Slow (+7.0s) · Grind Coarser", substring = true).assertIsDisplayed()
 
-        // Apply to existing recipe updates time & grindSetting
-        val targetRecipe = targetCoffee.recipes.first()
+        // Apply to existing Espresso recipe updates time & grindSetting
+        val targetRecipe = targetCoffee.recipes.first { it.recipeType != RECIPE_TYPE_BREW }
         composeRule.onNodeWithTag("btn_save_mode_update_recipe").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_stopwatch_apply_recipe").performScrollTo().performClick()
@@ -636,6 +697,74 @@ class UserReportedFixesTest {
         assertTrue("Expected new coffee with stopwatch recipe", createdCoffee != null)
         assertEquals("35s", createdCoffee!!.recipes.first().time)
         assertEquals("2.4", createdCoffee.recipes.first().grindSetting)
+    }
+
+    @Test
+    fun testBrewRecipeBlockDisplaysMethodAndComposedPourTimesWithoutNotesLeak() {
+        val coffee = CoffeeEntity(
+            id = "c-brew-card",
+            roaster = "Guido",
+            name = "Ethiopia Filter Lot",
+            originCountry = "Ethiopia",
+            originZone = "Sidama",
+            origin = "Ethiopia · Sidama",
+            process = "Washed",
+            variety = "Heirloom",
+            notes = "Jasmine, peach"
+        )
+        val stages = listOf(
+            BrewPourStageRecord(1, "Bloom", "50", 35),
+            BrewPourStageRecord(2, "Pour 2", "100", 40),
+            BrewPourStageRecord(3, "Pour 3", "100", 45)
+        )
+        val brewRecipe = RecipeEntity(
+            id = "r-brew-card",
+            coffeeId = "c-brew-card",
+            grinder = "Comandante C40",
+            dose = "15",
+            targetWaterMl = "250",
+            yieldMl = "225",
+            time = "${BrewRecipeCodec.sumPourTimeSeconds(stages)}s",
+            waterTemp = "94°C",
+            roast = "Filter",
+            notes = "",
+            recipeType = RECIPE_TYPE_BREW,
+            brewMethod = "V60",
+            pourStagesJson = BrewRecipeCodec.encodePourStages(stages)
+        )
+        var addedBrewCount = 0
+        composeRule.setContent {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                com.example.ui.components.CoffeeCard(
+                    coffeeWithRecipes = CoffeeWithRecipes(coffee, listOf(brewRecipe)),
+                    roasterEntity = null,
+                    allRoasters = emptyList(),
+                    onUpdateCoffeeField = { _, _, _ -> },
+                    onUpdateRecipeField = { _, _, _, _ -> },
+                    onAddRecipe = {},
+                    onDeleteRecipe = { _, _ -> },
+                    onDeleteCoffee = {},
+                    onCopyCoffee = { _, _ -> },
+                    onAddBrewRecipe = { addedBrewCount++ }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("badge_brew_recipe_r-brew-card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("brew_method_select_r-brew-card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("V60").assertIsDisplayed()
+        composeRule.onNodeWithTag("brew_total_time_r-brew-card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("brew_pour_stages_r-brew-card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("brew_pour_stage_r-brew-card_1").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("#1 Bloom").assertIsDisplayed()
+        composeRule.onNodeWithText("POUR-OVERS (3) · 120s · 250ml").assertIsDisplayed()
+        composeRule.onNodeWithText("0/200").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_add_brew_recipe_c-brew-card").performScrollTo().performClick()
+        assertEquals(1, addedBrewCount)
     }
 
     @Test

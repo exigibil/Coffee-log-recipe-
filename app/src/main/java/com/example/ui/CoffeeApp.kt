@@ -1092,6 +1092,12 @@ fun CoffeeApp(
                                     },
                                     onCustomRegionAdded = { country, region ->
                                         viewModel.addCustomRegion(country, region)
+                                    },
+                                    onAddBrewRecipe = { cId ->
+                                        viewModel.addBrewRecipe(cId)
+                                    },
+                                    onUpdateBrewPourStages = { cId, rId, stages ->
+                                        viewModel.updateBrewPourStages(cId, rId, stages)
                                     }
                                 )
                             }
@@ -1510,7 +1516,9 @@ fun CoffeeApp(
             onRemovePourSplit = { viewModel.removePourSplit(it) },
             onMarkFirstDrip = { viewModel.markEspressoFirstDrip() },
             onRecordEspressoShot = { viewModel.recordEspressoShot() },
+            onResetEspressoShots = { viewModel.resetEspressoShots() },
             onUpdateDose = { viewModel.updateStopwatchDose(it) },
+            onUpdateBrewYieldMl = { viewModel.updateStopwatchBrewActualYieldMl(it) },
             onUpdateTargetWater = { viewModel.updateStopwatchTargetWater(it) },
             onUpdateNextPourGrams = { viewModel.updateStopwatchNextPourGrams(it) },
             onUpdateYieldGrams = { viewModel.updateStopwatchYieldGrams(it) },

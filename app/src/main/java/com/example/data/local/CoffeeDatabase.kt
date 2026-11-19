@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [CoffeeEntity::class, RecipeEntity::class, RoasterEntity::class, CustomRegionEntity::class],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class CoffeeDatabase : RoomDatabase() {
@@ -188,6 +188,10 @@ abstract class CoffeeDatabase : RoomDatabase() {
                     `notes` TEXT NOT NULL,
                     `isPublic` INTEGER NOT NULL,
                     `orderIndex` INTEGER NOT NULL,
+                    `recipeType` TEXT NOT NULL,
+                    `brewMethod` TEXT NOT NULL,
+                    `targetWaterMl` TEXT NOT NULL,
+                    `pourStagesJson` TEXT NOT NULL,
                     PRIMARY KEY(`id`)
                 )
                 """.trimIndent()
@@ -199,7 +203,7 @@ abstract class CoffeeDatabase : RoomDatabase() {
                     INSERT OR REPLACE INTO `recipes_backup` (
                         `id`, `coffeeId`, `grinder`, `grinderType`, `grinderUpgrade`, `machine`,
                         `dose`, `yieldMl`, `time`, `grindSetting`, `waterTemp`, `roast`, `notes`,
-                        `isPublic`, `orderIndex`
+                        `isPublic`, `orderIndex`, `recipeType`, `brewMethod`, `targetWaterMl`, `pourStagesJson`
                     )
                     SELECT
                         `id`,
@@ -216,7 +220,11 @@ abstract class CoffeeDatabase : RoomDatabase() {
                         ${recipeSelectExpr("roast", "''")},
                         ${recipeSelectExpr("notes", "''")},
                         ${recipeSelectExpr("isPublic", "0")},
-                        ${recipeSelectExpr("orderIndex", "0")}
+                        ${recipeSelectExpr("orderIndex", "0")},
+                        ${recipeSelectExpr("recipeType", "'ESPRESSO'")},
+                        ${recipeSelectExpr("brewMethod", "''")},
+                        ${recipeSelectExpr("targetWaterMl", "''")},
+                        ${recipeSelectExpr("pourStagesJson", "''")}
                     FROM `recipes`
                     WHERE `id` IS NOT NULL AND `coffeeId` IN (SELECT `id` FROM `coffees_new`)
                     """.trimIndent()
@@ -244,13 +252,17 @@ abstract class CoffeeDatabase : RoomDatabase() {
                     `notes` TEXT NOT NULL,
                     `isPublic` INTEGER NOT NULL,
                     `orderIndex` INTEGER NOT NULL,
+                    `recipeType` TEXT NOT NULL,
+                    `brewMethod` TEXT NOT NULL,
+                    `targetWaterMl` TEXT NOT NULL,
+                    `pourStagesJson` TEXT NOT NULL,
                     PRIMARY KEY(`id`),
                     FOREIGN KEY(`coffeeId`) REFERENCES `coffees`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
                 )
                 """.trimIndent()
             )
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_recipes_coffeeId` ON `recipes` (`coffeeId`)")
-            db.execSQL("INSERT INTO `recipes` SELECT `id`, `coffeeId`, `grinder`, `grinderType`, `grinderUpgrade`, `machine`, `dose`, `yieldMl`, `time`, `grindSetting`, `waterTemp`, `roast`, `notes`, `isPublic`, `orderIndex` FROM `recipes_backup`")
+            db.execSQL("INSERT INTO `recipes` SELECT `id`, `coffeeId`, `grinder`, `grinderType`, `grinderUpgrade`, `machine`, `dose`, `yieldMl`, `time`, `grindSetting`, `waterTemp`, `roast`, `notes`, `isPublic`, `orderIndex`, `recipeType`, `brewMethod`, `targetWaterMl`, `pourStagesJson` FROM `recipes_backup`")
             db.execSQL("DROP TABLE IF EXISTS `recipes_backup`")
         }
 
@@ -321,6 +333,12 @@ abstract class CoffeeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                rebuildCoffeesAndRecipesToCurrentSchema(db)
+            }
+        }
+
         fun getDatabase(context: Context): CoffeeDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -330,7 +348,7 @@ abstract class CoffeeDatabase : RoomDatabase() {
                 ).addMigrations(
                     MIGRATION_1_5, MIGRATION_2_5, MIGRATION_3_5, MIGRATION_4_5,
                     MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
-                    MIGRATION_9_10, MIGRATION_10_11
+                    MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12
                 ).build()
                 INSTANCE = instance
                 instance

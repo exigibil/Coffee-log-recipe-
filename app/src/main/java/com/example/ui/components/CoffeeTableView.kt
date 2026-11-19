@@ -51,8 +51,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.entity.BrewRecipeCodec
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
+import com.example.data.local.entity.isBrewRecipe
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
@@ -137,10 +139,10 @@ fun CoffeeTableView(
                     TableHeaderCell("GRINDER", 140.dp)
                     TableHeaderCell("TYPE", 90.dp)
                     TableHeaderCell("UPGRADE", 120.dp)
-                    TableHeaderCell("MACHINE", 110.dp)
+                    TableHeaderCell("MACHINE / METHOD", 130.dp)
                     TableHeaderCell("DOSE", 70.dp)
-                    TableHeaderCell("YIELD", 70.dp)
-                    TableHeaderCell("TIME", 70.dp)
+                    TableHeaderCell("YIELD / TARGET", 110.dp)
+                    TableHeaderCell("TIME / POURS", 130.dp)
                     TableHeaderCell("GRIND", 80.dp)
                     TableHeaderCell("ROAST", 105.dp)
                     Row(
@@ -320,13 +322,37 @@ fun CoffeeTableView(
                                 onValueChange = { onUpdateRecipeField(c.id, r.id, "grinderUpgrade", it) }
                             )
                         }
-                        // Machine
-                        Box(modifier = Modifier.width(110.dp).padding(horizontal = 4.dp)) {
-                            EditableTextCell(
-                                value = r.machine,
-                                label = "Machine",
-                                onValueChange = { onUpdateRecipeField(c.id, r.id, "machine", it) }
-                            )
+                        // Machine or Brew Method
+                        Box(modifier = Modifier.width(130.dp).padding(horizontal = 4.dp)) {
+                            if (r.isBrewRecipe()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "BREW",
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CoffeePrimary,
+                                        modifier = Modifier
+                                            .background(CoffeePrimary.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
+                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                    EditableTextCell(
+                                        value = r.brewMethod,
+                                        label = "Brew Method",
+                                        placeholder = "V60 / Snap",
+                                        onValueChange = { onUpdateRecipeField(c.id, r.id, "brewMethod", it) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            } else {
+                                EditableTextCell(
+                                    value = r.machine,
+                                    label = "Machine",
+                                    onValueChange = { onUpdateRecipeField(c.id, r.id, "machine", it) }
+                                )
+                            }
                         }
                         // Dose
                         Box(modifier = Modifier.width(70.dp).padding(horizontal = 4.dp)) {
@@ -336,21 +362,60 @@ fun CoffeeTableView(
                                 onValueChange = { onUpdateRecipeField(c.id, r.id, "dose", it) }
                             )
                         }
-                        // Yield
-                        Box(modifier = Modifier.width(70.dp).padding(horizontal = 4.dp)) {
-                            EditableTextCell(
-                                value = r.yieldMl,
-                                label = "Yield",
-                                onValueChange = { onUpdateRecipeField(c.id, r.id, "yieldMl", it) }
-                            )
+                        // Yield / Target Water
+                        Box(modifier = Modifier.width(110.dp).padding(horizontal = 4.dp)) {
+                            if (r.isBrewRecipe()) {
+                                Column {
+                                    EditableTextCell(
+                                        value = r.yieldMl,
+                                        label = "Yield (ml)",
+                                        onValueChange = { onUpdateRecipeField(c.id, r.id, "yieldMl", it) }
+                                    )
+                                    if (r.targetWaterMl.isNotBlank()) {
+                                        Text(
+                                            text = "Target ${r.targetWaterMl}ml",
+                                            fontSize = 9.sp,
+                                            color = CoffeePrimary
+                                        )
+                                    }
+                                }
+                            } else {
+                                EditableTextCell(
+                                    value = r.yieldMl,
+                                    label = "Yield",
+                                    onValueChange = { onUpdateRecipeField(c.id, r.id, "yieldMl", it) }
+                                )
+                            }
                         }
-                        // Time
-                        Box(modifier = Modifier.width(70.dp).padding(horizontal = 4.dp)) {
-                            EditableTextCell(
-                                value = r.time,
-                                label = "Time",
-                                onValueChange = { onUpdateRecipeField(c.id, r.id, "time", it) }
-                            )
+                        // Time / Pours
+                        Box(modifier = Modifier.width(130.dp).padding(horizontal = 4.dp)) {
+                            if (r.isBrewRecipe()) {
+                                val stages = remember(r.pourStagesJson) { BrewRecipeCodec.decodePourStages(r.pourStagesJson) }
+                                val composedSec = BrewRecipeCodec.sumPourTimeSeconds(stages)
+                                val displayTime = if (composedSec > 0) "${composedSec}s" else r.time
+                                Column {
+                                    Text(
+                                        text = displayTime.ifBlank { "0s" },
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CoffeePrimary
+                                    )
+                                    if (stages.isNotEmpty()) {
+                                        Text(
+                                            text = stages.joinToString(" · ") { "${it.waterMl.ifBlank { "0" }}ml/${it.timeSec}s" },
+                                            fontSize = 9.sp,
+                                            color = CoffeeTextMuted,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            } else {
+                                EditableTextCell(
+                                    value = r.time,
+                                    label = "Time",
+                                    onValueChange = { onUpdateRecipeField(c.id, r.id, "time", it) }
+                                )
+                            }
                         }
                         // Grind
                         Box(modifier = Modifier.width(80.dp).padding(horizontal = 4.dp)) {

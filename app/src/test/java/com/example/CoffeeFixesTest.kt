@@ -216,13 +216,14 @@ class CoffeeFixesTest {
         val rawHelper = FrameworkSQLiteOpenHelperFactory().create(helperConfig)
         rawHelper.writableDatabase.close()
 
-        // Open with Room v11 + MIGRATION_7_8 .. MIGRATION_10_11
+        // Open with Room v12 + MIGRATION_7_8 .. MIGRATION_11_12
         val roomDb = Room.databaseBuilder(context, CoffeeDatabase::class.java, dbFile.absolutePath)
             .addMigrations(
                 CoffeeDatabase.MIGRATION_7_8,
                 CoffeeDatabase.MIGRATION_8_9,
                 CoffeeDatabase.MIGRATION_9_10,
-                CoffeeDatabase.MIGRATION_10_11
+                CoffeeDatabase.MIGRATION_10_11,
+                CoffeeDatabase.MIGRATION_11_12
             )
             .allowMainThreadQueries()
             .build()
@@ -234,6 +235,10 @@ class CoffeeFixesTest {
             assertEquals("", loaded.coffee.digitalPassportUrl)
             assertEquals(1, loaded.recipes.size)
             assertEquals("18.2", loaded.recipes.first().dose)
+            assertEquals(com.example.data.local.entity.RECIPE_TYPE_ESPRESSO, loaded.recipes.first().recipeType)
+            assertEquals("", loaded.recipes.first().brewMethod)
+            assertEquals("", loaded.recipes.first().targetWaterMl)
+            assertEquals("", loaded.recipes.first().pourStagesJson)
         }
         roomDb.close()
         dbFile.delete()

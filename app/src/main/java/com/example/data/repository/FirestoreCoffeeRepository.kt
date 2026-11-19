@@ -96,7 +96,11 @@ class FirestoreCoffeeRepository(
                                 roast = doc.getString("roast") ?: "",
                                 notes = doc.getString("notes") ?: "",
                                 isPublic = doc.getBoolean("isPublic") ?: false,
-                                orderIndex = (doc.getLong("orderIndex") ?: 0L).toInt()
+                                orderIndex = (doc.getLong("orderIndex") ?: 0L).toInt(),
+                                recipeType = doc.getString("recipeType") ?: com.example.data.local.entity.RECIPE_TYPE_ESPRESSO,
+                                brewMethod = doc.getString("brewMethod") ?: "",
+                                targetWaterMl = doc.getString("targetWaterMl") ?: "",
+                                pourStagesJson = doc.getString("pourStagesJson") ?: ""
                             )
                         } catch (e: Exception) {
                             Log.w(TAG, "Failed to parse recipe doc: ${doc.id}", e)
@@ -233,7 +237,11 @@ class FirestoreCoffeeRepository(
             "roast" to recipe.roast,
             "notes" to recipe.notes,
             "isPublic" to recipe.isPublic,
-            "orderIndex" to recipe.orderIndex
+            "orderIndex" to recipe.orderIndex,
+            "recipeType" to recipe.recipeType,
+            "brewMethod" to recipe.brewMethod,
+            "targetWaterMl" to recipe.targetWaterMl,
+            "pourStagesJson" to recipe.pourStagesJson
         )
         docRef.set(data).await()
 
@@ -265,7 +273,11 @@ class FirestoreCoffeeRepository(
                 "isPublic" to true,
                 "starCount" to preservedStars,
                 "createdAt" to coffee.createdAt,
-                "updatedAt" to System.currentTimeMillis()
+                "updatedAt" to System.currentTimeMillis(),
+                "recipeType" to recipe.recipeType,
+                "brewMethod" to recipe.brewMethod,
+                "targetWaterMl" to recipe.targetWaterMl,
+                "pourStagesJson" to recipe.pourStagesJson
             )
             publicDocRef.set(publicData).await()
         } else if (!recipe.isPublic) {
@@ -349,7 +361,11 @@ class FirestoreCoffeeRepository(
                                 isPublic = doc.getBoolean("isPublic") ?: true,
                                 starCount = (doc.getLong("starCount") ?: 0L).toInt().coerceAtLeast(0),
                                 createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis(),
-                                updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis()
+                                updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis(),
+                                recipeType = doc.getString("recipeType") ?: com.example.data.local.entity.RECIPE_TYPE_ESPRESSO,
+                                brewMethod = doc.getString("brewMethod") ?: "",
+                                targetWaterMl = doc.getString("targetWaterMl") ?: "",
+                                pourStagesJson = doc.getString("pourStagesJson") ?: ""
                             )
                         } catch (e: Exception) {
                             Log.w(TAG, "Failed to parse public recipe", e)
@@ -526,7 +542,11 @@ class FirestoreCoffeeRepository(
                     roast = doc.getString("roast") ?: "",
                     notes = doc.getString("notes") ?: "",
                     isPublic = doc.getBoolean("isPublic") ?: false,
-                    orderIndex = (doc.getLong("orderIndex") ?: 0L).toInt()
+                    orderIndex = (doc.getLong("orderIndex") ?: 0L).toInt(),
+                    recipeType = doc.getString("recipeType") ?: com.example.data.local.entity.RECIPE_TYPE_ESPRESSO,
+                    brewMethod = doc.getString("brewMethod") ?: "",
+                    targetWaterMl = doc.getString("targetWaterMl") ?: "",
+                    pourStagesJson = doc.getString("pourStagesJson") ?: ""
                 )
             } catch (e: Exception) {
                 null

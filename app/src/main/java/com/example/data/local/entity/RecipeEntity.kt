@@ -4,6 +4,89 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import org.json.JSONArray
+import org.json.JSONObject
+
+const val RECIPE_TYPE_ESPRESSO = "ESPRESSO"
+const val RECIPE_TYPE_BREW = "BREW"
+
+data class BrewPourStageRecord(
+    val stepNumber: Int,
+    val label: String,
+    val waterMl: String = "",
+    val timeSec: Int = 0
+)
+
+object BrewRecipeCodec {
+    fun encodePourStages(stages: List<BrewPourStageRecord>): String {
+        if (stages.isEmpty()) return ""
+        val arr = JSONArray()
+        stages.forEachIndexed { idx, s ->
+            val obj = JSONObject()
+            obj.put("step", if (s.stepNumber > 0) s.stepNumber else idx + 1)
+            obj.put("label", s.label.ifBlank { if (stages.size >= 2 && idx == 0) "Bloom" else "Pour ${idx + 1}" })
+            obj.put("waterMl", s.waterMl.trim())
+            obj.put("timeSec", s.timeSec.coerceAtLeast(0))
+            arr.put(obj)
+        }
+        return arr.toString()
+    }
+
+    fun decodePourStages(json: String): List<BrewPourStageRecord> {
+        val trimmed = json.trim()
+        if (trimmed.isBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(trimmed)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val step = obj.optInt("step", i + 1).coerceAtLeast(1)
+                    val label = obj.optString("label", "Pour $step").ifBlank { "Pour $step" }
+                    val waterMl = obj.optString("waterMl", "")
+                    val timeSec = obj.optInt("timeSec", 0).coerceAtLeast(0)
+                    add(
+                        BrewPourStageRecord(
+                            stepNumber = step,
+                            label = label,
+                            waterMl = waterMl,
+                            timeSec = timeSec
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun sumPourTimeSeconds(stages: List<BrewPourStageRecord>): Int =
+        stages.sumOf { it.timeSec.coerceAtLeast(0) }
+
+    fun sumPourWaterMl(stages: List<BrewPourStageRecord>): Int =
+        stages.sumOf {
+            it.waterMl.trim().replace(',', '.').toDoubleOrNull()?.toInt()?.coerceAtLeast(0) ?: 0
+        }
+
+    fun defaultStages(count: Int = 3): List<BrewPourStageRecord> {
+        val safeCount = count.coerceIn(1, 5)
+        return (1..safeCount).map { step ->
+            val defaultMl = when {
+                safeCount == 1 -> "250"
+                step == 1 -> "50"
+                step == 2 -> "100"
+                step == 3 -> "100"
+                step == 4 -> "75"
+                else -> "60"
+            }
+            BrewPourStageRecord(
+                stepNumber = step,
+                label = if (safeCount >= 2 && step == 1) "Bloom" else "Pour $step",
+                waterMl = defaultMl,
+                timeSec = 0
+            )
+        }
+    }
+}
 
 @Entity(
     tableName = "recipes",
@@ -32,5 +115,13 @@ data class RecipeEntity(
     val roast: String = "",
     val notes: String = "",
     val isPublic: Boolean = false,
-    val orderIndex: Int = 0
+    val orderIndex: Int = 0,
+    val recipeType: String = RECIPE_TYPE_ESPRESSO, // "ESPRESSO" | "BREW"
+    val brewMethod: String = "", // e.g. "V60", "Snap", "Chemex"
+    val targetWaterMl: String = "", // total target water ml for brew recipes
+    val pourStagesJson: String = "" // JSON array of BrewPourStageRecord
 )
+
+fun RecipeEntity.isBrewRecipe(): Boolean =
+    recipeType.equals(RECIPE_TYPE_BREW, ignoreCase = true)
+
