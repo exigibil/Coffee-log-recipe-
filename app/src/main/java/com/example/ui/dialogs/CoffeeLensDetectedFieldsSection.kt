@@ -753,7 +753,12 @@ private fun LensRecipeNumbersSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             ROAST_PROFILE_OPTIONS.forEach { option ->
-                val isSelected = parsedResult.roast.equals(option, ignoreCase = true)
+                val isSelected = parsedResult.roast.equals(option, ignoreCase = true) ||
+                    (option == "Moka pot / Ibrik" && (
+                        parsedResult.roast.equals("Moka pot", ignoreCase = true) ||
+                            parsedResult.roast.equals("Ibrik", ignoreCase = true)
+                        ))
+                val sanitizedTag = option.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
                 Box(
                     modifier = Modifier
                         .background(
@@ -769,7 +774,7 @@ private fun LensRecipeNumbersSection(
                             onUpdateParsed { it.copy(roast = if (isSelected) "" else option) }
                         }
                         .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .testTag("chip_roast_${option.lowercase().replace(" ", "_")}")
+                        .testTag("chip_roast_$sanitizedTag")
                 ) {
                     Text(
                         text = option,

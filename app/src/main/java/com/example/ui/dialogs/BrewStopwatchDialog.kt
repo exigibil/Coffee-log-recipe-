@@ -360,7 +360,7 @@ private fun StopwatchModeAndTypeBar(
             }
         }
 
-        // Specific Brew Type Selector (V60, Snap, Chemex, Kalita, AeroPress, French Press, Moka Pot)
+        // Specific Brew Type Selector (V60, Snap, Chemex, Kalita, AeroPress, French Press)
         if (state.mode == BrewStopwatchMode.POUR_OVER) {
             Row(
                 modifier = Modifier
@@ -414,179 +414,191 @@ private fun StopwatchDigitalReadoutCard(
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, if (state.isRunning) CoffeePrimary else CoffeeBorder)
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(12.dp)
         ) {
-            if (!state.brewType.isEspresso) {
-                val activeStage = state.preparedPours.getOrNull(state.activePourIndex)
-                val completedMl = state.preparedPours.filter { it.isCompleted }.sumOf {
-                    it.targetWaterMl.trim().replace(',', '.').toDoubleOrNull()?.toInt() ?: 0
-                }
-                Text(
-                    text = "TOTAL BREW TIME (SUM OF POURS)",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeeTextMuted,
-                    letterSpacing = 0.7.sp
-                )
-                Text(
-                    text = formatStopwatchTenths(state.elapsedMs),
-                    fontSize = 42.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    color = if (state.isRunning) CoffeePrimary else CoffeeText,
-                    modifier = Modifier.testTag("text_stopwatch_time")
-                )
-                if (activeStage != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Box(
-                        modifier = Modifier
-                            .background(CoffeePrimary.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
-                            .border(1.dp, CoffeePrimary.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "Active ${activeStage.label} (${activeStage.targetWaterMl.ifBlank { "0" }}ml): ${formatStopwatchTenths(activeStage.elapsedMs)} · Target ${state.targetWaterSumMl}ml (Done ${completedMl}ml)",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = CoffeePrimary,
-                            modifier = Modifier.testTag("text_active_stage_readout")
-                        )
-                    }
-                }
-            } else {
-                Text(
-                    text = formatStopwatchTenths(state.elapsedMs),
-                    fontSize = 44.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    color = if (state.isRunning) CoffeePrimary else CoffeeText,
-                    modifier = Modifier.testTag("text_stopwatch_time")
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                val totalSec = (state.elapsedMs / 1000L).toInt()
-                val preMs = state.espressoFirstDripMs
-                val sub = if (preMs != null) {
-                    val flowMs = (state.elapsedMs - preMs).coerceAtLeast(0L)
-                    "Pre-infusion: ${formatStopwatchSecondsDecimal(preMs)} · Flow: ${formatStopwatchSecondsDecimal(flowMs)}"
-                } else {
-                    "Total: ${totalSec}s · Target: ${state.espressoTargetTimeSec.ifBlank { "28" }}s · Tap First Drip on drop #1"
-                }
-                Text(
-                    text = sub,
-                    fontSize = 11.sp,
-                    color = CoffeeTextSecondary
+            IconButton(
+                onClick = onReset,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(48.dp)
+                    .testTag("btn_stopwatch_reset")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Reset stopwatch",
+                    tint = CoffeeTextSecondary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Button(
-                    onClick = onToggleRunning,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (state.isRunning) CoffeeDanger else CoffeePrimary
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .weight(1.1f)
-                        .height(48.dp)
-                        .testTag("btn_stopwatch_start_pause")
-                ) {
-                    Icon(
-                        imageVector = if (state.isRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        tint = if (state.isRunning) Color.White else CoffeeOnPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
+                if (!state.brewType.isEspresso) {
+                    val activeStage = state.preparedPours.getOrNull(state.activePourIndex)
+                    val completedMl = state.preparedPours.filter { it.isCompleted }.sumOf {
+                        it.targetWaterMl.trim().replace(',', '.').toDoubleOrNull()?.toInt() ?: 0
+                    }
                     Text(
-                        text = if (state.isRunning) "Pause" else if (state.elapsedMs > 0L) "Resume" else "Start",
-                        color = if (state.isRunning) Color.White else CoffeeOnPrimary,
+                        text = "TOTAL BREW TIME (SUM OF POURS)",
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
+                        color = CoffeeTextMuted,
+                        letterSpacing = 0.7.sp,
+                        modifier = Modifier.padding(horizontal = 40.dp)
+                    )
+                    Text(
+                        text = formatStopwatchTenths(state.elapsedMs),
+                        fontSize = 42.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (state.isRunning) CoffeePrimary else CoffeeText,
+                        modifier = Modifier.testTag("text_stopwatch_time")
+                    )
+                    if (activeStage != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .background(CoffeePrimary.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                                .border(1.dp, CoffeePrimary.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "Active ${activeStage.label} (${activeStage.targetWaterMl.ifBlank { "0" }}ml): ${formatStopwatchTenths(activeStage.elapsedMs)} · Target ${state.targetWaterSumMl}ml (Done ${completedMl}ml)",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CoffeePrimary,
+                                modifier = Modifier.testTag("text_active_stage_readout")
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = formatStopwatchTenths(state.elapsedMs),
+                        fontSize = 44.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (state.isRunning) CoffeePrimary else CoffeeText,
+                        modifier = Modifier
+                            .padding(horizontal = 40.dp)
+                            .testTag("text_stopwatch_time")
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    val totalSec = (state.elapsedMs / 1000L).toInt()
+                    val preMs = state.espressoFirstDripMs
+                    val sub = if (preMs != null) {
+                        val flowMs = (state.elapsedMs - preMs).coerceAtLeast(0L)
+                        "Pre-infusion: ${formatStopwatchSecondsDecimal(preMs)} · Flow: ${formatStopwatchSecondsDecimal(flowMs)}"
+                    } else {
+                        "Total: ${totalSec}s · Target: ${state.espressoTargetTimeSec.ifBlank { "28" }}s · Tap First Drip on drop #1"
+                    }
+                    Text(
+                        text = sub,
+                        fontSize = 11.sp,
+                        color = CoffeeTextSecondary
                     )
                 }
 
-                if (!state.brewType.isEspresso) {
-                    val isLastStage = state.activePourIndex >= state.preparedPours.lastIndex
-                    val currentLabel = state.preparedPours.getOrNull(state.activePourIndex)?.label ?: "Pour"
-                    val nextLabel = state.preparedPours.getOrNull(state.activePourIndex + 1)?.label
-                    val btnLabel = if (isLastStage) "Finish $currentLabel" else "Next: $nextLabel"
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Button(
-                        onClick = onAdvancePourStage,
-                        colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant),
-                        border = BorderStroke(1.dp, CoffeePrimary),
+                        onClick = onToggleRunning,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (state.isRunning) CoffeeDanger else CoffeePrimary
+                        ),
                         shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier
-                            .weight(1.25f)
+                            .weight(1f)
                             .height(48.dp)
-                            .testTag("btn_stopwatch_next_pour")
+                            .testTag("btn_stopwatch_start_pause")
                     ) {
                         Icon(
-                            imageVector = if (isLastStage) Icons.Default.Check else Icons.AutoMirrored.Filled.ArrowForward,
+                            imageVector = if (state.isRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = null,
-                            tint = CoffeePrimary,
+                            tint = if (state.isRunning) Color.White else CoffeeOnPrimary,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = btnLabel,
-                            color = CoffeePrimary,
+                            text = if (state.isRunning) "Pause" else if (state.elapsedMs > 0L) "Resume" else "Start",
+                            color = if (state.isRunning) Color.White else CoffeeOnPrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false
                         )
                     }
-                } else {
-                    Button(
-                        onClick = onMarkFirstDrip,
-                        colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant),
-                        border = BorderStroke(1.dp, CoffeePrimary),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .weight(1.1f)
-                            .height(48.dp)
-                            .testTag("btn_stopwatch_first_drip")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Flag,
-                            contentDescription = null,
-                            tint = CoffeePrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (state.espressoFirstDripMs == null) "First Drip" else "Mark Drip",
-                            color = CoffeePrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
 
-                OutlinedButton(
-                    onClick = onReset,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, CoffeeBorder),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("btn_stopwatch_reset")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Reset stopwatch",
-                        tint = CoffeeTextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    if (!state.brewType.isEspresso) {
+                        val isLastStage = state.activePourIndex >= state.preparedPours.lastIndex
+                        val currentLabel = state.preparedPours.getOrNull(state.activePourIndex)?.label ?: "Pour"
+                        val nextLabel = state.preparedPours.getOrNull(state.activePourIndex + 1)?.label
+                        val btnLabel = if (isLastStage) "Finish $currentLabel" else "Next: $nextLabel"
+                        Button(
+                            onClick = onAdvancePourStage,
+                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant),
+                            border = BorderStroke(1.dp, CoffeePrimary),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .weight(1.35f)
+                                .height(48.dp)
+                                .testTag("btn_stopwatch_next_pour")
+                        ) {
+                            Icon(
+                                imageVector = if (isLastStage) Icons.Default.Check else Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                tint = CoffeePrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = btnLabel,
+                                color = CoffeePrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        Button(
+                            onClick = onMarkFirstDrip,
+                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant),
+                            border = BorderStroke(1.dp, CoffeePrimary),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .weight(1.35f)
+                                .height(48.dp)
+                                .testTag("btn_stopwatch_first_drip")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Flag,
+                                contentDescription = null,
+                                tint = CoffeePrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (state.espressoFirstDripMs == null) "First Drip" else "Mark Drip",
+                                color = CoffeePrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                 }
             }
         }

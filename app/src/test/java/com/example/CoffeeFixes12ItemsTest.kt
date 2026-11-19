@@ -369,7 +369,7 @@ class CoffeeFixes12ItemsTest {
         assertEquals("Light", unmarkedAndLight.roastLevel)
         assertEquals("", unmarkedAndLight.roast)
 
-        // Compose UI test: 5-option RoastProfileSelectorCell renders all 5 options and updates to Moka pot / Ibrik / Omni
+        // Compose UI test: RoastProfileSelectorCell combines Moka pot & Ibrik onto one button
         var selectedRoast = ""
         composeRule.setContent {
             com.example.ui.components.RoastProfileSelectorCell(
@@ -381,11 +381,11 @@ class CoffeeFixes12ItemsTest {
         composeRule.onNodeWithTag("roast_selector_test").performClick()
         composeRule.onNodeWithTag("roast_selector_test_espresso").assertIsDisplayed()
         composeRule.onNodeWithTag("roast_selector_test_filter").assertIsDisplayed()
-        composeRule.onNodeWithTag("roast_selector_test_moka_pot").assertIsDisplayed()
-        composeRule.onNodeWithTag("roast_selector_test_ibrik").assertIsDisplayed()
+        composeRule.onNodeWithTag("roast_selector_test_moka_pot_ibrik").assertIsDisplayed()
+        composeRule.onNodeWithTag("roast_selector_test_ibrik").assertDoesNotExist()
         composeRule.onNodeWithTag("roast_selector_test_omni").assertIsDisplayed()
-        composeRule.onNodeWithTag("roast_selector_test_ibrik").performClick()
-        assertEquals("Ibrik", selectedRoast)
+        composeRule.onNodeWithTag("roast_selector_test_moka_pot_ibrik").performClick()
+        assertEquals("Moka pot / Ibrik", selectedRoast)
     }
 
     // =========================================================================

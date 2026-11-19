@@ -106,7 +106,6 @@ enum class StopwatchBrewType(
     KALITA("Kalita Wave", false, 3),
     AEROPRESS("AeroPress", false, 2),
     FRENCH_PRESS("French Press", false, 2),
-    MOKA_POT("Moka Pot", false, 1),
     ESPRESSO("Espresso", true, 1)
 }
 

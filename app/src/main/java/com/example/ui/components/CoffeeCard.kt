@@ -85,7 +85,7 @@ import com.example.ui.theme.CoffeeTextSecondary
 import com.example.util.TempDisplayUnit
 import com.example.util.TempUnitHelper
 
-val ROAST_PROFILE_OPTIONS = listOf("Espresso", "Filter", "Moka pot", "Ibrik", "Omni")
+val ROAST_PROFILE_OPTIONS = listOf("Espresso", "Filter", "Moka pot / Ibrik", "Omni")
 
 @Composable
 fun CoffeeCard(
@@ -1189,7 +1189,7 @@ fun RoastProfileSelectorCell(
         ) {
             Text(
                 text = selectedProfile.ifBlank { "—" },
-                fontSize = 12.sp,
+                fontSize = if (selectedProfile.length > 10) 10.5.sp else 12.sp,
                 color = if (selectedProfile.isNotBlank()) CoffeeText else CoffeeTextMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1218,7 +1218,12 @@ fun RoastProfileSelectorCell(
                 )
             }
             ROAST_PROFILE_OPTIONS.forEach { option ->
-                val isSelected = selectedProfile.equals(option, ignoreCase = true)
+                val isSelected = selectedProfile.equals(option, ignoreCase = true) ||
+                    (option == "Moka pot / Ibrik" && (
+                        selectedProfile.equals("Moka pot", ignoreCase = true) ||
+                            selectedProfile.equals("Ibrik", ignoreCase = true)
+                        ))
+                val sanitizedTag = option.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -1232,7 +1237,7 @@ fun RoastProfileSelectorCell(
                         expanded = false
                         onProfileSelected(option)
                     },
-                    modifier = Modifier.testTag("${testTag}_${option.lowercase().replace(" ", "_")}")
+                    modifier = Modifier.testTag("${testTag}_$sanitizedTag")
                 )
             }
         }

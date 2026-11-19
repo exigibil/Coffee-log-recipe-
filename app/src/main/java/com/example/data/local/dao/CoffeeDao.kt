@@ -79,4 +79,34 @@ interface CoffeeDao {
 
     @Query("SELECT COUNT(*) FROM coffees")
     suspend fun getCoffeeCount(): Int
+
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM coffees
+        WHERE (:query = '' OR
+            roaster LIKE '%' || :query || '%' OR
+            name LIKE '%' || :query || '%' OR
+            originCountry LIKE '%' || :query || '%' OR
+            originZone LIKE '%' || :query || '%' OR
+            origin LIKE '%' || :query || '%' OR
+            process LIKE '%' || :query || '%' OR
+            variety LIKE '%' || :query || '%' OR
+            notes LIKE '%' || :query || '%')
+        ORDER BY roaster ASC, name ASC
+        """
+    )
+    fun searchCoffeesOffline(query: String): Flow<List<CoffeeWithRecipes>>
+
+    @Transaction
+    @Query("SELECT * FROM coffees WHERE LOWER(TRIM(roaster)) = LOWER(TRIM(:roaster)) ORDER BY name ASC")
+    fun getCoffeesByRoasterOffline(roaster: String): Flow<List<CoffeeWithRecipes>>
+
+    @Transaction
+    suspend fun upsertCoffeeWithRecipes(coffee: CoffeeEntity, recipes: List<RecipeEntity>) {
+        insertCoffee(coffee)
+        if (recipes.isNotEmpty()) {
+            insertRecipes(recipes)
+        }
+    }
 }

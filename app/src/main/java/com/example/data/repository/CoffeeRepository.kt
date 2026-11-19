@@ -81,6 +81,12 @@ class CoffeeRepository(
     val allCustomRegions: Flow<List<CustomRegionEntity>> =
         customRegionDao?.observeAllCustomRegions() ?: flowOf(emptyList())
 
+    fun searchCoffeesOffline(query: String): Flow<List<CoffeeWithRecipes>> =
+        coffeeDao.searchCoffeesOffline(query.trim())
+
+    fun getCoffeesByRoasterOffline(roaster: String): Flow<List<CoffeeWithRecipes>> =
+        coffeeDao.getCoffeesByRoasterOffline(roaster)
+
     private val _normalizationHistory = kotlinx.coroutines.flow.MutableStateFlow<List<NormalizationSnapshot>>(emptyList())
     val normalizationHistory: kotlinx.coroutines.flow.StateFlow<List<NormalizationSnapshot>> = _normalizationHistory
 

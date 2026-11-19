@@ -893,4 +893,184 @@ class UserReportedFixesTest {
         assertEquals(healthy.localCoffees, healthy.remoteCoffees)
         assertEquals(healthy.localRecipes, healthy.remoteRecipes)
     }
+
+    @Test
+    fun testOfflineRoomDatabaseStoresAndQueriesCoffeeBeanEntries() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val coffeeDao = db.coffeeDao()
+
+        val ethiopiaBean = CoffeeEntity(
+            id = "c-offline-1",
+            roaster = "Guido",
+            name = "Bensa Segera",
+            originCountry = "Ethiopia",
+            originZone = "Sidama",
+            altitude = "2100m",
+            origin = "Ethiopia · Sidama",
+            process = "Washed",
+            variety = "Heirloom",
+            notes = "Jasmine, bergamot",
+            roastLevel = "Filter"
+        )
+        val colombiaBean = CoffeeEntity(
+            id = "c-offline-2",
+            roaster = "Dropshot",
+            name = "El Paraiso Lychee",
+            originCountry = "Colombia",
+            originZone = "Cauca",
+            altitude = "1950m",
+            origin = "Colombia · Cauca",
+            process = "Anaerobic Washed",
+            variety = "Pink Bourbon",
+            notes = "Lychee, rose",
+            roastLevel = "Omni"
+        )
+        val brewRecipe = RecipeEntity(
+            id = "r-offline-brew",
+            coffeeId = "c-offline-1",
+            grinder = "Comandante C40",
+            dose = "15",
+            targetWaterMl = "250",
+            yieldMl = "225",
+            time = "135s",
+            roast = "Filter",
+            recipeType = RECIPE_TYPE_BREW,
+            brewMethod = "V60",
+            pourStagesJson = BrewRecipeCodec.encodePourStages(
+                listOf(
+                    BrewPourStageRecord(1, "Bloom", "50", 35),
+                    BrewPourStageRecord(2, "Pour 2", "100", 50),
+                    BrewPourStageRecord(3, "Pour 3", "100", 50)
+                )
+            )
+        )
+
+        coffeeDao.upsertCoffeeWithRecipes(ethiopiaBean, listOf(brewRecipe))
+        coffeeDao.insertCoffee(colombiaBean)
+
+        val allOffline = coffeeDao.getAllCoffees().first()
+        assertEquals(2, allOffline.size)
+
+        val searchSidama = coffeeDao.searchCoffeesOffline("Sidama").first()
+        assertEquals(1, searchSidama.size)
+        assertEquals("Bensa Segera", searchSidama.first().coffee.name)
+        assertEquals(1, searchSidama.first().recipes.size)
+
+        val byRoaster = coffeeDao.getCoffeesByRoasterOffline("Dropshot").first()
+        assertEquals(1, byRoaster.size)
+        assertEquals("El Paraiso Lychee", byRoaster.first().coffee.name)
+
+        db.close()
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h640dp")
+    fun testStopwatchButtonsFitSingleLineAndMokaPotRemovedFromBrew() {
+        assertFalse(
+            "Moka Pot must NOT be in Brew method options",
+            com.example.ui.components.BREW_METHOD_OPTIONS.any { it.contains("Moka", ignoreCase = true) }
+        )
+        assertTrue(
+            "Moka pot and Ibrik must share one Roast option",
+            com.example.ui.components.ROAST_PROFILE_OPTIONS.contains("Moka pot / Ibrik")
+        )
+        assertFalse(com.example.ui.components.ROAST_PROFILE_OPTIONS.contains("Ibrik"))
+
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = CoffeeViewModel(app)
+
+        composeRule.setContent {
+            com.example.ui.dialogs.BrewStopwatchDialog(
+                state = viewModel.stopwatchState.collectAsState().value,
+                allCoffees = emptyList(),
+                onToggleRunning = { viewModel.toggleStopwatchRunning() },
+                onReset = { viewModel.resetStopwatch() },
+                onSelectMode = { viewModel.setStopwatchMode(it) },
+                onSelectBrewType = { viewModel.setStopwatchBrewType(it) },
+                onSetPourCount = { viewModel.setPourCount(it) },
+                onUpdateStageWaterMl = { _, _ -> },
+                onSelectActiveStage = {},
+                onAdvancePourStage = { viewModel.advancePourStage() },
+                onRemovePourSplit = {},
+                onMarkFirstDrip = { viewModel.markEspressoFirstDrip() },
+                onRecordEspressoShot = {},
+                onUpdateDose = {},
+                onUpdateYieldGrams = {},
+                onUpdateTargetTimeSec = {},
+                onUpdateGrindSize = {},
+                onUpdateActualYieldGrams = {},
+                onApplyToRecipe = { _, _ -> },
+                onSaveAsNewRecipe = { _, _, _, _ -> },
+                onSaveAsNewCoffeeWithRecipe = { _, _, _, _, _, _, _, _, _ -> },
+                onDismiss = {}
+            )
+        }
+        composeRule.waitForIdle()
+
+        // Moka Pot chip must NOT exist in Brew Stopwatch
+        composeRule.onAllNodesWithTag("chip_brew_type_moka_pot").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Moka Pot").assertCountEquals(0)
+
+        // Brew "Next: Pour 2" text must fit on a single line without overflow inside btn_stopwatch_next_pour
+        val nextBtn = composeRule.onNodeWithTag("btn_stopwatch_next_pour")
+        nextBtn.assertIsDisplayed()
+        val nextTextNode = composeRule.onNodeWithText("Next: Pour 2", useUnmergedTree = true)
+        nextTextNode.assertIsDisplayed()
+        val nextBtnBounds = nextBtn.getUnclippedBoundsInRoot()
+        val nextTextBounds = nextTextNode.getUnclippedBoundsInRoot()
+        val nextLayoutResults = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        nextTextNode.fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult]
+            .action?.invoke(nextLayoutResults)
+        assertTrue("Expected TextLayoutResult for Next: Pour 2", nextLayoutResults.isNotEmpty())
+        val nextLayout = nextLayoutResults.first()
+        val nextBtnWidthPx = (nextBtnBounds.right - nextBtnBounds.left).value * app.resources.displayMetrics.density
+        val nextLineWidth = nextLayout.getLineRight(0) - nextLayout.getLineLeft(0)
+        val nextDiag = "bounds=$nextBtnBounds textBounds=$nextTextBounds layoutSize=${nextLayout.size} lineW=$nextLineWidth mpW=${nextLayout.multiParagraph.width} ellipsized=${nextLayout.isLineEllipsized(0)}"
+        assertEquals("Next: Pour 2 must render on 1 line ($nextDiag)", 1, nextLayout.lineCount)
+        assertFalse("Next: Pour 2 must not be ellipsized ($nextDiag)", nextLayout.isLineEllipsized(0))
+        assertFalse("Next: Pour 2 must not overflow vertically ($nextDiag)", nextLayout.didOverflowHeight)
+        assertTrue(
+            "Next: Pour 2 measured glyph width must fit comfortably inside button ($nextDiag)",
+            nextLineWidth > 0f && nextLineWidth <= nextLayout.size.width + 1f && nextLayout.size.width < nextBtnWidthPx
+        )
+        assertTrue(
+            "Next: Pour 2 must fit horizontally inside button ($nextDiag)",
+            nextTextBounds.left >= nextBtnBounds.left && nextTextBounds.right <= nextBtnBounds.right
+        )
+
+        // Switch to Espresso: "First Drip" text must fit on a single line without truncation inside btn_stopwatch_first_drip
+        composeRule.onNodeWithTag("tab_stopwatch_espresso").performClick()
+        composeRule.waitForIdle()
+        val dripBtn = composeRule.onNodeWithTag("btn_stopwatch_first_drip")
+        dripBtn.assertIsDisplayed()
+        val dripTextNode = composeRule.onNodeWithText("First Drip", useUnmergedTree = true)
+        dripTextNode.assertIsDisplayed()
+        val dripBtnBounds = dripBtn.getUnclippedBoundsInRoot()
+        val dripTextBounds = dripTextNode.getUnclippedBoundsInRoot()
+        val dripLayoutResults = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        dripTextNode.fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult]
+            .action?.invoke(dripLayoutResults)
+        assertTrue("Expected TextLayoutResult for First Drip", dripLayoutResults.isNotEmpty())
+        val dripLayout = dripLayoutResults.first()
+        val dripBtnWidthPx = (dripBtnBounds.right - dripBtnBounds.left).value * app.resources.displayMetrics.density
+        val dripLineWidth = dripLayout.getLineRight(0) - dripLayout.getLineLeft(0)
+        val dripDiag = "bounds=$dripBtnBounds textBounds=$dripTextBounds layoutSize=${dripLayout.size} lineW=$dripLineWidth mpW=${dripLayout.multiParagraph.width} ellipsized=${dripLayout.isLineEllipsized(0)}"
+        assertEquals("First Drip must render on 1 line ($dripDiag)", 1, dripLayout.lineCount)
+        assertFalse("First Drip must not be ellipsized ($dripDiag)", dripLayout.isLineEllipsized(0))
+        assertFalse("First Drip must not overflow vertically ($dripDiag)", dripLayout.didOverflowHeight)
+        assertTrue(
+            "First Drip measured glyph width must fit comfortably inside button ($dripDiag)",
+            dripLineWidth > 0f && dripLineWidth <= dripLayout.size.width + 1f && dripLayout.size.width < dripBtnWidthPx
+        )
+        assertTrue(
+            "First Drip must fit horizontally inside button ($dripDiag)",
+            dripTextBounds.left >= dripBtnBounds.left && dripTextBounds.right <= dripBtnBounds.right
+        )
+    }
 }

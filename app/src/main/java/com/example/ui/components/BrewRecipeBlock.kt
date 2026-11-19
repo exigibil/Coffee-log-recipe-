@@ -73,8 +73,7 @@ val BREW_METHOD_OPTIONS = listOf(
     "Chemex",
     "Kalita Wave",
     "AeroPress",
-    "French Press",
-    "Moka Pot"
+    "French Press"
 )
 
 @Composable
