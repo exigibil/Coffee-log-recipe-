@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -27,17 +28,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.CoffeeApp
@@ -66,14 +70,27 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         setContent {
-            CoffeeLogTheme {
+            val authViewModel: AuthViewModel = viewModel()
+            val coffeeViewModel: CoffeeViewModel = viewModel()
+            val isDarkMode by coffeeViewModel.isDarkMode.collectAsStateWithLifecycle()
+            val view = LocalView.current
+            if (!view.isInEditMode) {
+                SideEffect {
+                    val window = (view.context as? Activity)?.window
+                    if (window != null) {
+                        val insetsController = WindowCompat.getInsetsController(window, view)
+                        insetsController.isAppearanceLightStatusBars = !isDarkMode
+                        insetsController.isAppearanceLightNavigationBars = !isDarkMode
+                    }
+                }
+            }
+
+            CoffeeLogTheme(darkTheme = isDarkMode) {
                 val activityContext = LocalContext.current
                 var pendingCrashTrace by remember {
                     mutableStateOf(CrashReporter.getPendingCrashTrace(activityContext))
                 }
 
-                val authViewModel: AuthViewModel = viewModel()
-                val coffeeViewModel: CoffeeViewModel = viewModel()
                 val storageLocation by authViewModel.storageLocation.collectAsStateWithLifecycle()
                 val currentUser by authViewModel.currentUser.collectAsStateWithLifecycle()
 

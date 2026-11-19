@@ -23,7 +23,7 @@ fun RoasterChip(
     onClick: (() -> Unit)? = null
 ) {
     val chipColor = parseHexColor(roaster?.chipHex, default = Color(0xFF6B5C3C))
-    val textColor = parseHexColor(roaster?.textHex, default = CoffeeText)
+    val textColor = parseHexColor(roaster?.textHex, default = Color(0xFFFAF7F2))
 
     Box(
         modifier = modifier

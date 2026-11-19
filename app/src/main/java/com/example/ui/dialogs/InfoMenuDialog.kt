@@ -52,6 +52,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
+import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
@@ -175,7 +176,7 @@ fun InfoMenuDialog(
                                 Icon(
                                     imageVector = Icons.Default.AutoStories,
                                     contentDescription = null,
-                                    tint = CoffeeBackground,
+                                    tint = CoffeeOnPrimary,
                                     modifier = Modifier.size(26.dp)
                                 )
                             }

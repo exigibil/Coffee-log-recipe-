@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.lens.CoffeeLensGeminiScanner
 import com.example.data.lens.CoffeeLensParser
@@ -41,6 +44,11 @@ import com.example.ui.dialogs.SettingsDialog
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import com.example.data.origin.CoffeeCountries
+import com.example.ui.theme.CoffeeBackground
+import com.example.ui.theme.CoffeeLogTheme
+import com.example.ui.theme.DarkCoffeePalette
+import com.example.ui.theme.LightCoffeePalette
+import androidx.compose.ui.graphics.Color
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -465,5 +473,295 @@ class UserReportedFixesTest {
             "Public/Original pills row (${publicToggleBounds.top}) must sit cleanly below grinder row (${grinderBounds.bottom})",
             publicToggleBounds.top >= grinderBounds.bottom - androidx.compose.ui.unit.Dp(1f)
         )
+    }
+
+    @Test
+    fun testDedicatedBrewStopwatchPourOverAndEspressoAndApplyToRecipe() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = CoffeeViewModel(app)
+
+        composeRule.setContent {
+            CoffeeApp(viewModel = viewModel)
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.allCoffees.value.any { it.recipes.isNotEmpty() }
+        }
+        composeRule.waitForIdle()
+
+        // Stopwatch button sits next to Add button in the nav bar
+        composeRule.onNodeWithTag("btn_add_coffee").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_brew_stopwatch").assertIsDisplayed()
+        val addBounds = composeRule.onNodeWithTag("btn_add_coffee").getUnclippedBoundsInRoot()
+        val timerBounds = composeRule.onNodeWithTag("btn_brew_stopwatch").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Stopwatch button (${timerBounds.left}) must be placed to the right of Add button (${addBounds.right})",
+            timerBounds.left >= addBounds.right - androidx.compose.ui.unit.Dp(2f)
+        )
+
+        // Filter, Sort button, and A→Z toggle all sit on the SAME row; database coffee sum is on a new row below
+        composeRule.onNodeWithTag("filter_roaster_dropdown").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_sort").assertIsDisplayed()
+        composeRule.onNodeWithTag("active_sort_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("text_database_coffee_sum").assertIsDisplayed()
+        val roasterFilterBounds = composeRule.onNodeWithTag("filter_roaster_dropdown").getUnclippedBoundsInRoot()
+        val sortBtnBounds = composeRule.onNodeWithTag("btn_sort").getUnclippedBoundsInRoot()
+        val aToZBtnBounds = composeRule.onNodeWithTag("active_sort_bar").getUnclippedBoundsInRoot()
+        val coffeeSumBounds = composeRule.onNodeWithTag("text_database_coffee_sum").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Roasters filter (${roasterFilterBounds.top}), Sort (${sortBtnBounds.top}), and A→Z (${aToZBtnBounds.top}) must be on the same horizontal row",
+            roasterFilterBounds.right <= sortBtnBounds.left + androidx.compose.ui.unit.Dp(2f) &&
+                sortBtnBounds.right <= aToZBtnBounds.left + androidx.compose.ui.unit.Dp(2f) &&
+                kotlin.math.abs(roasterFilterBounds.top.value - sortBtnBounds.top.value) < 16f &&
+                kotlin.math.abs(sortBtnBounds.top.value - aToZBtnBounds.top.value) < 16f
+        )
+        assertTrue(
+            "Database coffee sum (${coffeeSumBounds.top}) must be on a new row below Sort/Filter/A→Z row (${sortBtnBounds.bottom})",
+            coffeeSumBounds.top >= sortBtnBounds.bottom - androidx.compose.ui.unit.Dp(1f)
+        )
+
+        // Open Brew Stopwatch dialog
+        composeRule.onNodeWithTag("btn_brew_stopwatch").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_brew_stopwatch").assertIsDisplayed()
+
+        // 1. Verify "Brew" tab (not "Brew / V60 / Snap"), no "Espresso" chip inside Brew list, and "Snap" (without Switch)
+        composeRule.onNodeWithText("Brew").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("chip_brew_type_espresso").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Switch", substring = true).assertCountEquals(0)
+
+        composeRule.onNodeWithTag("chip_brew_type_snap").performClick()
+        composeRule.waitForIdle()
+        assertEquals(com.example.ui.StopwatchBrewType.SNAP, viewModel.stopwatchState.value.brewType)
+        assertEquals("Snap", viewModel.stopwatchState.value.brewType.displayName)
+
+        composeRule.onNodeWithTag("btn_pour_count_3").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_pour_ml_1").performScrollTo().performTextReplacement("45")
+        composeRule.onNodeWithTag("input_pour_ml_2").performScrollTo().performTextReplacement("100")
+        composeRule.onNodeWithTag("input_pour_ml_3").performScrollTo().performTextReplacement("105")
+        composeRule.waitForIdle()
+        assertEquals(250, viewModel.stopwatchState.value.targetWaterSumMl)
+        composeRule.onNodeWithText("250 ml").performScrollTo().assertIsDisplayed()
+
+        // 2. Sequential stage stopwatch: pour #1 (30s) -> Next -> pour #2 (40s) -> Next -> pour #3 (50s) -> Finish = 120s sum
+        viewModel.setStopwatchElapsedForTest(30_000L)
+        composeRule.onNodeWithTag("btn_stopwatch_next_pour").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val afterStage1 = viewModel.stopwatchState.value
+        assertEquals(1, afterStage1.activePourIndex)
+        assertTrue(afterStage1.preparedPours[0].isCompleted)
+        assertTrue("Stage 1 should record ~30s", afterStage1.preparedPours[0].elapsedMs in 30_000L..32_000L)
+        assertTrue("Stopwatch must continue running onto stage #2", afterStage1.isRunning)
+
+        viewModel.setStopwatchElapsedForTest(40_000L)
+        composeRule.onNodeWithTag("btn_stopwatch_next_pour").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val afterStage2 = viewModel.stopwatchState.value
+        assertEquals(2, afterStage2.activePourIndex)
+        assertEquals(afterStage2.preparedPours.sumOf { it.elapsedMs }, afterStage2.elapsedMs)
+        assertTrue("Stage 1+2 sum should be ~70s", afterStage2.elapsedMs in 70_000L..73_000L)
+
+        viewModel.setStopwatchElapsedForTest(50_000L)
+        composeRule.onNodeWithTag("btn_stopwatch_next_pour").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val afterStage3 = viewModel.stopwatchState.value
+        assertFalse("Finishing last pour should stop timer", afterStage3.isRunning)
+        assertEquals(afterStage3.preparedPours.sumOf { it.elapsedMs }, afterStage3.elapsedMs)
+        assertTrue("Total brew time must equal sum (~120s)", afterStage3.elapsedMs in 120_000L..124_000L)
+        val expectedSumSec = ((afterStage3.elapsedMs + 500L) / 1000L).toInt()
+
+        // 3. Save brew result as a NEW RECIPE on an existing coffee
+        val targetCoffee = viewModel.allCoffees.value.first { it.recipes.isNotEmpty() }
+        val initialRecipeCount = targetCoffee.recipes.size
+        composeRule.onNodeWithTag("btn_save_mode_new_recipe").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_stopwatch_save_new_recipe").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            val updated = viewModel.allCoffees.value.find { it.coffee.id == targetCoffee.coffee.id }
+            (updated?.recipes?.size ?: 0) == initialRecipeCount + 1
+        }
+        val addedRecipe = viewModel.allCoffees.value
+            .find { it.coffee.id == targetCoffee.coffee.id }!!
+            .recipes.last()
+        assertEquals("${expectedSumSec}s", addedRecipe.time)
+        assertEquals("250", addedRecipe.yieldMl)
+        assertTrue(addedRecipe.notes.contains("Snap"))
+
+        // 4. Switch to Espresso: set dose/target yield/target time/grind size, stop fast -> verify Grind Finer suggestion
+        composeRule.onNodeWithTag("tab_stopwatch_espresso").performClick()
+        composeRule.waitForIdle()
+        viewModel.resetStopwatch()
+        composeRule.onNodeWithTag("input_stopwatch_espresso_dose").performScrollTo().performTextReplacement("18")
+        composeRule.onNodeWithTag("input_stopwatch_espresso_yield").performScrollTo().performTextReplacement("36")
+        composeRule.onNodeWithTag("input_stopwatch_espresso_target_time").performScrollTo().performTextReplacement("28")
+        composeRule.onNodeWithTag("input_stopwatch_espresso_grind").performScrollTo().performTextReplacement("2.4")
+        viewModel.setStopwatchElapsedForTest(21_000L)
+        composeRule.onNodeWithTag("btn_stopwatch_first_drip").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("card_espresso_kpi_advice").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Too Fast (-7.0s) · Grind Finer", substring = true).assertIsDisplayed()
+
+        // Stopping slow at 35s recommends Grind Coarser
+        viewModel.setStopwatchElapsedForTest(35_000L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Too Slow (+7.0s) · Grind Coarser", substring = true).assertIsDisplayed()
+
+        // Apply to existing recipe updates time & grindSetting
+        val targetRecipe = targetCoffee.recipes.first()
+        composeRule.onNodeWithTag("btn_save_mode_update_recipe").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_stopwatch_apply_recipe").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            val updated = viewModel.allCoffees.value
+                .find { it.coffee.id == targetCoffee.coffee.id }
+                ?.recipes?.find { it.id == targetRecipe.id }
+            updated?.time == "35s" && updated.grindSetting == "2.4" && updated.notes.contains("First drip")
+        }
+
+        // 5. Add a brand NEW COFFEE with this stopwatch recipe
+        val countBeforeNewCoffee = viewModel.allCoffees.value.size
+        composeRule.onNodeWithTag("btn_save_mode_new_coffee").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_stopwatch_new_coffee_roaster").performScrollTo().performTextReplacement("Stopwatch Roasters")
+        composeRule.onNodeWithTag("input_stopwatch_new_coffee_name").performScrollTo().performTextReplacement("Stopwatch Dial Lot")
+        composeRule.onNodeWithTag("btn_stopwatch_save_new_coffee").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.allCoffees.value.size == countBeforeNewCoffee + 1
+        }
+        val createdCoffee = viewModel.allCoffees.value.find { it.coffee.name == "Stopwatch Dial Lot" }
+        assertTrue("Expected new coffee with stopwatch recipe", createdCoffee != null)
+        assertEquals("35s", createdCoffee!!.recipes.first().time)
+        assertEquals("2.4", createdCoffee.recipes.first().grindSetting)
+    }
+
+    @Test
+    fun testSettingsDarkModeSwitchTogglesThemeAndPersists() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = app.getSharedPreferences("coffee_settings_prefs", Context.MODE_PRIVATE)
+        prefs.edit().remove("dark_mode_enabled").apply()
+
+        val viewModel = CoffeeViewModel(app)
+        var observedBg: Color = DarkCoffeePalette.background
+
+        composeRule.setContent {
+            val isDark by viewModel.isDarkMode.collectAsState()
+            CoffeeLogTheme(darkTheme = isDark) {
+                observedBg = CoffeeBackground
+            }
+            CoffeeApp(viewModel = viewModel)
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.allCoffees.value.isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Dark mode must be enabled by default", viewModel.isDarkMode.value)
+        assertEquals(DarkCoffeePalette.background, observedBg)
+
+        composeRule.onNodeWithTag("btn_settings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("switch_dark_mode").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("switch_dark_mode").performClick()
+        composeRule.waitForIdle()
+
+        assertFalse("Dark mode should toggle off when switch clicked", viewModel.isDarkMode.value)
+        assertEquals(LightCoffeePalette.background, observedBg)
+
+        // Verify preference survives a fresh ViewModel instance
+        val reloadedVm = CoffeeViewModel(app)
+        assertFalse("Light mode preference should persist", reloadedVm.isDarkMode.value)
+
+        // Restore default cleanly
+        viewModel.setDarkMode(true)
+    }
+
+    @Test
+    fun testSyncAndMergeReconcilesSupersededRemoteIdsToHealthy() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = CoffeeViewModel(app)
+
+        composeRule.setContent {
+            CoffeeApp(viewModel = viewModel)
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.allCoffees.value.any { it.recipes.isNotEmpty() }
+        }
+        composeRule.waitForIdle()
+
+        val localList = viewModel.allCoffees.value
+        val firstCoffee = localList.first { it.recipes.isNotEmpty() }
+        val firstRecipe = firstCoffee.recipes.first()
+
+        // Remote simulates a duplicate coffee+recipe ID uploaded from another device with matching coffeeDeduplicationKey & grinder/machine
+        val remoteCoffeesMap = localList.associate { it.coffee.id to it.coffee }.toMutableMap()
+        val remoteRecipesMap = localList.flatMap { it.recipes }.associateBy { it.id }.toMutableMap()
+        val remoteRoastersMap = viewModel.allRoasters.value.associateBy { it.name }.toMutableMap()
+
+        val dupCoffeeId = "remote-dup-coffee-id"
+        val dupRecipeId = "remote-dup-recipe-id"
+        remoteCoffeesMap[dupCoffeeId] = firstCoffee.coffee.copy(id = dupCoffeeId, notes = "Remote merged tasting note")
+        remoteRecipesMap[dupRecipeId] = firstRecipe.copy(id = dupRecipeId, coffeeId = dupCoffeeId)
+
+        val deletedRemoteCoffees = mutableListOf<String>()
+        val deletedRemoteRecipes = mutableListOf<String>()
+
+        viewModel.syncDelegateOverride = object : CoffeeViewModel.FirestoreSyncDelegate {
+            override suspend fun fetchAllUserData(userId: String) =
+                Triple(remoteCoffeesMap.values.toList(), remoteRecipesMap.values.toList(), remoteRoastersMap.values.toList())
+
+            override suspend fun fetchCustomRegions(userId: String) = emptyList<com.example.data.local.entity.CustomRegionEntity>()
+
+            override suspend fun syncAllLocalToFirebase(
+                userId: String,
+                coffees: List<CoffeeEntity>,
+                recipes: List<RecipeEntity>,
+                roasters: List<com.example.data.local.entity.RoasterEntity>,
+                authorName: String,
+                customRegions: List<com.example.data.local.entity.CustomRegionEntity>
+            ) {
+                coffees.forEach { remoteCoffeesMap[it.id] = it }
+                recipes.forEach { remoteRecipesMap[it.id] = it }
+                roasters.forEach { remoteRoastersMap[it.name] = it }
+            }
+
+            override suspend fun deleteCoffee(userId: String, coffeeId: String) {
+                deletedRemoteCoffees.add(coffeeId)
+                remoteCoffeesMap.remove(coffeeId)
+            }
+
+            override suspend fun deleteRecipe(userId: String, recipeId: String) {
+                deletedRemoteRecipes.add(recipeId)
+                remoteRecipesMap.remove(recipeId)
+            }
+        }
+
+        viewModel.setStorageLocation(StorageLocation.FIREBASE, userId = "test-reconcile-uid", databaseId = "")
+
+        // Before full sync, remote duplicate IDs would cause Sync out of date
+        viewModel.checkSyncHealth()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.syncCheckState.value is SyncCheckState.AttentionNeeded
+        }
+
+        // Now run full sync & merge: superseded remote IDs must be cleaned up and post-merge check must be Healthy!
+        viewModel.triggerFullDatabaseSync()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.syncCheckState.value is SyncCheckState.Healthy
+        }
+
+        assertTrue("Superseded duplicate coffee ID must be removed from Firestore", dupCoffeeId in deletedRemoteCoffees)
+        assertTrue("Superseded duplicate recipe ID must be removed from Firestore", dupRecipeId in deletedRemoteRecipes)
+        assertEquals(SyncStatus.SYNCED, viewModel.syncStatus.value)
+        val healthy = viewModel.syncCheckState.value as SyncCheckState.Healthy
+        assertEquals(healthy.localCoffees, healthy.remoteCoffees)
+        assertEquals(healthy.localRecipes, healthy.remoteRecipes)
     }
 }

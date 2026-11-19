@@ -21,9 +21,10 @@ import com.example.ui.theme.CoffeePrimary
  */
 fun Modifier.lazyListScrollbar(
     state: LazyListState,
-    color: Color = CoffeePrimary,
+    color: Color? = null,
     width: Dp = 4.dp
 ): Modifier = this.composed {
+    val resolvedColor = color ?: CoffeePrimary
     val isScrolling = state.isScrollInProgress
     val alpha by animateFloatAsState(
         targetValue = if (isScrolling) 0.85f else 0.4f,
@@ -51,7 +52,7 @@ fun Modifier.lazyListScrollbar(
 
         // Subtle background track
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.08f),
+            color = resolvedColor.copy(alpha = 0.12f),
             topLeft = Offset(trackX, 0f),
             size = Size(widthPx, viewportHeight),
             cornerRadius = CornerRadius(widthPx / 2, widthPx / 2)
@@ -69,7 +70,7 @@ fun Modifier.lazyListScrollbar(
         val thumbOffset = scrollProgress * maxOffset
 
         drawRoundRect(
-            color = color.copy(alpha = alpha),
+            color = resolvedColor.copy(alpha = alpha),
             topLeft = Offset(trackX, thumbOffset),
             size = Size(widthPx, thumbHeight),
             cornerRadius = CornerRadius(widthPx / 2, widthPx / 2)

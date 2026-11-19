@@ -26,9 +26,11 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
@@ -69,6 +71,7 @@ import com.example.ui.auth.StorageLocation
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
+import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSuccess
 import com.example.ui.theme.CoffeeSurface
@@ -76,6 +79,7 @@ import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
+import com.example.ui.theme.CoffeeWarning
 import com.google.firebase.auth.FirebaseUser
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -93,6 +97,8 @@ fun SettingsDialog(
     totalCoffeesCount: Int,
     totalRecipesCount: Int,
     syncCheckState: SyncCheckState = SyncCheckState.Idle,
+    isDarkMode: Boolean = true,
+    onToggleDarkMode: (Boolean) -> Unit = {},
     onCheckSyncHealth: () -> Unit = {},
     onToggleAutoSync: (Boolean) -> Unit,
     onTriggerFullSync: () -> Unit,
@@ -169,7 +175,7 @@ fun SettingsDialog(
                         1.dp,
                         when (syncStatus) {
                             SyncStatus.SYNCED -> CoffeeSuccess.copy(alpha = 0.5f)
-                            SyncStatus.PENDING_CHANGES -> Color(0xFFE5A93C).copy(alpha = 0.6f)
+                            SyncStatus.PENDING_CHANGES -> CoffeeWarning.copy(alpha = 0.6f)
                             SyncStatus.SYNCING -> CoffeePrimary.copy(alpha = 0.6f)
                             SyncStatus.OFFLINE -> CoffeeBorder
                         }
@@ -189,7 +195,7 @@ fun SettingsDialog(
                                 )
                                 SyncStatus.PENDING_CHANGES -> Quadruple(
                                     Icons.Default.CloudQueue,
-                                    Color(0xFFE5A93C),
+                                    CoffeeWarning,
                                     if (pendingChangesCount > 0) "$pendingChangesCount Offline Changes Pending" else "Pending Sync",
                                     "Changes saved locally, ready for synchronization"
                                 )
@@ -275,7 +281,7 @@ fun SettingsDialog(
                         // Sync Health Verification Row
                         val checkBg = when (syncCheckState) {
                             is SyncCheckState.Healthy -> CoffeeSuccess.copy(alpha = 0.12f)
-                            is SyncCheckState.AttentionNeeded -> Color(0xFFE5A93C).copy(alpha = 0.14f)
+                            is SyncCheckState.AttentionNeeded -> CoffeeWarning.copy(alpha = 0.14f)
                             is SyncCheckState.Checking -> CoffeePrimary.copy(alpha = 0.12f)
                             SyncCheckState.Idle -> CoffeeBackground.copy(alpha = 0.45f)
                         }
@@ -312,7 +318,7 @@ fun SettingsDialog(
                                         Icon(
                                             imageVector = Icons.Default.WarningAmber,
                                             contentDescription = "Sync attention needed",
-                                            tint = Color(0xFFE5A93C),
+                                            tint = CoffeeWarning,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -338,7 +344,7 @@ fun SettingsDialog(
                                         fontWeight = FontWeight.SemiBold,
                                         color = when (syncCheckState) {
                                             is SyncCheckState.Healthy -> CoffeeSuccess
-                                            is SyncCheckState.AttentionNeeded -> Color(0xFFE5A93C)
+                                            is SyncCheckState.AttentionNeeded -> CoffeeWarning
                                             else -> CoffeeText
                                         }
                                     )
@@ -402,6 +408,97 @@ fun SettingsDialog(
                                 )
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(CoffeeBackground.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .testTag("sync_status_legend")
+                        ) {
+                            Text(
+                                text = "• Green (Sync All Good): Local database & Firebase IDs match with 0 pending edits.",
+                                fontSize = 10.sp,
+                                color = CoffeeTextSecondary,
+                                lineHeight = 13.sp
+                            )
+                            Text(
+                                text = "• Amber (Sync out of date): Unsynced local edits or unmerged cloud/duplicate records — tap Sync Now below to reconcile.",
+                                fontSize = 10.sp,
+                                color = CoffeeTextMuted,
+                                lineHeight = 13.sp
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Section 1B: Appearance / Dark Mode Toggle
+                Text(
+                    text = "APPEARANCE & DISPLAY",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeePrimary,
+                    letterSpacing = 0.8.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant),
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isDarkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
+                                contentDescription = null,
+                                tint = CoffeePrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Dark Mode Theme",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    color = CoffeeText
+                                )
+                                Text(
+                                    text = if (isDarkMode)
+                                        "Low-light espresso palette active for dim brew bars."
+                                    else
+                                        "Daylight parchment theme active for bright environments.",
+                                    fontSize = 11.sp,
+                                    color = CoffeeTextSecondary,
+                                    lineHeight = 15.sp
+                                )
+                            }
+                        }
+
+                        Switch(
+                            checked = isDarkMode,
+                            onCheckedChange = onToggleDarkMode,
+                            modifier = Modifier.testTag("switch_dark_mode"),
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = CoffeeOnPrimary,
+                                checkedTrackColor = CoffeePrimary,
+                                uncheckedThumbColor = CoffeeTextMuted,
+                                uncheckedTrackColor = CoffeeSurface
+                            )
+                        )
                     }
                 }
 
@@ -489,14 +586,14 @@ fun SettingsDialog(
                 ) {
                     if (syncStatus == SyncStatus.SYNCING) {
                         CircularProgressIndicator(
-                            color = CoffeeBackground,
+                            color = CoffeeOnPrimary,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Synchronizing Full Database…",
-                            color = CoffeeBackground,
+                            color = CoffeeOnPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -504,13 +601,13 @@ fun SettingsDialog(
                         Icon(
                             imageVector = Icons.Default.Sync,
                             contentDescription = null,
-                            tint = CoffeeBackground,
+                            tint = CoffeeOnPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Sync Now (Full Database)",
-                            color = CoffeeBackground,
+                            color = CoffeeOnPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )

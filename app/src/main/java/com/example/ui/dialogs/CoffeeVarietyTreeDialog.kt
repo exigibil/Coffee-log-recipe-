@@ -73,6 +73,7 @@ private class VarietyTreeClipboardBridge(private val context: Context) {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun CoffeeVarietyTreeDialog(
+    isDarkMode: Boolean = true,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -186,7 +187,7 @@ fun CoffeeVarietyTreeDialog(
                                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                                 android.view.ViewGroup.LayoutParams.MATCH_PARENT
                             )
-                            setBackgroundColor(android.graphics.Color.parseColor("#16140F"))
+                            setBackgroundColor(android.graphics.Color.parseColor(if (isDarkMode) "#16140F" else "#F2F4EF"))
                             settings.javaScriptEnabled = true
                             settings.useWideViewPort = false
                             settings.loadWithOverviewMode = true
@@ -205,6 +206,14 @@ fun CoffeeVarietyTreeDialog(
 
                             addJavascriptInterface(VarietyTreeClipboardBridge(ctx), "AndroidBridge")
                             webViewClient = object : WebViewClient() {
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    val mode = if (isDarkMode) "dark" else "light"
+                                    view?.evaluateJavascript(
+                                        "document.documentElement.setAttribute('data-theme', '$mode');",
+                                        null
+                                    )
+                                }
+
                                 override fun shouldOverrideUrlLoading(
                                     view: WebView?,
                                     request: WebResourceRequest?
@@ -226,6 +235,14 @@ fun CoffeeVarietyTreeDialog(
                             loadUrl(VARIETY_TREE_ASSET_URL)
                             webViewRef[0] = this
                         }
+                    },
+                    update = { webView ->
+                        val mode = if (isDarkMode) "dark" else "light"
+                        webView.setBackgroundColor(android.graphics.Color.parseColor(if (isDarkMode) "#16140F" else "#F2F4EF"))
+                        webView.evaluateJavascript(
+                            "document.documentElement.setAttribute('data-theme', '$mode');",
+                            null
+                        )
                     }
                 )
             }
