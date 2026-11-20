@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudQueue
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.MergeType
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
@@ -107,6 +109,8 @@ fun SettingsDialog(
     onOpenExportImport: () -> Unit,
     onOpenShareSync: () -> Unit = {},
     onOpenNormalizationHistory: () -> Unit = {},
+    onScanDuplicateCoffees: () -> Unit = {},
+    onScanAutoNotesCleanup: () -> Unit = {},
     onResetDatabase: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
@@ -768,6 +772,42 @@ fun SettingsDialog(
                     Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(15.dp), tint = CoffeePrimary)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Extraction History & Undo Log", color = CoffeeText, fontSize = 12.sp)
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onScanDuplicateCoffees()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("btn_settings_merge_duplicate_coffees"),
+                    shape = RoundedCornerShape(8.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                ) {
+                    Icon(Icons.Default.MergeType, contentDescription = null, modifier = Modifier.size(15.dp), tint = CoffeePrimary)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Merge Duplicate Coffees…", color = CoffeeText, fontSize = 12.sp)
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onScanAutoNotesCleanup()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("btn_settings_clean_auto_notes"),
+                    shape = RoundedCornerShape(8.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+                ) {
+                    Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(15.dp), tint = CoffeePrimary)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Clean Auto-Generated Shot Notes…", color = CoffeeText, fontSize = 12.sp)
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))

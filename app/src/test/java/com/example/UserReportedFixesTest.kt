@@ -660,7 +660,11 @@ class UserReportedFixesTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("espresso_shot_row_1").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("btn_stopwatch_reset_shots").performScrollTo().performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.stopwatchState.value.espressoShots.isEmpty() &&
+                composeRule.onAllNodesWithTag("espresso_shot_row_1").fetchSemanticsNodes().isEmpty()
+        }
         composeRule.onAllNodesWithTag("espresso_shot_row_1").assertCountEquals(0)
         assertTrue("Reset must clear espresso shot log", viewModel.stopwatchState.value.espressoShots.isEmpty())
 
@@ -679,7 +683,7 @@ class UserReportedFixesTest {
             val updated = viewModel.allCoffees.value
                 .find { it.coffee.id == targetCoffee.coffee.id }
                 ?.recipes?.find { it.id == targetRecipe.id }
-            updated?.time == "35s" && updated.grindSetting == "2.4" && updated.notes.contains("First drip")
+            updated?.time == "35s" && updated.grindSetting == "2.4" && !updated.notes.contains("First drip")
         }
 
         // 5. Add a brand NEW COFFEE with this stopwatch recipe
@@ -1072,5 +1076,143 @@ class UserReportedFixesTest {
             "First Drip must fit horizontally inside button ($dripDiag)",
             dripTextBounds.left >= dripBtnBounds.left && dripTextBounds.right <= dripBtnBounds.right
         )
+    }
+
+    @Test
+    fun testCoffeeBeanEntityAndDaoLocalPersistence() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val beanDao = db.coffeeBeanDao()
+        val beanRepository = com.example.data.local.repository.CoffeeBeanRepository(beanDao)
+
+        val bean1 = com.example.data.local.entity.CoffeeBean(
+            name = "Yirgacheffe Worka",
+            roaster = "DropShot",
+            roastLevel = "Light",
+            origin = "Ethiopia · Gedeb",
+            processingMethod = "Washed",
+            variety = "Heirloom",
+            altitude = "2100m",
+            notes = "Jasmine, bergamot"
+        )
+        val bean2 = com.example.data.local.entity.CoffeeBean(
+            name = "Finca La Palma",
+            roaster = "Origo",
+            roastLevel = "Medium",
+            origin = "Colombia · Huila",
+            processingMethod = "Natural",
+            variety = "Caturra",
+            altitude = "1850m",
+            notes = "Red berry, cocoa"
+        )
+
+        val id1 = beanRepository.insert(bean1)
+        val id2 = beanRepository.insert(bean2)
+        assertTrue(id1 > 0L && id2 > 0L)
+
+        val allBeans = beanRepository.allCoffeeBeans.first()
+        assertEquals(2, allBeans.size)
+
+        val loaded = beanRepository.getById(id1)
+        assertTrue(loaded != null)
+        assertEquals("Yirgacheffe Worka", loaded!!.name)
+        assertEquals("DropShot", loaded.roaster)
+        assertEquals("Light", loaded.roastLevel)
+        assertEquals("Ethiopia · Gedeb", loaded.origin)
+        assertEquals("Washed", loaded.processingMethod)
+
+        val searchNatural = beanRepository.searchCoffeeBeans("Natural").first()
+        assertEquals(1, searchNatural.size)
+        assertEquals("Finca La Palma", searchNatural.first().name)
+
+        beanRepository.update(loaded.copy(roastLevel = "Medium-Light"))
+        assertEquals("Medium-Light", beanRepository.getById(id1)?.roastLevel)
+
+        beanRepository.deleteById(id2)
+        assertEquals(1, beanRepository.getAllCoffeeBeansList().size)
+
+        db.close()
+    }
+
+    @Test
+    fun testCoffeeBeanScannerViewModelProcessesCameraBitmapAndSavesIdentifiedBean() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val beanRepo = com.example.data.local.repository.CoffeeBeanRepository(db.coffeeBeanDao())
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val scannerVm = com.example.ui.CoffeeBeanScannerViewModel(app, beanRepo)
+
+        val sampleBagText = """
+            TIM WENDELBOE COFFEE ROASTERS
+            TAMANA PEABERRY
+            Origin: Colombia, Huila
+            Process: Washed
+            Roast Level: Light
+            Variety: Caturra
+            Altitude: 1950m
+            Notes: Apricot, milk chocolate
+        """.trimIndent()
+
+        scannerVm.textRecognitionOverride = {
+            OcrScanPage(
+                text = sampleBagText,
+                lines = listOf(
+                    OcrLineBox("TIM WENDELBOE COFFEE ROASTERS", 20, 20, 440, 65),
+                    OcrLineBox("TAMANA PEABERRY", 20, 80, 420, 140),
+                    OcrLineBox("Origin: Colombia, Huila", 20, 160, 400, 200),
+                    OcrLineBox("Process: Washed", 20, 210, 320, 245),
+                    OcrLineBox("Roast Level: Light", 20, 255, 340, 290),
+                    OcrLineBox("Variety: Caturra", 20, 300, 300, 335),
+                    OcrLineBox("Altitude: 1950m", 20, 345, 300, 380),
+                    OcrLineBox("Notes: Apricot, milk chocolate", 20, 390, 460, 425)
+                ),
+                width = 480,
+                height = 480
+            )
+        }
+
+        val cameraBitmap = android.graphics.Bitmap.createBitmap(
+            480,
+            480,
+            android.graphics.Bitmap.Config.ARGB_8888
+        )
+        scannerVm.processCameraBitmap(cameraBitmap, 0)
+
+        var attempts = 0
+        while (scannerVm.uiState.value.status !is com.example.ui.CoffeeBeanScanStatus.Identified && attempts < 100) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            kotlinx.coroutines.delay(50)
+            attempts++
+        }
+
+        val state = scannerVm.uiState.value
+        assertTrue("Expected Identified status, got ${state.status}", state.status is com.example.ui.CoffeeBeanScanStatus.Identified)
+        val identified = state.identifiedBean
+        assertTrue("Expected non-null identifiedBean", identified != null)
+        assertTrue("Expected name to contain Tamana, got ${identified!!.name}", identified.name.contains("Tamana", ignoreCase = true))
+        assertTrue("Expected roaster to contain Tim Wendelboe, got ${identified.roaster}", identified.roaster.contains("Tim Wendelboe", ignoreCase = true))
+        assertTrue("Expected origin to contain Colombia, got ${identified.origin}", identified.origin.contains("Colombia", ignoreCase = true))
+        assertTrue("Expected processingMethod to contain Washed, got ${identified.processingMethod}", identified.processingMethod.contains("Washed", ignoreCase = true))
+        assertEquals("Light", identified.roastLevel)
+
+        scannerVm.saveIdentifiedBean()
+        var saveAttempts = 0
+        while (beanRepo.getAllCoffeeBeansList().isEmpty() && saveAttempts < 100) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            kotlinx.coroutines.delay(50)
+            saveAttempts++
+        }
+
+        val persistedBeans = beanRepo.getAllCoffeeBeansList()
+        assertEquals(1, persistedBeans.size)
+        assertEquals(identified.name, persistedBeans.first().name)
+        assertEquals(identified.roaster, persistedBeans.first().roaster)
+
+        cameraBitmap.recycle()
+        db.close()
     }
 }

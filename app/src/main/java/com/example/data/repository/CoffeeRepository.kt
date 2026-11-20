@@ -1,5 +1,7 @@
 package com.example.data.repository
 
+import com.example.data.local.dao.AtomicDuplicateMergeResult
+import com.example.data.local.dao.AtomicStopwatchSaveResult
 import com.example.data.local.dao.CoffeeDao
 import com.example.data.local.dao.CustomRegionDao
 import com.example.data.local.dao.RoasterDao
@@ -68,6 +70,24 @@ data class DuplicateRecipeGroup(
     val roaster: String,
     val keeper: RecipeEntity,
     val duplicates: List<RecipeEntity>
+)
+
+data class DuplicateCoffeeGroup(
+    val keeper: CoffeeWithRecipes,
+    val extras: List<CoffeeWithRecipes>
+) {
+    val totalRecipesToMove: Int
+        get() = extras.sumOf { it.recipes.size }
+}
+
+data class AutoNoteCleanupCandidate(
+    val coffeeId: String,
+    val coffeeName: String,
+    val roaster: String,
+    val recipeId: String,
+    val recipeLabel: String,
+    val originalNotes: String,
+    val cleanedNotes: String
 )
 
 class CoffeeRepository(
@@ -1109,11 +1129,113 @@ class CoffeeRepository(
     }
 
     fun coffeeDeduplicationKey(roaster: String, origin: String, variety: String, name: String): String {
-        val r = roaster.trim().lowercase()
-        val o = standardizeOriginText(origin).trim().lowercase()
-        val v = standardizeVarietyText(variety).trim().lowercase()
-        val n = name.trim().lowercase()
-        return "$r|||$o|||$v|||$n"
+        return CoffeeMatchingUtils.buildCoffeeMatchKey(
+            roaster = roaster,
+            origin = standardizeOriginText(origin),
+            name = name
+        )
+    }
+
+    /**
+     * Transactional save for Stopwatch "+ New Coffee":
+     * - Looks up matching existing coffee by normalized (roaster + name, or name + origin if a roaster is empty).
+     * - If found: does NOT create a new coffee, checks for identical recipe, fills ONLY blank coffee fields, and adds the new recipe.
+     * - If not found: inserts the new coffee + recipe inside one transaction.
+     */
+    suspend fun saveStopwatchCoffeeOrAddRecipe(
+        roaster: String,
+        name: String,
+        originCountry: String = "",
+        originZone: String = "",
+        process: String = "",
+        variety: String = "",
+        recipe: RecipeEntity
+    ): AtomicStopwatchSaveResult = withContext(Dispatchers.IO) {
+        val trimmedRoaster = roaster.trim()
+        if (trimmedRoaster.isNotEmpty() && !trimmedRoaster.equals("Unlabeled", ignoreCase = true)) {
+            val existing = roasterDao.getRoastersList()
+            if (existing.none { CoffeeMatchingUtils.normalizeMatchToken(it.name) == CoffeeMatchingUtils.normalizeMatchToken(trimmedRoaster) }) {
+                addRoaster(trimmedRoaster)
+            }
+        }
+
+        val cleanedVariety = standardizeVarietyText(variety)
+        val rawCountry = originCountry.trim()
+        val rawZone = originZone.trim()
+        val canonicalCountry = CoffeeCountries.findCountry(rawCountry)?.canonicalName ?: rawCountry
+        val resolvedZone = if (canonicalCountry.isNotBlank() && rawZone.isNotBlank()) {
+            val atlasMatch = CoffeeCountries.resolveCanonicalRegionForCountry(canonicalCountry, rawZone)
+            if (atlasMatch.isNotBlank()) {
+                atlasMatch
+            } else {
+                addCustomRegion(canonicalCountry, rawZone)?.regionCanonical ?: rawZone
+            }
+        } else {
+            rawZone
+        }
+        val fullOrigin = when {
+            canonicalCountry.isNotBlank() && resolvedZone.isNotBlank() -> "$canonicalCountry · $resolvedZone"
+            canonicalCountry.isNotBlank() -> canonicalCountry
+            else -> resolvedZone
+        }
+
+        val candidateCoffee = CoffeeEntity(
+            id = "c_${UUID.randomUUID()}",
+            roaster = trimmedRoaster.ifBlank { "Unlabeled" },
+            name = name.trim(),
+            originCountry = canonicalCountry,
+            originZone = resolvedZone,
+            origin = fullOrigin,
+            process = process.trim(),
+            variety = cleanedVariety,
+            notes = "",
+            createdAt = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis()
+        )
+        val normalizedCandidate = com.example.util.CoffeeDataScanner.scanAndNormalize(
+            candidateCoffee,
+            deriveRegionFallback = false
+        )
+
+        coffeeDao.saveStopwatchBrewAtomic(
+            newCoffeeEntity = normalizedCandidate,
+            recipeTemplate = recipe.copy(id = "r_${UUID.randomUUID()}")
+        )
+    }
+
+    /**
+     * Transactional save for Stopwatch "+ Recipe on Coffee":
+     * - Checks for identical recipe before inserting.
+     * - Optionally fills empty fields on the target coffee if provided without overwriting existing values.
+     */
+    suspend fun saveStopwatchRecipeToExistingCoffee(
+        coffeeId: String,
+        recipe: RecipeEntity,
+        originCountry: String = "",
+        originZone: String = "",
+        process: String = "",
+        variety: String = ""
+    ): AtomicStopwatchSaveResult? = withContext(Dispatchers.IO) {
+        val fullOrigin = listOf(originCountry.trim(), originZone.trim()).filter { it.isNotBlank() }.joinToString(" · ")
+        coffeeDao.saveStopwatchRecipeOnCoffeeAtomic(
+            coffeeId = coffeeId,
+            recipeTemplate = recipe.copy(id = "r_${UUID.randomUUID()}"),
+            originCountry = originCountry.trim(),
+            originZone = originZone.trim(),
+            origin = fullOrigin,
+            process = process.trim(),
+            variety = standardizeVarietyText(variety)
+        )
+    }
+
+    suspend fun revertAddedStopwatchRecipe(
+        addedRecipeId: String,
+        coffeeToRestore: CoffeeEntity?
+    ) = withContext(Dispatchers.IO) {
+        coffeeDao.deleteRecipeById(addedRecipeId)
+        if (coffeeToRestore != null) {
+            coffeeDao.updateCoffee(coffeeToRestore)
+        }
     }
 
     suspend fun mergeCoffeesAndRecipes(
@@ -1129,10 +1251,13 @@ class CoffeeRepository(
 
         val existingRoasters = roasterDao.getRoastersList().toMutableList()
 
-        // 1. Deduplicate & insert new roasters
+        // 1. Deduplicate & insert new roasters (case, space, accent normalized)
         incomingRoasters.forEach { r ->
             val trimmedName = r.name.trim()
-            if (trimmedName.isNotEmpty() && existingRoasters.none { it.name.trim().equals(trimmedName, ignoreCase = true) }) {
+            if (trimmedName.isNotEmpty() && existingRoasters.none {
+                    CoffeeMatchingUtils.normalizeMatchToken(it.name) == CoffeeMatchingUtils.normalizeMatchToken(trimmedName)
+                }
+            ) {
                 val entity = RoasterEntity(
                     name = trimmedName,
                     bgHex = r.bgHex,
@@ -1146,82 +1271,99 @@ class CoffeeRepository(
             }
         }
 
-        // 2. Fetch existing coffees with their recipes (indexed by both ID and deduplication key)
-        val existingCoffees = coffeeDao.getAllCoffeesList()
+        // 2. Fetch existing coffees with their recipes
+        val existingCoffees = coffeeDao.getAllCoffeesList().toMutableList()
         val existingById = existingCoffees.associateBy { it.coffee.id }.toMutableMap()
-        val existingMap = existingCoffees.associateBy {
-            coffeeDeduplicationKey(it.coffee.roaster, it.coffee.origin, it.coffee.variety, it.coffee.name)
-        }.toMutableMap()
 
-        // 3. Process each incoming coffee
+        // 3. Process each incoming coffee using the exact same-coffee matching rule
         for (incoming in incomingCoffees) {
             val incomingRoaster = incoming.coffee.roaster.trim()
-            val matchedRoaster = existingRoasters.find { it.name.trim().equals(incomingRoaster, ignoreCase = true) }
-            val canonicalRoaster = if (matchedRoaster != null) {
-                matchedRoaster.name
-            } else {
-                val color = SeedData.colorForRoaster(incomingRoaster, existingRoasters.size)
-                val newRoaster = RoasterEntity(
-                    name = incomingRoaster,
-                    bgHex = color.first,
-                    textHex = color.second,
-                    chipHex = color.third,
-                    orderIndex = existingRoasters.size
-                )
-                roasterDao.insertRoaster(newRoaster)
-                existingRoasters.add(newRoaster)
-                roastersAdded++
-                incomingRoaster
+            val matchedRoaster = existingRoasters.find {
+                CoffeeMatchingUtils.normalizeMatchToken(it.name) == CoffeeMatchingUtils.normalizeMatchToken(incomingRoaster)
+            }
+            val canonicalRoaster = when {
+                matchedRoaster != null -> matchedRoaster.name
+                CoffeeMatchingUtils.normalizeRoasterToken(incomingRoaster).isEmpty() -> incomingRoaster.ifBlank { "Unlabeled" }
+                else -> {
+                    val color = SeedData.colorForRoaster(incomingRoaster, existingRoasters.size)
+                    val newRoaster = RoasterEntity(
+                        name = incomingRoaster,
+                        bgHex = color.first,
+                        textHex = color.second,
+                        chipHex = color.third,
+                        orderIndex = existingRoasters.size
+                    )
+                    roasterDao.insertRoaster(newRoaster)
+                    existingRoasters.add(newRoaster)
+                    roastersAdded++
+                    incomingRoaster
+                }
             }
 
             val stdOrigin = standardizeOriginText(incoming.coffee.origin).trim()
             val stdVariety = standardizeVarietyText(incoming.coffee.variety).trim()
             val stdName = incoming.coffee.name.trim()
-            val key = coffeeDeduplicationKey(canonicalRoaster, stdOrigin, stdVariety, stdName)
+            val normalizedIncomingCoffee = incoming.coffee.copy(
+                roaster = canonicalRoaster,
+                origin = stdOrigin,
+                variety = stdVariety,
+                name = stdName
+            )
 
-            val existingMatch = existingById[incoming.coffee.id] ?: existingMap[key]
+            val existingMatch = existingById[incoming.coffee.id]
+                ?: existingCoffees.firstOrNull { cwr ->
+                    CoffeeMatchingUtils.isSameCoffee(cwr.coffee, normalizedIncomingCoffee)
+                }
 
             if (existingMatch != null) {
                 val targetCoffeeId = existingMatch.coffee.id
                 val incomingPassport = CoffeeLensParser.normalizeValidHttpUrl(incoming.coffee.digitalPassportUrl)
-                val mergedPassport = existingMatch.coffee.digitalPassportUrl.ifBlank { incomingPassport }
-                val updatedCoffee = existingMatch.coffee.copy(
-                    notes = if (existingMatch.coffee.notes.isBlank()) incoming.coffee.notes else existingMatch.coffee.notes,
-                    process = if (existingMatch.coffee.process.isBlank()) incoming.coffee.process else existingMatch.coffee.process,
-                    farm = if (existingMatch.coffee.farm.isBlank()) incoming.coffee.farm else existingMatch.coffee.farm,
-                    altitude = if (existingMatch.coffee.altitude.isBlank()) incoming.coffee.altitude else existingMatch.coffee.altitude,
-                    originCountry = if (existingMatch.coffee.originCountry.isBlank()) incoming.coffee.originCountry else existingMatch.coffee.originCountry,
-                    originZone = if (existingMatch.coffee.originZone.isBlank()) incoming.coffee.originZone else existingMatch.coffee.originZone,
-                    digitalPassportUrl = mergedPassport,
-                    roastLevel = if (existingMatch.coffee.roastLevel.isBlank()) incoming.coffee.roastLevel else existingMatch.coffee.roastLevel,
-                    updatedAt = maxOf(existingMatch.coffee.updatedAt, incoming.coffee.updatedAt)
-                )
-                coffeeDao.updateCoffee(updatedCoffee)
+                val updatedCoffee = CoffeeMatchingUtils.fillOnlyEmptyCoffeeFields(
+                    existing = existingMatch.coffee,
+                    originCountry = incoming.coffee.originCountry,
+                    originZone = incoming.coffee.originZone,
+                    origin = stdOrigin,
+                    process = incoming.coffee.process,
+                    variety = stdVariety,
+                    farm = incoming.coffee.farm,
+                    altitude = incoming.coffee.altitude,
+                    notes = incoming.coffee.notes,
+                    digitalPassportUrl = incomingPassport,
+                    roastLevel = incoming.coffee.roastLevel,
+                    roasterIfUnlabeled = canonicalRoaster
+                ).let { merged ->
+                    if (incoming.coffee.updatedAt > merged.updatedAt) {
+                        merged.copy(updatedAt = incoming.coffee.updatedAt)
+                    } else merged
+                }
+                if (updatedCoffee != existingMatch.coffee) {
+                    coffeeDao.updateCoffee(updatedCoffee)
+                }
 
                 val currentRecipes = existingMatch.recipes.toMutableList()
                 for (inRec in incoming.recipes) {
                     val inGrinder = inRec.grinder.trim()
                     val inMachine = inRec.machine.trim()
 
-                    // Match strictly by ID first, then by (recipeType, grinder, machine/brewMethod)
+                    // Match by ID first, then identical recipe params, then (recipeType, grinder, machine/brewMethod)
                     val inIsBrew = inRec.isBrewRecipe()
                     val matchedRecipe = currentRecipes.find { it.id == inRec.id }
+                        ?: currentRecipes.find { CoffeeMatchingUtils.isIdenticalRecipeForStopwatchSave(it, inRec) }
                         ?: currentRecipes.find {
                             it.isBrewRecipe() == inIsBrew &&
-                                it.grinder.trim().equals(inGrinder, ignoreCase = true) &&
-                                it.machine.trim().equals(inMachine, ignoreCase = true) &&
-                                (!inIsBrew || it.brewMethod.trim().equals(inRec.brewMethod.trim(), ignoreCase = true))
+                                CoffeeMatchingUtils.normalizeMatchToken(it.grinder) == CoffeeMatchingUtils.normalizeMatchToken(inGrinder) &&
+                                CoffeeMatchingUtils.normalizeMatchToken(it.machine) == CoffeeMatchingUtils.normalizeMatchToken(inMachine) &&
+                                (!inIsBrew || CoffeeMatchingUtils.normalizeMatchToken(it.brewMethod) == CoffeeMatchingUtils.normalizeMatchToken(inRec.brewMethod))
                         }
                         ?: currentRecipes.find {
                             it.isBrewRecipe() == inIsBrew &&
                                 inMachine.isBlank() &&
-                                it.grinder.trim().equals(inGrinder, ignoreCase = true) &&
-                                (!inIsBrew || it.brewMethod.trim().equals(inRec.brewMethod.trim(), ignoreCase = true))
+                                CoffeeMatchingUtils.normalizeMatchToken(it.grinder) == CoffeeMatchingUtils.normalizeMatchToken(inGrinder) &&
+                                (!inIsBrew || CoffeeMatchingUtils.normalizeMatchToken(it.brewMethod) == CoffeeMatchingUtils.normalizeMatchToken(inRec.brewMethod))
                         }
 
                     if (matchedRecipe != null) {
                         if (matchedRecipe.id in protectedRecipeIds) {
-                            // Local edit is actively syncing — do not let stale snapshot overwrite it
                             continue
                         }
                         val updatedRecipe = matchedRecipe.copy(
@@ -1260,16 +1402,13 @@ class CoffeeRepository(
                 }
                 val mergedCwr = CoffeeWithRecipes(updatedCoffee, currentRecipes)
                 existingById[targetCoffeeId] = mergedCwr
-                existingMap[key] = mergedCwr
+                val existingIdx = existingCoffees.indexOfFirst { it.coffee.id == targetCoffeeId }
+                if (existingIdx != -1) existingCoffees[existingIdx] = mergedCwr
                 coffeesMerged++
             } else {
                 val newCoffeeId = if (incoming.coffee.id.isNotBlank() && existingCoffees.none { it.coffee.id == incoming.coffee.id }) incoming.coffee.id else ("c" + System.currentTimeMillis() + "-" + (1000..9999).random())
-                val newCoffee = incoming.coffee.copy(
+                val newCoffee = normalizedIncomingCoffee.copy(
                     id = newCoffeeId,
-                    roaster = canonicalRoaster,
-                    origin = stdOrigin,
-                    variety = stdVariety,
-                    name = stdName,
                     digitalPassportUrl = CoffeeLensParser.normalizeValidHttpUrl(incoming.coffee.digitalPassportUrl)
                 )
                 coffeeDao.insertCoffee(newCoffee)
@@ -1288,7 +1427,7 @@ class CoffeeRepository(
                 }
                 val insertedCwr = CoffeeWithRecipes(newCoffee, insertedRecipes)
                 existingById[newCoffeeId] = insertedCwr
-                existingMap[key] = insertedCwr
+                existingCoffees.add(insertedCwr)
                 coffeesInserted++
             }
         }
@@ -1300,6 +1439,127 @@ class CoffeeRepository(
             recipesUpserted = recipesUpserted,
             roastersAdded = roastersAdded
         )
+    }
+
+    suspend fun findDuplicateCoffeeGroups(): List<DuplicateCoffeeGroup> = withContext(Dispatchers.IO) {
+        val all = coffeeDao.getAllCoffeesList()
+        if (all.size <= 1) return@withContext emptyList()
+
+        val visited = BooleanArray(all.size)
+        val result = mutableListOf<DuplicateCoffeeGroup>()
+
+        for (i in all.indices) {
+            if (visited[i]) continue
+            visited[i] = true
+            val groupMembers = mutableListOf(all[i])
+            val distinctNonEmptyRoasters = mutableSetOf<String>()
+            CoffeeMatchingUtils.normalizeRoasterToken(all[i].coffee.roaster)
+                .takeIf { it.isNotEmpty() }
+                ?.let { distinctNonEmptyRoasters.add(it) }
+
+            for (j in (i + 1) until all.size) {
+                if (visited[j]) continue
+                val candidate = all[j]
+                val candidateRoaster = CoffeeMatchingUtils.normalizeRoasterToken(candidate.coffee.roaster)
+                val roasterConflict = candidateRoaster.isNotEmpty() &&
+                    distinctNonEmptyRoasters.isNotEmpty() &&
+                    candidateRoaster !in distinctNonEmptyRoasters
+
+                if (!roasterConflict && groupMembers.any { member ->
+                        CoffeeMatchingUtils.isSameCoffee(member.coffee, candidate.coffee)
+                    }
+                ) {
+                    visited[j] = true
+                    groupMembers.add(candidate)
+                    if (candidateRoaster.isNotEmpty()) {
+                        distinctNonEmptyRoasters.add(candidateRoaster)
+                    }
+                }
+            }
+
+            if (groupMembers.size > 1) {
+                val sorted = groupMembers.sortedWith(
+                    compareByDescending<CoffeeWithRecipes> {
+                        if (CoffeeMatchingUtils.normalizeRoasterToken(it.coffee.roaster).isNotEmpty()) 1 else 0
+                    }.thenByDescending { it.recipes.size }
+                        .thenByDescending {
+                            listOf(
+                                it.coffee.originCountry,
+                                it.coffee.originZone,
+                                it.coffee.process,
+                                it.coffee.variety,
+                                it.coffee.notes,
+                                it.coffee.digitalPassportUrl
+                            ).count { f -> f.isNotBlank() }
+                        }
+                        .thenBy { it.coffee.createdAt }
+                )
+                result.add(
+                    DuplicateCoffeeGroup(
+                        keeper = sorted.first(),
+                        extras = sorted.drop(1)
+                    )
+                )
+            }
+        }
+        result
+    }
+
+    suspend fun mergeDuplicateCoffeeGroups(
+        groups: List<DuplicateCoffeeGroup>
+    ): List<AtomicDuplicateMergeResult> = withContext(Dispatchers.IO) {
+        groups.map { grp ->
+            coffeeDao.mergeDuplicateCoffeeGroupAtomic(
+                keeperId = grp.keeper.coffee.id,
+                extraIds = grp.extras.map { it.coffee.id }
+            )
+        }
+    }
+
+    suspend fun findRecipesWithAutoGeneratedShotNotes(): List<AutoNoteCleanupCandidate> = withContext(Dispatchers.IO) {
+        val all = coffeeDao.getAllCoffeesList()
+        val candidates = mutableListOf<AutoNoteCleanupCandidate>()
+        for (cwr in all) {
+            for (rec in cwr.recipes) {
+                if (CoffeeMatchingUtils.containsAutoGeneratedStopwatchNotes(rec.notes)) {
+                    val cleaned = CoffeeMatchingUtils.stripAutoGeneratedStopwatchNotes(rec.notes)
+                    if (cleaned != rec.notes.trim()) {
+                        val label = listOfNotNull(
+                            rec.grinder.takeIf { it.isNotBlank() },
+                            rec.machine.takeIf { it.isNotBlank() },
+                            rec.time.takeIf { it.isNotBlank() }
+                        ).joinToString(" · ").ifBlank { if (rec.isBrewRecipe()) "Brew Recipe" else "Espresso Recipe" }
+                        candidates.add(
+                            AutoNoteCleanupCandidate(
+                                coffeeId = cwr.coffee.id,
+                                coffeeName = cwr.coffee.name,
+                                roaster = cwr.coffee.roaster,
+                                recipeId = rec.id,
+                                recipeLabel = label,
+                                originalNotes = rec.notes,
+                                cleanedNotes = cleaned
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        candidates
+    }
+
+    suspend fun cleanAutoGeneratedShotNotes(
+        candidates: List<AutoNoteCleanupCandidate>
+    ): Int = withContext(Dispatchers.IO) {
+        var cleanedCount = 0
+        for (item in candidates) {
+            val current = coffeeDao.getRecipeById(item.recipeId) ?: continue
+            val stripped = CoffeeMatchingUtils.stripAutoGeneratedStopwatchNotes(current.notes)
+            if (stripped != current.notes) {
+                coffeeDao.updateRecipe(current.copy(notes = stripped))
+                cleanedCount++
+            }
+        }
+        cleanedCount
     }
 
     suspend fun findDuplicateRecipeGroups(): List<DuplicateRecipeGroup> = withContext(Dispatchers.IO) {

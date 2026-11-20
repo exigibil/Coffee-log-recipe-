@@ -255,7 +255,9 @@ class CoffeeFixes12ItemsTest {
                 CoffeeDatabase.MIGRATION_8_9,
                 CoffeeDatabase.MIGRATION_9_10,
                 CoffeeDatabase.MIGRATION_10_11,
-                CoffeeDatabase.MIGRATION_11_12
+                CoffeeDatabase.MIGRATION_11_12,
+                CoffeeDatabase.MIGRATION_12_13,
+                CoffeeDatabase.MIGRATION_13_14
             )
             .allowMainThreadQueries()
             .build()
@@ -811,7 +813,9 @@ class CoffeeFixes12ItemsTest {
                 CoffeeDatabase.MIGRATION_8_9,
                 CoffeeDatabase.MIGRATION_9_10,
                 CoffeeDatabase.MIGRATION_10_11,
-                CoffeeDatabase.MIGRATION_11_12
+                CoffeeDatabase.MIGRATION_11_12,
+                CoffeeDatabase.MIGRATION_12_13,
+                CoffeeDatabase.MIGRATION_13_14
             )
             .allowMainThreadQueries()
             .build()
@@ -921,7 +925,9 @@ class CoffeeFixes12ItemsTest {
         val migratedV10Db = Room.databaseBuilder(context, CoffeeDatabase::class.java, v10File.absolutePath)
             .addMigrations(
                 CoffeeDatabase.MIGRATION_10_11,
-                CoffeeDatabase.MIGRATION_11_12
+                CoffeeDatabase.MIGRATION_11_12,
+                CoffeeDatabase.MIGRATION_12_13,
+                CoffeeDatabase.MIGRATION_13_14
             )
             .allowMainThreadQueries()
             .build()

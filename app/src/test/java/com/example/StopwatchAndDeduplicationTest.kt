@@ -1,0 +1,653 @@
+package com.example
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.CoffeeDatabase
+import com.example.data.local.dao.AtomicStopwatchSaveResult
+import com.example.data.local.entity.CoffeeEntity
+import com.example.data.local.entity.EspressoShotHistoryEntity
+import com.example.data.local.entity.RECIPE_TYPE_ESPRESSO
+import com.example.data.local.entity.RecipeEntity
+import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.data.repository.CoffeeMatchingUtils
+import com.example.data.repository.CoffeeRepository
+import com.example.ui.BrewStopwatchMode
+import com.example.ui.CoffeeViewModel
+import com.example.ui.EspressoShotRecord
+import com.example.ui.StopwatchSaveFeedback
+import com.example.ui.dialogs.BrewStopwatchDialog
+import com.example.ui.evaluateEspressoDialIn
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class StopwatchAndDeduplicationTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun newInMemoryRepo(): Pair<CoffeeDatabase, CoffeeRepository> {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val repo = CoffeeRepository(
+            coffeeDao = db.coffeeDao(),
+            roasterDao = db.roasterDao(),
+            coroutineScope = CoroutineScope(Job().apply { cancel() }),
+            customRegionDao = db.customRegionDao()
+        )
+        return db to repo
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. KPI Ratio Consistency (dose = 18.2, target = 40 -> 1 : 2.2)
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun testKpiRatioIsConsistentForDose18Point2AndTarget40IncludingAfterReset() {
+        assertEquals("1 : 2.2", CoffeeMatchingUtils.formatBrewRatio("18.2", "40"))
+        assertEquals("1 : 2.2", CoffeeMatchingUtils.formatBrewRatio(18.2, 40.0))
+
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = CoffeeViewModel(app)
+        vm.setStopwatchMode(BrewStopwatchMode.ESPRESSO)
+        vm.updateStopwatchDose("18.2")
+        vm.updateStopwatchYieldGrams("40")
+        vm.updateStopwatchActualYieldGrams("42") // stale yield from earlier run
+        vm.resetStopwatch() // must clear espressoActualYieldGrams
+
+        assertEquals("", vm.stopwatchState.value.espressoActualYieldGrams)
+
+        // Evaluation on target parameters after a shot
+        vm.setStopwatchElapsedForTest(29_000L)
+        val eval = evaluateEspressoDialIn(vm.stopwatchState.value)
+        assertNotNull(eval)
+        assertTrue("Expected Ratio 1 : 2.2 in ${eval!!.summaryLine}", eval.summaryLine.contains("Ratio 1 : 2.2"))
+
+        // Compose UI check when elapsed == 0 even if stale actual yield were passed in state
+        composeRule.setContent {
+            BrewStopwatchDialog(
+                state = vm.stopwatchState.collectAsState().value.copy(
+                    mode = BrewStopwatchMode.ESPRESSO,
+                    elapsedMs = 0L,
+                    doseGrams = "18.2",
+                    espressoYieldGrams = "40",
+                    espressoActualYieldGrams = "42"
+                ),
+                allCoffees = emptyList(),
+                onToggleRunning = {},
+                onReset = {},
+                onSelectMode = {},
+                onSelectBrewType = {},
+                onSetPourCount = {},
+                onUpdateStageWaterMl = { _, _ -> },
+                onSelectActiveStage = {},
+                onAdvancePourStage = {},
+                onRemovePourSplit = {},
+                onMarkFirstDrip = {},
+                onRecordEspressoShot = {},
+                onUpdateDose = {},
+                onUpdateYieldGrams = {},
+                onUpdateTargetTimeSec = {},
+                onUpdateGrindSize = {},
+                onUpdateActualYieldGrams = {},
+                onApplyToRecipe = { _, _ -> },
+                onSaveAsNewRecipe = { _, _, _, _ -> },
+                onSaveAsNewCoffeeWithRecipe = { _, _, _, _, _, _, _, _, _ -> },
+                onDismiss = {}
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("text_espresso_kpi_ratio")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("1 : 2.2", substring = true)
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Duplicate Coffee Prevention on "+ New Coffee" Saves, Identical Recipe Skip,
+    //    Different Roaster Creates New Coffee, Accent/Case/Space & Empty Field Fill
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun testSavingNewCoffeeTwiceDeduplicatesAndIdenticalStaysAtTwoAndDifferentRoasterCreatesNew() = runBlocking {
+        val (db, repo) = newInMemoryRepo()
+        try {
+            val baseRecipe = RecipeEntity(
+                id = "",
+                coffeeId = "",
+                grinder = "Niche Zero",
+                machine = "Lelit Bianca",
+                dose = "18.2",
+                yieldMl = "40",
+                time = "28s",
+                grindSetting = "2.5",
+                recipeType = RECIPE_TYPE_ESPRESSO
+            )
+
+            // Save 1: + New Coffee ("Guido", "Acalem") with blank process
+            val res1 = repo.saveStopwatchCoffeeOrAddRecipe(
+                roaster = "Guido",
+                name = "Acalem",
+                originCountry = "Ethiopia",
+                process = "",
+                recipe = baseRecipe
+            )
+            assertTrue(res1 is AtomicStopwatchSaveResult.CreatedNewCoffee)
+            val coffeeId = (res1 as AtomicStopwatchSaveResult.CreatedNewCoffee).coffee.id
+
+            // Save 2: + New Coffee again with same roaster + name (different time 31s) + newly entered process
+            val res2 = repo.saveStopwatchCoffeeOrAddRecipe(
+                roaster = "  guído ",
+                name = "ÁCALEM  ",
+                originCountry = "Kenya", // must NOT overwrite existing "Ethiopia"
+                process = "Natural",    // must fill empty field!
+                recipe = baseRecipe.copy(time = "31s")
+            )
+            assertTrue("Expected AddedRecipeToExistingCoffee, got $res2", res2 is AtomicStopwatchSaveResult.AddedRecipeToExistingCoffee)
+            val added2 = res2 as AtomicStopwatchSaveResult.AddedRecipeToExistingCoffee
+            assertEquals(coffeeId, added2.coffeeAfter.id)
+            assertEquals("Ethiopia", added2.coffeeAfter.originCountry) // preserved existing non-empty field
+            assertEquals("Natural", added2.coffeeAfter.process) // filled blank field
+
+            val after2 = db.coffeeDao().getAllCoffeesList()
+            assertEquals(1, after2.size)
+            assertEquals(2, after2.first().recipes.size)
+
+            // Save 3: Identical parameters to recipe 2 (same grinder, machine, dose, yield, time, grind) -> skipped
+            val res3 = repo.saveStopwatchCoffeeOrAddRecipe(
+                roaster = "Guido",
+                name = "Acalem",
+                recipe = baseRecipe.copy(time = "31") // "31" == "31s"
+            )
+            assertTrue("Expected DuplicateRecipeSkipped, got $res3", res3 is AtomicStopwatchSaveResult.DuplicateRecipeSkipped)
+            assertEquals(1, db.coffeeDao().getAllCoffeesList().size)
+            assertEquals(2, db.coffeeDao().getAllCoffeesList().first().recipes.size)
+
+            // Save 4: Different roaster with same coffee name -> creates new coffee!
+            val res4 = repo.saveStopwatchCoffeeOrAddRecipe(
+                roaster = "Dropshot",
+                name = "Acalem",
+                originCountry = "Ethiopia",
+                recipe = baseRecipe.copy(time = "29s")
+            )
+            assertTrue(res4 is AtomicStopwatchSaveResult.CreatedNewCoffee)
+            assertEquals(2, db.coffeeDao().getAllCoffeesList().size)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun testEmptyRoasterMatchesByNamePlusOriginOnly() = runBlocking {
+        val (db, repo) = newInMemoryRepo()
+        try {
+            val recipeA = RecipeEntity(
+                id = "",
+                coffeeId = "",
+                grinder = "Mignon",
+                dose = "18",
+                yieldMl = "36",
+                time = "27s",
+                grindSetting = "4"
+            )
+            repo.saveStopwatchCoffeeOrAddRecipe(
+                roaster = "",
+                name = "Guji Highland",
+                originCountry = "Ethiopia",
+                recipe = recipeA
+            )
+            // Same name, empty roaster, same origin -> merges (1 coffee, 2 recipes)
+            val sameOriginMerge = repo.saveStopwatchCoffeeOrAddRecipe(
+                roaster = "",
+                name = "  guji   híghland ",
+                originCountry = "ethiopia",
+                recipe = recipeA.copy(time = "30s")
+            )
+            assertTrue(sameOriginMerge is AtomicStopwatchSaveResult.AddedRecipeToExistingCoffee)
+            assertEquals(1, db.coffeeDao().getAllCoffeesList().size)
+            assertEquals(2, db.coffeeDao().getAllCoffeesList().first().recipes.size)
+
+            // Same name, empty roaster, DIFFERENT origin -> creates separate coffee
+            val diffOrigin = repo.saveStopwatchCoffeeOrAddRecipe(
+                roaster = "",
+                name = "Guji Highland",
+                originCountry = "Colombia",
+                recipe = recipeA.copy(time = "29s")
+            )
+            assertTrue(diffOrigin is AtomicStopwatchSaveResult.CreatedNewCoffee)
+            assertEquals(2, db.coffeeDao().getAllCoffeesList().size)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun testCloudSyncMergeAppliesSameCoffeeDeduplicationRule() = runBlocking {
+        val (db, repo) = newInMemoryRepo()
+        try {
+            val localCoffee = CoffeeEntity(
+                id = "c_local",
+                roaster = "Dropshot",
+                name = "Café Fincá",
+                originCountry = "Colombia",
+                originZone = "Huila",
+                origin = "Colombia · Huila",
+                process = "",
+                variety = "Caturra",
+                notes = "Caramel"
+            )
+            val localRecipe = RecipeEntity(
+                id = "r_local",
+                coffeeId = "c_local",
+                grinder = "Niche",
+                machine = "Lelit",
+                dose = "18",
+                yieldMl = "36",
+                time = "28s",
+                grindSetting = "2.5",
+                notes = "Keep local user note"
+            )
+            db.coffeeDao().upsertCoffeeWithRecipes(localCoffee, listOf(localRecipe))
+
+            val incomingCoffee = CoffeeEntity(
+                id = "c_cloud",
+                roaster = "  dropshot  ",
+                name = "cafe   finca",
+                originCountry = "Ethiopia", // existing non-empty must NOT be overwritten
+                process = "Washed", // blank on local -> gets filled
+                variety = "Pink Bourbon",
+                notes = ""
+            )
+            val incomingRecipeDup = localRecipe.copy(id = "r_cloud_1", coffeeId = "c_cloud")
+            val incomingRecipeNew = localRecipe.copy(id = "r_cloud_2", coffeeId = "c_cloud", grinder = "DF64", time = "31s")
+
+            val stats = repo.mergeCoffeesAndRecipes(
+                incomingCoffees = listOf(CoffeeWithRecipes(incomingCoffee, listOf(incomingRecipeDup, incomingRecipeNew)))
+            )
+            assertEquals(0, stats.coffeesInserted)
+            assertEquals(1, stats.coffeesMerged)
+            assertEquals(1, stats.recipesInserted)
+
+            val all = db.coffeeDao().getAllCoffeesList()
+            assertEquals(1, all.size)
+            assertEquals("Colombia", all.first().coffee.originCountry)
+            assertEquals("Washed", all.first().coffee.process)
+            assertEquals(2, all.first().recipes.size)
+        } finally {
+            db.close()
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. ViewModel End-to-End: Snackbar Undo & Open, Shot History Persistence (30 cap)
+    //    No Notes Polluted, Add From History, Update Recipe By ID
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun testViewModelStopwatchDeduplicationUndoShotHistoryCapAndNotesIsolation() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val db = CoffeeDatabase.getDatabase(app)
+        val vm = CoffeeViewModel(app)
+        vm.repository.awaitInitialSeed()
+        db.coffeeDao().deleteAllRecipes()
+        db.coffeeDao().deleteAllCoffees()
+        db.espressoShotHistoryDao().clearHistory()
+
+        val events = mutableListOf<StopwatchSaveFeedback>()
+        val collectJob = launch(Dispatchers.Unconfined) {
+            vm.stopwatchFeedback.collect { events.add(it) }
+        }
+
+        try {
+            // Configure Espresso stopwatch state
+            vm.setStopwatchMode(BrewStopwatchMode.ESPRESSO)
+            vm.updateStopwatchDose("18.2")
+            vm.updateStopwatchYieldGrams("40")
+            vm.updateStopwatchTargetTimeSec("28")
+            vm.updateStopwatchGrindSize("2.5")
+            vm.setStopwatchElapsedForTest(28_000L)
+
+            // 1. First save
+            vm.saveStopwatchAsNewCoffeeWithRecipe(
+                roaster = "Guido",
+                coffeeName = "Acalem",
+                originCountry = "Ethiopia",
+                process = "",
+                grinder = "Niche",
+                machine = "Lelit"
+            )
+            withTimeout(5000) {
+                while (db.coffeeDao().getAllCoffeesList().isEmpty() || vm.isSavingStopwatch.value) {
+                    ShadowLooper.idleMainLooper()
+                    delay(20)
+                }
+            }
+            val coffee1 = db.coffeeDao().getAllCoffeesList().first()
+            val recipe1 = coffee1.recipes.first()
+            assertEquals("", recipe1.notes)
+
+            // Put user-written note on recipe1
+            vm.updateRecipeField(coffee1.coffee.id, recipe1.id, "notes", "Sweet peach jam")
+            withTimeout(5000) {
+                while (db.coffeeDao().getRecipeById(recipe1.id)?.notes != "Sweet peach jam") {
+                    ShadowLooper.idleMainLooper()
+                    delay(20)
+                }
+            }
+
+            // 2. Log 32 shots -> capped at 30 locally, and recipe notes MUST remain untouched!
+            for (s in 1..32) {
+                vm.setStopwatchElapsedForTest((25 + (s % 6)) * 1000L)
+                vm.recordEspressoShot()
+                ShadowLooper.idleMainLooper()
+                delay(5)
+            }
+            withTimeout(5000) {
+                while (db.espressoShotHistoryDao().getRecentShotsList().size < 30) {
+                    ShadowLooper.idleMainLooper()
+                    delay(20)
+                }
+            }
+            ShadowLooper.idleMainLooper()
+            assertEquals(30, db.espressoShotHistoryDao().getRecentShotsList().size)
+            assertEquals(30, vm.stopwatchState.value.espressoShots.size)
+            assertEquals("Sweet peach jam", db.coffeeDao().getRecipeById(recipe1.id)?.notes)
+
+            // 3. Second save via "+ New Coffee" with different time -> deduplicates, emits Undo+Open snackbar
+            vm.setStopwatchElapsedForTest(31_000L)
+            vm.saveStopwatchAsNewCoffeeWithRecipe(
+                roaster = "Guido",
+                coffeeName = "Acalem",
+                originCountry = "Kenya",
+                process = "Natural",
+                grinder = "Niche",
+                machine = "Lelit"
+            )
+            withTimeout(5000) {
+                while (events.none { it is StopwatchSaveFeedback.AddedRecipeToExistingCoffee } || vm.isSavingStopwatch.value) {
+                    ShadowLooper.idleMainLooper()
+                    delay(20)
+                }
+            }
+            val addedEvent = events.last { it is StopwatchSaveFeedback.AddedRecipeToExistingCoffee } as StopwatchSaveFeedback.AddedRecipeToExistingCoffee
+            assertEquals("Coffee already in your log: added a new recipe", addedEvent.message)
+            val afterDup = db.coffeeDao().getAllCoffeesList()
+            assertEquals(1, afterDup.size)
+            assertEquals(2, afterDup.first().recipes.size)
+            assertEquals("Natural", afterDup.first().coffee.process)
+            assertEquals("Ethiopia", afterDup.first().coffee.originCountry)
+            assertEquals("", db.coffeeDao().getRecipeById(addedEvent.addedRecipeId)?.notes)
+
+            // 4. Undo removes the 2nd recipe & restores blank process
+            vm.undoAddedStopwatchRecipe(addedEvent.addedRecipeId, addedEvent.coffeeBefore)
+            withTimeout(5000) {
+                while ((db.coffeeDao().getCoffeeById(coffee1.coffee.id)?.recipes?.size ?: 0) != 1) {
+                    ShadowLooper.idleMainLooper()
+                    delay(20)
+                }
+            }
+            assertEquals("", db.coffeeDao().getCoffeeById(coffee1.coffee.id)?.coffee?.process)
+
+            // 5. Update Recipe by id -> updates recipe1 in place without inserting & without touching notes
+            vm.setStopwatchElapsedForTest(33_000L)
+            vm.applyStopwatchToRecipe(coffee1.coffee.id, recipe1.id)
+            withTimeout(5000) {
+                while (db.coffeeDao().getRecipeById(recipe1.id)?.time != "33s" || vm.isSavingStopwatch.value) {
+                    ShadowLooper.idleMainLooper()
+                    delay(20)
+                }
+            }
+            assertEquals(1, db.coffeeDao().getCoffeeById(coffee1.coffee.id)?.recipes?.size)
+            assertEquals("Sweet peach jam", db.coffeeDao().getRecipeById(recipe1.id)?.notes)
+
+            // 6. Add from history fills dose, target, time, grind, ratio
+            vm.updateStopwatchDose("15")
+            vm.updateStopwatchYieldGrams("30")
+            vm.updateStopwatchGrindSize("")
+            vm.loadStopwatchFromShotHistory(
+                EspressoShotRecord(
+                    shotNumber = 99,
+                    totalMs = 29_000L,
+                    doseGrams = "18.2",
+                    yieldGrams = "40",
+                    grindSize = "2.5",
+                    targetTimeSec = "28"
+                )
+            )
+            val st = vm.stopwatchState.value
+            assertEquals("18.2", st.doseGrams)
+            assertEquals("40", st.espressoYieldGrams)
+            assertEquals("28", st.espressoTargetTimeSec)
+            assertEquals("2.5", st.espressoGrindSize)
+            assertEquals(29_000L, st.elapsedMs)
+            assertEquals("1 : 2.2", CoffeeMatchingUtils.formatBrewRatio(st.doseGrams, st.espressoYieldGrams))
+        } finally {
+            collectJob.cancel()
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. Settings Cleanup Tools: Duplicate Coffee Merge + Auto-Generated Notes Strip
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun testSettingsCleanupsPreviewFirstAndModifyDbOnlyAfterConfirmation() = runBlocking {
+        val (db, repo) = newInMemoryRepo()
+        try {
+            val c1 = CoffeeEntity(
+                id = "c_dup_1",
+                roaster = "Dropshot",
+                name = "  Café   Guji ",
+                originCountry = "Ethiopia",
+                process = "",
+                variety = "",
+                notes = "",
+                createdAt = 100L
+            )
+            val c2 = CoffeeEntity(
+                id = "c_dup_2",
+                roaster = "dropshot",
+                name = "Cafe Guji",
+                originCountry = "Colombia", // keeper already has Ethiopia
+                process = "Natural",
+                variety = "",
+                notes = "",
+                createdAt = 200L
+            )
+            val r1 = RecipeEntity(
+                id = "r_dup_1",
+                coffeeId = "c_dup_1",
+                grinder = "Niche",
+                machine = "Lelit",
+                dose = "18",
+                yieldMl = "36",
+                time = "28s",
+                grindSetting = "2.5",
+                notes = "Blueberry pie\nShot 28s · First drip 6.5s @ grind 2.5 (KPI Target Met — Dialed In)\nNice balance"
+            )
+            val r2Identical = r1.copy(id = "r_dup_2a", coffeeId = "c_dup_2", notes = "")
+            val r2Unique = r1.copy(
+                id = "r_dup_2b",
+                coffeeId = "c_dup_2",
+                time = "31s",
+                notes = "V60 [180s · 250ml]: 50ml(40s) + 100ml(70s) + 100ml(70s)"
+            )
+            val c2Clean = c2.copy(originCountry = "") // keeper c1 retains Ethiopia while c2 fills process=Natural
+            db.coffeeDao().upsertCoffeeWithRecipes(c1, listOf(r1))
+            db.coffeeDao().upsertCoffeeWithRecipes(c2Clean, listOf(r2Identical, r2Unique))
+
+            // 1. Preview duplicate coffees -> DB still has 2 coffees!
+            val groups = repo.findDuplicateCoffeeGroups()
+            assertEquals(1, groups.size)
+            assertEquals(1, groups.first().extras.size)
+            assertEquals(2, db.coffeeDao().getAllCoffeesList().size)
+
+            // Confirm merge -> 1 coffee, 2 unique recipes, blank process filled
+            repo.mergeDuplicateCoffeeGroups(groups)
+            val merged = db.coffeeDao().getAllCoffeesList()
+            assertEquals(1, merged.size)
+            assertEquals("Natural", merged.first().coffee.process)
+            assertEquals("Ethiopia", merged.first().coffee.originCountry)
+            assertEquals(2, merged.first().recipes.size)
+
+            // 2. Preview auto-generated shot notes cleanup -> DB untouched beforehand
+            val noteCandidates = repo.findRecipesWithAutoGeneratedShotNotes()
+            assertEquals(2, noteCandidates.size)
+            val c1Preview = noteCandidates.first { it.originalNotes.contains("Blueberry pie") }
+            assertEquals("Blueberry pie\nNice balance", c1Preview.cleanedNotes)
+            val c2Preview = noteCandidates.first { it.recipeId == "r_dup_2b" }
+            assertEquals("", c2Preview.cleanedNotes)
+            assertTrue(db.coffeeDao().getRecipeById(c1Preview.recipeId)!!.notes.contains("Shot 28s"))
+
+            // Confirm cleanup -> strips ONLY auto-generated lines, keeps user notes
+            val cleanedCount = repo.cleanAutoGeneratedShotNotes(noteCandidates)
+            assertEquals(2, cleanedCount)
+            assertEquals("Blueberry pie\nNice balance", db.coffeeDao().getRecipeById(c1Preview.recipeId)?.notes)
+            assertEquals("", db.coffeeDao().getRecipeById("r_dup_2b")?.notes)
+        } finally {
+            db.close()
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. UI Tests: Live Typing Duplicate Match Hint & Mode Switch, + Add from History UI
+    // -------------------------------------------------------------------------
+
+    @Test
+    fun testLiveTypingMatchShowsHintAndSwitchesModeAndAddFromHistoryFillsForm() {
+        val existingCoffee = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c_ui_1",
+                roaster = "Guido",
+                name = "Acalem",
+                originCountry = "Ethiopia",
+                originZone = "Guji",
+                process = "",
+                variety = "",
+                notes = ""
+            ),
+            recipes = listOf(
+                RecipeEntity(
+                    id = "r_ui_1",
+                    coffeeId = "c_ui_1",
+                    grinder = "Niche",
+                    dose = "18",
+                    yieldMl = "36",
+                    time = "28s",
+                    grindSetting = "2.5"
+                )
+            )
+        )
+        val shotInHistory = EspressoShotRecord(
+            shotNumber = 1,
+            totalMs = 29_400L,
+            firstDripMs = 6_200L,
+            doseGrams = "18.2",
+            yieldGrams = "40",
+            grindSize = "2.5",
+            ratio = "1 : 2.2",
+            targetTimeSec = "28"
+        )
+
+        var loadedShot: EspressoShotRecord? = null
+        var currentState = com.example.ui.BrewStopwatchState(
+            mode = BrewStopwatchMode.ESPRESSO,
+            brewType = com.example.ui.StopwatchBrewType.ESPRESSO,
+            elapsedMs = 28_000L,
+            espressoShots = listOf(shotInHistory)
+        )
+
+        composeRule.setContent {
+            var state by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(currentState) }
+            BrewStopwatchDialog(
+                state = state,
+                allCoffees = listOf(existingCoffee),
+                onToggleRunning = {},
+                onReset = {},
+                onSelectMode = {},
+                onSelectBrewType = {},
+                onSetPourCount = {},
+                onUpdateStageWaterMl = { _, _ -> },
+                onSelectActiveStage = {},
+                onAdvancePourStage = {},
+                onRemovePourSplit = {},
+                onMarkFirstDrip = {},
+                onRecordEspressoShot = {},
+                onUpdateDose = { state = state.copy(doseGrams = it) },
+                onUpdateYieldGrams = { state = state.copy(espressoYieldGrams = it) },
+                onUpdateTargetTimeSec = { state = state.copy(espressoTargetTimeSec = it) },
+                onUpdateGrindSize = { state = state.copy(espressoGrindSize = it) },
+                onUpdateActualYieldGrams = {},
+                onApplyToRecipe = { _, _ -> },
+                onSaveAsNewRecipe = { _, _, _, _ -> },
+                onSaveAsNewCoffeeWithRecipe = { _, _, _, _, _, _, _, _, _ -> },
+                onLoadShotFromHistory = { shot ->
+                    loadedShot = shot
+                    state = state.copy(
+                        doseGrams = shot.doseGrams,
+                        espressoYieldGrams = shot.yieldGrams,
+                        espressoGrindSize = shot.grindSize,
+                        espressoTargetTimeSec = shot.targetTimeSec,
+                        elapsedMs = shot.totalMs
+                    )
+                },
+                onDismiss = {}
+            )
+        }
+        composeRule.waitForIdle()
+
+        // 1. Open "Add from history" and pick shot_history_item_0
+        composeRule.onNodeWithTag("btn_add_from_history").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_shot_history_picker").assertIsDisplayed()
+        composeRule.onNodeWithTag("shot_history_item_0").performClick()
+        composeRule.waitForIdle()
+        assertEquals(shotInHistory.shotNumber, loadedShot?.shotNumber)
+        composeRule.onNodeWithTag("text_espresso_kpi_ratio").performScrollTo().assertTextContains("1 : 2.2", substring = true)
+
+        // 2. Switch to "+ New Coffee", type matching roaster & coffee name with case/accents/spaces
+        composeRule.onNodeWithTag("btn_save_mode_new_coffee").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_stopwatch_new_coffee_roaster").performScrollTo().performTextReplacement("  gÚido ")
+        composeRule.onNodeWithTag("input_stopwatch_new_coffee_name").performScrollTo().performTextReplacement("ácalem")
+        composeRule.waitForIdle()
+
+        // Must show hint AND auto-switch chip to + Recipe on Coffee with existing coffee selected!
+        composeRule.onNodeWithTag("hint_coffee_already_in_log").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_stopwatch_save_new_recipe").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("dropdown_stopwatch_existing_coffee").assertTextContains("Guido – Acalem", substring = true)
+    }
+}

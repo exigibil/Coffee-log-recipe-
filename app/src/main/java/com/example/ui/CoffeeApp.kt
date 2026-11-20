@@ -81,6 +81,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -89,6 +90,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,7 +108,9 @@ import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.entity.originCountry
 import com.example.data.local.entity.region
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.ui.components.CoffeeActionSnackbarVisuals
 import com.example.ui.components.CoffeeCard
+import com.example.ui.components.CoffeeMultiActionSnackbarHost
 import com.example.ui.components.CoffeeTableView
 import com.example.ui.components.parseHexColor
 import com.example.ui.dialogs.AddCoffeeDialog
@@ -120,6 +125,8 @@ import com.example.ui.dialogs.CoffeeVarietyTreeDialog
 import com.example.ui.dialogs.InfoMenuDialog
 import com.example.ui.dialogs.ExportFileViewerDialog
 import com.example.ui.dialogs.NormalizationHistoryDialog
+import com.example.ui.dialogs.DuplicateCoffeesCleanupDialog
+import com.example.ui.dialogs.CleanAutoNotesDialog
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
@@ -131,6 +138,8 @@ import com.example.ui.dialogs.StorageSettingsDialog
 import com.example.ui.dialogs.BrewStopwatchDialog
 import com.example.ui.dialogs.formatStopwatchWholeSeconds
 import com.example.ui.theme.CoffeeLogTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSuccess
 import com.example.ui.theme.CoffeeSurface
@@ -184,6 +193,9 @@ fun CoffeeApp(
     val sortAscending by viewModel.sortAscending.collectAsStateWithLifecycle()
     val normalizationHistory by viewModel.normalizationHistory.collectAsStateWithLifecycle()
     val duplicateRecipeGroups by viewModel.duplicateRecipeGroupsToConfirm.collectAsStateWithLifecycle()
+    val duplicateCoffeeGroups by viewModel.duplicateCoffeeGroupsToConfirm.collectAsStateWithLifecycle()
+    val autoNoteCleanupCandidates by viewModel.autoNoteCleanupToConfirm.collectAsStateWithLifecycle()
+    val isSavingStopwatch by viewModel.isSavingStopwatch.collectAsStateWithLifecycle()
     val startupWarning by viewModel.startupWarning.collectAsStateWithLifecycle()
     val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
     val stopwatchState by viewModel.stopwatchState.collectAsStateWithLifecycle()
@@ -200,6 +212,74 @@ fun CoffeeApp(
     var isInfoMenuOpen by remember { mutableStateOf(false) }
     var exportInitialFormat by remember { mutableStateOf("CSV") }
 
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val localCardsListState = rememberLazyListState()
+    val groupedList = remember(coffees, sortOption) {
+        val list = mutableListOf<CardListItem>()
+        var lastGroupKey: String? = null
+        coffees.forEach { item ->
+            val groupKey = when (sortOption) {
+                CoffeeSortOption.ROASTER_DEFAULT -> item.coffee.roaster
+                CoffeeSortOption.ORIGIN_COUNTRY -> item.coffee.originCountry.ifBlank { "Unknown Origin" }
+                CoffeeSortOption.REGION -> item.coffee.region.ifBlank { "Unknown Region" }
+                CoffeeSortOption.VARIETY -> item.coffee.variety.ifBlank { "Unknown Variety" }
+                CoffeeSortOption.PROCESS -> item.coffee.process.ifBlank { "Unknown Process" }
+            }
+            if (lastGroupKey == null || !groupKey.equals(lastGroupKey, ignoreCase = true)) {
+                val roasterName = if (sortOption == CoffeeSortOption.ROASTER_DEFAULT) item.coffee.roaster else null
+                list.add(CardListItem.Header(title = groupKey, roaster = roasterName))
+                lastGroupKey = groupKey
+            }
+            list.add(CardListItem.Item(item))
+        }
+        list
+    }
+    val latestGroupedList by rememberUpdatedState(groupedList)
+
+    LaunchedEffect(viewModel) {
+        viewModel.stopwatchFeedback.collect { fb ->
+            coroutineScope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                when (fb) {
+                    is StopwatchSaveFeedback.AddedRecipeToExistingCoffee -> {
+                        snackbarHostState.showSnackbar(
+                            CoffeeActionSnackbarVisuals(
+                                message = fb.message,
+                                undoLabel = "Undo",
+                                onUndo = { viewModel.undoAddedStopwatchRecipe(fb.addedRecipeId, fb.coffeeBefore) },
+                                openLabel = "Open",
+                                onOpen = { viewModel.openCoffeeFromSnackbar(fb.coffeeId) }
+                            )
+                        )
+                    }
+                    is StopwatchSaveFeedback.InfoMessage -> {
+                        snackbarHostState.showSnackbar(
+                            CoffeeActionSnackbarVisuals(
+                                message = fb.message,
+                                openLabel = if (fb.coffeeId != null) "Open" else null,
+                                onOpen = fb.coffeeId?.let { cid -> { viewModel.openCoffeeFromSnackbar(cid) } }
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.openCoffeeRequest.collect { coffeeId ->
+            isStopwatchOpen = false
+            delay(120)
+            val idx = latestGroupedList.indexOfFirst {
+                it is CardListItem.Item && it.coffeeWithRecipes.coffee.id == coffeeId
+            }
+            if (idx >= 0) {
+                localCardsListState.animateScrollToItem(idx)
+            }
+        }
+    }
+
     val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -208,6 +288,11 @@ fun CoffeeApp(
             modifier = modifier.fillMaxSize(),
             containerColor = CoffeeBackground,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                if (!isStopwatchOpen) {
+                    CoffeeMultiActionSnackbarHost(hostState = snackbarHostState)
+                }
+            },
             floatingActionButtonPosition = androidx.compose.material3.FabPosition.End,
             floatingActionButton = {
                 FloatingActionButton(
@@ -964,30 +1049,6 @@ fun CoffeeApp(
                     }
                 }
             } else if (viewMode == ViewMode.CARDS) {
-                // Group items based on active sort option (case-insensitive to match sort order)
-                val groupedList = remember(coffees, sortOption) {
-                    val list = mutableListOf<CardListItem>()
-                    var lastGroupKey: String? = null
-                    coffees.forEach { item ->
-                        val groupKey = when (sortOption) {
-                            CoffeeSortOption.ROASTER_DEFAULT -> item.coffee.roaster
-                            CoffeeSortOption.ORIGIN_COUNTRY -> item.coffee.originCountry.ifBlank { "Unknown Origin" }
-                            CoffeeSortOption.REGION -> item.coffee.region.ifBlank { "Unknown Region" }
-                            CoffeeSortOption.VARIETY -> item.coffee.variety.ifBlank { "Unknown Variety" }
-                            CoffeeSortOption.PROCESS -> item.coffee.process.ifBlank { "Unknown Process" }
-                        }
-                        if (lastGroupKey == null || !groupKey.equals(lastGroupKey, ignoreCase = true)) {
-                            val roasterName = if (sortOption == CoffeeSortOption.ROASTER_DEFAULT) item.coffee.roaster else null
-                            list.add(CardListItem.Header(title = groupKey, roaster = roasterName))
-                            lastGroupKey = groupKey
-                        }
-                        list.add(CardListItem.Item(item))
-                    }
-                    list
-                }
-
-                val localCardsListState = rememberLazyListState()
-
                 // Ensure the list scroll stays at the very top whenever sort option, direction, or roaster filter changes
                 LaunchedEffect(sortOption, sortAscending, filterRoaster) {
                     localCardsListState.scrollToItem(0)
@@ -1346,6 +1407,28 @@ fun CoffeeApp(
                 viewModel.isStorageSettingsOpen.value = false
                 isNormalizationHistoryOpen = true
             },
+            onScanDuplicateCoffees = {
+                viewModel.isSettingsOpen.value = false
+                viewModel.isStorageSettingsOpen.value = false
+                viewModel.scanForDuplicateCoffeesPreview {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(
+                            CoffeeActionSnackbarVisuals(message = "No duplicate coffees found")
+                        )
+                    }
+                }
+            },
+            onScanAutoNotesCleanup = {
+                viewModel.isSettingsOpen.value = false
+                viewModel.isStorageSettingsOpen.value = false
+                viewModel.scanForAutoGeneratedShotNotesPreview {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(
+                            CoffeeActionSnackbarVisuals(message = "No auto-generated shot notes found")
+                        )
+                    }
+                }
+            },
             onResetDatabase = {
                 viewModel.resetToSeedData()
             },
@@ -1353,6 +1436,22 @@ fun CoffeeApp(
                 viewModel.isSettingsOpen.value = false
                 viewModel.isStorageSettingsOpen.value = false
             }
+        )
+    }
+
+    if (duplicateCoffeeGroups.isNotEmpty()) {
+        DuplicateCoffeesCleanupDialog(
+            groups = duplicateCoffeeGroups,
+            onConfirmMerge = { viewModel.confirmMergeDuplicateCoffees() },
+            onDismiss = { viewModel.dismissDuplicateCoffeeCleanup() }
+        )
+    }
+
+    if (autoNoteCleanupCandidates.isNotEmpty()) {
+        CleanAutoNotesDialog(
+            candidates = autoNoteCleanupCandidates,
+            onConfirmClean = { viewModel.confirmCleanAutoGeneratedShotNotes() },
+            onDismiss = { viewModel.dismissAutoNotesCleanup() }
         )
     }
 
@@ -1529,6 +1628,17 @@ fun CoffeeApp(
             onSaveAsNewRecipe = { cId, grinder, machine, temp ->
                 viewModel.saveStopwatchAsNewRecipe(cId, grinder, machine, temp)
             },
+            onSaveAsNewRecipeWithMetadata = { cId, grinder, machine, temp, originCountry, process, matchedFromExisting ->
+                viewModel.saveStopwatchAsNewRecipe(
+                    coffeeId = cId,
+                    grinder = grinder,
+                    machine = machine,
+                    waterTemp = temp,
+                    originCountry = originCountry,
+                    process = process,
+                    matchedFromExistingPrompt = matchedFromExisting
+                )
+            },
             onSaveAsNewCoffeeWithRecipe = { roaster, name, country, zone, process, variety, grinder, machine, temp ->
                 viewModel.saveStopwatchAsNewCoffeeWithRecipe(
                     roaster = roaster,
@@ -1542,6 +1652,10 @@ fun CoffeeApp(
                     waterTemp = temp
                 )
             },
+            isSaving = isSavingStopwatch,
+            snackbarHostState = snackbarHostState,
+            onDeleteEspressoShot = { shotId, shotNum -> viewModel.deleteEspressoShot(shotId, shotNum) },
+            onLoadShotFromHistory = { shot -> viewModel.loadStopwatchFromShotHistory(shot) },
             onDismiss = { isStopwatchOpen = false }
         )
     }

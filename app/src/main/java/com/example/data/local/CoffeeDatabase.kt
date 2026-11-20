@@ -4,11 +4,15 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.example.data.local.dao.CoffeeBeanDao
 import com.example.data.local.dao.CoffeeDao
 import com.example.data.local.dao.CustomRegionDao
+import com.example.data.local.dao.EspressoShotHistoryDao
 import com.example.data.local.dao.RoasterDao
+import com.example.data.local.entity.CoffeeBean
 import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.CustomRegionEntity
+import com.example.data.local.entity.EspressoShotHistoryEntity
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
 
@@ -16,14 +20,23 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [CoffeeEntity::class, RecipeEntity::class, RoasterEntity::class, CustomRegionEntity::class],
-    version = 12,
+    entities = [
+        CoffeeEntity::class,
+        RecipeEntity::class,
+        RoasterEntity::class,
+        CustomRegionEntity::class,
+        CoffeeBean::class,
+        EspressoShotHistoryEntity::class
+    ],
+    version = 14,
     exportSchema = false
 )
 abstract class CoffeeDatabase : RoomDatabase() {
     abstract fun coffeeDao(): CoffeeDao
+    abstract fun coffeeBeanDao(): CoffeeBeanDao
     abstract fun roasterDao(): RoasterDao
     abstract fun customRegionDao(): CustomRegionDao
+    abstract fun espressoShotHistoryDao(): EspressoShotHistoryDao
 
     companion object {
         @Volatile
@@ -333,11 +346,72 @@ abstract class CoffeeDatabase : RoomDatabase() {
             }
         }
 
+        private fun ensureCoffeeBeansTable(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `coffee_beans` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `name` TEXT NOT NULL,
+                    `roaster` TEXT NOT NULL,
+                    `roastLevel` TEXT NOT NULL,
+                    `origin` TEXT NOT NULL,
+                    `processingMethod` TEXT NOT NULL,
+                    `variety` TEXT NOT NULL,
+                    `altitude` TEXT NOT NULL,
+                    `notes` TEXT NOT NULL,
+                    `coffeeId` TEXT NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    `updatedAt` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+        }
+
         val MIGRATION_11_12 = object : Migration(11, 12) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 rebuildCoffeesAndRecipesToCurrentSchema(db)
             }
         }
+
+        private fun ensureEspressoShotHistoryTable(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `espresso_shot_history` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `shotNumber` INTEGER NOT NULL,
+                    `totalMs` INTEGER NOT NULL,
+                    `firstDripMs` INTEGER,
+                    `doseGrams` TEXT NOT NULL,
+                    `targetYieldGrams` TEXT NOT NULL,
+                    `actualYieldGrams` TEXT NOT NULL,
+                    `grindSize` TEXT NOT NULL,
+                    `ratio` TEXT NOT NULL,
+                    `targetTimeSec` TEXT NOT NULL,
+                    `timestamp` INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+        }
+
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureCoffeeBeansTable(db)
+            }
+        }
+
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureEspressoShotHistoryTable(db)
+            }
+        }
+
+        val ALL_MIGRATIONS: Array<Migration>
+            get() = arrayOf(
+                MIGRATION_1_5, MIGRATION_2_5, MIGRATION_3_5, MIGRATION_4_5,
+                MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
+                MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
+                MIGRATION_13_14
+            )
 
         fun getDatabase(context: Context): CoffeeDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -345,11 +419,7 @@ abstract class CoffeeDatabase : RoomDatabase() {
                     context.applicationContext,
                     CoffeeDatabase::class.java,
                     "coffee_log.db"
-                ).addMigrations(
-                    MIGRATION_1_5, MIGRATION_2_5, MIGRATION_3_5, MIGRATION_4_5,
-                    MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
-                    MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12
-                ).build()
+                ).addMigrations(*ALL_MIGRATIONS).build()
                 INSTANCE = instance
                 instance
             }
