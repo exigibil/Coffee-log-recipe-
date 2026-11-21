@@ -39,17 +39,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.LifecycleOwner
+import com.example.data.lens.CoffeeLensParser
+import com.example.data.lens.ExtractionRuleCheckItem
 import com.example.data.lens.OcrScanPage
 import com.example.data.lens.ParsedLensResult
+import com.example.data.lens.RuleMatchStatus
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.LensSideScanState
 import com.example.ui.LensSideStatus
@@ -63,6 +68,7 @@ import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
+import com.example.ui.theme.CoffeeWarning
 import com.example.util.CameraHelper
 
 @Composable
@@ -224,30 +230,112 @@ internal fun LensUpdateExistingSection(
 }
 
 @Composable
-internal fun LensExtractionRulesCard() {
+internal fun LensExtractionRulesCard(
+    rawText: String = "",
+    parsedResult: ParsedLensResult = ParsedLensResult()
+) {
+    val showVerification = rawText.isNotBlank() ||
+        parsedResult.dose.isNotBlank() ||
+        parsedResult.yieldMl.isNotBlank() ||
+        parsedResult.time.isNotBlank() ||
+        parsedResult.grindSetting.isNotBlank()
+    val verification = remember(rawText, parsedResult) {
+        CoffeeLensParser.verifyActiveExtractionRules(rawText, parsedResult)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .background(color = CoffeeSurfaceVariant, shape = RoundedCornerShape(8.dp))
             .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(8.dp))
             .padding(10.dp)
+            .testTag("card_lens_extraction_rules")
     ) {
         Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Active Label Extraction Rules",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeePrimary
+                    )
+                }
+                if (showVerification) {
+                    val allMatched = verification.matchedCount == verification.items.size
+                    val badgeColor = if (allMatched) CoffeeSuccess else CoffeePrimary
+                    Box(
+                        modifier = Modifier
+                            .background(badgeColor.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                            .border(0.5.dp, badgeColor.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .testTag("badge_rules_verification_summary")
+                    ) {
+                        Text(
+                            text = "Matched ${verification.matchedCount}/${verification.items.size} rules",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeColor
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            verification.items.forEach { item ->
+                LensExtractionRuleRow(item = item, showStatus = showVerification)
+            }
+            if (showVerification && verification.ignoredCandidates.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Active Label Extraction Rules",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeePrimary
+                    text = "Ignored (outside rules): ${verification.ignoredCandidates.joinToString(", ")}",
+                    fontSize = 10.sp,
+                    color = CoffeeTextMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("text_rules_ignored_candidates")
                 )
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text("• 17 – 20: Grams (Dose)", fontSize = 11.sp, color = CoffeeTextSecondary)
-            Text("• 35 – 40: Milliliters (Yield)", fontSize = 11.sp, color = CoffeeTextSecondary)
-            Text("• 22 – 40: Seconds (Brew time)", fontSize = 11.sp, color = CoffeeTextSecondary)
-            Text("• 0.1 – 30.0: Grind settings (Standard / Upgraded)", fontSize = 11.sp, color = CoffeeTextSecondary)
+        }
+    }
+}
+
+@Composable
+private fun LensExtractionRuleRow(
+    item: ExtractionRuleCheckItem,
+    showStatus: Boolean
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 1.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "• ${item.ruleLabel}",
+            fontSize = 11.sp,
+            color = CoffeeTextSecondary,
+            modifier = Modifier.weight(1f)
+        )
+        if (showStatus) {
+            val (badgeText, badgeColor) = when (item.status) {
+                RuleMatchStatus.MATCHED -> "✓ ${item.detectedValue}" to CoffeeSuccess
+                RuleMatchStatus.OUT_OF_RANGE -> "! ${item.detectedValue} out of range" to CoffeeWarning
+                RuleMatchStatus.MISSING -> "—" to CoffeeTextMuted
+            }
+            Text(
+                text = badgeText,
+                fontSize = 10.sp,
+                fontWeight = if (item.status == RuleMatchStatus.MISSING) FontWeight.Normal else FontWeight.Bold,
+                color = badgeColor,
+                modifier = Modifier.testTag("rule_status_${item.fieldKey}")
+            )
         }
     }
 }
@@ -589,6 +677,12 @@ internal fun LensSamplePresetsAndRawTextSection(
         }
         SamplePresetChip("Arusha Rwanda (18.2g, 23s, 6 grind)") {
             onSelectPresetText("Arusha Roastery\nRwanda Musozi 1900m\nNatural\nVariety: Red Bourbon\nStrawberry, pomelo\n18.2g, 40ml, 23s, 6 grind")
+        }
+        SamplePresetChip(
+            text = "Handwritten Pen (18,2/6,5/3O/4O)",
+            modifier = Modifier.testTag("chip_preset_handwritten_rules")
+        ) {
+            onSelectPresetText("18,2 / 6,5 / 3O / 4O\n250g · 14s · 20.09.2026")
         }
     }
 

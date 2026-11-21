@@ -7,6 +7,8 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.lens.BrewParamField
+import com.example.data.equipment.EquipmentMemoryState
+import com.example.data.equipment.EquipmentPrefs
 import com.example.data.lens.BrewRecipeOrderPrefs
 import com.example.data.lens.CoffeeLensGeminiScanner
 import com.example.data.lens.CoffeeLensParser
@@ -432,6 +434,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         _startupWarning.value = null
     }
 
+    // Remembered Grinder & Machine Equipment State (initialized before init collector)
+    private val _equipmentState = MutableStateFlow(EquipmentPrefs.loadState(prefs, emptyList()))
+    val equipmentState: StateFlow<EquipmentMemoryState> = _equipmentState.asStateFlow()
+
     init {
         val startupExceptionHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
             android.util.Log.e("CoffeeViewModel", "Startup initialization failed", throwable)
@@ -460,6 +466,11 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             } catch (ce: CancellationException) {
                 throw ce
             } catch (_: Exception) {
+            }
+        }
+        viewModelScope.launch {
+            allCoffees.collect { coffees ->
+                _equipmentState.value = EquipmentPrefs.loadState(prefs, coffees)
             }
         }
         viewModelScope.launch(Dispatchers.IO + startupExceptionHandler) {
@@ -515,6 +526,34 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     private val _currentUserId = MutableStateFlow<String?>(null)
     val currentUserId: StateFlow<String?> = _currentUserId.asStateFlow()
     private var cleanupFirestoreSync: (() -> Unit)? = null
+
+    fun setPreferredGrinder(value: String) {
+        EquipmentPrefs.setPreferredGrinder(prefs, value)
+        _equipmentState.value = EquipmentPrefs.loadState(prefs, allCoffees.value)
+    }
+
+    fun setPreferredMachine(value: String) {
+        EquipmentPrefs.setPreferredMachine(prefs, value)
+        _equipmentState.value = EquipmentPrefs.loadState(prefs, allCoffees.value)
+    }
+
+    fun removeRememberedGrinder(value: String) {
+        EquipmentPrefs.removeGrinder(prefs, value)
+        _equipmentState.value = EquipmentPrefs.loadState(prefs, allCoffees.value)
+    }
+
+    fun removeRememberedMachine(value: String) {
+        EquipmentPrefs.removeMachine(prefs, value)
+        _equipmentState.value = EquipmentPrefs.loadState(prefs, allCoffees.value)
+    }
+
+    private fun rememberEquipmentUsed(grinder: String, machine: String) {
+        if (grinder.isNotBlank()) EquipmentPrefs.rememberGrinder(prefs, grinder)
+        if (machine.isNotBlank()) EquipmentPrefs.rememberMachine(prefs, machine)
+        if (grinder.isNotBlank() || machine.isNotBlank()) {
+            _equipmentState.value = EquipmentPrefs.loadState(prefs, allCoffees.value)
+        }
+    }
 
     // Theme & Brew Stopwatch State (initialized after prefs)
     private val _isDarkMode = MutableStateFlow(prefs.getBoolean("dark_mode_enabled", true))
@@ -1267,6 +1306,11 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             synchronized(dirtyRecipeIds) { dirtyRecipeIds.add(recipeId) }
             try {
                 repository.updateRecipeField(coffeeId, recipeId, field, value)
+                if (field == "grinder" && value.isNotBlank()) {
+                    rememberEquipmentUsed(value, "")
+                } else if (field == "machine" && value.isNotBlank()) {
+                    rememberEquipmentUsed("", value)
+                }
                 val updated = database.coffeeDao().getRecipeById(recipeId)
                 if (updated != null) {
                     // Optimistically update snapshot cache so incoming cloud echoes cannot overwrite local changes
@@ -1370,6 +1414,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun createRecipe(coffeeId: String, template: RecipeEntity? = null) {
+        if (template != null) {
+            rememberEquipmentUsed(template.grinder, template.machine)
+        }
         viewModelScope.launch {
             _saveState.value = "saving…"
             val created = repository.createRecipe(coffeeId, template)
@@ -1384,6 +1431,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun updateRecipe(recipe: RecipeEntity) {
+        rememberEquipmentUsed(recipe.grinder, recipe.machine)
         viewModelScope.launch {
             _saveState.value = "saving…"
             synchronized(dirtyRecipeIds) { dirtyRecipeIds.add(recipe.id) }
@@ -2147,6 +2195,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun addCoffeeFromLens(result: ParsedLensResult) {
+        rememberEquipmentUsed(result.grinder, result.machine)
         viewModelScope.launch(lensExceptionHandler) {
             try {
                 _saveState.value = "saving…"
@@ -2174,6 +2223,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun updateCoffeeFromLens(coffeeId: String, result: ParsedLensResult) {
+        rememberEquipmentUsed(result.grinder, result.machine)
         viewModelScope.launch(lensExceptionHandler) {
             try {
                 _saveState.value = "saving…"
@@ -3054,6 +3104,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         val elapsed = currentElapsedStopwatchMs()
         val totalSec = ((elapsed + 500L) / 1000L).toInt().coerceAtLeast(0)
         if (totalSec <= 0) return
+        rememberEquipmentUsed(grinder, machine)
 
         val template = buildRecipeEntityFromStopwatch(
             coffeeId = coffeeId,
@@ -3142,6 +3193,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         val elapsed = currentElapsedStopwatchMs()
         val totalSec = ((elapsed + 500L) / 1000L).toInt().coerceAtLeast(0)
         if (totalSec <= 0) return
+        rememberEquipmentUsed(grinder, machine)
 
         val template = buildRecipeEntityFromStopwatch(
             coffeeId = "",

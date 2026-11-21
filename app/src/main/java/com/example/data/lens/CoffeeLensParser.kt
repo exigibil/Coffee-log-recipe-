@@ -18,6 +18,25 @@ data class RecipeCandidate(
     val time: String
 )
 
+enum class RuleMatchStatus {
+    MATCHED,
+    OUT_OF_RANGE,
+    MISSING
+}
+
+data class ExtractionRuleCheckItem(
+    val fieldKey: String,
+    val ruleLabel: String,
+    val detectedValue: String,
+    val status: RuleMatchStatus
+)
+
+data class ExtractionRulesVerification(
+    val items: List<ExtractionRuleCheckItem>,
+    val matchedCount: Int,
+    val ignoredCandidates: List<String>
+)
+
 data class ParsedLensResult(
     val rawText: String = "",
     val roaster: String = "",
@@ -155,6 +174,9 @@ object CoffeeLensParser {
      */
     fun normalizeMultilingualText(text: String): String {
         var result = text
+            // Normalize unicode fraction/fullwidth slashes commonly read in handwriting
+            .replace('⁄', '/')
+            .replace('／', '/')
             // Fix common serif OCR glyph confusions
             .replace(Regex("""(?i)\barab[l1]ca\b"""), "Arabica")
             // Protect 4-digit altitude thousand separators (e.g. 1,700-1,850m or 1.800 m -> 1700-1850m)
@@ -164,13 +186,14 @@ object CoffeeLensParser {
             // Normalize handwritten "40ml" OCR misreads such as "hoal", "h0al", "homl", "4oal", "4oml"
             .replace(Regex("""(?i)\b(?:[h4][o0](?:al|ml|mi|ne|nl|ul)|h0\s*ml|4[o0]\s*(?:al|ml|mi|ne|nl|ul))\b"""), "40 ml")
             .replace(Regex("""(?i)(?<=[/|\\])\s*(?:40[aeiu]l|40m[1iI!])\b"""), " 40 ml")
-            // Normalize handwritten "30sec" / "3o sec" OCR misreads
+            // Normalize handwritten "30sec" / "20" / "30" / "40" OCR O->0 inside recipe separators
             .replace(Regex("""(?i)(?<=[/|\\:–\-;\s])3[o0]\s*(?:soe|soc|sec|s)?(?=\s*(?:$|[/|\\:–\-;\s]))"""), "30 sec")
+            .replace(Regex("""(?<=^|[/|\\:–\-;\s])([234])[oO](?=\s*(?:$|[/|\\:–\-;\s]|ml\b|sec\b|s\b))"""), "$10")
             .replace(Regex("""(?i)(?<=\d)\s*(?:soe|soc|seg|scc|secunde|secondi|segundos|secondes|sekunden|seconds|sec)\b"""), " sec")
             .replace(Regex("""(?i)(?<=\d)\s*(?:al|mi|me|ne|nl|md|ml)\b"""), " ml")
-            // Normalize handwritten spaced dose before separator (e.g. "18 2 /" -> "18.2 /", "I8.2 /" -> "18.2 /")
-            .replace(Regex("""\b(1[7-9]|20)\s+(\d)(?=\s*[/|\\:–\-;])"""), "$1.$2")
-            .replace(Regex("""(?<=^|[/|\\:–\-;\s])[Il]([789]\.\d)(?=\s*[/|\\:–\-;])"""), "1$1")
+            // Normalize handwritten spaced dose or leading I/l->1 before separator (e.g. "18 2 /" or "I8.2 /")
+            .replace(Regex("""\b(1[7-9]|20)\s+(\d)(?=\s*[/|\\:–\-;\n])"""), "$1.$2")
+            .replace(Regex("""(?<=^|[/|\\:–\-;\s])[Il]([789][.,]\d)(?=\s*(?:$|[/|\\:–\-;\s]|g\b))"""), "1$1")
 
         // Normalize 3-digit handwriting dose missing a decimal point (e.g. "182 /" -> "18.2 /")
         result = result.replace(Regex("""\b(1[7-9]\d|200)\s*(?=[/|\\:–\-;])""")) { match ->
@@ -178,6 +201,88 @@ object CoffeeLensParser {
             "${v.substring(0, 2)}.${v.substring(2)}"
         }
         return result
+    }
+
+    /**
+     * Verifies scanned or handwritten label text and current [ParsedLensResult]
+     * against the 4 Active Label Extraction Rules (Dose 17–20g, Yield 35–40ml,
+     * Time 22–40s, Grind 0.1–30.0) and reports any ignored numeric candidates.
+     */
+    fun verifyActiveExtractionRules(
+        rawText: String,
+        parsed: ParsedLensResult
+    ): ExtractionRulesVerification {
+        fun checkField(
+            fieldKey: String,
+            ruleLabel: String,
+            rawVal: String,
+            unitSuffix: String,
+            minVal: Double,
+            maxVal: Double
+        ): ExtractionRuleCheckItem {
+            val cleaned = rawVal.trim().replace(",", ".")
+            val numericStr = Regex("""(\d+(?:\.\d+)?)""").find(cleaned)?.groupValues?.get(1).orEmpty()
+            val num = numericStr.toDoubleOrNull()
+            return when {
+                cleaned.isBlank() || num == null -> ExtractionRuleCheckItem(
+                    fieldKey = fieldKey,
+                    ruleLabel = ruleLabel,
+                    detectedValue = "",
+                    status = RuleMatchStatus.MISSING
+                )
+                num in minVal..maxVal -> ExtractionRuleCheckItem(
+                    fieldKey = fieldKey,
+                    ruleLabel = ruleLabel,
+                    detectedValue = "$numericStr$unitSuffix",
+                    status = RuleMatchStatus.MATCHED
+                )
+                else -> ExtractionRuleCheckItem(
+                    fieldKey = fieldKey,
+                    ruleLabel = ruleLabel,
+                    detectedValue = "$numericStr$unitSuffix",
+                    status = RuleMatchStatus.OUT_OF_RANGE
+                )
+            }
+        }
+
+        val items = listOf(
+            checkField("dose", "17 – 20: Grams (Dose)", parsed.dose, "g", MIN_DOSE, MAX_DOSE),
+            checkField("yield", "35 – 40: Milliliters (Yield)", parsed.yieldMl, "ml", MIN_YIELD, MAX_YIELD),
+            checkField("time", "22 – 40: Seconds (Brew time)", parsed.time, "s", MIN_TIME, MAX_TIME),
+            checkField("grind", "0.1 – 30.0: Grind settings", parsed.grindSetting, "", MIN_GRIND, MAX_GRIND)
+        )
+
+        val matchedDoubles = listOf(parsed.dose, parsed.yieldMl, parsed.time, parsed.grindSetting)
+            .mapNotNull { it.trim().replace(",", ".").toDoubleOrNull() }
+            .toSet()
+
+        val ignoredCandidates = if (rawText.isBlank()) {
+            emptyList()
+        } else {
+            val normalized = normalizeMultilingualText(rawText)
+                // Remove calendar dates and URLs before listing ignored numbers
+                .replace(Regex("""https?://\S+"""), " ")
+                .replace(Regex("""(?<![\d./-])(?:0?[1-9]|[12]\d|3[01])[./-](?:0?[1-9]|1[0-2])[./-](?:(?:19|20)?\d{2})(?![\d./-])"""), " ")
+                .replace(Regex("""(?<![\d./-])(?:19|20)\d{2}[./-](?:0?[1-9]|1[0-2])[./-](?:0?[1-9]|[12]\d|3[01])(?![\d./-])"""), " ")
+            Regex("""(?i)(?<![\d.])(\d{1,4}(?:\.\d{1,2})?)\s*(g|gr|ml|sec|s|m|masl|%)?(?![\d.])""")
+                .findAll(normalized)
+                .mapNotNull { m ->
+                    val numStr = m.groupValues[1]
+                    val unitStr = m.groupValues[2]
+                    val d = numStr.toDoubleOrNull() ?: return@mapNotNull null
+                    if (matchedDoubles.any { kotlin.math.abs(it - d) < 0.001 }) return@mapNotNull null
+                    "$numStr$unitStr".trim()
+                }
+                .distinct()
+                .take(6)
+                .toList()
+        }
+
+        return ExtractionRulesVerification(
+            items = items,
+            matchedCount = items.count { it.status == RuleMatchStatus.MATCHED },
+            ignoredCandidates = ignoredCandidates
+        )
     }
 
     fun parsePages(

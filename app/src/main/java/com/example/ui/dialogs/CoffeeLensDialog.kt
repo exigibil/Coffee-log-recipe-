@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.equipment.EquipmentMemoryState
 import com.example.data.lens.BrewRecipeOrderPrefs
 import com.example.data.lens.CoffeeLensGeminiScanner
 import com.example.data.lens.CoffeeLensParser
@@ -97,6 +98,7 @@ fun CoffeeLensDialog(
     var isTorchEnabled by remember { mutableStateOf(false) }
 
     val vmLensState = viewModel?.lensState?.collectAsStateWithLifecycle()?.value
+    val equipmentState = viewModel?.equipmentState?.collectAsStateWithLifecycle()?.value ?: EquipmentMemoryState()
 
     // Fallback state when viewModel is not passed (isolated previews/tests)
     var localLensMode by remember { mutableStateOf(LensMode.ADD_NEW) }
@@ -187,6 +189,25 @@ fun CoffeeLensDialog(
 
     val activeSelectedCoffee = remember(selectedCoffeeId, autoMatchedCoffee, allCoffees) {
         allCoffees.find { it.coffee.id == selectedCoffeeId } ?: autoMatchedCoffee ?: allCoffees.firstOrNull()
+    }
+
+    var didPrefillEquipment by remember { mutableStateOf(false) }
+    LaunchedEffect(equipmentState.preferredGrinder, equipmentState.preferredMachine) {
+        if (!didPrefillEquipment) {
+            val needGrinder = parsedResult.grinder.isBlank() && equipmentState.preferredGrinder.isNotBlank()
+            val needMachine = parsedResult.machine.isBlank() && equipmentState.preferredMachine.isNotBlank()
+            if (needGrinder || needMachine) {
+                updateParsed { cur ->
+                    cur.copy(
+                        grinder = cur.grinder.ifBlank { equipmentState.preferredGrinder },
+                        machine = cur.machine.ifBlank { equipmentState.preferredMachine }
+                    )
+                }
+            }
+            if (equipmentState.preferredGrinder.isNotBlank() || equipmentState.preferredMachine.isNotBlank()) {
+                didPrefillEquipment = true
+            }
+        }
     }
 
     DisposableEffect(Unit) {
@@ -342,7 +363,10 @@ fun CoffeeLensDialog(
                     )
                 }
 
-                LensExtractionRulesCard()
+                LensExtractionRulesCard(
+                    rawText = rawText,
+                    parsedResult = parsedResult
+                )
                 Spacer(modifier = Modifier.height(12.dp))
 
                 LensLiveCameraSection(
@@ -529,6 +553,10 @@ fun CoffeeLensDialog(
                         resetScanFields()
                     },
                     onCustomRegionAdded = onCustomRegionAdded ?: if (viewModel != null) { c, r -> viewModel.addCustomRegion(c, r) } else null,
+                    rememberedGrinders = equipmentState.rememberedGrinders,
+                    rememberedMachines = equipmentState.rememberedMachines,
+                    preferredGrinder = equipmentState.preferredGrinder,
+                    preferredMachine = equipmentState.preferredMachine,
                     onSwapAmbiguousRecipeOrder = {
                         if (viewModel != null) {
                             viewModel.swapAmbiguousRecipeOrder()
@@ -762,9 +790,13 @@ private suspend fun runLocalPhotoScan(
 }
 
 @Composable
-fun SamplePresetChip(text: String, onClick: () -> Unit) {
+fun SamplePresetChip(
+    text: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .background(color = CoffeeBackground, shape = RoundedCornerShape(999.dp))
             .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(999.dp))
             .clickable { onClick() }

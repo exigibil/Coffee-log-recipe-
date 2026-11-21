@@ -84,7 +84,9 @@ fun BrewRecipeBlock(
     onUpdateRecipeField: (coffeeId: String, recipeId: String, field: String, value: String) -> Unit,
     onUpdateBrewPourStages: (coffeeId: String, recipeId: String, stages: List<BrewPourStageRecord>) -> Unit,
     onCopyRecipe: () -> Unit,
-    onDeleteRecipe: () -> Unit
+    onDeleteRecipe: () -> Unit,
+    rememberedGrinders: List<String> = emptyList(),
+    preferredGrinder: String = ""
 ) {
     var brewMethodExpanded by remember(recipe.id) { mutableStateOf(false) }
     var grinderTypeMenuExpanded by remember(recipe.id) { mutableStateOf(false) }
@@ -265,13 +267,29 @@ fun BrewRecipeBlock(
 
             // Grinder row
             Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "GRINDER",
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeeTextMuted,
-                    letterSpacing = 0.5.sp
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "GRINDER",
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        letterSpacing = 0.5.sp
+                    )
+                    EquipmentDropdownBadge(
+                        options = rememberedGrinders,
+                        currentValue = recipe.grinder,
+                        preferredValue = preferredGrinder,
+                        onSelect = { chosen ->
+                            onUpdateRecipeField(coffeeId, recipe.id, "grinder", chosen)
+                        },
+                        buttonTestTag = "btn_pick_recipe_grinder_${recipe.id}",
+                        optionTestTagPrefix = "option_recipe_grinder_${recipe.id}",
+                        contentDescription = "Select saved grinder"
+                    )
+                }
                 Spacer(modifier = Modifier.height(1.dp))
                 EditableTextCell(
                     value = recipe.grinder,

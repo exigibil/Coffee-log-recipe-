@@ -36,11 +36,13 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 .row:active{background:color-mix(in srgb,var(--br) 18%,transparent)}
 .hit{background:color-mix(in srgb,var(--am) 32%,transparent)!important;border-radius:6px}
 .tr{list-style:none;margin:0;padding:0}
-.tr .tr{position:relative;margin-left:14px;padding-left:18px;border-left:2.5px solid color-mix(in srgb,var(--br) 78%,transparent);padding-top:2px;padding-bottom:4px}
-.tr li{position:relative;margin:1px 0}
-.tr .tr>li::before{content:"";position:absolute;left:-18px;top:17px;width:12px;border-top:2px solid color-mix(in srgb,var(--br) 78%,transparent)}
+.tr .tr{position:relative;margin-left:14px;padding-left:18px;padding-top:0;padding-bottom:4px}
+.tr li{position:relative;margin:0;padding:1px 0}
+.tr .tr>li:not(:last-child)::after{content:"";position:absolute;left:-18px;top:0;bottom:0;width:0;border-left:2.5px solid color-mix(in srgb,var(--br) 78%,transparent)}
+.tr .tr>li:not(:last-child)::before{content:"";position:absolute;left:-18px;top:17px;width:12px;border-top:2px solid color-mix(in srgb,var(--br) 78%,transparent)}
+.tr .tr>li:last-child::after{content:"";position:absolute;left:-18px;top:0;width:12px;height:19px;border-left:2.5px solid color-mix(in srgb,var(--br) 78%,transparent);border-bottom:2px solid color-mix(in srgb,var(--br) 78%,transparent);border-bottom-left-radius:6px}
 .tr .tr>li.vsep{height:0;margin:0;padding:0}
-.tr .tr>li.vsep::before{display:none}
+.tr .tr>li.vsep::before,.tr .tr>li.vsep::after{display:none}
 .vtag{position:absolute;left:-25px;top:8px;writing-mode:vertical-rl;transform:rotate(180deg);font-size:9px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--br);background:var(--bg);padding:3px 2px;line-height:1;white-space:nowrap;pointer-events:none;border-radius:4px;opacity:.95;z-index:1}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--br);flex-shrink:0;box-shadow:0 0 0 2px color-mix(in srgb,var(--br) 24%,transparent)}
 .br-head{font-weight:700;color:var(--br);background:color-mix(in srgb,var(--br) 11%,transparent);border:1px solid color-mix(in srgb,var(--br) 34%,transparent);padding:5px 9px;margin:2px 0}

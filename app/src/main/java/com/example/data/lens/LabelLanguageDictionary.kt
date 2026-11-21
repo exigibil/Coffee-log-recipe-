@@ -1537,11 +1537,12 @@ object LabelLanguageDictionary {
             }
         }
 
-        // Recipe number clue
-        if (Regex("""\d{2}[.,]\d\s*/\s*\d""").containsMatchIn(page.text) ||
-            Regex("""(?i)\b\d{2}\s*(?:ml|sec|s)\b""").containsMatchIn(page.text)
+        // Recipe number clue (including handwritten decimal/slash/newline tuples)
+        if (Regex("""\d{2}[.,]\d\s*[/⁄\-|]\s*\d""").containsMatchIn(page.text) ||
+            Regex("""(?i)\b\d{2}\s*(?:ml|sec|s)\b""").containsMatchIn(page.text) ||
+            Regex("""\b1[7-9](?:[.,]\d)?\b.*\b(?:3[5-9]|40)\b""").containsMatchIn(page.text.replace("\n", " "))
         ) {
-            score += 12.0
+            score += 14.0
         }
 
         return score

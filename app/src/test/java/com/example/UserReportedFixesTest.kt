@@ -383,6 +383,12 @@ class UserReportedFixesTest {
         assertTrue(html.contains("Parent species (Arabica)"))
         assertTrue(html.contains("br(D,0)"))
         assertTrue(html.contains("remWeight>=5"))
+        // Tree branch vertical line terminates cleanly at the last fork (L-elbow) with no dangling vertical line
+        assertTrue(html.contains(".tr .tr>li:not(:last-child)::after"))
+        assertTrue(html.contains(".tr .tr>li:not(:last-child)::before"))
+        assertTrue(html.contains(".tr .tr>li:last-child::after"))
+        assertTrue(html.contains("border-bottom-left-radius:6px"))
+        assertFalse(html.contains(".tr .tr{position:relative;margin-left:14px;padding-left:18px;border-left:"))
         // Scrolled/visual-viewport modal centering & close controls
         assertTrue(html.contains("syncModalPosition"))
         assertTrue(html.contains("visualViewport"))

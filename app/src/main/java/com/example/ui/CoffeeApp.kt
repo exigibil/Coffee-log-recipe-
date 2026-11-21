@@ -199,6 +199,7 @@ fun CoffeeApp(
     val startupWarning by viewModel.startupWarning.collectAsStateWithLifecycle()
     val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
     val stopwatchState by viewModel.stopwatchState.collectAsStateWithLifecycle()
+    val equipmentState by viewModel.equipmentState.collectAsStateWithLifecycle()
 
     var isRoasterFilterDialogOpen by remember { mutableStateOf(false) }
     var isNormalizationHistoryOpen by remember { mutableStateOf(false) }
@@ -1159,7 +1160,11 @@ fun CoffeeApp(
                                     },
                                     onUpdateBrewPourStages = { cId, rId, stages ->
                                         viewModel.updateBrewPourStages(cId, rId, stages)
-                                    }
+                                    },
+                                    rememberedGrinders = equipmentState.rememberedGrinders,
+                                    rememberedMachines = equipmentState.rememberedMachines,
+                                    preferredGrinder = equipmentState.preferredGrinder,
+                                    preferredMachine = equipmentState.preferredMachine
                                 )
                             }
                         }
@@ -1432,6 +1437,12 @@ fun CoffeeApp(
             onResetDatabase = {
                 viewModel.resetToSeedData()
             },
+            preferredGrinder = equipmentState.preferredGrinder,
+            preferredMachine = equipmentState.preferredMachine,
+            rememberedGrinders = equipmentState.rememberedGrinders,
+            rememberedMachines = equipmentState.rememberedMachines,
+            onSavePreferredGrinder = { viewModel.setPreferredGrinder(it) },
+            onSavePreferredMachine = { viewModel.setPreferredMachine(it) },
             onDismiss = {
                 viewModel.isSettingsOpen.value = false
                 viewModel.isStorageSettingsOpen.value = false
@@ -1657,6 +1668,10 @@ fun CoffeeApp(
             snackbarHostState = snackbarHostState,
             onDeleteEspressoShot = { shotId, shotNum -> viewModel.deleteEspressoShot(shotId, shotNum) },
             onLoadShotFromHistory = { shot -> viewModel.loadStopwatchFromShotHistory(shot) },
+            preferredGrinder = equipmentState.preferredGrinder,
+            preferredMachine = equipmentState.preferredMachine,
+            rememberedGrinders = equipmentState.rememberedGrinders,
+            rememberedMachines = equipmentState.rememberedMachines,
             onDismiss = { isStopwatchOpen = false }
         )
     }

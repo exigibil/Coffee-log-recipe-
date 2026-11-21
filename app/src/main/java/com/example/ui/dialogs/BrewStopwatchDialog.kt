@@ -161,7 +161,11 @@ fun BrewStopwatchDialog(
         originCountry: String,
         process: String,
         matchedFromExisting: Boolean
-    ) -> Unit)? = null
+    ) -> Unit)? = null,
+    preferredGrinder: String = "",
+    preferredMachine: String = "",
+    rememberedGrinders: List<String> = emptyList(),
+    rememberedMachines: List<String> = emptyList()
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -286,7 +290,11 @@ fun BrewStopwatchDialog(
                             },
                             onLoadShotFromHistory = onLoadShotFromHistory,
                             onDeleteShotHistory = onDeleteEspressoShot,
-                            onClearShotHistory = onResetEspressoShots
+                            onClearShotHistory = onResetEspressoShots,
+                            preferredGrinder = preferredGrinder,
+                            preferredMachine = preferredMachine,
+                            rememberedGrinders = rememberedGrinders,
+                            rememberedMachines = rememberedMachines
                         )
                     }
                 }
@@ -1338,7 +1346,11 @@ private fun StopwatchSaveSection(
     ) -> Unit,
     onLoadShotFromHistory: (EspressoShotRecord) -> Unit,
     onDeleteShotHistory: (Long, Int) -> Unit,
-    onClearShotHistory: () -> Unit
+    onClearShotHistory: () -> Unit,
+    preferredGrinder: String = "",
+    preferredMachine: String = "",
+    rememberedGrinders: List<String> = emptyList(),
+    rememberedMachines: List<String> = emptyList()
 ) {
     val isEspressoMode = state.brewType.isEspresso
     val recipeChoices = remember(allCoffees, isEspressoMode) {
@@ -1382,8 +1394,20 @@ private fun StopwatchSaveSection(
     var selectedCoffee by remember(allCoffees) { mutableStateOf(allCoffees.firstOrNull()) }
     var coffeeDropdownExpanded by remember { mutableStateOf(false) }
 
-    var grinderInput by remember { mutableStateOf("") }
-    var machineInput by remember { mutableStateOf("") }
+    var grinderInput by remember { mutableStateOf(preferredGrinder) }
+    var machineInput by remember { mutableStateOf(preferredMachine) }
+    var grinderTouched by remember { mutableStateOf(false) }
+    var machineTouched by remember { mutableStateOf(false) }
+    LaunchedEffect(preferredGrinder) {
+        if (!grinderTouched && grinderInput.isBlank() && preferredGrinder.isNotBlank()) {
+            grinderInput = preferredGrinder
+        }
+    }
+    LaunchedEffect(preferredMachine) {
+        if (!machineTouched && machineInput.isBlank() && preferredMachine.isNotBlank()) {
+            machineInput = preferredMachine
+        }
+    }
     var waterTempInput by remember { mutableStateOf("") }
 
     var newCoffeeName by remember { mutableStateOf("") }
@@ -1476,9 +1500,19 @@ private fun StopwatchSaveSection(
                     waterTempInput = waterTempInput,
                     onExpandedChange = { coffeeDropdownExpanded = it },
                     onSelectCoffee = { selectedCoffee = it },
-                    onGrinderChange = { grinderInput = it },
-                    onMachineChange = { machineInput = it },
-                    onWaterTempChange = { waterTempInput = it }
+                    onGrinderChange = {
+                        grinderTouched = true
+                        grinderInput = it
+                    },
+                    onMachineChange = {
+                        machineTouched = true
+                        machineInput = it
+                    },
+                    onWaterTempChange = { waterTempInput = it },
+                    rememberedGrinders = rememberedGrinders,
+                    rememberedMachines = rememberedMachines,
+                    preferredGrinder = preferredGrinder,
+                    preferredMachine = preferredMachine
                 )
 
                 StopwatchSaveMode.ADD_NEW_COFFEE -> StopwatchNewCoffeeForm(
@@ -1495,8 +1529,18 @@ private fun StopwatchSaveSection(
                     onCoffeeNameChange = { newCoffeeName = it },
                     onOriginChange = { newCoffeeOriginCountry = it },
                     onProcessChange = { newCoffeeProcess = it },
-                    onGrinderChange = { grinderInput = it },
-                    onMachineChange = { machineInput = it }
+                    onGrinderChange = {
+                        grinderTouched = true
+                        grinderInput = it
+                    },
+                    onMachineChange = {
+                        machineTouched = true
+                        machineInput = it
+                    },
+                    rememberedGrinders = rememberedGrinders,
+                    rememberedMachines = rememberedMachines,
+                    preferredGrinder = preferredGrinder,
+                    preferredMachine = preferredMachine
                 )
             }
 

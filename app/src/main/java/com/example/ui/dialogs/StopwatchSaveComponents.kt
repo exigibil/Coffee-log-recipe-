@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.BrewStopwatchState
+import com.example.ui.components.EquipmentDropdownBadge
+import com.example.ui.components.EquipmentQuickChipsRow
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
@@ -235,7 +237,11 @@ internal fun StopwatchExistingCoffeeForm(
     onSelectCoffee: (CoffeeWithRecipes) -> Unit,
     onGrinderChange: (String) -> Unit,
     onMachineChange: (String) -> Unit,
-    onWaterTempChange: (String) -> Unit
+    onWaterTempChange: (String) -> Unit,
+    rememberedGrinders: List<String> = emptyList(),
+    rememberedMachines: List<String> = emptyList(),
+    preferredGrinder: String = "",
+    preferredMachine: String = ""
 ) {
     if (allCoffees.isEmpty()) {
         Text(
@@ -302,27 +308,21 @@ internal fun StopwatchExistingCoffeeForm(
             StopwatchAlreadyInLogHint(coffeeName = matchedExistingCoffee.coffee.name)
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            StopwatchCompactTextField(
-                value = grinderInput,
-                onValueChange = onGrinderChange,
-                label = "Grinder",
-                placeholder = "e.g. Comandante",
-                modifier = Modifier.weight(1f),
-                fieldTestTag = "input_stopwatch_recipe_grinder"
-            )
-            StopwatchCompactTextField(
-                value = machineInput,
-                onValueChange = onMachineChange,
-                label = if (isEspressoMode) "Machine" else "Brewer / Water",
-                placeholder = brewDisplayName,
-                modifier = Modifier.weight(1f),
-                fieldTestTag = "input_stopwatch_recipe_machine"
-            )
-        }
+        StopwatchEquipmentPairRow(
+            isEspressoMode = isEspressoMode,
+            brewDisplayName = brewDisplayName,
+            grinder = grinderInput,
+            machine = machineInput,
+            rememberedGrinders = rememberedGrinders,
+            rememberedMachines = rememberedMachines,
+            preferredGrinder = preferredGrinder,
+            preferredMachine = preferredMachine,
+            onGrinderChange = onGrinderChange,
+            onMachineChange = onMachineChange,
+            grinderFieldTag = "input_stopwatch_recipe_grinder",
+            machineFieldTag = "input_stopwatch_recipe_machine",
+            tagPrefix = "stopwatch_recipe"
+        )
 
         StopwatchCompactTextField(
             value = waterTempInput,
@@ -351,7 +351,11 @@ internal fun StopwatchNewCoffeeForm(
     onOriginChange: (String) -> Unit,
     onProcessChange: (String) -> Unit,
     onGrinderChange: (String) -> Unit,
-    onMachineChange: (String) -> Unit
+    onMachineChange: (String) -> Unit,
+    rememberedGrinders: List<String> = emptyList(),
+    rememberedMachines: List<String> = emptyList(),
+    preferredGrinder: String = "",
+    preferredMachine: String = ""
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -399,27 +403,144 @@ internal fun StopwatchNewCoffeeForm(
                 fieldTestTag = "input_stopwatch_new_coffee_process"
             )
         }
+        StopwatchEquipmentPairRow(
+            isEspressoMode = isEspressoMode,
+            brewDisplayName = brewDisplayName,
+            grinder = grinder,
+            machine = machine,
+            rememberedGrinders = rememberedGrinders,
+            rememberedMachines = rememberedMachines,
+            preferredGrinder = preferredGrinder,
+            preferredMachine = preferredMachine,
+            onGrinderChange = onGrinderChange,
+            onMachineChange = onMachineChange,
+            grinderFieldTag = "input_stopwatch_new_coffee_grinder",
+            machineFieldTag = "input_stopwatch_new_coffee_machine",
+            tagPrefix = "stopwatch_new_coffee"
+        )
+    }
+}
+
+@Composable
+private fun StopwatchEquipmentPairRow(
+    isEspressoMode: Boolean,
+    brewDisplayName: String,
+    grinder: String,
+    machine: String,
+    rememberedGrinders: List<String>,
+    rememberedMachines: List<String>,
+    preferredGrinder: String,
+    preferredMachine: String,
+    onGrinderChange: (String) -> Unit,
+    onMachineChange: (String) -> Unit,
+    grinderFieldTag: String,
+    machineFieldTag: String,
+    tagPrefix: String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            StopwatchCompactTextField(
-                value = grinder,
-                onValueChange = onGrinderChange,
-                label = "Grinder",
-                placeholder = "Optional",
-                modifier = Modifier.weight(1f),
-                fieldTestTag = "input_stopwatch_new_coffee_grinder"
-            )
-            StopwatchCompactTextField(
-                value = machine,
-                onValueChange = onMachineChange,
-                label = if (isEspressoMode) "Machine" else "Brewer / Water",
-                placeholder = brewDisplayName,
-                modifier = Modifier.weight(1f),
-                fieldTestTag = "input_stopwatch_new_coffee_machine"
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Grinder",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CoffeeTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    EquipmentDropdownBadge(
+                        options = rememberedGrinders,
+                        currentValue = grinder,
+                        preferredValue = preferredGrinder,
+                        onSelect = onGrinderChange,
+                        buttonTestTag = "btn_pick_${tagPrefix}_grinder",
+                        optionTestTagPrefix = "option_${tagPrefix}_grinder",
+                        contentDescription = "Select saved grinder"
+                    )
+                }
+                Spacer(modifier = Modifier.height(3.dp))
+                OutlinedTextField(
+                    value = grinder,
+                    onValueChange = onGrinderChange,
+                    singleLine = true,
+                    placeholder = { Text("e.g. Comandante", fontSize = 12.sp, color = CoffeeTextMuted) },
+                    textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText, fontWeight = FontWeight.Medium),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = CoffeePrimary,
+                        unfocusedBorderColor = CoffeeBorder,
+                        focusedTextColor = CoffeeText,
+                        unfocusedTextColor = CoffeeText,
+                        cursorColor = CoffeePrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(grinderFieldTag)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isEspressoMode) "Machine" else "Brewer / Water",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CoffeeTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    EquipmentDropdownBadge(
+                        options = rememberedMachines,
+                        currentValue = machine,
+                        preferredValue = preferredMachine,
+                        onSelect = onMachineChange,
+                        buttonTestTag = "btn_pick_${tagPrefix}_machine",
+                        optionTestTagPrefix = "option_${tagPrefix}_machine",
+                        contentDescription = "Select saved machine"
+                    )
+                }
+                Spacer(modifier = Modifier.height(3.dp))
+                OutlinedTextField(
+                    value = machine,
+                    onValueChange = onMachineChange,
+                    singleLine = true,
+                    placeholder = { Text(brewDisplayName, fontSize = 12.sp, color = CoffeeTextMuted) },
+                    textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText, fontWeight = FontWeight.Medium),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = CoffeePrimary,
+                        unfocusedBorderColor = CoffeeBorder,
+                        focusedTextColor = CoffeeText,
+                        unfocusedTextColor = CoffeeText,
+                        cursorColor = CoffeePrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(machineFieldTag)
+                )
+            }
         }
+        EquipmentQuickChipsRow(
+            options = rememberedGrinders.take(4),
+            selectedValue = grinder,
+            onSelect = onGrinderChange,
+            chipTagPrefix = "chip_${tagPrefix}_grinder",
+            label = if (rememberedGrinders.isNotEmpty()) "Quick pick grinder" else null
+        )
+        EquipmentQuickChipsRow(
+            options = rememberedMachines.take(4),
+            selectedValue = machine,
+            onSelect = onMachineChange,
+            chipTagPrefix = "chip_${tagPrefix}_machine",
+            label = if (rememberedMachines.isNotEmpty()) "Quick pick machine" else null
+        )
     }
 }
 

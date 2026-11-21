@@ -70,7 +70,7 @@ fun NormalizationHistoryDialog(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Extraction History & Undo",
+                        text = "Field Cleanup & Undo Log",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = CoffeeText
@@ -96,7 +96,7 @@ fun NormalizationHistoryDialog(
                     .heightIn(max = 440.dp)
             ) {
                 Text(
-                    text = "Review automated field normalizations (altitude meters, farm names, region cleanups). You can revert any vintage label back to its pre-normalized database state.",
+                    text = "Review automated field cleanups (altitude meters, farm names, region names) — separate from Espresso Shot History. Revert any entry back to its original label value.",
                     fontSize = 12.sp,
                     color = CoffeeTextSecondary,
                     lineHeight = 16.sp

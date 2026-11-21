@@ -50,6 +50,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -59,6 +61,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextStyle
+import com.example.ui.components.EquipmentQuickChipsRow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -112,6 +116,12 @@ fun SettingsDialog(
     onScanDuplicateCoffees: () -> Unit = {},
     onScanAutoNotesCleanup: () -> Unit = {},
     onResetDatabase: () -> Unit = {},
+    preferredGrinder: String = "",
+    preferredMachine: String = "",
+    rememberedGrinders: List<String> = emptyList(),
+    rememberedMachines: List<String> = emptyList(),
+    onSavePreferredGrinder: (String) -> Unit = {},
+    onSavePreferredMachine: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -508,6 +518,17 @@ fun SettingsDialog(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
+                SettingsEquipmentDefaultsSection(
+                    preferredGrinder = preferredGrinder,
+                    preferredMachine = preferredMachine,
+                    rememberedGrinders = rememberedGrinders,
+                    rememberedMachines = rememberedMachines,
+                    onSavePreferredGrinder = onSavePreferredGrinder,
+                    onSavePreferredMachine = onSavePreferredMachine
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+
                 // Section 2: Automatic Background Sync Toggle
                 Text(
                     text = "AUTOMATIC BACKGROUND SYNC",
@@ -771,7 +792,7 @@ fun SettingsDialog(
                 ) {
                     Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(15.dp), tint = CoffeePrimary)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Extraction History & Undo Log", color = CoffeeText, fontSize = 12.sp)
+                    Text("Field Cleanup & Undo Log", color = CoffeeText, fontSize = 12.sp)
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -893,6 +914,124 @@ fun SettingsDialog(
             }
         }
     )
+}
+
+@Composable
+private fun SettingsEquipmentDefaultsSection(
+    preferredGrinder: String,
+    preferredMachine: String,
+    rememberedGrinders: List<String>,
+    rememberedMachines: List<String>,
+    onSavePreferredGrinder: (String) -> Unit,
+    onSavePreferredMachine: (String) -> Unit
+) {
+    var grinderDraft by remember(preferredGrinder) { mutableStateOf(preferredGrinder) }
+    var machineDraft by remember(preferredMachine) { mutableStateOf(preferredMachine) }
+
+    Text(
+        text = "MY GRINDER & MACHINE",
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        color = CoffeePrimary,
+        letterSpacing = 0.8.sp
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("card_settings_equipment"),
+        colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant),
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Remembered gear pre-fills Stopwatch & Scan forms and appears as 1-tap picks on recipes.",
+                fontSize = 11.sp,
+                color = CoffeeTextSecondary,
+                lineHeight = 14.sp
+            )
+
+            OutlinedTextField(
+                value = grinderDraft,
+                onValueChange = { grinderDraft = it },
+                label = { Text("Default Grinder", fontSize = 11.sp) },
+                placeholder = { Text("e.g. Comandante C40", fontSize = 12.sp, color = CoffeeTextMuted) },
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = CoffeePrimary,
+                    unfocusedBorderColor = CoffeeBorder,
+                    focusedTextColor = CoffeeText,
+                    unfocusedTextColor = CoffeeText,
+                    cursorColor = CoffeePrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_settings_preferred_grinder")
+            )
+
+            EquipmentQuickChipsRow(
+                options = rememberedGrinders,
+                selectedValue = grinderDraft,
+                onSelect = { chosen ->
+                    grinderDraft = chosen
+                    onSavePreferredGrinder(chosen)
+                },
+                chipTagPrefix = "chip_settings_grinder"
+            )
+
+            OutlinedTextField(
+                value = machineDraft,
+                onValueChange = { machineDraft = it },
+                label = { Text("Default Machine / Brewer", fontSize = 11.sp) },
+                placeholder = { Text("e.g. La Marzocco Linea Micra", fontSize = 12.sp, color = CoffeeTextMuted) },
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = CoffeePrimary,
+                    unfocusedBorderColor = CoffeeBorder,
+                    focusedTextColor = CoffeeText,
+                    unfocusedTextColor = CoffeeText,
+                    cursorColor = CoffeePrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_settings_preferred_machine")
+            )
+
+            EquipmentQuickChipsRow(
+                options = rememberedMachines,
+                selectedValue = machineDraft,
+                onSelect = { chosen ->
+                    machineDraft = chosen
+                    onSavePreferredMachine(chosen)
+                },
+                chipTagPrefix = "chip_settings_machine"
+            )
+
+            Button(
+                onClick = {
+                    onSavePreferredGrinder(grinderDraft)
+                    onSavePreferredMachine(machineDraft)
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("btn_save_settings_equipment")
+            ) {
+                Icon(Icons.Default.Check, contentDescription = null, tint = CoffeeOnPrimary, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Save Default Equipment", color = CoffeeOnPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        }
+    }
 }
 
 private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

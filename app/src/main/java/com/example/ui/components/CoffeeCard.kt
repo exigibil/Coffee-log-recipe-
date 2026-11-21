@@ -103,7 +103,11 @@ fun CoffeeCard(
     modifier: Modifier = Modifier,
     onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null,
     onAddBrewRecipe: (coffeeId: String) -> Unit = {},
-    onUpdateBrewPourStages: (coffeeId: String, recipeId: String, stages: List<BrewPourStageRecord>) -> Unit = { _, _, _ -> }
+    onUpdateBrewPourStages: (coffeeId: String, recipeId: String, stages: List<BrewPourStageRecord>) -> Unit = { _, _, _ -> },
+    rememberedGrinders: List<String> = emptyList(),
+    rememberedMachines: List<String> = emptyList(),
+    preferredGrinder: String = "",
+    preferredMachine: String = ""
 ) {
     val context = LocalContext.current
     val coffee = coffeeWithRecipes.coffee
@@ -580,7 +584,9 @@ fun CoffeeCard(
                             onCopyRecipe = { onCopyCoffee(coffeeWithRecipes, recipe) },
                             onDeleteRecipe = {
                                 recipeToDelete = recipe.id
-                            }
+                            },
+                            rememberedGrinders = rememberedGrinders,
+                            preferredGrinder = preferredGrinder
                         )
                     } else {
                         RecipeBlock(
@@ -591,7 +597,11 @@ fun CoffeeCard(
                             onCopyRecipe = { onCopyCoffee(coffeeWithRecipes, recipe) },
                             onDeleteRecipe = {
                                 recipeToDelete = recipe.id
-                            }
+                            },
+                            rememberedGrinders = rememberedGrinders,
+                            rememberedMachines = rememberedMachines,
+                            preferredGrinder = preferredGrinder,
+                            preferredMachine = preferredMachine
                         )
                     }
                 }
@@ -743,7 +753,11 @@ fun RecipeBlock(
     isMarkedForDeletion: Boolean = false,
     onUpdateRecipeField: (coffeeId: String, recipeId: String, field: String, value: String) -> Unit,
     onCopyRecipe: () -> Unit,
-    onDeleteRecipe: () -> Unit
+    onDeleteRecipe: () -> Unit,
+    rememberedGrinders: List<String> = emptyList(),
+    rememberedMachines: List<String> = emptyList(),
+    preferredGrinder: String = "",
+    preferredMachine: String = ""
 ) {
     var grinderTypeMenuExpanded by remember(recipe.id) { mutableStateOf(false) }
     var tempUnit by remember(recipe.id) { mutableStateOf(TempDisplayUnit.CELSIUS) }
@@ -799,13 +813,29 @@ fun RecipeBlock(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "GRINDER",
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeeTextMuted,
-                        letterSpacing = 0.5.sp
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "GRINDER",
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeTextMuted,
+                            letterSpacing = 0.5.sp
+                        )
+                        EquipmentDropdownBadge(
+                            options = rememberedGrinders,
+                            currentValue = recipe.grinder,
+                            preferredValue = preferredGrinder,
+                            onSelect = { chosen ->
+                                onUpdateRecipeField(coffeeId, recipe.id, "grinder", chosen)
+                            },
+                            buttonTestTag = "btn_pick_recipe_grinder_${recipe.id}",
+                            optionTestTagPrefix = "option_recipe_grinder_${recipe.id}",
+                            contentDescription = "Select saved grinder"
+                        )
+                    }
                     Spacer(modifier = Modifier.height(1.dp))
                     EditableTextCell(
                         value = recipe.grinder,
@@ -979,12 +1009,40 @@ fun RecipeBlock(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                RecipeParamCell(
-                    label = "MACHINE",
-                    value = recipe.machine,
-                    onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "machine", it) },
-                    modifier = Modifier.weight(1.2f)
-                )
+                Column(modifier = Modifier.weight(1.2f)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "MACHINE",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeTextMuted,
+                            letterSpacing = 0.5.sp
+                        )
+                        EquipmentDropdownBadge(
+                            options = rememberedMachines,
+                            currentValue = recipe.machine,
+                            preferredValue = preferredMachine,
+                            onSelect = { chosen ->
+                                onUpdateRecipeField(coffeeId, recipe.id, "machine", chosen)
+                            },
+                            buttonTestTag = "btn_pick_recipe_machine_${recipe.id}",
+                            optionTestTagPrefix = "option_recipe_machine_${recipe.id}",
+                            contentDescription = "Select saved machine"
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    EditableTextCell(
+                        value = recipe.machine,
+                        label = "MACHINE",
+                        onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "machine", it) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("recipe_machine_${recipe.id}")
+                    )
+                }
                 RecipeParamCell(
                     label = "DOSE (G)",
                     value = recipe.dose,

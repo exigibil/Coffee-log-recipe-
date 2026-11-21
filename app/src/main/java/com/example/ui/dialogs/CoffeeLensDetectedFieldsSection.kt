@@ -49,6 +49,8 @@ import com.example.data.lens.ParsedLensResult
 import com.example.data.origin.CoffeeCountries
 import com.example.data.variety.CoffeeVarietyManager
 import com.example.ui.components.CountryDropdownField
+import com.example.ui.components.EquipmentDropdownBadge
+import com.example.ui.components.EquipmentQuickChipsRow
 import com.example.ui.components.ROAST_PROFILE_OPTIONS
 import com.example.ui.components.RegionDropdownField
 import com.example.ui.theme.CoffeeBackground
@@ -71,7 +73,11 @@ internal fun LensDetectedFieldsSection(
     onUpdateParsed: ((ParsedLensResult) -> ParsedLensResult) -> Unit,
     onClearAllFields: () -> Unit,
     onCustomRegionAdded: ((country: String, region: String) -> Unit)?,
-    onSwapAmbiguousRecipeOrder: () -> Unit
+    onSwapAmbiguousRecipeOrder: () -> Unit,
+    rememberedGrinders: List<String> = emptyList(),
+    rememberedMachines: List<String> = emptyList(),
+    preferredGrinder: String = "",
+    preferredMachine: String = ""
 ) {
     LensDetectedFieldsHeader(
         showClear = rawText.isNotBlank() || parsedResult.hasAnyDetectedData(),
@@ -113,7 +119,11 @@ internal fun LensDetectedFieldsSection(
     LensRecipeNumbersSection(
         parsedResult = parsedResult,
         onUpdateParsed = onUpdateParsed,
-        onSwapAmbiguousRecipeOrder = onSwapAmbiguousRecipeOrder
+        onSwapAmbiguousRecipeOrder = onSwapAmbiguousRecipeOrder,
+        rememberedGrinders = rememberedGrinders,
+        rememberedMachines = rememberedMachines,
+        preferredGrinder = preferredGrinder,
+        preferredMachine = preferredMachine
     )
 }
 
@@ -518,7 +528,11 @@ private fun LensDigitalPassportBanner(
 private fun LensRecipeNumbersSection(
     parsedResult: ParsedLensResult,
     onUpdateParsed: ((ParsedLensResult) -> ParsedLensResult) -> Unit,
-    onSwapAmbiguousRecipeOrder: () -> Unit
+    onSwapAmbiguousRecipeOrder: () -> Unit,
+    rememberedGrinders: List<String> = emptyList(),
+    rememberedMachines: List<String> = emptyList(),
+    preferredGrinder: String = "",
+    preferredMachine: String = ""
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -636,14 +650,9 @@ private fun LensRecipeNumbersSection(
 
     Spacer(modifier = Modifier.height(8.dp))
 
-    var lensTempUnit by remember { mutableStateOf(TempDisplayUnit.CELSIUS) }
-    var waterTempDraft by remember(parsedResult.waterTemp, lensTempUnit) {
-        mutableStateOf(TempUnitHelper.formatEditableValue(parsedResult.waterTemp, lensTempUnit))
-    }
-
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text("GRIND (0.1–30.0)", fontSize = 9.sp, color = CoffeeTextMuted)
@@ -652,78 +661,42 @@ private fun LensRecipeNumbersSection(
                 onValueChange = { v -> onUpdateParsed { it.copy(grindSetting = v) } },
                 singleLine = true,
                 colors = coffeeTextFieldColors(),
-                modifier = Modifier.testTag("input_lens_grind")
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_lens_grind")
             )
         }
-        Column(modifier = Modifier.weight(1.1f)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("WATER TEMP", fontSize = 9.sp, color = CoffeeTextMuted)
-                Row(
-                    modifier = Modifier
-                        .background(CoffeeSurfaceVariant, RoundedCornerShape(999.dp))
-                        .border(0.5.dp, CoffeeBorder, RoundedCornerShape(999.dp))
-                        .padding(1.dp)
-                        .testTag("lens_toggle_temp_unit"),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TempDisplayUnit.entries.forEach { unitOpt ->
-                        val isActive = lensTempUnit == unitOpt
-                        Box(
-                            modifier = Modifier
-                                .background(
-                                    if (isActive) CoffeePrimary else Color.Transparent,
-                                    RoundedCornerShape(999.dp)
-                                )
-                                .clickable { lensTempUnit = unitOpt }
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                                .testTag("lens_temp_unit_${unitOpt.name.lowercase()}")
-                        ) {
-                            Text(
-                                text = unitOpt.label,
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isActive) CoffeeBackground else CoffeeTextMuted
-                            )
-                        }
-                    }
-                }
-            }
-            OutlinedTextField(
-                value = waterTempDraft,
-                onValueChange = { input ->
-                    waterTempDraft = input
-                    val celsiusStorage = TempUnitHelper.parseUserInputToCelsiusStorage(input, lensTempUnit)
-                    onUpdateParsed { it.copy(waterTemp = celsiusStorage) }
-                },
-                placeholder = {
-                    Text(
-                        text = if (lensTempUnit == TempDisplayUnit.KELVIN) "366.15 K" else "93°C",
-                        color = CoffeeTextMuted,
-                        fontSize = 11.sp
-                    )
-                },
-                suffix = {
-                    Text(lensTempUnit.label, fontSize = 10.sp, color = CoffeeTextMuted)
-                },
-                singleLine = true,
-                colors = coffeeTextFieldColors(),
-                modifier = Modifier.testTag("input_lens_water_temp")
-            )
-        }
-        Column(modifier = Modifier.weight(0.9f)) {
+        Column(modifier = Modifier.weight(1f)) {
             Text("GRINDER TYPE", fontSize = 9.sp, color = CoffeeTextMuted)
             OutlinedTextField(
                 value = parsedResult.grinderType,
                 onValueChange = { v -> onUpdateParsed { it.copy(grinderType = v) } },
                 singleLine = true,
-                colors = coffeeTextFieldColors()
+                colors = coffeeTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    LensWaterTempRow(
+        waterTempCelsius = parsedResult.waterTemp,
+        onWaterTempCelsiusChanged = { stored -> onUpdateParsed { it.copy(waterTemp = stored) } }
+    )
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    LensEquipmentSection(
+        grinder = parsedResult.grinder,
+        machine = parsedResult.machine,
+        rememberedGrinders = rememberedGrinders,
+        rememberedMachines = rememberedMachines,
+        preferredGrinder = preferredGrinder,
+        preferredMachine = preferredMachine,
+        onGrinderChange = { v -> onUpdateParsed { it.copy(grinder = v) } },
+        onMachineChange = { v -> onUpdateParsed { it.copy(machine = v) } }
+    )
 
     if (parsedResult.grinderType == "Upgrade") {
         Spacer(modifier = Modifier.height(6.dp))
@@ -801,3 +774,182 @@ private fun LensRecipeNumbersSection(
         )
     }
 }
+
+@Composable
+private fun LensWaterTempRow(
+    waterTempCelsius: String,
+    onWaterTempCelsiusChanged: (String) -> Unit
+) {
+    var lensTempUnit by remember { mutableStateOf(TempDisplayUnit.CELSIUS) }
+    var waterTempDraft by remember(waterTempCelsius, lensTempUnit) {
+        mutableStateOf(TempUnitHelper.formatEditableValue(waterTempCelsius, lensTempUnit))
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier
+                .background(CoffeeSurfaceVariant, RoundedCornerShape(6.dp))
+                .border(0.5.dp, CoffeeBorder, RoundedCornerShape(6.dp))
+                .padding(2.dp)
+                .testTag("lens_toggle_temp_unit"),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TempDisplayUnit.entries.forEach { unitOption ->
+                val isActive = lensTempUnit == unitOption
+                Box(
+                    modifier = Modifier
+                        .size(width = 24.dp, height = 22.dp)
+                        .background(
+                            color = if (isActive) CoffeePrimary else Color.Transparent,
+                            shape = RoundedCornerShape(4.dp)
+                        )
+                        .clickable { lensTempUnit = unitOption }
+                        .testTag("lens_temp_unit_${unitOption.name.lowercase()}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = unitOption.label,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isActive) CoffeeBackground else CoffeeTextMuted,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+        Text(
+            text = "WATER TEMP",
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            color = CoffeeTextMuted,
+            letterSpacing = 0.5.sp,
+            maxLines = 1,
+            softWrap = false
+        )
+        OutlinedTextField(
+            value = waterTempDraft,
+            onValueChange = { input ->
+                waterTempDraft = input
+                val celsiusStorage = TempUnitHelper.parseUserInputToCelsiusStorage(input, lensTempUnit)
+                onWaterTempCelsiusChanged(celsiusStorage)
+            },
+            placeholder = {
+                Text(
+                    text = if (lensTempUnit == TempDisplayUnit.KELVIN) "e.g. 366.15 K" else "e.g. 93°C",
+                    color = CoffeeTextMuted,
+                    fontSize = 11.sp
+                )
+            },
+            suffix = {
+                Text(lensTempUnit.label, fontSize = 10.sp, color = CoffeeTextMuted)
+            },
+            singleLine = true,
+            colors = coffeeTextFieldColors(),
+            modifier = Modifier
+                .weight(1f)
+                .testTag("input_lens_water_temp")
+        )
+    }
+}
+
+@Composable
+private fun LensEquipmentSection(
+    grinder: String,
+    machine: String,
+    rememberedGrinders: List<String>,
+    rememberedMachines: List<String>,
+    preferredGrinder: String,
+    preferredMachine: String,
+    onGrinderChange: (String) -> Unit,
+    onMachineChange: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("GRINDER", fontSize = 9.sp, color = CoffeeTextMuted)
+                    EquipmentDropdownBadge(
+                        options = rememberedGrinders,
+                        currentValue = grinder,
+                        preferredValue = preferredGrinder,
+                        onSelect = onGrinderChange,
+                        buttonTestTag = "btn_pick_lens_grinder",
+                        optionTestTagPrefix = "option_lens_grinder",
+                        contentDescription = "Select saved grinder"
+                    )
+                }
+                OutlinedTextField(
+                    value = grinder,
+                    onValueChange = onGrinderChange,
+                    placeholder = { Text("e.g. DF64 Gen 2", color = CoffeeTextMuted, fontSize = 11.sp) },
+                    singleLine = true,
+                    colors = coffeeTextFieldColors(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_lens_grinder")
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("MACHINE", fontSize = 9.sp, color = CoffeeTextMuted)
+                    EquipmentDropdownBadge(
+                        options = rememberedMachines,
+                        currentValue = machine,
+                        preferredValue = preferredMachine,
+                        onSelect = onMachineChange,
+                        buttonTestTag = "btn_pick_lens_machine",
+                        optionTestTagPrefix = "option_lens_machine",
+                        contentDescription = "Select saved machine"
+                    )
+                }
+                OutlinedTextField(
+                    value = machine,
+                    onValueChange = onMachineChange,
+                    placeholder = { Text("e.g. Bianca V3", color = CoffeeTextMuted, fontSize = 11.sp) },
+                    singleLine = true,
+                    colors = coffeeTextFieldColors(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_lens_machine")
+                )
+            }
+        }
+        if (rememberedGrinders.isNotEmpty()) {
+            EquipmentQuickChipsRow(
+                options = rememberedGrinders,
+                selectedValue = grinder,
+                onSelect = onGrinderChange,
+                chipTagPrefix = "chip_lens_grinder",
+                label = "MY GRINDERS"
+            )
+        }
+        if (rememberedMachines.isNotEmpty()) {
+            EquipmentQuickChipsRow(
+                options = rememberedMachines,
+                selectedValue = machine,
+                onSelect = onMachineChange,
+                chipTagPrefix = "chip_lens_machine",
+                label = "MY MACHINES"
+            )
+        }
+    }
+}
+
