@@ -18,7 +18,7 @@ private val ESPRESSO_AUTO_SHOT_NOTE_REGEX = Regex(
 )
 
 private val POUR_OVER_AUTO_SHOT_NOTE_REGEX = Regex(
-    """^(?:V60|Snap|Chemex|Kalita Wave|AeroPress|French Press|Moka Pot) \[\d+s · \d+ml](?:: [^\n]+)?$"""
+    """^(?:V60|Snap|Chemex|Kalita Wave|AeroPress|French Press|BREW|Moka Pot) \[\d+s · \d+ml](?:: [^\n]+)?$"""
 )
 
 object CoffeeMatchingUtils {

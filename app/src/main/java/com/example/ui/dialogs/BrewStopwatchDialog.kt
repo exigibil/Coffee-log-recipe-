@@ -119,6 +119,7 @@ fun BrewStopwatchDialog(
     onSelectMode: (BrewStopwatchMode) -> Unit,
     onSelectBrewType: (StopwatchBrewType) -> Unit,
     onSetPourCount: (Int) -> Unit,
+    onUpdateStageSnapCount: (stepNumber: Int, snapCount: Int) -> Unit = { _, _ -> },
     onUpdateStageWaterMl: (stepNumber: Int, waterMl: String) -> Unit,
     onSelectActiveStage: (index: Int) -> Unit,
     onAdvancePourStage: () -> Unit,
@@ -220,6 +221,7 @@ fun BrewStopwatchDialog(
                             StopwatchPourOverSection(
                                 state = state,
                                 onSetPourCount = onSetPourCount,
+                                onUpdateStageSnapCount = onUpdateStageSnapCount,
                                 onUpdateDose = onUpdateDose,
                                 onUpdateBrewYieldMl = onUpdateBrewYieldMl,
                                 onUpdateStageWaterMl = onUpdateStageWaterMl,
@@ -412,7 +414,7 @@ private fun StopwatchModeAndTypeBar(
             }
         }
 
-        // Specific Brew Type Selector (V60, Snap, Chemex, Kalita, AeroPress, French Press)
+        // Specific Brew Type Selector (V60, Snap, Chemex, Kalita Wave, AeroPress, BREW)
         if (state.mode == BrewStopwatchMode.POUR_OVER) {
             Row(
                 modifier = Modifier
@@ -661,6 +663,7 @@ private fun StopwatchDigitalReadoutCard(
 private fun StopwatchPourOverSection(
     state: BrewStopwatchState,
     onSetPourCount: (Int) -> Unit,
+    onUpdateStageSnapCount: (Int, Int) -> Unit,
     onUpdateDose: (String) -> Unit,
     onUpdateBrewYieldMl: (String) -> Unit,
     onUpdateStageWaterMl: (Int, String) -> Unit,
@@ -705,7 +708,7 @@ private fun StopwatchPourOverSection(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Number of Pour-Overs Selector (1, 2, 3, 4, 5) + Dose + Summed Target
+            // Number of Pour-Overs Selector (1, 2, 3, 4, 5) — kept identical across V60 and Snap
             Text(
                 text = "Number of pour-overs (prepares stages 1..${state.pourCount}):",
                 fontSize = 11.sp,
@@ -810,7 +813,9 @@ private fun StopwatchPourOverSection(
                 PreparedPourStageRow(
                     stage = stage,
                     isActive = idx == state.activePourIndex,
+                    showSnapSelector = state.brewType == StopwatchBrewType.SNAP,
                     onSelectStage = { onSelectActiveStage(idx) },
+                    onUpdateSnapCount = { snaps -> onUpdateStageSnapCount(stage.stepNumber, snaps) },
                     onUpdateWaterMl = { ml -> onUpdateStageWaterMl(stage.stepNumber, ml) },
                     onResetStage = { onRemovePourSplit(stage.stepNumber) }
                 )
@@ -820,10 +825,86 @@ private fun StopwatchPourOverSection(
 }
 
 @Composable
+private fun PourStageSnapDropdown(
+    stepNumber: Int,
+    snapCount: Int,
+    onSelectSnapCount: (Int) -> Unit
+) {
+    var expanded by remember(stepNumber) { mutableStateOf(false) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = "Snap",
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            color = CoffeeTextMuted,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Box {
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 38.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(CoffeeSurface)
+                    .border(
+                        1.dp,
+                        if (snapCount > 0) CoffeePrimary else CoffeeBorder,
+                        RoundedCornerShape(8.dp)
+                    )
+                    .clickable { expanded = true }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .testTag("dropdown_pour_snap_$stepNumber"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "$snapCount",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (snapCount > 0) CoffeePrimary else CoffeeText
+                )
+                Icon(
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = "Select Snap count for stage $stepNumber",
+                    tint = CoffeeTextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier.background(CoffeeSurfaceVariant)
+            ) {
+                (0..6).forEach { count ->
+                    val isSelected = snapCount == count
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "$count",
+                                color = if (isSelected) CoffeePrimary else CoffeeText,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = 13.sp
+                            )
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelectSnapCount(count)
+                        },
+                        modifier = Modifier.testTag("option_pour_snap_${stepNumber}_$count")
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PreparedPourStageRow(
     stage: PreparedPourStage,
     isActive: Boolean,
+    showSnapSelector: Boolean,
     onSelectStage: () -> Unit,
+    onUpdateSnapCount: (Int) -> Unit,
     onUpdateWaterMl: (String) -> Unit,
     onResetStage: () -> Unit
 ) {
@@ -852,15 +933,17 @@ private fun PreparedPourStageRow(
             .padding(horizontal = 8.dp, vertical = 6.dp)
             .testTag("prepared_pour_row_${stage.stepNumber}"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(modifier = Modifier.weight(1.1f)) {
+        Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "#${stage.stepNumber} ${stage.label}",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = CoffeeText
+                    color = CoffeeText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (isActive) {
                     Text(
@@ -888,6 +971,14 @@ private fun PreparedPourStageRow(
             )
         }
 
+        if (showSnapSelector) {
+            PourStageSnapDropdown(
+                stepNumber = stage.stepNumber,
+                snapCount = stage.snapCount,
+                onSelectSnapCount = onUpdateSnapCount
+            )
+        }
+
         OutlinedTextField(
             value = stage.targetWaterMl,
             onValueChange = onUpdateWaterMl,
@@ -903,7 +994,7 @@ private fun PreparedPourStageRow(
                 cursorColor = CoffeePrimary
             ),
             modifier = Modifier
-                .width(96.dp)
+                .width(if (showSnapSelector) 84.dp else 96.dp)
                 .testTag("input_pour_ml_${stage.stepNumber}")
         )
 
@@ -1637,7 +1728,10 @@ fun buildStopwatchSummaryText(state: BrewStopwatchState): String {
             }
         }
         val stageLines = state.preparedPours.map { stage ->
-            "- #${stage.stepNumber} ${stage.label}: ${formatStopwatchWholeSeconds(stage.elapsedMs)} · ${stage.targetWaterMl.ifBlank { "0" }}ml"
+            val snapTag = if (state.brewType == StopwatchBrewType.SNAP && stage.snapCount > 0) {
+                " · Snap ${stage.snapCount}"
+            } else ""
+            "- #${stage.stepNumber} ${stage.label}: ${formatStopwatchWholeSeconds(stage.elapsedMs)} · ${stage.targetWaterMl.ifBlank { "0" }}ml$snapTag"
         }
         (listOf(header) + stageLines).joinToString("\n")
     } else {

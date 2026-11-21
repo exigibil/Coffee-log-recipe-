@@ -529,15 +529,42 @@ class UserReportedFixesTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("dialog_brew_stopwatch").assertIsDisplayed()
 
-        // 1. Verify "Brew" tab (not "Brew / V60 / Snap"), no "Espresso" chip inside Brew list, and "Snap" (without Switch)
+        // 1. Verify "Brew" tab (not "Brew / V60 / Snap"), no "Espresso" chip inside Brew list, no "French Press", and "BREW" chip present
         composeRule.onNodeWithText("Brew").assertIsDisplayed()
         composeRule.onAllNodesWithTag("chip_brew_type_espresso").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("chip_brew_type_french_press").assertCountEquals(0)
+        composeRule.onNodeWithTag("chip_brew_type_brew").assertExists()
         composeRule.onAllNodesWithText("Switch", substring = true).assertCountEquals(0)
 
         composeRule.onNodeWithTag("chip_brew_type_snap").performClick()
         composeRule.waitForIdle()
         assertEquals(com.example.ui.StopwatchBrewType.SNAP, viewModel.stopwatchState.value.brewType)
         assertEquals("Snap", viewModel.stopwatchState.value.brewType.displayName)
+        assertEquals(3, viewModel.stopwatchState.value.pourCount)
+        assertEquals(listOf("Bloom", "Pour 2", "Pour 3"), viewModel.stopwatchState.value.preparedPours.map { it.label })
+
+        // Global 1..6 snap selector must NOT exist; per-pour 0..6 Snap dropdowns must exist on #1 Bloom, #2 Pour 2, #3 Pour 3
+        (1..6).forEach { count ->
+            composeRule.onAllNodesWithTag("btn_snap_count_$count").assertCountEquals(0)
+        }
+        (1..3).forEach { step ->
+            composeRule.onNodeWithTag("dropdown_pour_snap_$step").performScrollTo().assertIsDisplayed()
+        }
+        composeRule.onNodeWithTag("dropdown_pour_snap_1").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        (0..6).forEach { opt ->
+            composeRule.onNodeWithTag("option_pour_snap_1_$opt").assertExists()
+        }
+        composeRule.onNodeWithTag("option_pour_snap_1_2").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, viewModel.stopwatchState.value.preparedPours[0].snapCount)
+
+        composeRule.onNodeWithTag("dropdown_pour_snap_2").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("option_pour_snap_2_4").performClick()
+        composeRule.waitForIdle()
+        assertEquals(4, viewModel.stopwatchState.value.preparedPours[1].snapCount)
+        assertEquals(0, viewModel.stopwatchState.value.preparedPours[2].snapCount)
 
         composeRule.onNodeWithTag("btn_pour_count_3").performScrollTo().performClick()
         composeRule.waitForIdle()
@@ -596,6 +623,10 @@ class UserReportedFixesTest {
         assertEquals("", addedRecipe.notes) // Personal notes must NOT contain brew recipe breakdown
         val decodedStages = BrewRecipeCodec.decodePourStages(addedRecipe.pourStagesJson)
         assertEquals(3, decodedStages.size)
+        assertEquals(listOf("Bloom", "Pour 2", "Pour 3"), decodedStages.map { it.label })
+        assertEquals(2, decodedStages[0].snaps)
+        assertEquals(4, decodedStages[1].snaps)
+        assertEquals(null, decodedStages[2].snaps)
         assertEquals(250, BrewRecipeCodec.sumPourWaterMl(decodedStages))
         val composedStageSumSec = BrewRecipeCodec.sumPourTimeSeconds(decodedStages)
         assertEquals("${composedStageSumSec}s", addedRecipe.time)
@@ -978,6 +1009,14 @@ class UserReportedFixesTest {
             "Moka Pot must NOT be in Brew method options",
             com.example.ui.components.BREW_METHOD_OPTIONS.any { it.contains("Moka", ignoreCase = true) }
         )
+        assertFalse(
+            "French Press must be removed from Brew method options",
+            com.example.ui.components.BREW_METHOD_OPTIONS.any { it.equals("French Press", ignoreCase = true) }
+        )
+        assertTrue(
+            "BREW must replace French Press in Brew method options",
+            com.example.ui.components.BREW_METHOD_OPTIONS.contains("BREW")
+        )
         assertTrue(
             "Moka pot and Ibrik must share one Roast option",
             com.example.ui.components.ROAST_PROFILE_OPTIONS.contains("Moka pot / Ibrik")
@@ -1015,9 +1054,12 @@ class UserReportedFixesTest {
         }
         composeRule.waitForIdle()
 
-        // Moka Pot chip must NOT exist in Brew Stopwatch
+        // Moka Pot & French Press chips must NOT exist in Brew Stopwatch; BREW chip must exist
         composeRule.onAllNodesWithTag("chip_brew_type_moka_pot").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("chip_brew_type_french_press").assertCountEquals(0)
         composeRule.onAllNodesWithText("Moka Pot").assertCountEquals(0)
+        composeRule.onAllNodesWithText("French Press").assertCountEquals(0)
+        composeRule.onNodeWithTag("chip_brew_type_brew").assertExists()
 
         // Brew "Next: Pour 2" text must fit on a single line without overflow inside btn_stopwatch_next_pour
         val nextBtn = composeRule.onNodeWithTag("btn_stopwatch_next_pour")

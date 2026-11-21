@@ -14,7 +14,8 @@ data class BrewPourStageRecord(
     val stepNumber: Int,
     val label: String,
     val waterMl: String = "",
-    val timeSec: Int = 0
+    val timeSec: Int = 0,
+    val snaps: Int? = null
 )
 
 object BrewRecipeCodec {
@@ -27,6 +28,9 @@ object BrewRecipeCodec {
             obj.put("label", s.label.ifBlank { if (stages.size >= 2 && idx == 0) "Bloom" else "Pour ${idx + 1}" })
             obj.put("waterMl", s.waterMl.trim())
             obj.put("timeSec", s.timeSec.coerceAtLeast(0))
+            if (s.snaps != null && s.snaps in 1..6) {
+                obj.put("snaps", s.snaps)
+            }
             arr.put(obj)
         }
         return arr.toString()
@@ -44,12 +48,14 @@ object BrewRecipeCodec {
                     val label = obj.optString("label", "Pour $step").ifBlank { "Pour $step" }
                     val waterMl = obj.optString("waterMl", "")
                     val timeSec = obj.optInt("timeSec", 0).coerceAtLeast(0)
+                    val snaps = if (obj.has("snaps")) obj.optInt("snaps", 0).coerceIn(0, 6).takeIf { it > 0 } else null
                     add(
                         BrewPourStageRecord(
                             stepNumber = step,
                             label = label,
                             waterMl = waterMl,
-                            timeSec = timeSec
+                            timeSec = timeSec,
+                            snaps = snaps
                         )
                     )
                 }

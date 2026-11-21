@@ -116,7 +116,7 @@ enum class StopwatchBrewType(
     CHEMEX("Chemex", false, 3),
     KALITA("Kalita Wave", false, 3),
     AEROPRESS("AeroPress", false, 2),
-    FRENCH_PRESS("French Press", false, 2),
+    BREW("BREW", false, 2),
     ESPRESSO("Espresso", true, 1)
 }
 
@@ -125,7 +125,8 @@ data class PreparedPourStage(
     val label: String,
     val targetWaterMl: String,
     val elapsedMs: Long = 0L,
-    val isCompleted: Boolean = false
+    val isCompleted: Boolean = false,
+    val snapCount: Int = 0
 )
 
 fun defaultPreparedPourStages(
@@ -148,7 +149,8 @@ fun defaultPreparedPourStages(
             label = if (safeCount >= 2 && step == 1) "Bloom" else "Pour $step",
             targetWaterMl = prev?.targetWaterMl ?: defaultMl,
             elapsedMs = prev?.elapsedMs ?: 0L,
-            isCompleted = prev?.isCompleted ?: false
+            isCompleted = prev?.isCompleted ?: false,
+            snapCount = (prev?.snapCount ?: 0).coerceIn(0, 6)
         )
     }
 }
@@ -2461,6 +2463,16 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun updatePreparedPourSnapCount(stepNumber: Int, snapCount: Int) {
+        val clamped = snapCount.coerceIn(0, 6)
+        _stopwatchState.update { state ->
+            val updatedPours = state.preparedPours.map { stage ->
+                if (stage.stepNumber == stepNumber) stage.copy(snapCount = clamped) else stage
+            }
+            state.copy(preparedPours = updatedPours)
+        }
+    }
+
     fun updatePreparedPourWaterMl(stepNumber: Int, waterMl: String) {
         _stopwatchState.update { state ->
             val updatedPours = state.preparedPours.map { stage ->
@@ -2837,13 +2849,15 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun toBrewPourStageRecords(state: BrewStopwatchState): List<BrewPourStageRecord> {
+        val isSnap = state.brewType == StopwatchBrewType.SNAP
         return state.preparedPours.map { stage ->
             val sec = ((stage.elapsedMs + 500L) / 1000L).toInt().coerceAtLeast(0)
             BrewPourStageRecord(
                 stepNumber = stage.stepNumber,
                 label = stage.label,
                 waterMl = stage.targetWaterMl.trim(),
-                timeSec = sec
+                timeSec = sec,
+                snaps = if (isSnap && stage.snapCount > 0) stage.snapCount.coerceIn(0, 6) else null
             )
         }
     }

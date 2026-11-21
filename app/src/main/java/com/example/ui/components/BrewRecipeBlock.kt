@@ -73,7 +73,7 @@ val BREW_METHOD_OPTIONS = listOf(
     "Chemex",
     "Kalita Wave",
     "AeroPress",
-    "French Press"
+    "BREW"
 )
 
 @Composable
@@ -515,6 +515,8 @@ fun BrewRecipeBlock(
                     }
                 }
 
+                val isSnapRecipe = recipe.brewMethod.equals("Snap", ignoreCase = true)
+
                 Spacer(modifier = Modifier.height(4.dp))
 
                 stages.forEachIndexed { idx, stage ->
@@ -523,7 +525,7 @@ fun BrewRecipeBlock(
                             .fillMaxWidth()
                             .padding(vertical = 2.dp)
                             .testTag("brew_pour_stage_${recipe.id}_${stage.stepNumber}"),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -533,10 +535,23 @@ fun BrewRecipeBlock(
                             color = CoffeeText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1.1f)
+                            modifier = Modifier.weight(1f)
                         )
+                        if (isSnapRecipe) {
+                            RecipeStageSnapDropdown(
+                                recipeId = recipe.id,
+                                stepNumber = stage.stepNumber,
+                                snapCount = (stage.snaps ?: 0).coerceIn(0, 6),
+                                onSelectSnapCount = { newSnaps ->
+                                    val updated = stages.mapIndexed { i, item ->
+                                        if (i == idx) item.copy(snaps = newSnaps.takeIf { it > 0 }) else item
+                                    }
+                                    onUpdateBrewPourStages(coffeeId, recipe.id, updated)
+                                }
+                            )
+                        }
                         Row(
-                            modifier = Modifier.weight(0.95f),
+                            modifier = Modifier.weight(0.9f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
@@ -556,7 +571,7 @@ fun BrewRecipeBlock(
                             Text("ml", fontSize = 9.sp, color = CoffeeTextMuted)
                         }
                         Row(
-                            modifier = Modifier.weight(0.85f),
+                            modifier = Modifier.weight(0.8f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
@@ -710,6 +725,77 @@ fun BrewRecipeBlock(
                     singleLine = false,
                     textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecipeStageSnapDropdown(
+    recipeId: String,
+    stepNumber: Int,
+    snapCount: Int,
+    onSelectSnapCount: (Int) -> Unit
+) {
+    var expanded by remember(recipeId, stepNumber) { mutableStateOf(false) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = "Snap",
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Bold,
+            color = CoffeeTextMuted,
+            maxLines = 1
+        )
+        Box {
+            Row(
+                modifier = Modifier
+                    .background(CoffeeBackground, RoundedCornerShape(5.dp))
+                    .border(
+                        width = 0.75.dp,
+                        color = if (snapCount > 0) CoffeePrimary else CoffeeBorder,
+                        shape = RoundedCornerShape(5.dp)
+                    )
+                    .clickable { expanded = true }
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                    .testTag("dropdown_recipe_pour_snap_${recipeId}_$stepNumber"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "$snapCount",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (snapCount > 0) CoffeePrimary else CoffeeText
+                )
+                Icon(
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = "Select Snap count for pour $stepNumber",
+                    tint = CoffeeTextSecondary,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier.background(CoffeeSurfaceVariant)
+            ) {
+                (0..6).forEach { count ->
+                    val isSelected = snapCount == count
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "$count",
+                                color = if (isSelected) CoffeePrimary else CoffeeText,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = 12.sp
+                            )
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelectSnapCount(count)
+                        },
+                        modifier = Modifier.testTag("option_recipe_pour_snap_${recipeId}_${stepNumber}_$count")
+                    )
+                }
             }
         }
     }

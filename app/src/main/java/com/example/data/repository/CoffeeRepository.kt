@@ -744,11 +744,13 @@ class CoffeeRepository(
         if (targetRecipe.coffeeId != coffeeId) {
             throw IllegalStateException("Recipe '$recipeId' belongs to '${targetRecipe.coffeeId}', not '$coffeeId'.")
         }
+        val isSnapRecipe = targetRecipe.brewMethod.equals("Snap", ignoreCase = true)
         val normalized = stages.mapIndexed { index, stage ->
             stage.copy(
                 stepNumber = index + 1,
                 label = stage.label.ifBlank { if (stages.size >= 2 && index == 0) "Bloom" else "Pour ${index + 1}" },
-                timeSec = stage.timeSec.coerceAtLeast(0)
+                timeSec = stage.timeSec.coerceAtLeast(0),
+                snaps = if (isSnapRecipe) stage.snaps?.coerceIn(0, 6)?.takeIf { it > 0 } else null
             )
         }
         val sumSec = BrewRecipeCodec.sumPourTimeSeconds(normalized)
