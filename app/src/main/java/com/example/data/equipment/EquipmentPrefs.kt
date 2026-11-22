@@ -16,6 +16,8 @@ object EquipmentPrefs {
     private const val KEY_PREFERRED_MACHINE = "equipment_preferred_machine"
     private const val KEY_RECENT_GRINDERS = "equipment_recent_grinders"
     private const val KEY_RECENT_MACHINES = "equipment_recent_machines"
+    private const val KEY_HIDDEN_GRINDERS = "equipment_hidden_grinders"
+    private const val KEY_HIDDEN_MACHINES = "equipment_hidden_machines"
     private const val MAX_RECENT_ITEMS = 12
 
     fun normalizeEquipmentName(raw: String): String {
@@ -26,20 +28,33 @@ object EquipmentPrefs {
         prefs: SharedPreferences,
         allCoffees: List<CoffeeWithRecipes> = emptyList()
     ): EquipmentMemoryState {
+        val hiddenGrinderKeys = readJsonList(prefs.getString(KEY_HIDDEN_GRINDERS, null))
+            .map { it.lowercase() }
+            .toSet()
+        val hiddenMachineKeys = readJsonList(prefs.getString(KEY_HIDDEN_MACHINES, null))
+            .map { it.lowercase() }
+            .toSet()
+
         val prefGrinder = normalizeEquipmentName(prefs.getString(KEY_PREFERRED_GRINDER, "").orEmpty())
+            .takeIf { it.isNotBlank() && it.lowercase() !in hiddenGrinderKeys }
+            .orEmpty()
         val prefMachine = normalizeEquipmentName(prefs.getString(KEY_PREFERRED_MACHINE, "").orEmpty())
+            .takeIf { it.isNotBlank() && it.lowercase() !in hiddenMachineKeys }
+            .orEmpty()
 
         val storedGrinders = readJsonList(prefs.getString(KEY_RECENT_GRINDERS, null))
+            .filterNot { it.lowercase() in hiddenGrinderKeys }
         val storedMachines = readJsonList(prefs.getString(KEY_RECENT_MACHINES, null))
+            .filterNot { it.lowercase() in hiddenMachineKeys }
 
         val dbGrinders = allCoffees
             .flatMap { it.recipes }
             .map { normalizeEquipmentName(it.grinder) }
-            .filter { it.isNotBlank() }
+            .filter { it.isNotBlank() && it.lowercase() !in hiddenGrinderKeys }
         val dbMachines = allCoffees
             .flatMap { it.recipes }
             .map { normalizeEquipmentName(it.machine) }
-            .filter { it.isNotBlank() }
+            .filter { it.isNotBlank() && it.lowercase() !in hiddenMachineKeys }
 
         val mergedGrinders = mergeUniqueCaseInsensitive(
             primary = listOfNotNull(prefGrinder.takeIf { it.isNotBlank() }) + storedGrinders,
@@ -63,9 +78,12 @@ object EquipmentPrefs {
         if (clean.isBlank()) return
         val existing = readJsonList(prefs.getString(KEY_RECENT_GRINDERS, null))
         val updated = mergeUniqueCaseInsensitive(listOf(clean), existing).take(MAX_RECENT_ITEMS)
+        val hidden = readJsonList(prefs.getString(KEY_HIDDEN_GRINDERS, null))
+            .filterNot { it.equals(clean, ignoreCase = true) }
         prefs.edit()
             .putString(KEY_PREFERRED_GRINDER, clean)
             .putString(KEY_RECENT_GRINDERS, writeJsonList(updated))
+            .putString(KEY_HIDDEN_GRINDERS, writeJsonList(hidden))
             .apply()
     }
 
@@ -74,9 +92,12 @@ object EquipmentPrefs {
         if (clean.isBlank()) return
         val existing = readJsonList(prefs.getString(KEY_RECENT_MACHINES, null))
         val updated = mergeUniqueCaseInsensitive(listOf(clean), existing).take(MAX_RECENT_ITEMS)
+        val hidden = readJsonList(prefs.getString(KEY_HIDDEN_MACHINES, null))
+            .filterNot { it.equals(clean, ignoreCase = true) }
         prefs.edit()
             .putString(KEY_PREFERRED_MACHINE, clean)
             .putString(KEY_RECENT_MACHINES, writeJsonList(updated))
+            .putString(KEY_HIDDEN_MACHINES, writeJsonList(hidden))
             .apply()
     }
 
@@ -103,6 +124,10 @@ object EquipmentPrefs {
         if (clean.isBlank()) return
         val existing = readJsonList(prefs.getString(KEY_RECENT_GRINDERS, null))
             .filterNot { it.equals(clean, ignoreCase = true) }
+        val hidden = mergeUniqueCaseInsensitive(
+            primary = readJsonList(prefs.getString(KEY_HIDDEN_GRINDERS, null)),
+            secondary = listOf(clean)
+        )
         val currentPref = normalizeEquipmentName(prefs.getString(KEY_PREFERRED_GRINDER, "").orEmpty())
         val nextPref = if (currentPref.equals(clean, ignoreCase = true)) {
             existing.firstOrNull().orEmpty()
@@ -112,6 +137,7 @@ object EquipmentPrefs {
         prefs.edit()
             .putString(KEY_PREFERRED_GRINDER, nextPref)
             .putString(KEY_RECENT_GRINDERS, writeJsonList(existing))
+            .putString(KEY_HIDDEN_GRINDERS, writeJsonList(hidden))
             .apply()
     }
 
@@ -120,6 +146,10 @@ object EquipmentPrefs {
         if (clean.isBlank()) return
         val existing = readJsonList(prefs.getString(KEY_RECENT_MACHINES, null))
             .filterNot { it.equals(clean, ignoreCase = true) }
+        val hidden = mergeUniqueCaseInsensitive(
+            primary = readJsonList(prefs.getString(KEY_HIDDEN_MACHINES, null)),
+            secondary = listOf(clean)
+        )
         val currentPref = normalizeEquipmentName(prefs.getString(KEY_PREFERRED_MACHINE, "").orEmpty())
         val nextPref = if (currentPref.equals(clean, ignoreCase = true)) {
             existing.firstOrNull().orEmpty()
@@ -129,6 +159,7 @@ object EquipmentPrefs {
         prefs.edit()
             .putString(KEY_PREFERRED_MACHINE, nextPref)
             .putString(KEY_RECENT_MACHINES, writeJsonList(existing))
+            .putString(KEY_HIDDEN_MACHINES, writeJsonList(hidden))
             .apply()
     }
 

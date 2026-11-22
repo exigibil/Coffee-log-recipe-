@@ -87,7 +87,13 @@ fun CoffeeLensDialog(
     onUpdateExisting: (coffeeId: String, result: ParsedLensResult) -> Unit = { _, res -> onSaveNew(res) },
     onSave: ((ParsedLensResult) -> Unit)? = null,
     viewModel: CoffeeViewModel? = null,
-    onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null
+    onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null,
+    rememberedGrinders: List<String> = emptyList(),
+    rememberedMachines: List<String> = emptyList(),
+    preferredGrinder: String = "",
+    preferredMachine: String = "",
+    onRemoveRememberedGrinder: (String) -> Unit = {},
+    onRemoveRememberedMachine: (String) -> Unit = {}
 ) {
     val handleSaveNew = onSave ?: onSaveNew
     val context = LocalContext.current
@@ -98,7 +104,12 @@ fun CoffeeLensDialog(
     var isTorchEnabled by remember { mutableStateOf(false) }
 
     val vmLensState = viewModel?.lensState?.collectAsStateWithLifecycle()?.value
-    val equipmentState = viewModel?.equipmentState?.collectAsStateWithLifecycle()?.value ?: EquipmentMemoryState()
+    val equipmentState = viewModel?.equipmentState?.collectAsStateWithLifecycle()?.value ?: EquipmentMemoryState(
+        preferredGrinder = preferredGrinder,
+        preferredMachine = preferredMachine,
+        rememberedGrinders = rememberedGrinders,
+        rememberedMachines = rememberedMachines
+    )
 
     // Fallback state when viewModel is not passed (isolated previews/tests)
     var localLensMode by remember { mutableStateOf(LensMode.ADD_NEW) }
@@ -557,6 +568,14 @@ fun CoffeeLensDialog(
                     rememberedMachines = equipmentState.rememberedMachines,
                     preferredGrinder = equipmentState.preferredGrinder,
                     preferredMachine = equipmentState.preferredMachine,
+                    onRemoveRememberedGrinder = { removed ->
+                        if (viewModel != null) viewModel.removeRememberedGrinder(removed)
+                        else onRemoveRememberedGrinder(removed)
+                    },
+                    onRemoveRememberedMachine = { removed ->
+                        if (viewModel != null) viewModel.removeRememberedMachine(removed)
+                        else onRemoveRememberedMachine(removed)
+                    },
                     onSwapAmbiguousRecipeOrder = {
                         if (viewModel != null) {
                             viewModel.swapAmbiguousRecipeOrder()

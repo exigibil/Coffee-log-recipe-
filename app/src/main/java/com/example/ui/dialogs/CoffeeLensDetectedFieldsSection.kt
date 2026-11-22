@@ -77,7 +77,9 @@ internal fun LensDetectedFieldsSection(
     rememberedGrinders: List<String> = emptyList(),
     rememberedMachines: List<String> = emptyList(),
     preferredGrinder: String = "",
-    preferredMachine: String = ""
+    preferredMachine: String = "",
+    onRemoveRememberedGrinder: (String) -> Unit = {},
+    onRemoveRememberedMachine: (String) -> Unit = {}
 ) {
     LensDetectedFieldsHeader(
         showClear = rawText.isNotBlank() || parsedResult.hasAnyDetectedData(),
@@ -123,7 +125,9 @@ internal fun LensDetectedFieldsSection(
         rememberedGrinders = rememberedGrinders,
         rememberedMachines = rememberedMachines,
         preferredGrinder = preferredGrinder,
-        preferredMachine = preferredMachine
+        preferredMachine = preferredMachine,
+        onRemoveRememberedGrinder = onRemoveRememberedGrinder,
+        onRemoveRememberedMachine = onRemoveRememberedMachine
     )
 }
 
@@ -532,7 +536,9 @@ private fun LensRecipeNumbersSection(
     rememberedGrinders: List<String> = emptyList(),
     rememberedMachines: List<String> = emptyList(),
     preferredGrinder: String = "",
-    preferredMachine: String = ""
+    preferredMachine: String = "",
+    onRemoveRememberedGrinder: (String) -> Unit = {},
+    onRemoveRememberedMachine: (String) -> Unit = {}
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -695,7 +701,9 @@ private fun LensRecipeNumbersSection(
         preferredGrinder = preferredGrinder,
         preferredMachine = preferredMachine,
         onGrinderChange = { v -> onUpdateParsed { it.copy(grinder = v) } },
-        onMachineChange = { v -> onUpdateParsed { it.copy(machine = v) } }
+        onMachineChange = { v -> onUpdateParsed { it.copy(machine = v) } },
+        onRemoveGrinder = onRemoveRememberedGrinder,
+        onRemoveMachine = onRemoveRememberedMachine
     )
 
     if (parsedResult.grinderType == "Upgrade") {
@@ -867,8 +875,23 @@ private fun LensEquipmentSection(
     preferredGrinder: String,
     preferredMachine: String,
     onGrinderChange: (String) -> Unit,
-    onMachineChange: (String) -> Unit
+    onMachineChange: (String) -> Unit,
+    onRemoveGrinder: (String) -> Unit = {},
+    onRemoveMachine: (String) -> Unit = {}
 ) {
+    val handleRemoveGrinder: (String) -> Unit = { removed ->
+        if (grinder.trim().equals(removed, ignoreCase = true)) {
+            onGrinderChange("")
+        }
+        onRemoveGrinder(removed)
+    }
+    val handleRemoveMachine: (String) -> Unit = { removed ->
+        if (machine.trim().equals(removed, ignoreCase = true)) {
+            onMachineChange("")
+        }
+        onRemoveMachine(removed)
+    }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -888,6 +911,7 @@ private fun LensEquipmentSection(
                         currentValue = grinder,
                         preferredValue = preferredGrinder,
                         onSelect = onGrinderChange,
+                        onRemove = handleRemoveGrinder,
                         buttonTestTag = "btn_pick_lens_grinder",
                         optionTestTagPrefix = "option_lens_grinder",
                         contentDescription = "Select saved grinder"
@@ -915,6 +939,7 @@ private fun LensEquipmentSection(
                         currentValue = machine,
                         preferredValue = preferredMachine,
                         onSelect = onMachineChange,
+                        onRemove = handleRemoveMachine,
                         buttonTestTag = "btn_pick_lens_machine",
                         optionTestTagPrefix = "option_lens_machine",
                         contentDescription = "Select saved machine"
@@ -937,6 +962,7 @@ private fun LensEquipmentSection(
                 options = rememberedGrinders,
                 selectedValue = grinder,
                 onSelect = onGrinderChange,
+                onRemove = handleRemoveGrinder,
                 chipTagPrefix = "chip_lens_grinder",
                 label = "MY GRINDERS"
             )
@@ -946,6 +972,7 @@ private fun LensEquipmentSection(
                 options = rememberedMachines,
                 selectedValue = machine,
                 onSelect = onMachineChange,
+                onRemove = handleRemoveMachine,
                 chipTagPrefix = "chip_lens_machine",
                 label = "MY MACHINES"
             )

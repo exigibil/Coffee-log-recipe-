@@ -86,7 +86,8 @@ fun BrewRecipeBlock(
     onCopyRecipe: () -> Unit,
     onDeleteRecipe: () -> Unit,
     rememberedGrinders: List<String> = emptyList(),
-    preferredGrinder: String = ""
+    preferredGrinder: String = "",
+    onRemoveRememberedGrinder: (String) -> Unit = {}
 ) {
     var brewMethodExpanded by remember(recipe.id) { mutableStateOf(false) }
     var grinderTypeMenuExpanded by remember(recipe.id) { mutableStateOf(false) }
@@ -285,6 +286,7 @@ fun BrewRecipeBlock(
                         onSelect = { chosen ->
                             onUpdateRecipeField(coffeeId, recipe.id, "grinder", chosen)
                         },
+                        onRemove = onRemoveRememberedGrinder,
                         buttonTestTag = "btn_pick_recipe_grinder_${recipe.id}",
                         optionTestTagPrefix = "option_recipe_grinder_${recipe.id}",
                         contentDescription = "Select saved grinder"

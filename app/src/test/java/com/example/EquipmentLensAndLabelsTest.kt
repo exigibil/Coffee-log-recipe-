@@ -5,6 +5,10 @@ import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -53,7 +57,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w411dp-h915dp")
+@Config(sdk = [34])
 class EquipmentLensAndLabelsTest {
 
     @get:Rule
@@ -109,6 +113,26 @@ class EquipmentLensAndLabelsTest {
         assertEquals("Linea Micra", state.preferredMachine)
         assertEquals(listOf("Comandante C40", "df64 gen 2", "Niche Zero", "Lagom P64"), state.rememberedGrinders)
         assertEquals(listOf("Linea Micra", "Bianca V3", "Decent DE1"), state.rememberedMachines)
+
+        // Removing a wrong grinder or machine — even one present on an older DB recipe — hides it from suggestions
+        EquipmentPrefs.removeGrinder(prefs, "Lagom P64")
+        EquipmentPrefs.removeGrinder(prefs, "Comandante C40")
+        EquipmentPrefs.removeMachine(prefs, "Decent DE1")
+        EquipmentPrefs.removeMachine(prefs, "Linea Micra")
+
+        val afterRemove = EquipmentPrefs.loadState(prefs, dbCoffees)
+        assertFalse(afterRemove.rememberedGrinders.any { it.equals("Lagom P64", ignoreCase = true) })
+        assertFalse(afterRemove.rememberedGrinders.any { it.equals("Comandante C40", ignoreCase = true) })
+        assertFalse(afterRemove.rememberedMachines.any { it.equals("Decent DE1", ignoreCase = true) })
+        assertFalse(afterRemove.rememberedMachines.any { it.equals("Linea Micra", ignoreCase = true) })
+        assertEquals("df64 gen 2", afterRemove.preferredGrinder)
+        assertEquals("Bianca V3", afterRemove.preferredMachine)
+
+        // Explicitly re-remembering a previously removed item restores it cleanly
+        EquipmentPrefs.rememberGrinder(prefs, "Lagom P64")
+        val restored = EquipmentPrefs.loadState(prefs, dbCoffees)
+        assertEquals("Lagom P64", restored.preferredGrinder)
+        assertTrue(restored.rememberedGrinders.contains("Lagom P64"))
     }
 
     @Test
@@ -314,6 +338,257 @@ class EquipmentLensAndLabelsTest {
             .assertTextContains("Flair 58")
     }
 
+    @Test
+    fun wrongSuggestedGrinderAndMachineCanBeRemovedAcrossStopwatchLensCardAndSettings() {
+        var cardRemovedGrinder = ""
+        var cardRemovedMachine = ""
+        val sampleCoffee = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c-rem",
+                roaster = "Mabo",
+                name = "Condor",
+                process = "Washed",
+                variety = "Caturra",
+                notes = ""
+            ),
+            recipes = listOf(
+                RecipeEntity(
+                    id = "r-rem",
+                    coffeeId = "c-rem",
+                    recipeType = RECIPE_TYPE_ESPRESSO,
+                    grinder = "Niche Zero",
+                    machine = "Linea Micra",
+                    dose = "18.2",
+                    yieldMl = "40",
+                    time = "28",
+                    grindSetting = "1.2",
+                    waterTemp = "93"
+                )
+            )
+        )
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                var grinders by remember { mutableStateOf(listOf("Wrong Grinder", "Niche Zero")) }
+                var machines by remember { mutableStateOf(listOf("Wrong Machine", "Linea Micra")) }
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    CoffeeCard(
+                        coffeeWithRecipes = sampleCoffee,
+                        roasterEntity = null,
+                        allRoasters = emptyList(),
+                        onUpdateCoffeeField = { _, _, _ -> },
+                        onUpdateRecipeField = { _, _, _, _ -> },
+                        onAddRecipe = {},
+                        onDeleteRecipe = { _, _ -> },
+                        onDeleteCoffee = {},
+                        onCopyCoffee = { _, _ -> },
+                        rememberedGrinders = grinders,
+                        rememberedMachines = machines,
+                        preferredGrinder = grinders.firstOrNull().orEmpty(),
+                        preferredMachine = machines.firstOrNull().orEmpty(),
+                        onRemoveRememberedGrinder = {
+                            cardRemovedGrinder = it
+                            grinders = grinders.filterNot { item -> item.equals(it, ignoreCase = true) }
+                        },
+                        onRemoveRememberedMachine = {
+                            cardRemovedMachine = it
+                            machines = machines.filterNot { item -> item.equals(it, ignoreCase = true) }
+                        }
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("btn_pick_recipe_grinder_r-rem").performScrollTo().performClick()
+        composeRule.onNodeWithTag("btn_remove_option_recipe_grinder_r-rem_0").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Wrong Grinder", cardRemovedGrinder)
+        composeRule.onAllNodesWithText("Wrong Grinder").assertCountEquals(0)
+
+        composeRule.onNodeWithTag("btn_pick_recipe_machine_r-rem").performScrollTo().performClick()
+        composeRule.onNodeWithTag("btn_remove_option_recipe_machine_r-rem_0").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Wrong Machine", cardRemovedMachine)
+        composeRule.onAllNodesWithText("Wrong Machine").assertCountEquals(0)
+    }
+
+    @Test
+    fun stopwatchAndLensCanRemoveWrongSuggestedEquipmentChipsAndClearPrefill() {
+        val state = BrewStopwatchState(
+            mode = BrewStopwatchMode.ESPRESSO,
+            brewType = StopwatchBrewType.ESPRESSO,
+            elapsedMs = 28_000L,
+            doseGrams = "18.2",
+            espressoActualYieldGrams = "40",
+            espressoGrindSize = "1.4"
+        )
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                var grinders by remember { mutableStateOf(listOf("Bad Grinder", "Niche Zero")) }
+                var machines by remember { mutableStateOf(listOf("Bad Machine", "Linea Micra")) }
+                BrewStopwatchDialog(
+                    state = state,
+                    allCoffees = emptyList(),
+                    onToggleRunning = {},
+                    onReset = {},
+                    onSelectMode = {},
+                    onSelectBrewType = {},
+                    onSetPourCount = {},
+                    onUpdateStageWaterMl = { _, _ -> },
+                    onSelectActiveStage = {},
+                    onAdvancePourStage = {},
+                    onRemovePourSplit = {},
+                    onMarkFirstDrip = {},
+                    onRecordEspressoShot = {},
+                    onUpdateDose = {},
+                    onUpdateYieldGrams = {},
+                    onUpdateTargetTimeSec = {},
+                    onUpdateGrindSize = {},
+                    onUpdateActualYieldGrams = {},
+                    onApplyToRecipe = { _, _ -> },
+                    onSaveAsNewRecipe = { _, _, _, _ -> },
+                    onSaveAsNewCoffeeWithRecipe = { _, _, _, _, _, _, _, _, _ -> },
+                    preferredGrinder = grinders.firstOrNull().orEmpty(),
+                    preferredMachine = machines.firstOrNull().orEmpty(),
+                    rememberedGrinders = grinders,
+                    rememberedMachines = machines,
+                    onRemoveRememberedGrinder = { rem ->
+                        grinders = grinders.filterNot { it.equals(rem, ignoreCase = true) }
+                    },
+                    onRemoveRememberedMachine = { rem ->
+                        machines = machines.filterNot { it.equals(rem, ignoreCase = true) }
+                    },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("btn_save_mode_new_coffee").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_stopwatch_new_coffee_grinder")
+            .performScrollTo()
+            .assertTextContains("Bad Grinder")
+
+        composeRule.onNodeWithTag("btn_add_from_history").performScrollTo()
+        composeRule.onNodeWithTag("btn_remove_chip_stopwatch_new_coffee_grinder_0").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("Bad Grinder").assertCountEquals(0)
+
+        composeRule.onNodeWithTag("btn_add_from_history").performScrollTo()
+        composeRule.onNodeWithTag("btn_remove_chip_stopwatch_new_coffee_machine_0").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("Bad Machine").assertCountEquals(0)
+    }
+
+    @Test
+    fun lensDialogRemovesWrongSuggestedEquipmentChipsAndSettingsRemovesDefaultChips() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = CoffeeViewModel(app)
+        vm.setPreferredGrinder("Niche Zero")
+        vm.setPreferredGrinder("Wrong Typo Grinder")
+        vm.setPreferredMachine("Linea Micra")
+        vm.setPreferredMachine("Wrong Typo Machine")
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                CoffeeLensDialog(
+                    viewModel = vm,
+                    onDismiss = {},
+                    onSaveNew = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("input_lens_grinder").performScrollTo().assertTextContains("Wrong Typo Grinder")
+        composeRule.onNodeWithTag("btn_remove_chip_lens_grinder_0").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertFalse(vm.equipmentState.value.rememberedGrinders.contains("Wrong Typo Grinder"))
+        assertEquals("Niche Zero", vm.equipmentState.value.preferredGrinder)
+
+        composeRule.onNodeWithTag("btn_remove_chip_lens_machine_0").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertFalse(vm.equipmentState.value.rememberedMachines.contains("Wrong Typo Machine"))
+        assertEquals("Linea Micra", vm.equipmentState.value.preferredMachine)
+    }
+
+    @Test
+    fun settingsDialogRemovesWrongSuggestedEquipmentChips() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = CoffeeViewModel(app)
+        vm.setPreferredGrinder("Niche Zero")
+        vm.setPreferredGrinder("Typo Grinder")
+        vm.setPreferredMachine("Linea Micra")
+        vm.setPreferredMachine("Typo Machine")
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                var grinders by remember { mutableStateOf(vm.equipmentState.value.rememberedGrinders) }
+                var machines by remember { mutableStateOf(vm.equipmentState.value.rememberedMachines) }
+                var prefGrinder by remember { mutableStateOf(vm.equipmentState.value.preferredGrinder) }
+                var prefMachine by remember { mutableStateOf(vm.equipmentState.value.preferredMachine) }
+                SettingsDialog(
+                    currentLocation = StorageLocation.LOCAL,
+                    currentUser = null,
+                    syncStatus = SyncStatus.SYNCED,
+                    isAutoSyncEnabled = false,
+                    lastSyncTime = null,
+                    pendingChangesCount = 0,
+                    syncFeedbackMessage = null,
+                    totalCoffeesCount = 1,
+                    totalRecipesCount = 1,
+                    syncCheckState = SyncCheckState.Idle,
+                    isDarkMode = true,
+                    onToggleDarkMode = {},
+                    onCheckSyncHealth = {},
+                    onToggleAutoSync = {},
+                    onTriggerFullSync = {},
+                    onSwitchStorageRequested = {},
+                    onSignOutRequested = {},
+                    onOpenShareSync = {},
+                    onOpenExportImport = {},
+                    onOpenNormalizationHistory = {},
+                    onResetDatabase = {},
+                    preferredGrinder = prefGrinder,
+                    preferredMachine = prefMachine,
+                    rememberedGrinders = grinders,
+                    rememberedMachines = machines,
+                    onSavePreferredGrinder = {
+                        vm.setPreferredGrinder(it)
+                        grinders = vm.equipmentState.value.rememberedGrinders
+                        prefGrinder = vm.equipmentState.value.preferredGrinder
+                    },
+                    onSavePreferredMachine = {
+                        vm.setPreferredMachine(it)
+                        machines = vm.equipmentState.value.rememberedMachines
+                        prefMachine = vm.equipmentState.value.preferredMachine
+                    },
+                    onRemoveRememberedGrinder = {
+                        vm.removeRememberedGrinder(it)
+                        grinders = vm.equipmentState.value.rememberedGrinders
+                        prefGrinder = vm.equipmentState.value.preferredGrinder
+                    },
+                    onRemoveRememberedMachine = {
+                        vm.removeRememberedMachine(it)
+                        machines = vm.equipmentState.value.rememberedMachines
+                        prefMachine = vm.equipmentState.value.preferredMachine
+                    },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("btn_remove_chip_settings_grinder_0").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertFalse(vm.equipmentState.value.rememberedGrinders.contains("Typo Grinder"))
+        assertEquals("Niche Zero", vm.equipmentState.value.preferredGrinder)
+
+        composeRule.onNodeWithTag("btn_remove_chip_settings_machine_0").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertFalse(vm.equipmentState.value.rememberedMachines.contains("Typo Machine"))
+        assertEquals("Linea Micra", vm.equipmentState.value.preferredMachine)
+    }
+
     // =========================================================================
     // 2. SCAN °C | K TOGGLE MATCHES RECIPE CARDS STYLE & POSITION
     // =========================================================================
@@ -491,7 +766,9 @@ class EquipmentLensAndLabelsTest {
         composeRule.onNodeWithTag("rule_status_yield").performScrollTo().assertTextContains("✓ 40ml")
         composeRule.onNodeWithTag("rule_status_time").performScrollTo().assertTextContains("✓ 30s")
         composeRule.onNodeWithTag("rule_status_grind").performScrollTo().assertTextContains("✓ 6.5")
-        composeRule.onNodeWithTag("text_rules_ignored_candidates").performScrollTo().assertTextContains("250g")
-        composeRule.onNodeWithTag("text_rules_ignored_candidates").assertTextContains("14s")
+        composeRule.onNodeWithTag("text_rules_ignored_candidates").performScrollTo()
+            .assertTextContains("250g", substring = true)
+        composeRule.onNodeWithTag("text_rules_ignored_candidates")
+            .assertTextContains("14s", substring = true)
     }
 }

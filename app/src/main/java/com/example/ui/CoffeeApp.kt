@@ -1164,7 +1164,9 @@ fun CoffeeApp(
                                     rememberedGrinders = equipmentState.rememberedGrinders,
                                     rememberedMachines = equipmentState.rememberedMachines,
                                     preferredGrinder = equipmentState.preferredGrinder,
-                                    preferredMachine = equipmentState.preferredMachine
+                                    preferredMachine = equipmentState.preferredMachine,
+                                    onRemoveRememberedGrinder = { viewModel.removeRememberedGrinder(it) },
+                                    onRemoveRememberedMachine = { viewModel.removeRememberedMachine(it) }
                                 )
                             }
                         }
@@ -1443,6 +1445,8 @@ fun CoffeeApp(
             rememberedMachines = equipmentState.rememberedMachines,
             onSavePreferredGrinder = { viewModel.setPreferredGrinder(it) },
             onSavePreferredMachine = { viewModel.setPreferredMachine(it) },
+            onRemoveRememberedGrinder = { viewModel.removeRememberedGrinder(it) },
+            onRemoveRememberedMachine = { viewModel.removeRememberedMachine(it) },
             onDismiss = {
                 viewModel.isSettingsOpen.value = false
                 viewModel.isStorageSettingsOpen.value = false
@@ -1672,6 +1676,8 @@ fun CoffeeApp(
             preferredMachine = equipmentState.preferredMachine,
             rememberedGrinders = equipmentState.rememberedGrinders,
             rememberedMachines = equipmentState.rememberedMachines,
+            onRemoveRememberedGrinder = { viewModel.removeRememberedGrinder(it) },
+            onRemoveRememberedMachine = { viewModel.removeRememberedMachine(it) },
             onDismiss = { isStopwatchOpen = false }
         )
     }

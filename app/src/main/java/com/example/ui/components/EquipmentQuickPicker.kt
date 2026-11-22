@@ -15,14 +15,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,7 +56,8 @@ fun EquipmentDropdownBadge(
     onSelect: (String) -> Unit,
     buttonTestTag: String,
     optionTestTagPrefix: String,
-    contentDescription: String = "Select saved equipment"
+    contentDescription: String = "Select saved equipment",
+    onRemove: ((String) -> Unit)? = null
 ) {
     if (options.isEmpty()) return
     var expanded by remember { mutableStateOf(false) }
@@ -121,6 +126,26 @@ fun EquipmentDropdownBadge(
                             )
                         }
                     },
+                    trailingIcon = if (onRemove != null) {
+                        {
+                            IconButton(
+                                onClick = {
+                                    if (options.size <= 1) expanded = false
+                                    onRemove(option)
+                                },
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .testTag("btn_remove_${optionTestTagPrefix}_$idx")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Remove suggested $option",
+                                    tint = CoffeeTextMuted,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    } else null,
                     onClick = {
                         expanded = false
                         onSelect(option)
@@ -139,7 +164,8 @@ fun EquipmentQuickChipsRow(
     onSelect: (String) -> Unit,
     chipTagPrefix: String,
     label: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRemove: ((String) -> Unit)? = null
 ) {
     if (options.isEmpty()) return
     Column(modifier = modifier.fillMaxWidth()) {
@@ -161,8 +187,9 @@ fun EquipmentQuickChipsRow(
         ) {
             options.forEachIndexed { idx, option ->
                 val isSelected = selectedValue.trim().equals(option, ignoreCase = true)
-                Box(
+                Row(
                     modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
                         .background(
                             color = if (isSelected) CoffeePrimary else CoffeeSurfaceVariant,
                             shape = RoundedCornerShape(999.dp)
@@ -171,19 +198,51 @@ fun EquipmentQuickChipsRow(
                             width = 1.dp,
                             color = if (isSelected) CoffeePrimary else CoffeeBorder,
                             shape = RoundedCornerShape(999.dp)
-                        )
-                        .clickable { onSelect(option) }
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                        .testTag("${chipTagPrefix}_$idx")
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = option,
-                        fontSize = 10.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) CoffeeBackground else CoffeeTextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clickable { onSelect(option) }
+                            .padding(
+                                start = 9.dp,
+                                end = if (onRemove != null) 4.dp else 9.dp,
+                                top = 4.dp,
+                                bottom = 4.dp
+                            )
+                            .testTag("${chipTagPrefix}_$idx")
+                    ) {
+                        Text(
+                            text = option,
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) CoffeeBackground else CoffeeTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (onRemove != null) {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isSelected) CoffeeBackground.copy(alpha = 0.16f)
+                                    else CoffeeBackground.copy(alpha = 0.45f)
+                                )
+                                .clickable { onRemove(option) }
+                                .testTag("btn_remove_${chipTagPrefix}_$idx"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Remove suggested $option",
+                                tint = if (isSelected) CoffeeBackground else CoffeeTextMuted,
+                                modifier = Modifier.size(11.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

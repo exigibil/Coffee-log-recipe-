@@ -165,7 +165,9 @@ fun BrewStopwatchDialog(
     preferredGrinder: String = "",
     preferredMachine: String = "",
     rememberedGrinders: List<String> = emptyList(),
-    rememberedMachines: List<String> = emptyList()
+    rememberedMachines: List<String> = emptyList(),
+    onRemoveRememberedGrinder: (String) -> Unit = {},
+    onRemoveRememberedMachine: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -294,7 +296,9 @@ fun BrewStopwatchDialog(
                             preferredGrinder = preferredGrinder,
                             preferredMachine = preferredMachine,
                             rememberedGrinders = rememberedGrinders,
-                            rememberedMachines = rememberedMachines
+                            rememberedMachines = rememberedMachines,
+                            onRemoveRememberedGrinder = onRemoveRememberedGrinder,
+                            onRemoveRememberedMachine = onRemoveRememberedMachine
                         )
                     }
                 }
@@ -1350,7 +1354,9 @@ private fun StopwatchSaveSection(
     preferredGrinder: String = "",
     preferredMachine: String = "",
     rememberedGrinders: List<String> = emptyList(),
-    rememberedMachines: List<String> = emptyList()
+    rememberedMachines: List<String> = emptyList(),
+    onRemoveRememberedGrinder: (String) -> Unit = {},
+    onRemoveRememberedMachine: (String) -> Unit = {}
 ) {
     val isEspressoMode = state.brewType.isEspresso
     val recipeChoices = remember(allCoffees, isEspressoMode) {
@@ -1512,7 +1518,9 @@ private fun StopwatchSaveSection(
                     rememberedGrinders = rememberedGrinders,
                     rememberedMachines = rememberedMachines,
                     preferredGrinder = preferredGrinder,
-                    preferredMachine = preferredMachine
+                    preferredMachine = preferredMachine,
+                    onRemoveRememberedGrinder = onRemoveRememberedGrinder,
+                    onRemoveRememberedMachine = onRemoveRememberedMachine
                 )
 
                 StopwatchSaveMode.ADD_NEW_COFFEE -> StopwatchNewCoffeeForm(
@@ -1540,7 +1548,9 @@ private fun StopwatchSaveSection(
                     rememberedGrinders = rememberedGrinders,
                     rememberedMachines = rememberedMachines,
                     preferredGrinder = preferredGrinder,
-                    preferredMachine = preferredMachine
+                    preferredMachine = preferredMachine,
+                    onRemoveRememberedGrinder = onRemoveRememberedGrinder,
+                    onRemoveRememberedMachine = onRemoveRememberedMachine
                 )
             }
 

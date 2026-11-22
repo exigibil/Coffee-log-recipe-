@@ -122,6 +122,8 @@ fun SettingsDialog(
     rememberedMachines: List<String> = emptyList(),
     onSavePreferredGrinder: (String) -> Unit = {},
     onSavePreferredMachine: (String) -> Unit = {},
+    onRemoveRememberedGrinder: (String) -> Unit = {},
+    onRemoveRememberedMachine: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -524,7 +526,9 @@ fun SettingsDialog(
                     rememberedGrinders = rememberedGrinders,
                     rememberedMachines = rememberedMachines,
                     onSavePreferredGrinder = onSavePreferredGrinder,
-                    onSavePreferredMachine = onSavePreferredMachine
+                    onSavePreferredMachine = onSavePreferredMachine,
+                    onRemoveRememberedGrinder = onRemoveRememberedGrinder,
+                    onRemoveRememberedMachine = onRemoveRememberedMachine
                 )
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -923,7 +927,9 @@ private fun SettingsEquipmentDefaultsSection(
     rememberedGrinders: List<String>,
     rememberedMachines: List<String>,
     onSavePreferredGrinder: (String) -> Unit,
-    onSavePreferredMachine: (String) -> Unit
+    onSavePreferredMachine: (String) -> Unit,
+    onRemoveRememberedGrinder: (String) -> Unit = {},
+    onRemoveRememberedMachine: (String) -> Unit = {}
 ) {
     var grinderDraft by remember(preferredGrinder) { mutableStateOf(preferredGrinder) }
     var machineDraft by remember(preferredMachine) { mutableStateOf(preferredMachine) }
@@ -950,7 +956,7 @@ private fun SettingsEquipmentDefaultsSection(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "Remembered gear pre-fills Stopwatch & Scan forms and appears as 1-tap picks on recipes.",
+                text = "Remembered gear pre-fills Stopwatch & Scan forms and appears as 1-tap picks on recipes. Tap × on any chip to remove a wrong suggestion.",
                 fontSize = 11.sp,
                 color = CoffeeTextSecondary,
                 lineHeight = 14.sp
@@ -982,6 +988,12 @@ private fun SettingsEquipmentDefaultsSection(
                     grinderDraft = chosen
                     onSavePreferredGrinder(chosen)
                 },
+                onRemove = { removed ->
+                    if (grinderDraft.trim().equals(removed, ignoreCase = true)) {
+                        grinderDraft = ""
+                    }
+                    onRemoveRememberedGrinder(removed)
+                },
                 chipTagPrefix = "chip_settings_grinder"
             )
 
@@ -1010,6 +1022,12 @@ private fun SettingsEquipmentDefaultsSection(
                 onSelect = { chosen ->
                     machineDraft = chosen
                     onSavePreferredMachine(chosen)
+                },
+                onRemove = { removed ->
+                    if (machineDraft.trim().equals(removed, ignoreCase = true)) {
+                        machineDraft = ""
+                    }
+                    onRemoveRememberedMachine(removed)
                 },
                 chipTagPrefix = "chip_settings_machine"
             )

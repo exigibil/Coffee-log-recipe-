@@ -241,7 +241,9 @@ internal fun StopwatchExistingCoffeeForm(
     rememberedGrinders: List<String> = emptyList(),
     rememberedMachines: List<String> = emptyList(),
     preferredGrinder: String = "",
-    preferredMachine: String = ""
+    preferredMachine: String = "",
+    onRemoveRememberedGrinder: (String) -> Unit = {},
+    onRemoveRememberedMachine: (String) -> Unit = {}
 ) {
     if (allCoffees.isEmpty()) {
         Text(
@@ -319,6 +321,8 @@ internal fun StopwatchExistingCoffeeForm(
             preferredMachine = preferredMachine,
             onGrinderChange = onGrinderChange,
             onMachineChange = onMachineChange,
+            onRemoveGrinder = onRemoveRememberedGrinder,
+            onRemoveMachine = onRemoveRememberedMachine,
             grinderFieldTag = "input_stopwatch_recipe_grinder",
             machineFieldTag = "input_stopwatch_recipe_machine",
             tagPrefix = "stopwatch_recipe"
@@ -355,7 +359,9 @@ internal fun StopwatchNewCoffeeForm(
     rememberedGrinders: List<String> = emptyList(),
     rememberedMachines: List<String> = emptyList(),
     preferredGrinder: String = "",
-    preferredMachine: String = ""
+    preferredMachine: String = "",
+    onRemoveRememberedGrinder: (String) -> Unit = {},
+    onRemoveRememberedMachine: (String) -> Unit = {}
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -414,6 +420,8 @@ internal fun StopwatchNewCoffeeForm(
             preferredMachine = preferredMachine,
             onGrinderChange = onGrinderChange,
             onMachineChange = onMachineChange,
+            onRemoveGrinder = onRemoveRememberedGrinder,
+            onRemoveMachine = onRemoveRememberedMachine,
             grinderFieldTag = "input_stopwatch_new_coffee_grinder",
             machineFieldTag = "input_stopwatch_new_coffee_machine",
             tagPrefix = "stopwatch_new_coffee"
@@ -435,8 +443,23 @@ private fun StopwatchEquipmentPairRow(
     onMachineChange: (String) -> Unit,
     grinderFieldTag: String,
     machineFieldTag: String,
-    tagPrefix: String
+    tagPrefix: String,
+    onRemoveGrinder: (String) -> Unit = {},
+    onRemoveMachine: (String) -> Unit = {}
 ) {
+    val handleRemoveGrinder: (String) -> Unit = { removed ->
+        if (grinder.trim().equals(removed, ignoreCase = true)) {
+            onGrinderChange("")
+        }
+        onRemoveGrinder(removed)
+    }
+    val handleRemoveMachine: (String) -> Unit = { removed ->
+        if (machine.trim().equals(removed, ignoreCase = true)) {
+            onMachineChange("")
+        }
+        onRemoveMachine(removed)
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -460,6 +483,7 @@ private fun StopwatchEquipmentPairRow(
                         currentValue = grinder,
                         preferredValue = preferredGrinder,
                         onSelect = onGrinderChange,
+                        onRemove = handleRemoveGrinder,
                         buttonTestTag = "btn_pick_${tagPrefix}_grinder",
                         optionTestTagPrefix = "option_${tagPrefix}_grinder",
                         contentDescription = "Select saved grinder"
@@ -502,6 +526,7 @@ private fun StopwatchEquipmentPairRow(
                         currentValue = machine,
                         preferredValue = preferredMachine,
                         onSelect = onMachineChange,
+                        onRemove = handleRemoveMachine,
                         buttonTestTag = "btn_pick_${tagPrefix}_machine",
                         optionTestTagPrefix = "option_${tagPrefix}_machine",
                         contentDescription = "Select saved machine"
@@ -531,6 +556,7 @@ private fun StopwatchEquipmentPairRow(
             options = rememberedGrinders.take(4),
             selectedValue = grinder,
             onSelect = onGrinderChange,
+            onRemove = handleRemoveGrinder,
             chipTagPrefix = "chip_${tagPrefix}_grinder",
             label = if (rememberedGrinders.isNotEmpty()) "Quick pick grinder" else null
         )
@@ -538,6 +564,7 @@ private fun StopwatchEquipmentPairRow(
             options = rememberedMachines.take(4),
             selectedValue = machine,
             onSelect = onMachineChange,
+            onRemove = handleRemoveMachine,
             chipTagPrefix = "chip_${tagPrefix}_machine",
             label = if (rememberedMachines.isNotEmpty()) "Quick pick machine" else null
         )

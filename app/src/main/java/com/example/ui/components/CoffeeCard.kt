@@ -107,7 +107,9 @@ fun CoffeeCard(
     rememberedGrinders: List<String> = emptyList(),
     rememberedMachines: List<String> = emptyList(),
     preferredGrinder: String = "",
-    preferredMachine: String = ""
+    preferredMachine: String = "",
+    onRemoveRememberedGrinder: (String) -> Unit = {},
+    onRemoveRememberedMachine: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val coffee = coffeeWithRecipes.coffee
@@ -586,7 +588,8 @@ fun CoffeeCard(
                                 recipeToDelete = recipe.id
                             },
                             rememberedGrinders = rememberedGrinders,
-                            preferredGrinder = preferredGrinder
+                            preferredGrinder = preferredGrinder,
+                            onRemoveRememberedGrinder = onRemoveRememberedGrinder
                         )
                     } else {
                         RecipeBlock(
@@ -601,7 +604,9 @@ fun CoffeeCard(
                             rememberedGrinders = rememberedGrinders,
                             rememberedMachines = rememberedMachines,
                             preferredGrinder = preferredGrinder,
-                            preferredMachine = preferredMachine
+                            preferredMachine = preferredMachine,
+                            onRemoveRememberedGrinder = onRemoveRememberedGrinder,
+                            onRemoveRememberedMachine = onRemoveRememberedMachine
                         )
                     }
                 }
@@ -757,7 +762,9 @@ fun RecipeBlock(
     rememberedGrinders: List<String> = emptyList(),
     rememberedMachines: List<String> = emptyList(),
     preferredGrinder: String = "",
-    preferredMachine: String = ""
+    preferredMachine: String = "",
+    onRemoveRememberedGrinder: (String) -> Unit = {},
+    onRemoveRememberedMachine: (String) -> Unit = {}
 ) {
     var grinderTypeMenuExpanded by remember(recipe.id) { mutableStateOf(false) }
     var tempUnit by remember(recipe.id) { mutableStateOf(TempDisplayUnit.CELSIUS) }
@@ -831,6 +838,7 @@ fun RecipeBlock(
                             onSelect = { chosen ->
                                 onUpdateRecipeField(coffeeId, recipe.id, "grinder", chosen)
                             },
+                            onRemove = onRemoveRememberedGrinder,
                             buttonTestTag = "btn_pick_recipe_grinder_${recipe.id}",
                             optionTestTagPrefix = "option_recipe_grinder_${recipe.id}",
                             contentDescription = "Select saved grinder"
@@ -1028,6 +1036,7 @@ fun RecipeBlock(
                             onSelect = { chosen ->
                                 onUpdateRecipeField(coffeeId, recipe.id, "machine", chosen)
                             },
+                            onRemove = onRemoveRememberedMachine,
                             buttonTestTag = "btn_pick_recipe_machine_${recipe.id}",
                             optionTestTagPrefix = "option_recipe_machine_${recipe.id}",
                             contentDescription = "Select saved machine"

@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -251,27 +252,33 @@ internal fun LensExtractionRulesCard(
             .padding(10.dp)
             .testTag("card_lens_extraction_rules")
     ) {
-        Column {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Active Label Extraction Rules",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = CoffeePrimary
+                        color = CoffeePrimary,
+                        maxLines = 2
                     )
                 }
                 if (showVerification) {
+                    Spacer(modifier = Modifier.width(6.dp))
                     val allMatched = verification.matchedCount == verification.items.size
                     val badgeColor = if (allMatched) CoffeeSuccess else CoffeePrimary
                     Box(
                         modifier = Modifier
+                            .semantics(mergeDescendants = true) {}
                             .background(badgeColor.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
                             .border(0.5.dp, badgeColor.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -281,7 +288,9 @@ internal fun LensExtractionRulesCard(
                             text = "Matched ${verification.matchedCount}/${verification.items.size} rules",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = badgeColor
+                            color = badgeColor,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -298,7 +307,9 @@ internal fun LensExtractionRulesCard(
                     color = CoffeeTextMuted,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("text_rules_ignored_candidates")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("text_rules_ignored_candidates")
                 )
             }
         }
@@ -324,6 +335,7 @@ private fun LensExtractionRuleRow(
             modifier = Modifier.weight(1f)
         )
         if (showStatus) {
+            Spacer(modifier = Modifier.width(6.dp))
             val (badgeText, badgeColor) = when (item.status) {
                 RuleMatchStatus.MATCHED -> "✓ ${item.detectedValue}" to CoffeeSuccess
                 RuleMatchStatus.OUT_OF_RANGE -> "! ${item.detectedValue} out of range" to CoffeeWarning
@@ -334,6 +346,8 @@ private fun LensExtractionRuleRow(
                 fontSize = 10.sp,
                 fontWeight = if (item.status == RuleMatchStatus.MISSING) FontWeight.Normal else FontWeight.Bold,
                 color = badgeColor,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier.testTag("rule_status_${item.fieldKey}")
             )
         }
