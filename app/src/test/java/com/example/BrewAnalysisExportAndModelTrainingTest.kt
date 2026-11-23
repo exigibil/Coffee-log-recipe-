@@ -49,8 +49,8 @@ class BrewAnalysisExportAndModelTrainingTest {
     val composeRule = createComposeRule()
 
     private fun sampleCoffeesForAnalysis(): List<CoffeeWithRecipes> {
-        val c1 = CoffeeEntity(id = "c1", roaster = "Guido", name = "Ethiopia Guji", origin = "Ethiopia · Guji")
-        val c2 = CoffeeEntity(id = "c2", roaster = "Dropshoot", name = "Colombia Huila", origin = "Colombia · Huila")
+        val c1 = CoffeeEntity(id = "c1", roaster = "Guido", name = "Ethiopia Guji", origin = "Ethiopia · Guji", process = "Washed", variety = "Heirloom", notes = "")
+        val c2 = CoffeeEntity(id = "c2", roaster = "Dropshoot", name = "Colombia Huila", origin = "Colombia · Huila", process = "Natural", variety = "Caturra", notes = "")
         val r1 = RecipeEntity(
             id = "r1",
             coffeeId = "c1",
