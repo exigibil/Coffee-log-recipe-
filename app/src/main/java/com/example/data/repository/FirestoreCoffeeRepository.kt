@@ -100,7 +100,8 @@ class FirestoreCoffeeRepository(
                                 recipeType = doc.getString("recipeType") ?: com.example.data.local.entity.RECIPE_TYPE_ESPRESSO,
                                 brewMethod = doc.getString("brewMethod") ?: "",
                                 targetWaterMl = doc.getString("targetWaterMl") ?: "",
-                                pourStagesJson = doc.getString("pourStagesJson") ?: ""
+                                pourStagesJson = doc.getString("pourStagesJson") ?: "",
+                                waterPpm = com.example.util.WaterPpmHelper.normalizeForStorage(doc.getString("waterPpm") ?: "")
                             )
                         } catch (e: Exception) {
                             Log.w(TAG, "Failed to parse recipe doc: ${doc.id}", e)
@@ -241,7 +242,8 @@ class FirestoreCoffeeRepository(
             "recipeType" to recipe.recipeType,
             "brewMethod" to recipe.brewMethod,
             "targetWaterMl" to recipe.targetWaterMl,
-            "pourStagesJson" to recipe.pourStagesJson
+            "pourStagesJson" to recipe.pourStagesJson,
+            "waterPpm" to com.example.util.WaterPpmHelper.normalizeForStorage(recipe.waterPpm)
         )
         docRef.set(data).await()
 
@@ -277,7 +279,8 @@ class FirestoreCoffeeRepository(
                 "recipeType" to recipe.recipeType,
                 "brewMethod" to recipe.brewMethod,
                 "targetWaterMl" to recipe.targetWaterMl,
-                "pourStagesJson" to recipe.pourStagesJson
+                "pourStagesJson" to recipe.pourStagesJson,
+                "waterPpm" to com.example.util.WaterPpmHelper.normalizeForStorage(recipe.waterPpm)
             )
             publicDocRef.set(publicData).await()
         } else if (!recipe.isPublic) {
@@ -365,7 +368,8 @@ class FirestoreCoffeeRepository(
                                 recipeType = doc.getString("recipeType") ?: com.example.data.local.entity.RECIPE_TYPE_ESPRESSO,
                                 brewMethod = doc.getString("brewMethod") ?: "",
                                 targetWaterMl = doc.getString("targetWaterMl") ?: "",
-                                pourStagesJson = doc.getString("pourStagesJson") ?: ""
+                                pourStagesJson = doc.getString("pourStagesJson") ?: "",
+                                waterPpm = com.example.util.WaterPpmHelper.normalizeForStorage(doc.getString("waterPpm") ?: "")
                             )
                         } catch (e: Exception) {
                             Log.w(TAG, "Failed to parse public recipe", e)
@@ -546,7 +550,8 @@ class FirestoreCoffeeRepository(
                     recipeType = doc.getString("recipeType") ?: com.example.data.local.entity.RECIPE_TYPE_ESPRESSO,
                     brewMethod = doc.getString("brewMethod") ?: "",
                     targetWaterMl = doc.getString("targetWaterMl") ?: "",
-                    pourStagesJson = doc.getString("pourStagesJson") ?: ""
+                    pourStagesJson = doc.getString("pourStagesJson") ?: "",
+                    waterPpm = com.example.util.WaterPpmHelper.normalizeForStorage(doc.getString("waterPpm") ?: "")
                 )
             } catch (e: Exception) {
                 null

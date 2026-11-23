@@ -27,5 +27,6 @@ data class PublicRecipe(
     val recipeType: String = com.example.data.local.entity.RECIPE_TYPE_ESPRESSO,
     val brewMethod: String = "",
     val targetWaterMl: String = "",
-    val pourStagesJson: String = ""
+    val pourStagesJson: String = "",
+    val waterPpm: String = ""
 )

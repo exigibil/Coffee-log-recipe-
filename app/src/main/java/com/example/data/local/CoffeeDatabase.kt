@@ -28,7 +28,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CoffeeBean::class,
         EspressoShotHistoryEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 abstract class CoffeeDatabase : RoomDatabase() {
@@ -205,6 +205,7 @@ abstract class CoffeeDatabase : RoomDatabase() {
                     `brewMethod` TEXT NOT NULL,
                     `targetWaterMl` TEXT NOT NULL,
                     `pourStagesJson` TEXT NOT NULL,
+                    `waterPpm` TEXT NOT NULL,
                     PRIMARY KEY(`id`)
                 )
                 """.trimIndent()
@@ -216,7 +217,7 @@ abstract class CoffeeDatabase : RoomDatabase() {
                     INSERT OR REPLACE INTO `recipes_backup` (
                         `id`, `coffeeId`, `grinder`, `grinderType`, `grinderUpgrade`, `machine`,
                         `dose`, `yieldMl`, `time`, `grindSetting`, `waterTemp`, `roast`, `notes`,
-                        `isPublic`, `orderIndex`, `recipeType`, `brewMethod`, `targetWaterMl`, `pourStagesJson`
+                        `isPublic`, `orderIndex`, `recipeType`, `brewMethod`, `targetWaterMl`, `pourStagesJson`, `waterPpm`
                     )
                     SELECT
                         `id`,
@@ -237,7 +238,8 @@ abstract class CoffeeDatabase : RoomDatabase() {
                         ${recipeSelectExpr("recipeType", "'ESPRESSO'")},
                         ${recipeSelectExpr("brewMethod", "''")},
                         ${recipeSelectExpr("targetWaterMl", "''")},
-                        ${recipeSelectExpr("pourStagesJson", "''")}
+                        ${recipeSelectExpr("pourStagesJson", "''")},
+                        ${recipeSelectExpr("waterPpm", "''")}
                     FROM `recipes`
                     WHERE `id` IS NOT NULL AND `coffeeId` IN (SELECT `id` FROM `coffees_new`)
                     """.trimIndent()
@@ -269,13 +271,14 @@ abstract class CoffeeDatabase : RoomDatabase() {
                     `brewMethod` TEXT NOT NULL,
                     `targetWaterMl` TEXT NOT NULL,
                     `pourStagesJson` TEXT NOT NULL,
+                    `waterPpm` TEXT NOT NULL,
                     PRIMARY KEY(`id`),
                     FOREIGN KEY(`coffeeId`) REFERENCES `coffees`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
                 )
                 """.trimIndent()
             )
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_recipes_coffeeId` ON `recipes` (`coffeeId`)")
-            db.execSQL("INSERT INTO `recipes` SELECT `id`, `coffeeId`, `grinder`, `grinderType`, `grinderUpgrade`, `machine`, `dose`, `yieldMl`, `time`, `grindSetting`, `waterTemp`, `roast`, `notes`, `isPublic`, `orderIndex`, `recipeType`, `brewMethod`, `targetWaterMl`, `pourStagesJson` FROM `recipes_backup`")
+            db.execSQL("INSERT INTO `recipes` SELECT `id`, `coffeeId`, `grinder`, `grinderType`, `grinderUpgrade`, `machine`, `dose`, `yieldMl`, `time`, `grindSetting`, `waterTemp`, `roast`, `notes`, `isPublic`, `orderIndex`, `recipeType`, `brewMethod`, `targetWaterMl`, `pourStagesJson`, `waterPpm` FROM `recipes_backup`")
             db.execSQL("DROP TABLE IF EXISTS `recipes_backup`")
         }
 
@@ -405,12 +408,19 @@ abstract class CoffeeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureColumn(db, "recipes", "waterPpm", "TEXT NOT NULL DEFAULT ''")
+                ensureColumn(db, "espresso_shot_history", "waterPpm", "TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         val ALL_MIGRATIONS: Array<Migration>
             get() = arrayOf(
                 MIGRATION_1_5, MIGRATION_2_5, MIGRATION_3_5, MIGRATION_4_5,
                 MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
                 MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
-                MIGRATION_13_14
+                MIGRATION_13_14, MIGRATION_14_15
             )
 
         fun getDatabase(context: Context): CoffeeDatabase {

@@ -153,6 +153,7 @@ object CoffeeMatchingUtils {
         if (normalizeParamValue(existing.yieldMl, listOf("ml", "g")) != normalizeParamValue(candidate.yieldMl, listOf("ml", "g"))) return false
         if (normalizeParamValue(existing.time, listOf("s", "sec")) != normalizeParamValue(candidate.time, listOf("s", "sec"))) return false
         if (normalizeParamValue(existing.grindSetting) != normalizeParamValue(candidate.grindSetting)) return false
+        if (normalizeParamValue(existing.waterPpm, listOf("ppm", "mg/l")) != normalizeParamValue(candidate.waterPpm, listOf("ppm", "mg/l"))) return false
         if (candidate.isBrewRecipe()) {
             if (normalizeMatchToken(existing.brewMethod) != normalizeMatchToken(candidate.brewMethod)) return false
             if (normalizeParamValue(existing.targetWaterMl, listOf("ml")) != normalizeParamValue(candidate.targetWaterMl, listOf("ml"))) return false

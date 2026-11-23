@@ -1602,6 +1602,17 @@ fun CoffeeApp(
         CoffeeKnowledgeDialog(
             initialTab = knowledgeInitialTab,
             targetCoffee = knowledgeTargetCoffee,
+            allCoffees = allCoffeesList,
+            preferredGrinder = equipmentState.preferredGrinder,
+            onUseBrewGuidePreset = { targetId, newName, newRoaster, preset, grinder ->
+                viewModel.createBrewRecipeFromPreset(
+                    targetCoffeeId = targetId,
+                    newCoffeeName = newName,
+                    newCoffeeRoaster = newRoaster,
+                    preset = preset,
+                    grinder = grinder
+                )
+            },
             onDismiss = {
                 isCoffeeKnowledgeOpen = false
                 knowledgeTargetCoffee = null
@@ -1678,6 +1689,7 @@ fun CoffeeApp(
             rememberedMachines = equipmentState.rememberedMachines,
             onRemoveRememberedGrinder = { viewModel.removeRememberedGrinder(it) },
             onRemoveRememberedMachine = { viewModel.removeRememberedMachine(it) },
+            onUpdateWaterPpm = { viewModel.updateStopwatchWaterPpm(it) },
             onDismiss = { isStopwatchOpen = false }
         )
     }

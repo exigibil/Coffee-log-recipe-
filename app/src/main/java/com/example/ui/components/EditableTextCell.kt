@@ -47,7 +47,8 @@ fun EditableTextCell(
     placeholder: String? = null,
     textStyle: TextStyle = TextStyle(fontSize = 13.sp, color = CoffeeText),
     singleLine: Boolean = true,
-    displayMaxLines: Int = if (singleLine) 1 else 3
+    displayMaxLines: Int = if (singleLine) 1 else 3,
+    dialogExtraContent: (@Composable (draft: String, onDraftChange: (String) -> Unit) -> Unit)? = null
 ) {
     var showDialog by remember { mutableStateOf(false) }
     var tempText by remember(value) { mutableStateOf(value) }
@@ -107,6 +108,10 @@ fun EditableTextCell(
                             cursorColor = CoffeePrimary
                         )
                     )
+                    if (dialogExtraContent != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        dialogExtraContent(tempText) { updated -> tempText = updated }
+                    }
                 }
             },
             confirmButton = {

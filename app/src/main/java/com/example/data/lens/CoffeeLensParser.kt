@@ -947,10 +947,12 @@ object CoffeeLensParser {
         }
 
         val extracted = CoffeeVarietyManager.scanAndExtractVarieties(fullText).filter { v ->
-            if (v.equals("Colombia", ignoreCase = true)) {
-                fullText.contains(Regex("""(?i)\b(?:variety|varietal\w*|variet\w*|varied\w*|sorte)\s*[:=-]?\s*colombia\b"""))
-            } else {
-                true
+            when {
+                v.equals("Colombia", ignoreCase = true) ->
+                    fullText.contains(Regex("""(?i)\b(?:variety|varietal\w*|variet\w*|varied\w*|sorte)\s*[:=-]?\s*colombia\b"""))
+                v.equals("Arusha", ignoreCase = true) ->
+                    fullText.contains(Regex("""(?i)\b(?:variety|varietal\w*|variet\w*|varied\w*|sorte|cultivar)\s*[:=-]?\s*arusha\b"""))
+                else -> true
             }
         }
         if (extracted.isNotEmpty()) {

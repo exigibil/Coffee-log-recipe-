@@ -23,6 +23,7 @@ import com.example.data.seed.SeedData
 import com.example.data.variety.CoffeeVarietyManager
 import com.example.util.TempDisplayUnit
 import com.example.util.TempUnitHelper
+import com.example.util.WaterPpmHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -691,10 +692,10 @@ class CoffeeRepository(
         if (targetRecipe.coffeeId != coffeeId) {
             throw IllegalStateException("Recipe '$recipeId' belongs to '${targetRecipe.coffeeId}', not '$coffeeId'.")
         }
-        val normalizedValue = if (field == "waterTemp") {
-            TempUnitHelper.parseUserInputToCelsiusStorage(value, TempDisplayUnit.CELSIUS)
-        } else {
-            value
+        val normalizedValue = when (field) {
+            "waterTemp" -> TempUnitHelper.parseUserInputToCelsiusStorage(value, TempDisplayUnit.CELSIUS)
+            "waterPpm" -> WaterPpmHelper.normalizeForStorage(value)
+            else -> value
         }
         val updated = when (field) {
             "grinder" -> targetRecipe.copy(grinder = normalizedValue)
@@ -706,6 +707,7 @@ class CoffeeRepository(
             "time" -> targetRecipe.copy(time = normalizedValue)
             "grindSetting" -> targetRecipe.copy(grindSetting = normalizedValue)
             "waterTemp" -> targetRecipe.copy(waterTemp = normalizedValue)
+            "waterPpm" -> targetRecipe.copy(waterPpm = normalizedValue)
             "roast" -> targetRecipe.copy(roast = normalizedValue)
             "notes" -> targetRecipe.copy(notes = normalizedValue)
             "isPublic" -> targetRecipe.copy(isPublic = normalizedValue.toBoolean())
@@ -997,7 +999,8 @@ class CoffeeRepository(
                     recipeType = publicRecipe.recipeType.ifBlank { RECIPE_TYPE_ESPRESSO },
                     brewMethod = publicRecipe.brewMethod,
                     targetWaterMl = publicRecipe.targetWaterMl,
-                    pourStagesJson = publicRecipe.pourStagesJson
+                    pourStagesJson = publicRecipe.pourStagesJson,
+                    waterPpm = WaterPpmHelper.normalizeForStorage(publicRecipe.waterPpm).ifBlank { existingRecipe.waterPpm }
                 )
                 coffeeDao.updateRecipe(updated)
             } else {
@@ -1020,7 +1023,8 @@ class CoffeeRepository(
                     recipeType = publicRecipe.recipeType.ifBlank { RECIPE_TYPE_ESPRESSO },
                     brewMethod = publicRecipe.brewMethod,
                     targetWaterMl = publicRecipe.targetWaterMl,
-                    pourStagesJson = publicRecipe.pourStagesJson
+                    pourStagesJson = publicRecipe.pourStagesJson,
+                    waterPpm = WaterPpmHelper.normalizeForStorage(publicRecipe.waterPpm)
                 )
                 coffeeDao.insertRecipe(newRecipe)
             }
@@ -1059,7 +1063,8 @@ class CoffeeRepository(
                 recipeType = publicRecipe.recipeType.ifBlank { RECIPE_TYPE_ESPRESSO },
                 brewMethod = publicRecipe.brewMethod,
                 targetWaterMl = publicRecipe.targetWaterMl,
-                pourStagesJson = publicRecipe.pourStagesJson
+                pourStagesJson = publicRecipe.pourStagesJson,
+                waterPpm = WaterPpmHelper.normalizeForStorage(publicRecipe.waterPpm)
             )
             coffeeDao.insertRecipe(newRecipe)
             newCoffeeId
@@ -1384,7 +1389,8 @@ class CoffeeRepository(
                             recipeType = if (inRec.recipeType.isNotBlank()) inRec.recipeType else matchedRecipe.recipeType,
                             brewMethod = if (inRec.brewMethod.isNotBlank()) inRec.brewMethod else matchedRecipe.brewMethod,
                             targetWaterMl = if (inRec.targetWaterMl.isNotBlank()) inRec.targetWaterMl else matchedRecipe.targetWaterMl,
-                            pourStagesJson = if (inRec.pourStagesJson.isNotBlank()) inRec.pourStagesJson else matchedRecipe.pourStagesJson
+                            pourStagesJson = if (inRec.pourStagesJson.isNotBlank()) inRec.pourStagesJson else matchedRecipe.pourStagesJson,
+                            waterPpm = if (inRec.waterPpm.isNotBlank()) inRec.waterPpm else matchedRecipe.waterPpm
                         )
                         coffeeDao.updateRecipe(updatedRecipe)
                         val idx = currentRecipes.indexOfFirst { it.id == matchedRecipe.id }
@@ -1587,7 +1593,8 @@ class CoffeeRepository(
                         r.recipeType,
                         r.brewMethod,
                         r.targetWaterMl,
-                        r.pourStagesJson
+                        r.pourStagesJson,
+                        r.waterPpm
                     ).joinToString("|||") { it.trim().lowercase() }
                 }
             grouped.values.forEach { recs ->
@@ -1674,6 +1681,7 @@ class CoffeeRepository(
                     lines.add("  #${st.stepNumber} ${st.label}: ${st.waterMl.ifBlank { "0" }}ml · ${st.timeSec}s")
                 }
             }
+            if (recipe.waterPpm.isNotBlank()) lines.add("Water: ${recipe.waterPpm.trim()} ppm")
             if (recipe.notes.isNotBlank()) lines.add("Personal Memo: ${recipe.notes}")
         } else {
             val grinderLabel = if (recipe.grinderType == "Upgrade") {
@@ -1692,6 +1700,7 @@ class CoffeeRepository(
             }
             if (recipe.grindSetting.isNotBlank()) lines.add("Grind: ${recipe.grindSetting}")
             if (recipe.roast.isNotBlank()) lines.add("Roast: ${recipe.roast}")
+            if (recipe.waterPpm.isNotBlank()) lines.add("Water: ${recipe.waterPpm.trim()} ppm")
             if (recipe.notes.isNotBlank()) lines.add("Personal Memo: ${recipe.notes}")
         }
         return lines.joinToString("\n")
@@ -1754,6 +1763,7 @@ class CoffeeRepository(
                 rObj.put("brewMethod", rec.brewMethod)
                 rObj.put("targetWaterMl", rec.targetWaterMl)
                 rObj.put("pourStagesJson", rec.pourStagesJson)
+                rObj.put("waterPpm", rec.waterPpm)
                 recArray.put(rObj)
             }
             cObj.put("recipes", recArray)
@@ -1765,7 +1775,7 @@ class CoffeeRepository(
 
     suspend fun exportToCSV(coffees: List<CoffeeWithRecipes>): String = withContext(Dispatchers.Default) {
         val sb = StringBuilder()
-        sb.append("roaster,name,country,region,farm,altitude,origin,process,variety,notes,grinder,grinderType,grinderUpgrade,machine,dose,yieldMl,time,grindSetting,waterTemp,roast,brewNotes,digitalPassportUrl,roastLevel,recipeType,brewMethod,targetWaterMl,pourStagesJson\n")
+        sb.append("roaster,name,country,region,farm,altitude,origin,process,variety,notes,grinder,grinderType,grinderUpgrade,machine,dose,yieldMl,time,grindSetting,waterTemp,roast,brewNotes,digitalPassportUrl,roastLevel,recipeType,brewMethod,targetWaterMl,pourStagesJson,waterPpm\n")
         coffees.forEach { cwr ->
             cwr.recipes.forEach { rec ->
                 val row = listOf(
@@ -1795,7 +1805,8 @@ class CoffeeRepository(
                     rec.recipeType,
                     rec.brewMethod,
                     rec.targetWaterMl,
-                    rec.pourStagesJson
+                    rec.pourStagesJson,
+                    rec.waterPpm
                 ).map { csvEscape(it) }
                 sb.append(row.joinToString(",")).append("\n")
             }
@@ -1893,7 +1904,8 @@ class CoffeeRepository(
                                 recipeType = rObj.optString("recipeType", RECIPE_TYPE_ESPRESSO).ifBlank { RECIPE_TYPE_ESPRESSO },
                                 brewMethod = rObj.optString("brewMethod", ""),
                                 targetWaterMl = rObj.optString("targetWaterMl", ""),
-                                pourStagesJson = rObj.optString("pourStagesJson", "")
+                                pourStagesJson = rObj.optString("pourStagesJson", ""),
+                                waterPpm = WaterPpmHelper.normalizeForStorage(rObj.optString("waterPpm", ""))
                             )
                         )
                     }
@@ -2023,7 +2035,8 @@ class CoffeeRepository(
                                 recipeType = if (hasNamedHeaders) getVal("recipetype", -1).ifBlank { RECIPE_TYPE_ESPRESSO } else RECIPE_TYPE_ESPRESSO,
                                 brewMethod = if (hasNamedHeaders) getVal("brewmethod", -1) else "",
                                 targetWaterMl = if (hasNamedHeaders) getVal("targetwaterml", -1) else "",
-                                pourStagesJson = if (hasNamedHeaders) getVal("pourstagesjson", -1) else ""
+                                pourStagesJson = if (hasNamedHeaders) getVal("pourstagesjson", -1) else "",
+                                waterPpm = if (hasNamedHeaders) WaterPpmHelper.normalizeForStorage(getVal("waterppm", -1)) else ""
                             )
                             (cwr.recipes as MutableList).add(recipe)
                         }

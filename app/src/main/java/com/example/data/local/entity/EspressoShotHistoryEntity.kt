@@ -16,5 +16,6 @@ data class EspressoShotHistoryEntity(
     val grindSize: String = "",
     val ratio: String = "",
     val targetTimeSec: String = "",
+    val waterPpm: String = "",
     val timestamp: Long = System.currentTimeMillis()
 )

@@ -172,6 +172,7 @@ private fun ShotHistoryPickerRow(
         if (targetOut.isNotBlank()) add("→ ${targetOut}g")
         add(formatStopwatchSecondsDecimal(shot.totalMs))
         if (shot.grindSize.isNotBlank()) add("Grind ${shot.grindSize}")
+        if (shot.waterPpm.isNotBlank()) add("${shot.waterPpm} ppm")
         if (computedRatio.isNotBlank()) add(computedRatio)
     }
 

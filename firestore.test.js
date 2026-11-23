@@ -260,3 +260,65 @@ test("Non-owner cannot delete community public_recipe; owner can delete own", as
   const aliceDb = authedDb(ALICE_UID);
   await assertSucceeds(aliceDb.collection("public_recipes").doc("rec_owned").delete());
 });
+
+test("Optional waterPpm accepts numeric text up to 6 chars (0-1000, max 1 decimal) and rejects non-numeric/too-long values", async () => {
+  const aliceDb = authedDb(ALICE_UID);
+
+  // Valid missing, empty, integer, and 1-decimal values on private recipe
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("recipes").doc("r_legacy").set({
+      id: "r_legacy",
+      coffeeId: "c1",
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("recipes").doc("r_ppm_dec").set({
+      id: "r_ppm_dec",
+      coffeeId: "c1",
+      waterPpm: "120.5",
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("recipes").doc("r_ppm_max").set({
+      id: "r_ppm_max",
+      coffeeId: "c1",
+      waterPpm: "1000.0",
+    })
+  );
+
+  // Reject invalid values on private recipe & public_recipes
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("recipes").doc("r_bad_alpha").set({
+      id: "r_bad_alpha",
+      coffeeId: "c1",
+      waterPpm: "120ppm",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("recipes").doc("r_bad_len").set({
+      id: "r_bad_len",
+      coffeeId: "c1",
+      waterPpm: "1234567",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("recipes").doc("r_bad_num").set({
+      id: "r_bad_num",
+      coffeeId: "c1",
+      waterPpm: 120,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb
+      .collection("public_recipes")
+      .doc("pub_ppm_ok")
+      .set(samplePublicRecipe("pub_ppm_ok", ALICE_UID, { waterPpm: "135.5" }))
+  );
+  await assertFails(
+    aliceDb
+      .collection("public_recipes")
+      .doc("pub_ppm_bad")
+      .set(samplePublicRecipe("pub_ppm_bad", ALICE_UID, { waterPpm: "99.99" }))
+  );
+});

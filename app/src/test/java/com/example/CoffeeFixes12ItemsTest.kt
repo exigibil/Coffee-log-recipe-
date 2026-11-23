@@ -257,7 +257,8 @@ class CoffeeFixes12ItemsTest {
                 CoffeeDatabase.MIGRATION_10_11,
                 CoffeeDatabase.MIGRATION_11_12,
                 CoffeeDatabase.MIGRATION_12_13,
-                CoffeeDatabase.MIGRATION_13_14
+                CoffeeDatabase.MIGRATION_13_14,
+                CoffeeDatabase.MIGRATION_14_15
             )
             .allowMainThreadQueries()
             .build()
@@ -815,7 +816,8 @@ class CoffeeFixes12ItemsTest {
                 CoffeeDatabase.MIGRATION_10_11,
                 CoffeeDatabase.MIGRATION_11_12,
                 CoffeeDatabase.MIGRATION_12_13,
-                CoffeeDatabase.MIGRATION_13_14
+                CoffeeDatabase.MIGRATION_13_14,
+                CoffeeDatabase.MIGRATION_14_15
             )
             .allowMainThreadQueries()
             .build()
@@ -927,7 +929,8 @@ class CoffeeFixes12ItemsTest {
                 CoffeeDatabase.MIGRATION_10_11,
                 CoffeeDatabase.MIGRATION_11_12,
                 CoffeeDatabase.MIGRATION_12_13,
-                CoffeeDatabase.MIGRATION_13_14
+                CoffeeDatabase.MIGRATION_13_14,
+                CoffeeDatabase.MIGRATION_14_15
             )
             .allowMainThreadQueries()
             .build()

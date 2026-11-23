@@ -248,3 +248,41 @@ fun EquipmentQuickChipsRow(
         }
     }
 }
+
+@Composable
+fun ModalSavedEquipmentPickerRow(
+    title: String,
+    options: List<String>,
+    currentValue: String,
+    preferredValue: String = "",
+    onSelect: (String) -> Unit,
+    buttonTestTag: String,
+    optionTestTagPrefix: String,
+    contentDescription: String = "Select saved equipment",
+    onRemove: ((String) -> Unit)? = null
+) {
+    if (options.isEmpty()) return
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CoffeeTextSecondary
+        )
+        EquipmentDropdownBadge(
+            options = options,
+            currentValue = currentValue,
+            preferredValue = preferredValue,
+            onSelect = onSelect,
+            buttonTestTag = buttonTestTag,
+            optionTestTagPrefix = optionTestTagPrefix,
+            contentDescription = contentDescription,
+            onRemove = onRemove
+        )
+    }
+}
+

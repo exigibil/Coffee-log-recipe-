@@ -125,7 +125,8 @@ data class RecipeEntity(
     val recipeType: String = RECIPE_TYPE_ESPRESSO, // "ESPRESSO" | "BREW"
     val brewMethod: String = "", // e.g. "V60", "Snap", "Chemex"
     val targetWaterMl: String = "", // total target water ml for brew recipes
-    val pourStagesJson: String = "" // JSON array of BrewPourStageRecord
+    val pourStagesJson: String = "", // JSON array of BrewPourStageRecord
+    val waterPpm: String = "" // Water TDS in ppm (mg/L)
 )
 
 fun RecipeEntity.isBrewRecipe(): Boolean =

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -77,9 +78,19 @@ enum class KnowledgeTab(val title: String, val icon: ImageVector) {
 fun CoffeeKnowledgeDialog(
     initialTab: KnowledgeTab = KnowledgeTab.ORIGINS,
     targetCoffee: CoffeeWithRecipes? = null,
+    allCoffees: List<CoffeeWithRecipes> = emptyList(),
+    preferredGrinder: String = "",
+    onUseBrewGuidePreset: ((
+        targetCoffeeId: String?,
+        newCoffeeName: String,
+        newCoffeeRoaster: String,
+        preset: BrewGuidePreset,
+        grinder: String
+    ) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     var selectedTabIndex by remember(initialTab, targetCoffee?.coffee?.id) { mutableIntStateOf(initialTab.ordinal) }
+    var pendingPreset by remember { mutableStateOf<BrewGuidePreset?>(null) }
     val tabs = KnowledgeTab.values()
     val matchedCountry = remember(targetCoffee) {
         targetCoffee?.coffee?.displayCountry?.trim().orEmpty()
@@ -317,11 +328,28 @@ fun CoffeeKnowledgeDialog(
                             initialVarietyQuery = matchedVariety
                         )
                         KnowledgeTab.PROCESSING -> ProcessingTabContent()
-                        KnowledgeTab.SCIENCE -> ScienceTabContent()
+                        KnowledgeTab.SCIENCE -> ScienceTabContent(
+                            onUsePreset = { preset -> pendingPreset = preset }
+                        )
                     }
                 }
             }
         }
+    }
+
+    pendingPreset?.let { preset ->
+        UseBrewGuideRecipeDialog(
+            preset = preset,
+            allCoffees = allCoffees,
+            initialCoffeeId = targetCoffee?.coffee?.id,
+            preferredGrinder = preferredGrinder,
+            onDismiss = { pendingPreset = null },
+            onConfirmSave = { targetId, newName, newRoaster, filledPreset, grinder ->
+                onUseBrewGuidePreset?.invoke(targetId, newName, newRoaster, filledPreset, grinder)
+                pendingPreset = null
+                onDismiss()
+            }
+        )
     }
 }
 
@@ -1460,120 +1488,16 @@ private fun ProcessingTabContent() {
 // TAB 4: SCIENCE & DETAILED BREW GUIDES
 // ==========================================
 
-data class BrewRecipeGuide(
-    val method: String,
-    val badge: String,
-    val iconEmoji: String,
-    val ratio: String,
-    val dose: String,
-    val water: String,
-    val time: String,
-    val temp: String,
-    val grindSize: String,
-    val targetYield: String,
-    val steps: List<String>,
-    val proTips: String
-)
-
 @Composable
-private fun ScienceTabContent() {
-    val brewGuides = remember {
-        listOf(
-            BrewRecipeGuide(
-                method = "ESPRESSO",
-                badge = "PRESSURE EXTRACTION (9 BAR)",
-                iconEmoji = "☕",
-                ratio = "1 : 2.0 (Normale Standard)",
-                dose = "18.0g freshly ground coffee",
-                water = "Filtered soft water (~93.0°C / 200°F)",
-                time = "27 – 29 seconds",
-                temp = "93°C (92°C for dark, 94°C for light)",
-                grindSize = "Fine (clumps together lightly when pinched)",
-                targetYield = "36.0g liquid espresso in cup",
-                steps = listOf(
-                    "Flush group head briefly and wipe portafilter basket dry with a clean cloth.",
-                    "Grind 18.0g into basket. Use a WDT needle tool to break clumps and evenly fluff the grounds.",
-                    "Level the surface gently. Tamp firmly and level with 15–20 kg pressure until grounds are fully compressed.",
-                    "Insert and lock portafilter. Place preheated cup and scale under spouts, tare to 0.0g.",
-                    "Start pump and timer immediately. If pre-infusion is available, soak grounds for 3–5 seconds at 3 bar.",
-                    "Watch flow: First viscous drops should appear around 5–7 seconds, coalescing into a steady honey-like stream.",
-                    "Stop extraction promptly when scale reads 36.0g (between 27–29 seconds).",
-                    "Stir espresso with a small spoon before sipping to blend crema oils with sweet dense body."
-                ),
-                proTips = "Dial-in rules: If shot finishes in <25s (sour/thin), grind finer. If shot finishes in >32s (bitter/dry), grind coarser. Change only one variable at a time!"
-            ),
-            BrewRecipeGuide(
-                method = "V60 / POUR-OVER",
-                badge = "PERCOLATION FILTER",
-                iconEmoji = "⏳",
-                ratio = "1 : 16.6 (60g coffee per 1 Liter)",
-                dose = "30.0g medium-fine coffee",
-                water = "500.0g filtered water at 94°C",
-                time = "3:00 – 3:30 minutes total drawdown",
-                temp = "94°C (201°F)",
-                grindSize = "Medium-Fine (like kosher sea salt)",
-                targetYield = "~430g liquid brew (grounds retain ~2x weight)",
-                steps = listOf(
-                    "Fold cone paper filter along seam, place in Hario V60 dripper, rinse thoroughly with hot water to eliminate paper taste and preheat server. Discard rinse water.",
-                    "Add 30.0g ground coffee into filter. Make a shallow central well with finger, tare scale to 0.0g.",
-                    "Phase 1 - The Bloom (0:00 – 0:45): Pour 60g water (2x coffee weight) in spiral circles, ensuring all dry grounds are saturated. Give cone one gentle swirl. Wait 45s to allow CO2 degassing.",
-                    "Phase 2 - First Pour (0:45 – 1:30): Pour in steady, slow concentric spirals from center outward (avoiding direct stream onto filter paper) up to 250g.",
-                    "Phase 3 - Second Pour (1:30 – 2:15): Continue spiral pouring smoothly until reaching the final target of 500.0g.",
-                    "Phase 4 - Drawdown (2:15 – 3:30): Give cone one gentle swirl to wash down clinging grounds and settle a flat coffee bed. Allow liquid to drain completely by 3:00–3:30.",
-                    "Swirl carafe to aerate and equalize temperature before pouring into cup."
-                ),
-                proTips = "If drawdown stalls past 3:45 (muddy/bitter), coarsen grind or check grinder fines. If water drains too fast under 2:30 (sour/weak), grind finer."
-            ),
-            BrewRecipeGuide(
-                method = "COLD BREW",
-                badge = "SLOW COLD IMMERSION",
-                iconEmoji = "🧊",
-                ratio = "1 : 8.0 (Rich Concentrate) or 1 : 12 (Ready to drink)",
-                dose = "100.0g coarsely ground coffee",
-                water = "800.0g cool filtered water",
-                time = "16 – 20 hrs (room temp) or 20 – 24 hrs (refrigerated)",
-                temp = "Room temp (20°C) or Chilled (4°C)",
-                grindSize = "Coarse (like coarse sea salt or breadcrumbs)",
-                targetYield = "~650g rich cold brew concentrate",
-                steps = listOf(
-                    "Coarsely grind fresh coffee. Avoid fine dust to keep brew crystal-clear and sweet.",
-                    "Place grounds in a large brewing jar or French press. Add 800g cool filtered water.",
-                    "Stir gently for 30 seconds with a bamboo paddle or spoon to ensure all coffee grounds are fully wetted.",
-                    "Seal with airtight lid. Place in refrigerator for 20–24 hours (or cool dark cupboard for 16–18 hours).",
-                    "Primary Filtration: Decant liquid through a fine stainless steel mesh strainer to remove coarse grounds.",
-                    "Secondary Clarification: Pass concentrate through a rinsed V60 paper filter or cloth to capture micro-fines and oils.",
-                    "Transfer clean concentrate into an airtight glass bottle and store in refrigerator (fresh for 10–14 days)."
-                ),
-                proTips = "Serving: Dilute 1:1 with ice water, tonic water, whole milk, or oat milk. Cold extraction minimizes chlorogenic acid breakdown, yielding natural chocolate sweetness with zero bitterness."
-            ),
-            BrewRecipeGuide(
-                method = "FRENCH PRESS",
-                badge = "FULL IMMERSION CLEAN METHOD",
-                iconEmoji = "🫖",
-                ratio = "1 : 13.3 (75g coffee per 1 Liter for robust body)",
-                dose = "30.0g coarsely ground coffee",
-                water = "400.0g water at 95°C",
-                time = "9:00 – 10:00 minutes (Hoffmann Cupping Method)",
-                temp = "95°C (directly off the boil)",
-                grindSize = "Medium-Coarse",
-                targetYield = "~340g silky, sweet, silt-free coffee",
-                steps = listOf(
-                    "Preheat French press with hot water, then discard. Place 30.0g ground coffee inside, tare scale.",
-                    "Pour 400g water rapidly and vigorously directly off the boil to agitate and wet all grounds.",
-                    "Rest plunger lid on top of carafe to trap heat, but DO NOT press down. Leave untouched for 4:00 minutes.",
-                    "At 4:00 minutes: Remove lid. Use a spoon to gently stir the top crust 2–3 times. The crust will break and grounds will sink.",
-                    "Use two spoons to skim off the floating foam, white bubbles, and remaining surface grounds and discard. This eliminates bitter astringent fines.",
-                    "Replace plunger lid with mesh screen resting just below the liquid surface. DO NOT PLUNGE TO BOTTOM.",
-                    "Wait an additional 5:00 minutes (total 9:00–10:00). Micro-fines naturally settle to the bottom undisturbed.",
-                    "Decant slowly into your cup without depressing the plunger. Enjoy rich, heavy body without powdery sludge!"
-                ),
-                proTips = "Why avoid plunging? Forcing the plunger through the coffee bed creates turbulence, kicking fine sediment back into suspension. Gravity settling yields a cup as clean as pour-over with the heavy sweetness of immersion."
-            )
-        )
-    }
+private fun ScienceTabContent(
+    onUsePreset: (BrewGuidePreset) -> Unit
+) {
+    val brewGuides = remember { buildDefaultBrewGuides() }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("knowledge_brew_guides_list"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Extraction Science Overview Card
@@ -1620,123 +1544,12 @@ private fun ScienceTabContent() {
         }
 
         // Detailed Brewing Guides
-        items(brewGuides) { guide ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
-                border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = guide.iconEmoji, fontSize = 20.sp)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = guide.method,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                color = CoffeeText
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .background(CoffeePrimary.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = guide.badge,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CoffeePrimary
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Ratio & Parameters Grid
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        ParamRow(label = "⚖️ Brew Ratio", value = guide.ratio, isBold = true)
-                        ParamRow(label = "☕ Coffee Dose", value = guide.dose)
-                        ParamRow(label = "💧 Brew Water", value = guide.water)
-                        ParamRow(label = "⏱️ Brew Time", value = guide.time)
-                        ParamRow(label = "🌡️ Temperature", value = guide.temp)
-                        ParamRow(label = "⚙️ Grind Size", value = guide.grindSize)
-                        ParamRow(label = "🎯 Target Output", value = guide.targetYield)
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text(
-                        text = "Step-by-Step Procedure:",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeePrimary
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    guide.steps.forEachIndexed { idx, step ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 3.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .background(CoffeeSurfaceVariant, CircleShape)
-                                    .border(1.dp, CoffeePrimary.copy(alpha = 0.5f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "${idx + 1}",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = CoffeePrimary
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = step,
-                                fontSize = 11.sp,
-                                color = CoffeeTextSecondary,
-                                lineHeight = 16.sp,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(CoffeePrimary.copy(alpha = 0.08f), RoundedCornerShape(6.dp))
-                            .border(1.dp, CoffeePrimary.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
-                            .padding(8.dp)
-                    ) {
-                        Text(
-                            text = "💡 Pro Tip: ${guide.proTips}",
-                            fontSize = 11.sp,
-                            color = CoffeePrimary,
-                            lineHeight = 15.sp
-                        )
-                    }
-                }
-            }
+        itemsIndexed(brewGuides) { index, guide ->
+            BrewGuideCard(
+                guide = guide,
+                index = index,
+                onUsePreset = onUsePreset
+            )
         }
     }
 }
@@ -1759,23 +1572,6 @@ private fun InfoField(label: String, value: String, highlight: Boolean = false) 
             fontSize = 11.sp,
             color = if (highlight) CoffeeText else CoffeeTextSecondary,
             lineHeight = 15.sp
-        )
-    }
-}
-
-@Composable
-private fun ParamRow(label: String, value: String, isBold: Boolean = false) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(text = label, fontSize = 11.sp, color = CoffeeTextMuted)
-        Text(
-            text = value,
-            fontSize = 11.sp,
-            fontWeight = if (isBold) FontWeight.Bold else FontWeight.Medium,
-            color = if (isBold) CoffeePrimary else CoffeeText
         )
     }
 }

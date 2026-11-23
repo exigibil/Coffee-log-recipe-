@@ -45,6 +45,7 @@ import com.example.util.ScannedPhotoResult
 import com.example.util.SearchUtils
 import com.example.util.TempDisplayUnit
 import com.example.util.TempUnitHelper
+import com.example.util.WaterPpmHelper
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -174,6 +175,7 @@ data class EspressoShotRecord(
     val targetYieldGrams: String = yieldGrams,
     val ratio: String = "",
     val targetTimeSec: String = "",
+    val waterPpm: String = "",
     val timestamp: Long = System.currentTimeMillis(),
     val id: Long = 0L
 )
@@ -298,7 +300,8 @@ data class BrewStopwatchState(
     val espressoTargetTimeSec: String = "28",
     val espressoGrindSize: String = "2.5",
     val espressoActualYieldGrams: String = "",
-    val brewActualYieldMl: String = ""
+    val brewActualYieldMl: String = "",
+    val waterPpm: String = ""
 ) {
     val targetWaterSumMl: Int
         get() = preparedPours.sumOf {
@@ -457,6 +460,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                             targetYieldGrams = e.targetYieldGrams,
                             ratio = e.ratio,
                             targetTimeSec = e.targetTimeSec,
+                            waterPpm = e.waterPpm,
                             timestamp = e.timestamp,
                             id = e.id
                         )
@@ -786,7 +790,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         return cwr.recipes.any { r ->
-            SearchUtils.matchesAny(q, r.grinder, r.machine, r.grindSetting, r.roast, r.waterTemp, r.grinderUpgrade, r.notes)
+            SearchUtils.matchesAny(q, r.grinder, r.machine, r.grindSetting, r.roast, r.waterTemp, r.waterPpm, r.grinderUpgrade, r.notes)
         }
     }
 
@@ -1467,6 +1471,78 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     firestoreRepo?.saveRecipe(uid, created, coffee, currentAuthorName)
                 }
             }
+            _saveState.value = "saved"
+        }
+    }
+
+    fun createBrewRecipeFromPreset(
+        targetCoffeeId: String?,
+        newCoffeeName: String,
+        newCoffeeRoaster: String,
+        preset: com.example.ui.dialogs.BrewGuidePreset,
+        grinder: String = ""
+    ) {
+        if (grinder.isNotBlank()) {
+            rememberEquipmentUsed(grinder, "")
+        }
+        viewModelScope.launch {
+            _saveState.value = "saving…"
+            val storedTemp = TempUnitHelper.parseUserInputToCelsiusStorage(preset.waterTemp, TempDisplayUnit.CELSIUS)
+            val storedPpm = WaterPpmHelper.normalizeForStorage(preset.waterPpm)
+            val template = RecipeEntity(
+                id = "r_${java.util.UUID.randomUUID()}",
+                coffeeId = targetCoffeeId.orEmpty(),
+                grinder = grinder.trim(),
+                grinderType = "Original",
+                grinderUpgrade = "",
+                machine = "",
+                dose = preset.dose.trim(),
+                yieldMl = preset.yieldMl.trim(),
+                time = "${preset.timeSec.coerceAtLeast(0)}s",
+                grindSetting = preset.grindSetting.trim(),
+                waterTemp = storedTemp,
+                roast = "Filter",
+                notes = preset.notes.trim().take(200),
+                recipeType = RECIPE_TYPE_BREW,
+                brewMethod = preset.brewMethod.trim(),
+                targetWaterMl = preset.targetWaterMl.trim(),
+                pourStagesJson = BrewRecipeCodec.encodePourStages(preset.stages),
+                waterPpm = storedPpm
+            )
+            val resolvedCoffeeId = if (!targetCoffeeId.isNullOrBlank()) {
+                val created = repository.createRecipe(targetCoffeeId, template)
+                executeFirebaseSyncIfEnabled { uid ->
+                    database.coffeeDao().getCoffeeById(targetCoffeeId)?.coffee?.let { coffee ->
+                        firestoreRepo?.saveRecipe(uid, created, coffee, currentAuthorName)
+                    }
+                }
+                targetCoffeeId
+            } else {
+                val cleanName = newCoffeeName.trim().ifBlank { preset.methodName }
+                val cleanRoaster = newCoffeeRoaster.trim().ifBlank { "Unlabeled" }
+                val createdId = repository.addCoffee(
+                    roaster = cleanRoaster,
+                    name = cleanName,
+                    origin = "",
+                    process = "",
+                    variety = "",
+                    notes = "",
+                    recipe = template
+                )
+                executeFirebaseSyncIfEnabled { uid ->
+                    database.coffeeDao().getCoffeeById(createdId)?.let { cwr ->
+                        firestoreRepo?.saveCoffee(uid, cwr.coffee)
+                        cwr.recipes.forEach { r -> firestoreRepo?.saveRecipe(uid, r, cwr.coffee, currentAuthorName) }
+                    }
+                }
+                createdId
+            }
+            _stopwatchFeedback.tryEmit(
+                StopwatchSaveFeedback.InfoMessage(
+                    message = "Saved ${preset.brewMethod} recipe",
+                    coffeeId = resolvedCoffeeId
+                )
+            )
             _saveState.value = "saved"
         }
     }
@@ -2729,6 +2805,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         val now = System.currentTimeMillis()
         val nextNumber = (stateSnapshot.espressoShots.maxOfOrNull { it.shotNumber } ?: 0) + 1
         val targetTime = stateSnapshot.espressoTargetTimeSec.trim()
+        val ppm = WaterPpmHelper.normalizeForStorage(stateSnapshot.waterPpm)
 
         val immediateRecord = EspressoShotRecord(
             shotNumber = nextNumber,
@@ -2740,6 +2817,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             targetYieldGrams = targetYield,
             ratio = ratio,
             targetTimeSec = targetTime,
+            waterPpm = ppm,
             timestamp = now
         )
         _stopwatchState.update { state ->
@@ -2763,6 +2841,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                         grindSize = grind,
                         ratio = ratio,
                         targetTimeSec = targetTime,
+                        waterPpm = ppm,
                         timestamp = now
                     ),
                     maxCount = 30
@@ -2828,9 +2907,14 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 espressoYieldGrams = targetYieldToFill.ifBlank { st.espressoYieldGrams },
                 espressoActualYieldGrams = "",
                 espressoGrindSize = shot.grindSize.trim(),
-                espressoTargetTimeSec = targetTimeToFill
+                espressoTargetTimeSec = targetTimeToFill,
+                waterPpm = shot.waterPpm.trim()
             )
         }
+    }
+
+    fun updateStopwatchWaterPpm(value: String) {
+        _stopwatchState.update { it.copy(waterPpm = WaterPpmHelper.sanitizeInput(value)) }
     }
 
     fun updateStopwatchDose(value: String) {
@@ -2943,7 +3027,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 recipeType = RECIPE_TYPE_BREW,
                 brewMethod = state.brewType.displayName,
                 targetWaterMl = targetWaterStr,
-                pourStagesJson = BrewRecipeCodec.encodePourStages(stageRecords)
+                pourStagesJson = BrewRecipeCodec.encodePourStages(stageRecords),
+                waterPpm = WaterPpmHelper.normalizeForStorage(state.waterPpm)
             )
         }
 
@@ -2963,7 +3048,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             waterTemp = waterTemp.trim(),
             roast = "Espresso",
             notes = "", // Never write session history or auto-summary into Personal notes
-            recipeType = RECIPE_TYPE_ESPRESSO
+            recipeType = RECIPE_TYPE_ESPRESSO,
+            waterPpm = WaterPpmHelper.normalizeForStorage(state.waterPpm)
         )
     }
 
@@ -2991,6 +3077,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
                     val existing = recipeId.takeIf { it.isNotBlank() }?.let { database.coffeeDao().getRecipeById(it) }
                     if (existing != null) {
+                        val normalizedPpm = WaterPpmHelper.normalizeForStorage(stateSnapshot.waterPpm)
                         val updatedBrew = existing.copy(
                             recipeType = RECIPE_TYPE_BREW,
                             brewMethod = stateSnapshot.brewType.displayName,
@@ -2998,7 +3085,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                             targetWaterMl = targetWaterStr.ifBlank { existing.targetWaterMl },
                             yieldMl = yieldOut.ifBlank { existing.yieldMl },
                             time = "${summedTimeSec}s",
-                            pourStagesJson = pourJson
+                            pourStagesJson = pourJson,
+                            waterPpm = normalizedPpm.ifBlank { existing.waterPpm }
                             // notes (Personal Memo) intentionally left untouched
                         )
                         repository.updateRecipe(updatedBrew)
@@ -3040,11 +3128,13 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 if (existing != null) {
                     // Strictly update the existing recipe by its id (never insert), never touch notes
                     val yieldOut = stateSnapshot.espressoActualYieldGrams.trim().ifBlank { stateSnapshot.espressoYieldGrams.trim() }
+                    val normalizedPpm = WaterPpmHelper.normalizeForStorage(stateSnapshot.waterPpm)
                     val updatedEspresso = existing.copy(
                         dose = stateSnapshot.doseGrams.trim().ifBlank { existing.dose },
                         yieldMl = yieldOut.ifBlank { existing.yieldMl },
                         time = formattedTime,
-                        grindSetting = stateSnapshot.espressoGrindSize.trim().ifBlank { existing.grindSetting }
+                        grindSetting = stateSnapshot.espressoGrindSize.trim().ifBlank { existing.grindSetting },
+                        waterPpm = normalizedPpm.ifBlank { existing.waterPpm }
                     )
                     repository.updateRecipe(updatedEspresso)
                     cachedRemoteRecipes = cachedRemoteRecipes?.map { r ->

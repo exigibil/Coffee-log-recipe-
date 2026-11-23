@@ -473,15 +473,17 @@ class UserReportedFixesTest {
         composeRule.onNodeWithText("Eureka Mignon Specialita").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("toggle_public_r-grinder-test").performScrollTo().assertIsDisplayed()
 
+        val grinderLabelBounds = composeRule.onNodeWithText("GRINDER").performScrollTo().getUnclippedBoundsInRoot()
         val grinderBounds = composeRule.onNodeWithTag("recipe_grinder_r-grinder-test").getUnclippedBoundsInRoot()
         val publicToggleBounds = composeRule.onNodeWithTag("toggle_public_r-grinder-test").getUnclippedBoundsInRoot()
+        val copyBtnBounds = composeRule.onNodeWithTag("btn_copy_recipe_r-grinder-test").getUnclippedBoundsInRoot()
         assertTrue(
-            "Grinder name width (${grinderBounds.right - grinderBounds.left}) must be generous enough for multi-word names",
-            (grinderBounds.right - grinderBounds.left) >= androidx.compose.ui.unit.Dp(160f)
+            "GRINDER label (${grinderLabelBounds.top}) and Grinder field (${grinderBounds.top}) must sit on the same row",
+            kotlin.math.abs(grinderLabelBounds.top.value - grinderBounds.top.value) < 12f
         )
         assertTrue(
-            "Public/Original pills row (${publicToggleBounds.top}) must sit cleanly below grinder row (${grinderBounds.bottom})",
-            publicToggleBounds.top >= grinderBounds.bottom - androidx.compose.ui.unit.Dp(1f)
+            "Private/Public toggle (${publicToggleBounds.right}) must sit to the left of Copy (${copyBtnBounds.left})",
+            publicToggleBounds.right <= copyBtnBounds.left + androidx.compose.ui.unit.Dp(2f)
         )
     }
 

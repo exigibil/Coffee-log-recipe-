@@ -93,6 +93,7 @@ import com.example.ui.EspressoShotRecord
 import com.example.ui.PreparedPourStage
 import com.example.ui.StopwatchBrewType
 import com.example.ui.components.CoffeeMultiActionSnackbarHost
+import com.example.ui.components.WaterPpmInputSection
 import com.example.ui.evaluateEspressoDialIn
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
@@ -167,7 +168,8 @@ fun BrewStopwatchDialog(
     rememberedGrinders: List<String> = emptyList(),
     rememberedMachines: List<String> = emptyList(),
     onRemoveRememberedGrinder: (String) -> Unit = {},
-    onRemoveRememberedMachine: (String) -> Unit = {}
+    onRemoveRememberedMachine: (String) -> Unit = {},
+    onUpdateWaterPpm: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -298,7 +300,8 @@ fun BrewStopwatchDialog(
                             rememberedGrinders = rememberedGrinders,
                             rememberedMachines = rememberedMachines,
                             onRemoveRememberedGrinder = onRemoveRememberedGrinder,
-                            onRemoveRememberedMachine = onRemoveRememberedMachine
+                            onRemoveRememberedMachine = onRemoveRememberedMachine,
+                            onUpdateWaterPpm = onUpdateWaterPpm
                         )
                     }
                 }
@@ -1356,7 +1359,8 @@ private fun StopwatchSaveSection(
     rememberedGrinders: List<String> = emptyList(),
     rememberedMachines: List<String> = emptyList(),
     onRemoveRememberedGrinder: (String) -> Unit = {},
-    onRemoveRememberedMachine: (String) -> Unit = {}
+    onRemoveRememberedMachine: (String) -> Unit = {},
+    onUpdateWaterPpm: (String) -> Unit = {}
 ) {
     val isEspressoMode = state.brewType.isEspresso
     val recipeChoices = remember(allCoffees, isEspressoMode) {
@@ -1553,6 +1557,17 @@ private fun StopwatchSaveSection(
                     onRemoveRememberedMachine = onRemoveRememberedMachine
                 )
             }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            WaterPpmInputSection(
+                waterPpm = state.waterPpm,
+                isEspresso = isEspressoMode,
+                onValueChange = onUpdateWaterPpm,
+                fieldTestTag = "input_stopwatch_water_ppm",
+                hintTestTag = "hint_stopwatch_water_ppm",
+                infoTestTag = "info_stopwatch_water_ppm"
+            )
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -1781,13 +1796,14 @@ fun buildStopwatchSummaryText(state: BrewStopwatchState): String {
                 append(" · ${state.doseGrams.ifBlank { "?" }}g : ${state.targetWaterSumMl}ml")
             }
         }
+        val ppmLine = state.waterPpm.trim().takeIf { it.isNotBlank() }?.let { listOf("Water: $it ppm") } ?: emptyList()
         val stageLines = state.preparedPours.map { stage ->
             val snapTag = if (state.brewType == StopwatchBrewType.SNAP && stage.snapCount > 0) {
                 " · Snap ${stage.snapCount}"
             } else ""
             "- #${stage.stepNumber} ${stage.label}: ${formatStopwatchWholeSeconds(stage.elapsedMs)} · ${stage.targetWaterMl.ifBlank { "0" }}ml$snapTag"
         }
-        (listOf(header) + stageLines).joinToString("\n")
+        (listOf(header) + ppmLine + stageLines).joinToString("\n")
     } else {
         val pre = state.espressoFirstDripMs?.let { " · First drip ${formatStopwatchSecondsDecimal(it)}" } ?: ""
         val yieldOut = state.espressoActualYieldGrams.trim().ifBlank { state.espressoYieldGrams.trim() }
@@ -1796,12 +1812,13 @@ fun buildStopwatchSummaryText(state: BrewStopwatchState): String {
         } else ""
         val grind = state.espressoGrindSize.trim().takeIf { it.isNotBlank() }?.let { " · Grind $it" } ?: ""
         val header = "Espresso Extraction — ${formatStopwatchSecondsDecimal(state.elapsedMs)} (${totalSec}s)$pre$qty$grind"
+        val ppmLine = state.waterPpm.trim().takeIf { it.isNotBlank() }?.let { listOf("Water: $it ppm") } ?: emptyList()
         val eval = evaluateEspressoDialIn(state)
         val evalLines = eval?.let { listOf("KPI: ${it.verdictTitle}") + it.suggestions.map { s -> "* $s" } } ?: emptyList()
         val shots = state.espressoShots.map { sh ->
             val sp = sh.firstDripMs?.let { " · Pre ${formatStopwatchSecondsDecimal(it)}" } ?: ""
             "- Shot #${sh.shotNumber}: ${formatStopwatchSecondsDecimal(sh.totalMs)}$sp"
         }
-        (listOf(header) + evalLines + shots).joinToString("\n")
+        (listOf(header) + ppmLine + evalLines + shots).joinToString("\n")
     }
 }

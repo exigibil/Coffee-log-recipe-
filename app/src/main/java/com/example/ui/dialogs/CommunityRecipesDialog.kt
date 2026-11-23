@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.PublicRecipe
+import com.example.ui.components.WaterPpmCardBadge
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
@@ -590,6 +591,14 @@ fun CommunityRecipeCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                    }
+
+                    if (recipe.waterPpm.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        WaterPpmCardBadge(
+                            waterPpm = recipe.waterPpm,
+                            testTag = "badge_community_water_ppm_${recipe.id}"
+                        )
                     }
 
                     // Tasting notes / recipe notes if present

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -32,6 +33,7 @@ import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.RECIPE_TYPE_ESPRESSO
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.data.variety.CoffeeVarietyManager
 import com.example.ui.BrewStopwatchMode
 import com.example.ui.BrewStopwatchState
 import com.example.ui.CoffeeViewModel
@@ -44,6 +46,7 @@ import com.example.ui.dialogs.BrewStopwatchDialog
 import com.example.ui.dialogs.CoffeeLensDialog
 import com.example.ui.dialogs.NormalizationHistoryDialog
 import com.example.ui.dialogs.SettingsDialog
+import com.example.ui.dialogs.VarietySelectorDialog
 import com.example.ui.theme.CoffeeLogTheme
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -258,13 +261,21 @@ class EquipmentLensAndLabelsTest {
             }
         }
 
-        composeRule.onNodeWithTag("btn_pick_recipe_grinder_r-eq").performScrollTo().performClick()
+        // Saved picker buttons live inside Edit Grinder / Edit Machine modals, not cluttering the card
+        composeRule.onAllNodesWithTag("btn_pick_recipe_grinder_r-eq").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("btn_pick_recipe_machine_r-eq").assertCountEquals(0)
+
+        composeRule.onNodeWithTag("recipe_grinder_r-eq").performScrollTo().performClick()
+        composeRule.onNodeWithTag("btn_pick_recipe_grinder_r-eq").performClick()
         composeRule.onNodeWithTag("option_recipe_grinder_r-eq_0").performClick()
+        composeRule.onNodeWithText("Save").performClick()
         assertEquals("grinder", updatedField)
         assertEquals("Niche Zero", updatedValue)
 
-        composeRule.onNodeWithTag("btn_pick_recipe_machine_r-eq").performScrollTo().performClick()
+        composeRule.onNodeWithTag("recipe_machine_r-eq").performScrollTo().performClick()
+        composeRule.onNodeWithTag("btn_pick_recipe_machine_r-eq").performClick()
         composeRule.onNodeWithTag("option_recipe_machine_r-eq_0").performClick()
+        composeRule.onNodeWithText("Save").performClick()
         assertEquals("machine", updatedField)
         assertEquals("Linea Micra", updatedValue)
     }
@@ -323,14 +334,14 @@ class EquipmentLensAndLabelsTest {
             .assertTextContains("Linea Micra")
 
         // Ensure quick chips strip is vertically scrolled into Dialog viewport before horizontal scroll/click
-        composeRule.onNodeWithTag("btn_add_from_history").performScrollTo()
+        composeRule.onNodeWithText("Quick pick machine").performScrollTo()
         composeRule.onNodeWithTag("chip_stopwatch_new_coffee_grinder_1").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("input_stopwatch_new_coffee_grinder")
             .performScrollTo()
             .assertTextContains("Comandante C40")
 
-        composeRule.onNodeWithTag("btn_add_from_history").performScrollTo()
+        composeRule.onNodeWithTag("input_stopwatch_water_ppm").performScrollTo()
         composeRule.onNodeWithTag("chip_stopwatch_new_coffee_machine_1").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("input_stopwatch_new_coffee_machine")
@@ -399,17 +410,22 @@ class EquipmentLensAndLabelsTest {
             }
         }
 
-        composeRule.onNodeWithTag("btn_pick_recipe_grinder_r-rem").performScrollTo().performClick()
+        composeRule.onNodeWithTag("recipe_grinder_r-rem").performScrollTo().performClick()
+        composeRule.onNodeWithTag("btn_pick_recipe_grinder_r-rem").performClick()
         composeRule.onNodeWithTag("btn_remove_option_recipe_grinder_r-rem_0").performClick()
         composeRule.waitForIdle()
         assertEquals("Wrong Grinder", cardRemovedGrinder)
         composeRule.onAllNodesWithText("Wrong Grinder").assertCountEquals(0)
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("btn_pick_recipe_machine_r-rem").performScrollTo().performClick()
+        composeRule.onNodeWithTag("recipe_machine_r-rem").performScrollTo().performClick()
+        composeRule.onNodeWithTag("btn_pick_recipe_machine_r-rem").performClick()
         composeRule.onNodeWithTag("btn_remove_option_recipe_machine_r-rem_0").performClick()
         composeRule.waitForIdle()
         assertEquals("Wrong Machine", cardRemovedMachine)
         composeRule.onAllNodesWithText("Wrong Machine").assertCountEquals(0)
+        composeRule.onNodeWithText("Cancel").performClick()
     }
 
     @Test
@@ -470,12 +486,12 @@ class EquipmentLensAndLabelsTest {
             .performScrollTo()
             .assertTextContains("Bad Grinder")
 
-        composeRule.onNodeWithTag("btn_add_from_history").performScrollTo()
+        composeRule.onNodeWithText("Quick pick machine").performScrollTo()
         composeRule.onNodeWithTag("btn_remove_chip_stopwatch_new_coffee_grinder_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onAllNodesWithText("Bad Grinder").assertCountEquals(0)
 
-        composeRule.onNodeWithTag("btn_add_from_history").performScrollTo()
+        composeRule.onNodeWithTag("input_stopwatch_water_ppm").performScrollTo()
         composeRule.onNodeWithTag("btn_remove_chip_stopwatch_new_coffee_machine_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onAllNodesWithText("Bad Machine").assertCountEquals(0)
@@ -501,11 +517,13 @@ class EquipmentLensAndLabelsTest {
         }
 
         composeRule.onNodeWithTag("input_lens_grinder").performScrollTo().assertTextContains("Wrong Typo Grinder")
+        composeRule.onNodeWithText("MY MACHINES").performScrollTo()
         composeRule.onNodeWithTag("btn_remove_chip_lens_grinder_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertFalse(vm.equipmentState.value.rememberedGrinders.contains("Wrong Typo Grinder"))
         assertEquals("Niche Zero", vm.equipmentState.value.preferredGrinder)
 
+        composeRule.onNodeWithText("ROAST PROFILE").performScrollTo()
         composeRule.onNodeWithTag("btn_remove_chip_lens_machine_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertFalse(vm.equipmentState.value.rememberedMachines.contains("Wrong Typo Machine"))
@@ -578,11 +596,13 @@ class EquipmentLensAndLabelsTest {
             }
         }
 
+        composeRule.onNodeWithTag("input_settings_preferred_machine").performScrollTo()
         composeRule.onNodeWithTag("btn_remove_chip_settings_grinder_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertFalse(vm.equipmentState.value.rememberedGrinders.contains("Typo Grinder"))
         assertEquals("Niche Zero", vm.equipmentState.value.preferredGrinder)
 
+        composeRule.onNodeWithTag("btn_save_settings_equipment").performScrollTo()
         composeRule.onNodeWithTag("btn_remove_chip_settings_machine_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertFalse(vm.equipmentState.value.rememberedMachines.contains("Typo Machine"))
@@ -770,5 +790,134 @@ class EquipmentLensAndLabelsTest {
             .assertTextContains("250g", substring = true)
         composeRule.onNodeWithTag("text_rules_ignored_candidates")
             .assertTextContains("14s", substring = true)
+    }
+
+    @Test
+    fun streamlinedCoffeeAndRecipeCardPlacesFieldsAndButtonsAsRequested() {
+        val sampleCoffee = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c-compact",
+                roaster = "Mabo",
+                name = "Las Flores",
+                originCountry = "Colombia",
+                originZone = "Huila",
+                farm = "Finca Las Flores",
+                altitude = "1850m",
+                process = "Washed",
+                variety = "Pink Bourbon",
+                roastLevel = "Light",
+                notes = "Jasmine"
+            ),
+            recipes = listOf(
+                RecipeEntity(
+                    id = "r-compact",
+                    coffeeId = "c-compact",
+                    recipeType = RECIPE_TYPE_ESPRESSO,
+                    grinder = "Niche Zero",
+                    machine = "Linea Micra",
+                    dose = "18.5",
+                    yieldMl = "40",
+                    time = "28",
+                    grindSetting = "12",
+                    waterTemp = "93",
+                    roast = "Espresso"
+                )
+            )
+        )
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    CoffeeCard(
+                        coffeeWithRecipes = sampleCoffee,
+                        roasterEntity = null,
+                        allRoasters = emptyList(),
+                        onUpdateCoffeeField = { _, _, _ -> },
+                        onUpdateRecipeField = { _, _, _, _ -> },
+                        onAddRecipe = {},
+                        onDeleteRecipe = { _, _ -> },
+                        onDeleteCoffee = {},
+                        onCopyCoffee = { _, _ -> }
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1 & 2: Process & Variety moved above Farm + Roast Level; Farm on left of Roast Level on the same row
+        composeRule.onNodeWithTag("row_farm_roast_c-compact").performScrollTo()
+        composeRule.waitForIdle()
+        val processBounds = composeRule.onNodeWithText("PROCESS").getUnclippedBoundsInRoot()
+        val farmBounds = composeRule.onNodeWithText("FARM / ESTATE").getUnclippedBoundsInRoot()
+        val roastLevelBounds = composeRule.onNodeWithText("ROAST LEVEL").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Process (${processBounds.bottom}) must sit above Farm (${farmBounds.top})",
+            processBounds.bottom <= farmBounds.top + 2.dp
+        )
+        assertTrue(
+            "Farm (${farmBounds.left}) must sit on the left of Roast Level (${roastLevelBounds.left})",
+            farmBounds.right <= roastLevelBounds.left + 2.dp
+        )
+        assertTrue(
+            "Farm (${farmBounds.top}) and Roast Level (${roastLevelBounds.top}) must be on the same row",
+            abs(farmBounds.top.value - roastLevelBounds.top.value) < 6f
+        )
+
+        // 4, 6, 7: Grinder label + compact Original button + Grinder field + Private (left of Copy) on header row, Machine below
+        composeRule.onNodeWithTag("recipe_machine_r-compact").performScrollTo()
+        composeRule.waitForIdle()
+        val grinderLabelBounds = composeRule.onNodeWithText("GRINDER").getUnclippedBoundsInRoot()
+        val grinderTypeBounds = composeRule.onNodeWithTag("btn_grinder_type_r-compact").getUnclippedBoundsInRoot()
+        val grinderFieldBounds = composeRule.onNodeWithTag("recipe_grinder_r-compact").getUnclippedBoundsInRoot()
+        val privateBounds = composeRule.onNodeWithTag("toggle_public_r-compact").getUnclippedBoundsInRoot()
+        val copyBounds = composeRule.onNodeWithTag("btn_copy_recipe_r-compact").getUnclippedBoundsInRoot()
+        val machineBounds = composeRule.onNodeWithTag("recipe_machine_r-compact").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "GRINDER label (${grinderLabelBounds.top}) and Grinder field (${grinderFieldBounds.top}) must share row",
+            abs(grinderLabelBounds.top.value - grinderFieldBounds.top.value) < 12f
+        )
+        assertTrue(
+            "Original button (${grinderTypeBounds.top}) must sit on the Grinder header row (${grinderFieldBounds.top})",
+            abs(grinderTypeBounds.top.value - grinderFieldBounds.top.value) < 12f
+        )
+        assertTrue(
+            "Private button (${privateBounds.right}) must sit to the left of Copy (${copyBounds.left}) on the same row",
+            privateBounds.right <= copyBounds.left + 2.dp && abs(privateBounds.top.value - copyBounds.top.value) < 12f
+        )
+        assertTrue(
+            "Machine (${machineBounds.top}) must sit directly below the header row (${grinderFieldBounds.bottom})",
+            machineBounds.top >= grinderFieldBounds.bottom - 2.dp
+        )
+    }
+
+    @Test
+    fun varietySelectorHasSinglePlusAndCompleteTreeIncludingBourbonColors() {
+        val requiredTreeVarieties = listOf(
+            "Bourbon", "Yellow Bourbon", "Red Bourbon", "Orange Bourbon", "Pink Bourbon",
+            "Abyssinia AB1–AB7", "Rambung", "USDA 762", "Rume Sudan", "Pache Colis",
+            "Kartika", "Kent", "Onan Ganjang", "Blawan Pasumah", "Djember", "Sidikalang",
+            "Bergendal", "Blue Mountain", "Arusha", "Villa Sarchi", "Mibirizi", "Jackson",
+            "Typica Mejorado", "Hibrido de Timor (Tim Tim)", "Ateng", "Andungsari",
+            "Komasti", "P88", "Lempira", "IHCAFE 90", "Anacafe 14", "Rasuna / Lasuna",
+            "Sarchimor", "T5296", "Tupi", "IAPAR 59", "Cuscatleco", "Limani", "San Isidro",
+            "Borbor", "Gayo Dua", "Gayo Satu", "Kopyol", "Robusta (C. canephora)", "Liberica"
+        )
+        for (v in requiredTreeVarieties) {
+            assertTrue("Expected variety '$v' from coffee variety tree", CoffeeVarietyManager.STANDARD_VARIETIES.contains(v))
+        }
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                VarietySelectorDialog(
+                    initialVariety = "Bourbon",
+                    onDismiss = {},
+                    onConfirm = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Add custom variety (saves to app)").assertIsDisplayed()
+        composeRule.onAllNodesWithText("+ Add custom variety (saves to app)").assertCountEquals(0)
     }
 }

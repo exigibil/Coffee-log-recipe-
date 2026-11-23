@@ -216,7 +216,7 @@ class CoffeeFixesTest {
         val rawHelper = FrameworkSQLiteOpenHelperFactory().create(helperConfig)
         rawHelper.writableDatabase.close()
 
-        // Open with Room v14 + MIGRATION_7_8 .. MIGRATION_13_14
+        // Open with Room v15 + MIGRATION_7_8 .. MIGRATION_14_15
         val roomDb = Room.databaseBuilder(context, CoffeeDatabase::class.java, dbFile.absolutePath)
             .addMigrations(
                 CoffeeDatabase.MIGRATION_7_8,
@@ -225,7 +225,8 @@ class CoffeeFixesTest {
                 CoffeeDatabase.MIGRATION_10_11,
                 CoffeeDatabase.MIGRATION_11_12,
                 CoffeeDatabase.MIGRATION_12_13,
-                CoffeeDatabase.MIGRATION_13_14
+                CoffeeDatabase.MIGRATION_13_14,
+                CoffeeDatabase.MIGRATION_14_15
             )
             .allowMainThreadQueries()
             .build()

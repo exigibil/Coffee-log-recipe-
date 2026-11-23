@@ -394,31 +394,9 @@ fun CoffeeCard(
                 }
             }
 
-            // Farm / Estate (shown only when complete, hidden otherwise)
-            if (coffee.farm.isNotBlank()) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "FARM / ESTATE",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeeTextMuted,
-                        letterSpacing = 0.5.sp
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    EditableTextCell(
-                        value = coffee.farm,
-                        label = "Farm / Estate",
-                        onValueChange = { onUpdateCoffeeField(coffee.id, "farm", it) },
-                        modifier = Modifier.fillMaxWidth(),
-                        textStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = CoffeePrimary)
-                    )
-                }
-            }
-
             Spacer(modifier = Modifier.height(3.dp))
 
-            // Process & Variety row
+            // Process & Variety row (moved up directly below Origin)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -476,23 +454,50 @@ fun CoffeeCard(
 
             Spacer(modifier = Modifier.height(3.dp))
 
-            // Roast Level
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "ROAST LEVEL",
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeeTextMuted,
-                    letterSpacing = 0.5.sp
-                )
-                Spacer(modifier = Modifier.height(1.dp))
-                EditableTextCell(
-                    value = coffee.roastLevel,
-                    label = "Roast Level",
-                    placeholder = "Light / Medium / Dark",
-                    onValueChange = { onUpdateCoffeeField(coffee.id, "roastLevel", it) },
-                    modifier = Modifier.fillMaxWidth()
-                )
+            // Farm / Estate (left, when present) + Roast Level (right) on the same row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("row_farm_roast_${coffee.id}"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (coffee.farm.isNotBlank()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "FARM / ESTATE",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeTextMuted,
+                            letterSpacing = 0.5.sp
+                        )
+                        Spacer(modifier = Modifier.height(1.dp))
+                        EditableTextCell(
+                            value = coffee.farm,
+                            label = "Farm / Estate",
+                            onValueChange = { onUpdateCoffeeField(coffee.id, "farm", it) },
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = CoffeePrimary)
+                        )
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "ROAST LEVEL",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        letterSpacing = 0.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(1.dp))
+                    EditableTextCell(
+                        value = coffee.roastLevel,
+                        label = "Roast Level",
+                        placeholder = "Light / Medium / Dark",
+                        onValueChange = { onUpdateCoffeeField(coffee.id, "roastLevel", it) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(3.dp))
@@ -768,6 +773,7 @@ fun RecipeBlock(
 ) {
     var grinderTypeMenuExpanded by remember(recipe.id) { mutableStateOf(false) }
     var tempUnit by remember(recipe.id) { mutableStateOf(TempDisplayUnit.CELSIUS) }
+    var showWaterPpmDialog by remember(recipe.id) { mutableStateOf(false) }
 
     val infiniteTransition = rememberInfiniteTransition(label = "halo")
     val haloPulse by infiniteTransition.animateFloat(
@@ -813,120 +819,48 @@ fun RecipeBlock(
             .testTag("recipe_block_${recipe.id}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Recipe Header Row 1: Dedicated Grinder Name (wide & multi-word visible) + Copy / Delete icons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "GRINDER",
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CoffeeTextMuted,
-                            letterSpacing = 0.5.sp
-                        )
-                        EquipmentDropdownBadge(
-                            options = rememberedGrinders,
-                            currentValue = recipe.grinder,
-                            preferredValue = preferredGrinder,
-                            onSelect = { chosen ->
-                                onUpdateRecipeField(coffeeId, recipe.id, "grinder", chosen)
-                            },
-                            onRemove = onRemoveRememberedGrinder,
-                            buttonTestTag = "btn_pick_recipe_grinder_${recipe.id}",
-                            optionTestTagPrefix = "option_recipe_grinder_${recipe.id}",
-                            contentDescription = "Select saved grinder"
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(1.dp))
-                    EditableTextCell(
-                        value = recipe.grinder,
-                        label = "Grinder",
-                        placeholder = "Grinder model",
-                        onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "grinder", it) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("recipe_grinder_${recipe.id}"),
-                        textStyle = TextStyle(
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = CoffeeText,
-                            lineHeight = 16.sp
-                        ),
-                        singleLine = true,
-                        displayMaxLines = 2
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(6.dp))
-
-                Row(
-                    modifier = Modifier.padding(end = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = onCopyRecipe,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "Copy Recipe",
-                            tint = CoffeeTextSecondary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onDeleteRecipe,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Delete Recipe",
-                            tint = if (isMarkedForDeletion) haloColor else CoffeeDanger.copy(alpha = 0.8f),
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(5.dp))
-
-            // Recipe Header Row 2: Grinder Type (Original / Upgrade) + Public/Private Toggle
+            // Recipe Header Row 1: GRINDER label + compact Original/Upgrade + Grinder field + Water/Private/Copy/Delete
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(end = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .testTag("recipe_header_row_${recipe.id}"),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Grinder Type Dropdown (Original / Upgrade)
+                Text(
+                    text = "GRINDER",
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeeTextMuted,
+                    letterSpacing = 0.4.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
+
+                // Compact Grinder Type Dropdown (moved in place of saved-grinder button)
                 Box {
                     Row(
                         modifier = Modifier
-                            .background(color = CoffeeSurfaceVariant, shape = RoundedCornerShape(6.dp))
-                            .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(6.dp))
+                            .background(color = CoffeeSurfaceVariant, shape = RoundedCornerShape(5.dp))
+                            .border(width = 0.75.dp, color = CoffeeBorder, shape = RoundedCornerShape(5.dp))
                             .clickable { grinderTypeMenuExpanded = true }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                            .testTag("btn_grinder_type_${recipe.id}"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = recipe.grinderType,
-                            fontSize = 11.sp,
+                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (recipe.grinderType == "Upgrade") CoffeePrimary else CoffeeTextSecondary
+                            color = if (recipe.grinderType == "Upgrade") CoffeePrimary else CoffeeTextSecondary,
+                            maxLines = 1,
+                            softWrap = false
                         )
-                        Spacer(modifier = Modifier.width(2.dp))
                         Icon(
                             imageVector = Icons.Default.ArrowDropDown,
                             contentDescription = "Select grinder type",
                             tint = CoffeeTextSecondary,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(12.dp)
                         )
                     }
 
@@ -952,37 +886,117 @@ fun RecipeBlock(
                     }
                 }
 
-                // Public/Private Community Toggle
-                Box(
+                EditableTextCell(
+                    value = recipe.grinder,
+                    label = "Grinder",
+                    placeholder = "Grinder model",
+                    onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "grinder", it) },
                     modifier = Modifier
-                        .background(
-                            color = if (recipe.isPublic) CoffeeSuccess.copy(alpha = 0.2f) else CoffeeSurfaceVariant,
-                            shape = RoundedCornerShape(999.dp)
+                        .weight(1f)
+                        .testTag("recipe_grinder_${recipe.id}"),
+                    textStyle = TextStyle(
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CoffeeText,
+                        lineHeight = 14.sp
+                    ),
+                    singleLine = true,
+                    displayMaxLines = 2,
+                    dialogExtraContent = { draft, onDraftChange ->
+                        ModalSavedEquipmentPickerRow(
+                            title = "Saved grinders",
+                            options = rememberedGrinders,
+                            currentValue = draft,
+                            preferredValue = preferredGrinder,
+                            onSelect = { onDraftChange(it) },
+                            onRemove = onRemoveRememberedGrinder,
+                            buttonTestTag = "btn_pick_recipe_grinder_${recipe.id}",
+                            optionTestTagPrefix = "option_recipe_grinder_${recipe.id}",
+                            contentDescription = "Select saved grinder"
                         )
-                        .border(
-                            1.dp,
-                            if (recipe.isPublic) CoffeeSuccess.copy(alpha = 0.6f) else CoffeeBorder,
-                            RoundedCornerShape(999.dp)
-                        )
-                        .clickable {
-                            onUpdateRecipeField(coffeeId, recipe.id, "isPublic", (!recipe.isPublic).toString())
-                        }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .testTag("toggle_public_${recipe.id}")
+                    }
+                )
+
+                Row(
+                    modifier = Modifier.padding(end = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { showWaterPpmDialog = true },
+                        modifier = Modifier
+                            .size(22.dp)
+                            .testTag("btn_edit_water_ppm_${recipe.id}")
+                    ) {
                         Icon(
-                            imageVector = if (recipe.isPublic) Icons.Default.Public else Icons.Default.Lock,
-                            contentDescription = if (recipe.isPublic) "Public Recipe" else "Private Recipe",
-                            tint = if (recipe.isPublic) CoffeeSuccess else CoffeeTextMuted,
-                            modifier = Modifier.size(11.dp)
+                            imageVector = Icons.Default.WaterDrop,
+                            contentDescription = "Edit Water TDS",
+                            tint = if (recipe.waterPpm.isNotBlank()) CoffeePrimary else CoffeeTextSecondary,
+                            modifier = Modifier.size(13.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (recipe.isPublic) "Public" else "Private",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (recipe.isPublic) CoffeeSuccess else CoffeeTextSecondary
+                    }
+
+                    // Smaller Private/Public pill immediately to the left of Copy
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                color = if (recipe.isPublic) CoffeeSuccess.copy(alpha = 0.2f) else CoffeeSurfaceVariant,
+                                shape = RoundedCornerShape(999.dp)
+                            )
+                            .border(
+                                0.75.dp,
+                                if (recipe.isPublic) CoffeeSuccess.copy(alpha = 0.6f) else CoffeeBorder,
+                                RoundedCornerShape(999.dp)
+                            )
+                            .clickable {
+                                onUpdateRecipeField(coffeeId, recipe.id, "isPublic", (!recipe.isPublic).toString())
+                            }
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                            .testTag("toggle_public_${recipe.id}")
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (recipe.isPublic) Icons.Default.Public else Icons.Default.Lock,
+                                contentDescription = if (recipe.isPublic) "Public Recipe" else "Private Recipe",
+                                tint = if (recipe.isPublic) CoffeeSuccess else CoffeeTextMuted,
+                                modifier = Modifier.size(9.dp)
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text(
+                                text = if (recipe.isPublic) "Public" else "Private",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (recipe.isPublic) CoffeeSuccess else CoffeeTextSecondary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onCopyRecipe,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .testTag("btn_copy_recipe_${recipe.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Copy Recipe",
+                            tint = CoffeeTextSecondary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onDeleteRecipe,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .testTag("btn_delete_recipe_${recipe.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Delete Recipe",
+                            tint = if (isMarkedForDeletion) haloColor else CoffeeDanger.copy(alpha = 0.8f),
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                 }
@@ -990,7 +1004,7 @@ fun RecipeBlock(
 
             // If Upgraded, show "Upgraded with" field
             if (recipe.grinderType == "Upgrade") {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Column {
                     Text(
                         text = "UPGRADED WITH",
@@ -1009,39 +1023,21 @@ fun RecipeBlock(
                 }
             }
 
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
-            // Recipe Grid: Machine, Dose, Yield, Time, Grind, Roast
-            // Responsive 2-column or 3-column rows that fit on any phone width
+            // Recipe Grid Row 2 (Machine moved one row up): Machine, Dose, Yield
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Column(modifier = Modifier.weight(1.2f)) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "MACHINE",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CoffeeTextMuted,
-                            letterSpacing = 0.5.sp
-                        )
-                        EquipmentDropdownBadge(
-                            options = rememberedMachines,
-                            currentValue = recipe.machine,
-                            preferredValue = preferredMachine,
-                            onSelect = { chosen ->
-                                onUpdateRecipeField(coffeeId, recipe.id, "machine", chosen)
-                            },
-                            onRemove = onRemoveRememberedMachine,
-                            buttonTestTag = "btn_pick_recipe_machine_${recipe.id}",
-                            optionTestTagPrefix = "option_recipe_machine_${recipe.id}",
-                            contentDescription = "Select saved machine"
-                        )
-                    }
+                    Text(
+                        text = "MACHINE",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        letterSpacing = 0.5.sp
+                    )
                     Spacer(modifier = Modifier.height(2.dp))
                     EditableTextCell(
                         value = recipe.machine,
@@ -1049,7 +1045,20 @@ fun RecipeBlock(
                         onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "machine", it) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("recipe_machine_${recipe.id}")
+                            .testTag("recipe_machine_${recipe.id}"),
+                        dialogExtraContent = { draft, onDraftChange ->
+                            ModalSavedEquipmentPickerRow(
+                                title = "Saved machines",
+                                options = rememberedMachines,
+                                currentValue = draft,
+                                preferredValue = preferredMachine,
+                                onSelect = { onDraftChange(it) },
+                                onRemove = onRemoveRememberedMachine,
+                                buttonTestTag = "btn_pick_recipe_machine_${recipe.id}",
+                                optionTestTagPrefix = "option_recipe_machine_${recipe.id}",
+                                contentDescription = "Select saved machine"
+                            )
+                        }
                     )
                 }
                 RecipeParamCell(
@@ -1165,6 +1174,11 @@ fun RecipeBlock(
                         .weight(1f)
                         .testTag("recipe_water_temp_${recipe.id}")
                 )
+                WaterPpmCardBadge(
+                    waterPpm = recipe.waterPpm,
+                    onClick = { showWaterPpmDialog = true },
+                    testTag = "badge_water_ppm_${recipe.id}"
+                )
             }
 
             Spacer(modifier = Modifier.height(3.dp))
@@ -1205,6 +1219,18 @@ fun RecipeBlock(
                 )
             }
         }
+    }
+
+    if (showWaterPpmDialog) {
+        WaterPpmEditDialog(
+            initialValue = recipe.waterPpm,
+            isEspresso = true,
+            onDismiss = { showWaterPpmDialog = false },
+            onSave = { saved ->
+                showWaterPpmDialog = false
+                onUpdateRecipeField(coffeeId, recipe.id, "waterPpm", saved)
+            }
+        )
     }
 }
 

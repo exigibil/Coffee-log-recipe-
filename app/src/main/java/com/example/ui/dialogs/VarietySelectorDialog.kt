@@ -260,13 +260,14 @@ fun VarietySelectorDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(6.dp))
                             .clickable { showAddCustomInput = true }
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = 4.dp)
+                            .testTag("btn_add_custom_variety_row"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "+ Add custom variety (saves to app)",
+                            text = "Add custom variety (saves to app)",
                             fontSize = 12.sp,
                             color = CoffeePrimary,
                             fontWeight = FontWeight.SemiBold
