@@ -61,6 +61,7 @@ data class ParsedLensResult(
     val machine: String = "",
     val roast: String = "",
     val roastLevel: String = "",
+    val roastDate: String = "",
     val recipeNeedsCheck: Boolean = false,
     val recipeAppliedOrder: String = "",
     val recipeAlternatives: List<RecipeCandidate> = emptyList()
@@ -77,6 +78,7 @@ data class ParsedLensResult(
             notes.isNotBlank() ||
             roast.isNotBlank() ||
             roastLevel.isNotBlank() ||
+            roastDate.isNotBlank() ||
             dose.isNotBlank() ||
             yieldMl.isNotBlank() ||
             time.isNotBlank() ||
@@ -289,19 +291,20 @@ object CoffeeLensParser {
         pages: List<OcrScanPage>,
         knownRoasters: List<String> = emptyList(),
         existingCoffees: List<CoffeeWithRecipes> = emptyList(),
-        preferredRecipeOrder: List<BrewParamField> = BrewRecipeOrderPrefs.DEFAULT_ORDER
+        preferredRecipeOrder: List<BrewParamField> = BrewRecipeOrderPrefs.DEFAULT_ORDER,
+        customModel: CoffeeLabelCustomModel? = null
     ): ParsedLensResult {
         val validPages = pages.filter { it.text.isNotBlank() || it.barcodeUrl.isNotBlank() }
         if (validPages.isEmpty()) return ParsedLensResult()
         if (validPages.size == 1) {
-            return parseSinglePageInternal(validPages[0], knownRoasters, existingCoffees, preferredRecipeOrder)
+            return parseSinglePageInternal(validPages[0], knownRoasters, existingCoffees, preferredRecipeOrder, customModel)
         }
 
         val combinedText = validPages.map { it.text.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
         val individualResults = validPages.map {
-            parseSinglePageInternal(it, knownRoasters, emptyList(), preferredRecipeOrder)
+            parseSinglePageInternal(it, knownRoasters, emptyList(), preferredRecipeOrder, customModel)
         }
-        val combinedResult = parse(combinedText, knownRoasters, emptyList(), preferredRecipeOrder)
+        val combinedResult = parse(combinedText, knownRoasters, emptyList(), preferredRecipeOrder, customModel)
 
         var merged = individualResults.first()
         for (indiv in individualResults.drop(1)) {
@@ -347,7 +350,8 @@ object CoffeeLensParser {
                 grinderType = if (merged.grinderType != "Original") merged.grinderType else if (indiv.grinderType != "Original") indiv.grinderType else combinedResult.grinderType,
                 grinderUpgrade = merged.grinderUpgrade.ifBlank { indiv.grinderUpgrade }.ifBlank { combinedResult.grinderUpgrade },
                 roast = merged.roast.ifBlank { indiv.roast }.ifBlank { combinedResult.roast },
-                roastLevel = merged.roastLevel.ifBlank { indiv.roastLevel }.ifBlank { combinedResult.roastLevel }
+                roastLevel = merged.roastLevel.ifBlank { indiv.roastLevel }.ifBlank { combinedResult.roastLevel },
+                roastDate = merged.roastDate.ifBlank { indiv.roastDate }.ifBlank { combinedResult.roastDate }
             )
         }
 
@@ -383,7 +387,8 @@ object CoffeeLensParser {
             waterTemp = merged.waterTemp.ifBlank { combinedResult.waterTemp },
             passportUrl = normalizeValidHttpUrl(merged.passportUrl.ifBlank { combinedResult.passportUrl }),
             roast = merged.roast.ifBlank { combinedResult.roast },
-            roastLevel = merged.roastLevel.ifBlank { combinedResult.roastLevel }
+            roastLevel = merged.roastLevel.ifBlank { combinedResult.roastLevel },
+            roastDate = merged.roastDate.ifBlank { combinedResult.roastDate }
         )
 
         return applyExistingLibraryAutocomplete(preLib, combinedText, existingCoffees)
@@ -393,21 +398,23 @@ object CoffeeLensParser {
         text: String,
         knownRoasters: List<String> = emptyList(),
         existingCoffees: List<CoffeeWithRecipes> = emptyList(),
-        preferredRecipeOrder: List<BrewParamField> = BrewRecipeOrderPrefs.DEFAULT_ORDER
+        preferredRecipeOrder: List<BrewParamField> = BrewRecipeOrderPrefs.DEFAULT_ORDER,
+        customModel: CoffeeLabelCustomModel? = null
     ): ParsedLensResult {
         if (text.isBlank()) return ParsedLensResult()
         val page = OcrScanPage(text = text)
-        return parseSinglePageInternal(page, knownRoasters, existingCoffees, preferredRecipeOrder)
+        return parseSinglePageInternal(page, knownRoasters, existingCoffees, preferredRecipeOrder, customModel)
     }
 
     fun parseMultipleSides(
         texts: List<String>,
         knownRoasters: List<String> = emptyList(),
         existingCoffees: List<CoffeeWithRecipes> = emptyList(),
-        preferredRecipeOrder: List<BrewParamField> = BrewRecipeOrderPrefs.DEFAULT_ORDER
+        preferredRecipeOrder: List<BrewParamField> = BrewRecipeOrderPrefs.DEFAULT_ORDER,
+        customModel: CoffeeLabelCustomModel? = null
     ): ParsedLensResult {
         val pages = texts.map { it.trim() }.filter { it.isNotEmpty() }.map { OcrScanPage(text = it) }
-        return parsePages(pages, knownRoasters, existingCoffees, preferredRecipeOrder)
+        return parsePages(pages, knownRoasters, existingCoffees, preferredRecipeOrder, customModel)
     }
 
     fun mergeGeminiAndOcr(
@@ -528,6 +535,7 @@ object CoffeeLensParser {
             machine = ocr.machine,
             roast = validRoast,
             roastLevel = validRoastLevel,
+            roastDate = gemini.roastDate.ifBlank { ocr.roastDate },
             recipeNeedsCheck = preserveOcrCheck,
             recipeAppliedOrder = if (preserveOcrCheck) ocr.recipeAppliedOrder.ifBlank { fallbackHandwritten?.appliedOrder.orEmpty() } else "",
             recipeAlternatives = if (preserveOcrCheck) ocr.recipeAlternatives.ifEmpty { fallbackHandwritten?.alternatives.orEmpty() } else emptyList()
@@ -538,7 +546,8 @@ object CoffeeLensParser {
         page: OcrScanPage,
         knownRoasters: List<String>,
         existingCoffees: List<CoffeeWithRecipes>,
-        preferredRecipeOrder: List<BrewParamField>
+        preferredRecipeOrder: List<BrewParamField>,
+        customModel: CoffeeLabelCustomModel? = null
     ): ParsedLensResult {
         val text = page.text
         if (text.isBlank()) {
@@ -599,14 +608,26 @@ object CoffeeLensParser {
             spatialFields = spatialFields
         )
 
-        // Never autofill altitude from Atlas; strictly from label
+        // Never autofill altitude from Atlas; extract from label + custom ML Kit model
         val spatialAltitude = spatialFields[CanonicalField.ALTITUDE].orEmpty()
-        val detectedAltitude = if (spatialAltitude.isNotBlank()) {
+        val ruleAltitude = if (spatialAltitude.isNotBlank()) {
             CoffeeDataScanner.extractAltitude(normalizeMultilingualText(spatialAltitude)).first
                 .ifBlank { CoffeeDataScanner.extractAltitude(filteredFullText).first }
         } else {
             CoffeeDataScanner.extractAltitude(filteredFullText).first
         }
+        val activeModel = customModel ?: CoffeeLabelCustomModel.createInMemoryForTest()
+        val modelElevationPrediction = activeModel.predictElevation(page)
+        val detectedAltitude = ruleAltitude.ifBlank {
+            modelElevationPrediction?.extractedValue.orEmpty()
+        }
+
+        val detectedRoastDate = extractRoastDate(
+            lines = lines,
+            spatialFields = spatialFields,
+            page = page,
+            customModel = activeModel
+        )
 
         var grinderType = "Original"
         var grinderUpgrade = ""
@@ -674,6 +695,7 @@ object CoffeeLensParser {
             machine = "",
             roast = detectedRoast,
             roastLevel = detectedRoastLevel,
+            roastDate = detectedRoastDate,
             recipeNeedsCheck = recipe.needsCheck,
             recipeAppliedOrder = recipe.appliedOrder,
             recipeAlternatives = recipe.alternatives
@@ -1633,6 +1655,37 @@ object CoffeeLensParser {
             .replace(dateMonthPattern2, "")
             .replace(Regex("""[\s:=-]+"""), "")
         return strippedDateOnly.isEmpty()
+    }
+
+    private fun extractRoastDate(
+        lines: List<String>,
+        spatialFields: Map<CanonicalField, String>,
+        page: OcrScanPage,
+        customModel: CoffeeLabelCustomModel
+    ): String {
+        spatialFields[CanonicalField.ROAST_DATE]?.trim()?.let { sp ->
+            val extracted = CoffeeLabelCustomModel.extractRoastDateValue(sp, allowLooseMonthYear = true)
+            if (extracted.isNotBlank()) return extracted
+            if (sp.isNotBlank() && sp.length <= 28) return sp
+        }
+
+        for (i in lines.indices) {
+            val line = lines[i]
+            val hdr = LabelLanguageDictionary.matchLineAsHeader(line)
+            if (hdr?.field == CanonicalField.ROAST_DATE) {
+                val candidate = hdr.inlineValue.ifBlank { lines.getOrNull(i + 1)?.trim().orEmpty() }
+                val extracted = CoffeeLabelCustomModel.extractRoastDateValue(candidate, allowLooseMonthYear = true)
+                if (extracted.isNotBlank()) return extracted
+                if (candidate.isNotBlank() && candidate.length <= 28 && candidate.any { it.isDigit() }) {
+                    return candidate
+                }
+            } else if (isRoastDateLine(line)) {
+                val extracted = CoffeeLabelCustomModel.extractRoastDateValue(line, allowLooseMonthYear = true)
+                if (extracted.isNotBlank()) return extracted
+            }
+        }
+
+        return customModel.predictRoastDate(page)?.extractedValue.orEmpty()
     }
 
     private fun stripNonRecipeNumericNoise(text: String): String {

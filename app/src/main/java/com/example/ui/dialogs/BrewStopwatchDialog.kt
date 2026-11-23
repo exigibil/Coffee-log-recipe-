@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WaterDrop
@@ -173,6 +174,7 @@ fun BrewStopwatchDialog(
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
+    var shotSessionExportPreview by remember { mutableStateOf<String?>(null) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -246,7 +248,26 @@ fun BrewStopwatchDialog(
                                 onUpdateActualYieldGrams = onUpdateActualYieldGrams,
                                 onRecordEspressoShot = onRecordEspressoShot,
                                 onResetEspressoShots = onResetEspressoShots,
-                                onDeleteEspressoShot = onDeleteEspressoShot
+                                onDeleteEspressoShot = onDeleteEspressoShot,
+                                onExportShotSession = {
+                                    shotSessionExportPreview = buildEspressoShotSessionExportText(
+                                        state = state,
+                                        preferredGrinder = preferredGrinder,
+                                        preferredMachine = preferredMachine
+                                    )
+                                },
+                                onShareShotSession = {
+                                    val text = buildEspressoShotSessionExportText(
+                                        state = state,
+                                        preferredGrinder = preferredGrinder,
+                                        preferredMachine = preferredMachine
+                                    )
+                                    sharePlainTextWithChooser(
+                                        context = context,
+                                        subject = "Espresso Shot Session Log",
+                                        text = text
+                                    )
+                                }
                             )
                         }
 
@@ -311,6 +332,28 @@ fun BrewStopwatchDialog(
                 CoffeeMultiActionSnackbarHost(
                     hostState = snackbarHostState,
                     modifier = Modifier.align(Alignment.TopCenter)
+                )
+            }
+
+            shotSessionExportPreview?.let { previewText ->
+                ShotSessionExportDialog(
+                    exportText = previewText,
+                    onCopyText = {
+                        copyTextToClipboardWithToast(
+                            context = context,
+                            label = "Espresso Shot Session",
+                            text = previewText,
+                            toastMessage = "Shot session text copied"
+                        )
+                    },
+                    onShareText = {
+                        sharePlainTextWithChooser(
+                            context = context,
+                            subject = "Espresso Shot Session Log",
+                            text = previewText
+                        )
+                    },
+                    onDismiss = { shotSessionExportPreview = null }
                 )
             }
         }
@@ -1039,7 +1082,9 @@ private fun StopwatchEspressoSection(
     onUpdateActualYieldGrams: (String) -> Unit,
     onRecordEspressoShot: () -> Unit,
     onResetEspressoShots: () -> Unit,
-    onDeleteEspressoShot: (Long, Int) -> Unit
+    onDeleteEspressoShot: (Long, Int) -> Unit,
+    onExportShotSession: () -> Unit = {},
+    onShareShotSession: () -> Unit = {}
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Card(
@@ -1204,6 +1249,61 @@ private fun StopwatchEspressoSection(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = CoffeeDanger
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onExportShotSession,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, CoffeePrimary.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 42.dp)
+                                .testTag("btn_export_shot_session")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = "Export shot session text",
+                                tint = CoffeePrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Export Text",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CoffeePrimary
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onShareShotSession,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, CoffeeBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 42.dp)
+                                .testTag("btn_share_shot_session")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = "Share shot session log",
+                                tint = CoffeeText,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Share Log",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CoffeeText
                             )
                         }
                     }

@@ -6,14 +6,19 @@ import com.example.data.local.entity.extractZone
 
 object CoffeeDataScanner {
 
-    // Regex for altitude ranges (e.g. 1600–1800m, 2000-2200m, 1700–1950 masl, ~1650-1800m)
+    // Regex for altitude ranges (e.g. 1600–1800m, 2000-2200m, 1700–1950 masl, 1,750–1,950 msnm)
     private val ALT_RANGE_REGEX = Regex(
-        """(?i)(?:altitud[e]?\s*[:=-]?\s*|elev(?:ation)?\s*[:=-]?\s*)?~?\s*(\b[7-9]\d{2}|[12]\d{3}|3000)\s*(?:m\b|masl\b|meters\b|m\.a\.s\.l\.?\b)?\s*(?:[-–—/]|to)\s*~?\s*(\b[7-9]\d{2}|[12]\d{3}|3000)\s*(?:m\b|masl\b|meters\b|m\.a\.s\.l\.?\b|\b)"""
+        """(?i)(?:altitud[ei]?n?\s*[:=-]?\s*|elev(?:ation|acion|azione)?\s*[:=-]?\s*|altura\s*[:=-]?\s*)?~?\s*(\b[7-9]\d{2}|[12][.,]?\d{3}|3000)\s*(?:m\.?\s*a\.?\s*s\.?\s*l\.?\b|m\.?\s*s\.?\s*n\.?\s*m\.?\b|m\.?\s*s\.?\s*l\.?\s*m\.?\b|m\b|masl\b|meters\b|metri\b|asl\b)?\s*(?:[-–—/]|to)\s*~?\s*(\b[7-9]\d{2}|[12][.,]?\d{3}|3000)\s*(?:m\.?\s*a\.?\s*s\.?\s*l\.?\b|m\.?\s*s\.?\s*n\.?\s*m\.?\b|m\.?\s*s\.?\s*l\.?\s*m\.?\b|m\b|masl\b|meters\b|metri\b|asl\b|\b)"""
     )
 
-    // Regex for single altitude values (e.g. 2200m, 2050m, 1700m, 1750 masl, ~1650m, 2200masl, 1500 meters)
+    // Regex for single altitude values (e.g. 2200m, 2050m, 1750 masl, 1850 msnm, 1,900 m asl)
     private val ALT_SINGLE_REGEX = Regex(
-        """(?i)(?:altitud[e]?\s*[:=-]?\s*|elev(?:ation)?\s*[:=-]?\s*)?~?\s*(\b[7-9]\d{2}|[12]\d{3}|3000)\s*(?:m\b|masl\b|meters\b|m\.a\.s\.l\.?\b)"""
+        """(?i)(?:altitud[ei]?n?\s*[:=-]?\s*|elev(?:ation|acion|azione)?\s*[:=-]?\s*|altura\s*[:=-]?\s*)?~?\s*(\b[7-9]\d{2}|[12][.,]?\d{3}|3000)\s*(?:m\.?\s*a\.?\s*s\.?\s*l\.?\b|m\.?\s*s\.?\s*n\.?\s*m\.?\b|m\.?\s*s\.?\s*l\.?\s*m\.?\b|m\b|masl\b|meters\b|metri\b|asl\b)"""
+    )
+
+    // Explicit header followed by a bare elevation range/number when OCR drops trailing "m" (e.g. "Elevation: 1850")
+    private val ALT_HEADER_ONLY_REGEX = Regex(
+        """(?i)(?:altitud[ei]?n?|elev(?:ation|acion|azione)?|altura|grown\s*at)\s*[:=-]\s*~?\s*([7-9]\d{2}|[12][.,]?\d{3}|3000)(?:\s*(?:[-–—/]|to)\s*~?\s*([7-9]\d{2}|[12][.,]?\d{3}|3000))?"""
     )
 
     // Regex for annotations often tagged inside origin/meters strings
@@ -77,12 +82,13 @@ object CoffeeDataScanner {
      */
     fun extractAltitude(text: String): Pair<String, String> {
         if (text.isBlank()) return "" to text
+        fun parseAltInt(raw: String?): Int = raw?.replace(",", "")?.replace(".", "")?.toIntOrNull() ?: 0
 
         // 1. Try range match first
         val rangeMatch = ALT_RANGE_REGEX.find(text)
         if (rangeMatch != null) {
-            val v1 = rangeMatch.groups[1]?.value?.toIntOrNull() ?: 0
-            val v2 = rangeMatch.groups[2]?.value?.toIntOrNull() ?: 0
+            val v1 = parseAltInt(rangeMatch.groups[1]?.value)
+            val v2 = parseAltInt(rangeMatch.groups[2]?.value)
             if (v1 in 700..3000 || v2 in 700..3000) {
                 val alt = "${v1}–${v2}m"
                 val cleaned = cleanPunctuation(cleanLineNotes(text.removeRange(rangeMatch.range)))
@@ -93,10 +99,26 @@ object CoffeeDataScanner {
         // 2. Try single value match
         val singleMatch = ALT_SINGLE_REGEX.find(text)
         if (singleMatch != null) {
-            val v = singleMatch.groups[1]?.value?.toIntOrNull() ?: 0
+            val v = parseAltInt(singleMatch.groups[1]?.value)
             if (v in 700..3000) {
                 val alt = "${v}m"
                 val cleaned = cleanPunctuation(cleanLineNotes(text.removeRange(singleMatch.range)))
+                return alt to cleaned
+            }
+        }
+
+        // 3. Try explicit Elevation/Altitude header + number (when OCR omits 'm')
+        val headerMatch = ALT_HEADER_ONLY_REGEX.find(text)
+        if (headerMatch != null) {
+            val v1 = parseAltInt(headerMatch.groups[1]?.value)
+            val v2 = parseAltInt(headerMatch.groups[2]?.value)
+            if (v1 in 700..3000 && v2 in 700..3000) {
+                val alt = "${v1}–${v2}m"
+                val cleaned = cleanPunctuation(cleanLineNotes(text.removeRange(headerMatch.range)))
+                return alt to cleaned
+            } else if (v1 in 700..3000) {
+                val alt = "${v1}m"
+                val cleaned = cleanPunctuation(cleanLineNotes(text.removeRange(headerMatch.range)))
                 return alt to cleaned
             }
         }

@@ -95,7 +95,8 @@ class CoffeeRepository(
     private val coffeeDao: CoffeeDao,
     private val roasterDao: RoasterDao,
     coroutineScope: CoroutineScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO),
-    private val customRegionDao: CustomRegionDao? = null
+    private val customRegionDao: CustomRegionDao? = null,
+    private val shouldSeedWhenEmpty: () -> Boolean = { true }
 ) {
     val allCoffees: Flow<List<CoffeeWithRecipes>> = coffeeDao.getAllCoffees()
     val allRoasters: Flow<List<RoasterEntity>> = roasterDao.getAllRoasters()
@@ -199,7 +200,9 @@ class CoffeeRepository(
         val count = coffeeDao.getCoffeeCount()
         val roasterCount = roasterDao.getRoasterCount()
         if (count == 0) {
-            resetToSeedData()
+            if (shouldSeedWhenEmpty()) {
+                resetToSeedData()
+            }
         } else {
             if (roasterCount == 0) {
                 roasterDao.insertRoasters(SeedData.getInitialRoasters())
@@ -302,6 +305,15 @@ class CoffeeRepository(
 
         coffeeDao.insertCoffees(coffees)
         coffeeDao.insertRecipes(recipes)
+    }
+
+    suspend fun clearLocalDatabase() = withContext(Dispatchers.IO) {
+        coffeeDao.deleteAllRecipes()
+        coffeeDao.deleteAllCoffees()
+        roasterDao.deleteAllRoasters()
+        customRegionDao?.deleteAllCustomRegions()
+        CoffeeCountries.syncCustomRegions(emptyList())
+        _normalizationHistory.value = emptyList()
     }
 
     suspend fun addCoffee(

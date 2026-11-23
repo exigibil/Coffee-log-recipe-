@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -135,6 +136,7 @@ import com.example.ui.auth.StorageLocation
 import com.example.ui.dialogs.RoasterFilterDialog
 import com.example.ui.dialogs.SettingsDialog
 import com.example.ui.dialogs.StorageSettingsDialog
+import com.example.ui.dialogs.BrewAnalysisDialog
 import com.example.ui.dialogs.BrewStopwatchDialog
 import com.example.ui.dialogs.formatStopwatchWholeSeconds
 import com.example.ui.theme.CoffeeLogTheme
@@ -194,6 +196,7 @@ fun CoffeeApp(
     val normalizationHistory by viewModel.normalizationHistory.collectAsStateWithLifecycle()
     val duplicateRecipeGroups by viewModel.duplicateRecipeGroupsToConfirm.collectAsStateWithLifecycle()
     val duplicateCoffeeGroups by viewModel.duplicateCoffeeGroupsToConfirm.collectAsStateWithLifecycle()
+    val mergeDuplicatesStatus by viewModel.mergeDuplicatesStatus.collectAsStateWithLifecycle()
     val autoNoteCleanupCandidates by viewModel.autoNoteCleanupToConfirm.collectAsStateWithLifecycle()
     val isSavingStopwatch by viewModel.isSavingStopwatch.collectAsStateWithLifecycle()
     val startupWarning by viewModel.startupWarning.collectAsStateWithLifecycle()
@@ -207,6 +210,7 @@ fun CoffeeApp(
     var isEspressoCompassOpen by remember { mutableStateOf(false) }
     var isCoffeeKnowledgeOpen by remember { mutableStateOf(false) }
     var isVarietyTreeOpen by remember { mutableStateOf(false) }
+    var isBrewAnalysisOpen by remember { mutableStateOf(false) }
     var isStopwatchOpen by remember { mutableStateOf(false) }
     var knowledgeInitialTab by remember { mutableStateOf(com.example.ui.dialogs.KnowledgeTab.ORIGINS) }
     var knowledgeTargetCoffee by remember { mutableStateOf<CoffeeWithRecipes?>(null) }
@@ -580,6 +584,25 @@ fun CoffeeApp(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("Info", color = CoffeeText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                }
+
+                                // 3. Brew Analysis Scatter Plot
+                                Button(
+                                    onClick = { isBrewAnalysisOpen = true },
+                                    colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurface),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.testTag("btn_brew_analysis")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Analytics,
+                                        contentDescription = "Brew Analysis Scatter Plot",
+                                        tint = CoffeePrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Analysis", color = CoffeeText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                                 }
 
                                 // 4. View Mode Toggle (Cards ⇄ Table unified toggle button)
@@ -1030,22 +1053,54 @@ fun CoffeeApp(
                         .padding(32.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "No coffees match that search.",
-                            color = CoffeeTextMuted,
-                            fontSize = 15.sp,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Button(
-                            onClick = {
-                                viewModel.setSearchQuery("")
-                                viewModel.setRoasterFilter("All")
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant)
+                    if (allCoffeesList.isEmpty()) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.testTag("empty_database_state")
                         ) {
-                            Text("Clear filter & search", color = CoffeePrimary)
+                            Text(
+                                text = "Your local database is empty.",
+                                color = CoffeeText,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Add a coffee, scan a bag label, or import a backup from Settings.",
+                                color = CoffeeTextMuted,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Button(
+                                onClick = { viewModel.isAddCoffeeOpen.value = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                                modifier = Modifier.testTag("btn_empty_add_coffee")
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoffeeOnPrimary)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Add Coffee", color = CoffeeOnPrimary, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    } else {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "No coffees match that search.",
+                                color = CoffeeTextMuted,
+                                fontSize = 15.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Button(
+                                onClick = {
+                                    viewModel.setSearchQuery("")
+                                    viewModel.setRoasterFilter("All")
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant)
+                            ) {
+                                Text("Clear filter & search", color = CoffeePrimary)
+                            }
                         }
                     }
                 }
@@ -1323,7 +1378,14 @@ fun CoffeeApp(
             coffees = allCoffeesList,
             roasters = roasters,
             repository = viewModel.repository,
-            onDismiss = { viewModel.isShareSyncOpen.value = false },
+            mergeDuplicatesStatus = mergeDuplicatesStatus,
+            onScanDuplicateCoffees = {
+                viewModel.scanForDuplicateCoffeesPreview()
+            },
+            onDismiss = {
+                viewModel.clearMergeDuplicatesStatus()
+                viewModel.isShareSyncOpen.value = false
+            },
             onDataUpdated = {
                 viewModel.onLocalDatabaseUpdatedExternally()
             }
@@ -1399,42 +1461,14 @@ fun CoffeeApp(
                 viewModel.isSettingsOpen.value = false
                 viewModel.isStorageSettingsOpen.value = false
             },
-            onOpenShareSync = {
+            onOpenExportImport = {
+                viewModel.clearMergeDuplicatesStatus()
                 viewModel.isSettingsOpen.value = false
                 viewModel.isStorageSettingsOpen.value = false
                 viewModel.isShareSyncOpen.value = true
             },
-            onOpenExportImport = {
-                viewModel.isSettingsOpen.value = false
-                viewModel.isStorageSettingsOpen.value = false
-                viewModel.isExportViewerOpen.value = true
-            },
-            onOpenNormalizationHistory = {
-                viewModel.isSettingsOpen.value = false
-                viewModel.isStorageSettingsOpen.value = false
-                isNormalizationHistoryOpen = true
-            },
-            onScanDuplicateCoffees = {
-                viewModel.isSettingsOpen.value = false
-                viewModel.isStorageSettingsOpen.value = false
-                viewModel.scanForDuplicateCoffeesPreview {
-                    coroutineScope.launch {
-                        snackbarHostState.showSnackbar(
-                            CoffeeActionSnackbarVisuals(message = "No duplicate coffees found")
-                        )
-                    }
-                }
-            },
-            onScanAutoNotesCleanup = {
-                viewModel.isSettingsOpen.value = false
-                viewModel.isStorageSettingsOpen.value = false
-                viewModel.scanForAutoGeneratedShotNotesPreview {
-                    coroutineScope.launch {
-                        snackbarHostState.showSnackbar(
-                            CoffeeActionSnackbarVisuals(message = "No auto-generated shot notes found")
-                        )
-                    }
-                }
+            onClearLocalDatabase = {
+                viewModel.clearLocalDatabase()
             },
             onResetDatabase = {
                 viewModel.resetToSeedData()
@@ -1587,7 +1621,18 @@ fun CoffeeApp(
             onOpenVarietyTree = {
                 isInfoMenuOpen = false
                 isVarietyTreeOpen = true
+            },
+            onOpenBrewAnalysis = {
+                isInfoMenuOpen = false
+                isBrewAnalysisOpen = true
             }
+        )
+    }
+
+    if (isBrewAnalysisOpen) {
+        BrewAnalysisDialog(
+            allCoffees = allCoffeesList,
+            onDismiss = { isBrewAnalysisOpen = false }
         )
     }
 

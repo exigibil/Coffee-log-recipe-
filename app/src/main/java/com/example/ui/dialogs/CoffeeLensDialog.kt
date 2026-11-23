@@ -53,8 +53,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.equipment.EquipmentMemoryState
 import com.example.data.lens.BrewRecipeOrderPrefs
+import com.example.data.lens.CoffeeLabelCustomModel
 import com.example.data.lens.CoffeeLensGeminiScanner
 import com.example.data.lens.CoffeeLensParser
+import com.example.data.lens.CustomLabelTarget
 import com.example.data.lens.GeminiVisionOutcome
 import com.example.data.lens.OcrScanPage
 import com.example.data.lens.ParsedLensResult
@@ -98,6 +100,11 @@ fun CoffeeLensDialog(
     val handleSaveNew = onSave ?: onSaveNew
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    val localCustomModel = remember { CoffeeLabelCustomModel.getInstance(context) }
+    var localModelStats by remember { mutableStateOf(localCustomModel.getStats()) }
+    val vmCustomModelStats = viewModel?.customModelStats?.collectAsStateWithLifecycle()?.value
+    val activeModelStats = vmCustomModelStats ?: localModelStats
 
     val cameraHelper = remember { CameraHelper(context) }
     var isLiveCameraActive by remember { mutableStateOf(false) }
@@ -174,7 +181,7 @@ fun CoffeeLensDialog(
 
     fun runParse(text: String): ParsedLensResult {
         val preferredOrder = BrewRecipeOrderPrefs.loadPreferredOrder(context)
-        return CoffeeLensParser.parse(text, knownRoasterNames, allCoffees, preferredOrder)
+        return CoffeeLensParser.parse(text, knownRoasterNames, allCoffees, preferredOrder, localCustomModel)
     }
 
     fun resetScanFields() {
@@ -399,7 +406,8 @@ fun CoffeeLensDialog(
                                 pages = listOf(page),
                                 knownRoasters = knownRoasterNames,
                                 existingCoffees = allCoffees,
-                                preferredRecipeOrder = preferredOrder
+                                preferredRecipeOrder = preferredOrder,
+                                customModel = localCustomModel
                             )
                             val preservedUrl = parsed.passportUrl.ifBlank {
                                 CoffeeLensParser.normalizeValidHttpUrl(page.barcodeUrl).ifBlank { parsedResult.passportUrl }
@@ -576,6 +584,27 @@ fun CoffeeLensDialog(
                         if (viewModel != null) viewModel.removeRememberedMachine(removed)
                         else onRemoveRememberedMachine(removed)
                     },
+                    customModelStats = activeModelStats,
+                    onTrainCustomLabelModel = { target, sampleLine ->
+                        if (viewModel != null) {
+                            viewModel.trainCustomLabelModel(target, sampleLine)
+                        } else {
+                            localModelStats = localCustomModel.trainExample(target, sampleLine)
+                            if (localRawText.isNotBlank()) {
+                                localParsedResult = runParse(localRawText)
+                            }
+                        }
+                    },
+                    onResetCustomLabelModel = {
+                        if (viewModel != null) {
+                            viewModel.resetCustomLabelModel()
+                        } else {
+                            localModelStats = localCustomModel.resetTraining()
+                            if (localRawText.isNotBlank()) {
+                                localParsedResult = runParse(localRawText)
+                            }
+                        }
+                    },
                     onSwapAmbiguousRecipeOrder = {
                         if (viewModel != null) {
                             viewModel.swapAmbiguousRecipeOrder()
@@ -736,12 +765,14 @@ private suspend fun runLocalPhotoScan(
         onRawText(combinedText)
 
         val preferredOrder = BrewRecipeOrderPrefs.loadPreferredOrder(context)
+        val localModel = CoffeeLabelCustomModel.getInstance(context)
         val offlineParsed = if (pages.isNotEmpty()) {
             CoffeeLensParser.parsePages(
                 pages = pages,
                 knownRoasters = knownRoasterNames,
                 existingCoffees = allCoffees,
-                preferredRecipeOrder = preferredOrder
+                preferredRecipeOrder = preferredOrder,
+                customModel = localModel
             ).let { res ->
                 if (foundBarcodeUrl.isNotBlank() && res.passportUrl.isBlank()) res.copy(passportUrl = foundBarcodeUrl) else res
             }

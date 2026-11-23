@@ -45,6 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.lens.CoffeeLensParser
+import com.example.data.lens.CustomLabelTarget
+import com.example.data.lens.CustomModelStats
 import com.example.data.lens.ParsedLensResult
 import com.example.data.origin.CoffeeCountries
 import com.example.data.variety.CoffeeVarietyManager
@@ -79,7 +81,10 @@ internal fun LensDetectedFieldsSection(
     preferredGrinder: String = "",
     preferredMachine: String = "",
     onRemoveRememberedGrinder: (String) -> Unit = {},
-    onRemoveRememberedMachine: (String) -> Unit = {}
+    onRemoveRememberedMachine: (String) -> Unit = {},
+    customModelStats: CustomModelStats = CustomModelStats(0, 0, 0, 0),
+    onTrainCustomLabelModel: (CustomLabelTarget, String) -> Unit = { _, _ -> },
+    onResetCustomLabelModel: () -> Unit = {}
 ) {
     LensDetectedFieldsHeader(
         showClear = rawText.isNotBlank() || parsedResult.hasAnyDetectedData(),
@@ -107,6 +112,16 @@ internal fun LensDetectedFieldsSection(
         context = context,
         parsedResult = parsedResult,
         onUpdateParsed = onUpdateParsed
+    )
+    Spacer(modifier = Modifier.height(8.dp))
+
+    LensCustomModelTrainerCard(
+        rawText = rawText,
+        detectedRoastDate = parsedResult.roastDate,
+        detectedElevation = parsedResult.altitude,
+        modelStats = customModelStats,
+        onTrainExample = onTrainCustomLabelModel,
+        onResetModel = onResetCustomLabelModel
     )
     Spacer(modifier = Modifier.height(8.dp))
 
@@ -344,8 +359,8 @@ private fun LensOriginAndAltitudeRow(
                 onCustomRegionAdded = onCustomRegionAdded
             )
         }
-        Column(modifier = Modifier.weight(0.9f)) {
-            Text("ALTITUDE", fontSize = 9.sp, color = CoffeeTextMuted)
+        Column(modifier = Modifier.weight(0.95f)) {
+            Text("ELEVATION", fontSize = 9.sp, color = CoffeeTextMuted)
             Spacer(modifier = Modifier.height(4.dp))
             OutlinedTextField(
                 value = parsedResult.altitude,
@@ -353,7 +368,8 @@ private fun LensOriginAndAltitudeRow(
                 placeholder = { Text("1800m", color = CoffeeTextMuted, fontSize = 11.sp) },
                 singleLine = true,
                 textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
-                colors = coffeeTextFieldColors()
+                colors = coffeeTextFieldColors(),
+                modifier = Modifier.testTag("input_lens_altitude")
             )
         }
     }
@@ -404,18 +420,36 @@ private fun LensBeanDetailsSection(
 
     Spacer(modifier = Modifier.height(8.dp))
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text("ROAST LEVEL", fontSize = 9.sp, color = CoffeeTextMuted)
-        OutlinedTextField(
-            value = parsedResult.roastLevel,
-            onValueChange = { v -> onUpdateParsed { it.copy(roastLevel = v) } },
-            placeholder = { Text("Light / Medium / Dark", color = CoffeeTextMuted, fontSize = 11.sp) },
-            singleLine = true,
-            colors = coffeeTextFieldColors(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("input_lens_roast_level")
-        )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("ROAST LEVEL", fontSize = 9.sp, color = CoffeeTextMuted)
+            OutlinedTextField(
+                value = parsedResult.roastLevel,
+                onValueChange = { v -> onUpdateParsed { it.copy(roastLevel = v) } },
+                placeholder = { Text("Light / Medium / Dark", color = CoffeeTextMuted, fontSize = 11.sp) },
+                singleLine = true,
+                colors = coffeeTextFieldColors(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_lens_roast_level")
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text("ROAST DATE", fontSize = 9.sp, color = CoffeeTextMuted)
+            OutlinedTextField(
+                value = parsedResult.roastDate,
+                onValueChange = { v -> onUpdateParsed { it.copy(roastDate = v) } },
+                placeholder = { Text("e.g. 19 Oct 2026", color = CoffeeTextMuted, fontSize = 11.sp) },
+                singleLine = true,
+                colors = coffeeTextFieldColors(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_lens_roast_date")
+            )
+        }
     }
 
     val processSuggestions = remember(parsedResult.process) {

@@ -170,9 +170,7 @@ class EquipmentLensAndLabelsTest {
                     onTriggerFullSync = {},
                     onSwitchStorageRequested = {},
                     onSignOutRequested = {},
-                    onOpenShareSync = {},
                     onOpenExportImport = {},
-                    onOpenNormalizationHistory = {},
                     onResetDatabase = {},
                     preferredGrinder = vm.equipmentState.value.preferredGrinder,
                     preferredMachine = vm.equipmentState.value.preferredMachine,
@@ -191,6 +189,12 @@ class EquipmentLensAndLabelsTest {
             }
         }
 
+        composeRule.onNodeWithTag("btn_settings_equipment")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_settings_equipment").assertIsDisplayed()
+
         composeRule.onNodeWithTag("input_settings_preferred_grinder")
             .performScrollTo()
             .performTextReplacement("Mazzer Philos")
@@ -198,8 +202,8 @@ class EquipmentLensAndLabelsTest {
             .performScrollTo()
             .performTextReplacement("Lelit Mara X")
         composeRule.onNodeWithTag("btn_save_settings_equipment")
-            .performScrollTo()
             .performClick()
+        composeRule.waitForIdle()
 
         assertEquals("Mazzer Philos", savedGrinder)
         assertEquals("Lelit Mara X", savedMachine)
@@ -563,9 +567,7 @@ class EquipmentLensAndLabelsTest {
                     onTriggerFullSync = {},
                     onSwitchStorageRequested = {},
                     onSignOutRequested = {},
-                    onOpenShareSync = {},
                     onOpenExportImport = {},
-                    onOpenNormalizationHistory = {},
                     onResetDatabase = {},
                     preferredGrinder = prefGrinder,
                     preferredMachine = prefMachine,
@@ -596,13 +598,18 @@ class EquipmentLensAndLabelsTest {
             }
         }
 
+        composeRule.onNodeWithTag("btn_settings_equipment")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_settings_equipment").assertIsDisplayed()
+
         composeRule.onNodeWithTag("input_settings_preferred_machine").performScrollTo()
         composeRule.onNodeWithTag("btn_remove_chip_settings_grinder_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertFalse(vm.equipmentState.value.rememberedGrinders.contains("Typo Grinder"))
         assertEquals("Niche Zero", vm.equipmentState.value.preferredGrinder)
 
-        composeRule.onNodeWithTag("btn_save_settings_equipment").performScrollTo()
         composeRule.onNodeWithTag("btn_remove_chip_settings_machine_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertFalse(vm.equipmentState.value.rememberedMachines.contains("Typo Machine"))
@@ -667,7 +674,7 @@ class EquipmentLensAndLabelsTest {
     // =========================================================================
 
     @Test
-    fun settingsDialogUsesFieldCleanupAndUndoLogLabel() {
+    fun settingsDialogShowsSimplifiedMenuWithoutRemovedTools() {
         composeRule.setContent {
             CoffeeLogTheme(darkTheme = true) {
                 SettingsDialog(
@@ -688,20 +695,28 @@ class EquipmentLensAndLabelsTest {
                     onTriggerFullSync = {},
                     onSwitchStorageRequested = {},
                     onSignOutRequested = {},
-                    onOpenShareSync = {},
                     onOpenExportImport = {},
-                    onOpenNormalizationHistory = {},
+                    onClearLocalDatabase = {},
                     onResetDatabase = {},
                     onDismiss = {}
                 )
             }
         }
 
-        composeRule.onNodeWithTag("btn_settings_normalization_history")
+        composeRule.onNodeWithTag("btn_settings_equipment")
             .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithText("Field Cleanup & Undo Log").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Extraction History & Undo Log").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("input_settings_preferred_grinder").assertCountEquals(0)
+        composeRule.onNodeWithTag("btn_settings_export_import")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_clear_local_database")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onAllNodesWithText("Share & Sync").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Field Cleanup & Undo Log").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Merge Duplicate Coffees…").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Clean Auto-Generated Shot Notes…").assertCountEquals(0)
     }
 
     @Test

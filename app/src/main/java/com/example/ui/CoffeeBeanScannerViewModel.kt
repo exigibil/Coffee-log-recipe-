@@ -10,7 +10,10 @@ import androidx.camera.core.ImageProxy
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.lens.BrewRecipeOrderPrefs
+import com.example.data.lens.CoffeeLabelCustomModel
 import com.example.data.lens.CoffeeLensParser
+import com.example.data.lens.CustomLabelTarget
+import com.example.data.lens.CustomModelStats
 import com.example.data.lens.OcrLineBox
 import com.example.data.lens.OcrScanPage
 import com.example.data.lens.ParsedLensResult
@@ -80,6 +83,9 @@ class CoffeeBeanScannerViewModel @JvmOverloads constructor(
     }
 
     internal var textRecognitionOverride: (suspend (InputImage) -> OcrScanPage)? = null
+    private val customLabelModel: CoffeeLabelCustomModel by lazy {
+        CoffeeLabelCustomModel.getInstance(getApplication())
+    }
 
     private val _uiState = MutableStateFlow(CoffeeBeanScanUiState())
     val uiState: StateFlow<CoffeeBeanScanUiState> = _uiState.asStateFlow()
@@ -306,10 +312,21 @@ class CoffeeBeanScannerViewModel @JvmOverloads constructor(
                 pages = listOf(page),
                 knownRoasters = knownRoasters,
                 existingCoffees = existingCoffees,
-                preferredRecipeOrder = preferredOrder
+                preferredRecipeOrder = preferredOrder,
+                customModel = customLabelModel
             )
         }
     }
+
+    fun trainLabelModel(
+        target: CustomLabelTarget,
+        sampleLine: String,
+        neighborHeader: String = ""
+    ): CustomModelStats = customLabelModel.trainExample(
+        target = target,
+        rawLine = sampleLine,
+        neighborHeader = neighborHeader
+    )
 
     fun updateIdentifiedBean(transform: (CoffeeBean) -> CoffeeBean) {
         _uiState.update { cur ->

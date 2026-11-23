@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -65,7 +66,8 @@ fun InfoMenuDialog(
     onDismiss: () -> Unit,
     onOpenCoffeeKnowledge: () -> Unit,
     onOpenEspressoCompass: () -> Unit,
-    onOpenVarietyTree: () -> Unit = {}
+    onOpenVarietyTree: () -> Unit = {},
+    onOpenBrewAnalysis: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
 
@@ -390,6 +392,88 @@ fun InfoMenuDialog(
                             Icon(
                                 imageVector = Icons.Default.ChevronRight,
                                 contentDescription = "Open Coffee Variety Tree",
+                                tint = CoffeePrimary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+
+                    // 3B. Brew Analysis Scatter Plot (Time x TDS x Yield)
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, CoffeeBorder.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                            .clickable { onOpenBrewAnalysis() }
+                            .testTag("btn_menu_brew_analysis"),
+                        colors = CardDefaults.cardColors(containerColor = CoffeeSurface)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(CoffeePrimary.copy(alpha = 0.2f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Analytics,
+                                    contentDescription = null,
+                                    tint = CoffeePrimary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "Brew Analysis",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        color = CoffeeText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .background(
+                                                CoffeePrimary.copy(alpha = 0.2f),
+                                                RoundedCornerShape(4.dp)
+                                            )
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "SCATTER PLOT",
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = CoffeePrimary,
+                                            softWrap = false,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "Visualize Brew Time, Water TDS (ppm) & Yield across logged recipes",
+                                    fontSize = 12.sp,
+                                    color = CoffeeTextMuted,
+                                    lineHeight = 16.sp
+                                )
+                            }
+
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = "Open Brew Analysis",
                                 tint = CoffeePrimary,
                                 modifier = Modifier.size(24.dp)
                             )

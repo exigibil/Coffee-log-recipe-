@@ -209,37 +209,39 @@ fun buildDefaultBrewGuides(): List<BrewRecipeGuide> = listOf(
         badge = "ACTIVE POUR-OVER (ROMANIA)",
         iconEmoji = "⚡",
         intro = "An active pour-over brewer, patented and designed in Romania for extraction control.",
-        ratio = "1 : 16.0",
-        dose = "15.0g medium-fine coffee",
-        water = "240.0g filtered water at 93°C",
-        time = "2:50 (170s) total drawdown",
+        ratio = "1 : 17.2 – 17.6",
+        dose = "14.5g medium-fine coffee",
+        water = "250ml pour (up to 255ml target) at 93°C",
+        time = "2:10 – 2:40 total brew time",
         temp = "93°C",
         grindSize = "Medium-Fine",
-        targetYield = "~215ml balanced sweet cup",
+        targetYield = "1.2 – 1.5% TDS (~225ml)",
         steps = listOf(
-            "Set a standard cone filter in the brewer, rinse thoroughly with hot water to preheat, discard the rinse water, and load 15.0g of medium-fine coffee.",
-            "Bloom (0:00 – 0:40): Pour 50ml of 93°C water evenly to wet all grounds, then fire 4 snaps at the bloom to kick-start agitation and degassing.",
-            "Pour 2 (0:40 – 1:25): Gently pour 95ml in steady concentric spirals (reaching 145ml cumulative) with 0 snaps so percolation stays calm.",
-            "Pour 3 (1:25 – 2:10): Pour the remaining 95ml to 240ml total water, then fire 4 snaps on this third pour to boost late-stage sweetness and extraction.",
-            "Final Drawdown (2:10 – 2:50): Let the remaining liquid drain naturally until roughly 2:50 for ~215ml output, then swirl gently and serve."
+            "Rinse a paper filter with hot water, preheat the brewer, discard the rinse water, and weigh in 14.5g of medium-fine coffee.",
+            "Bloom (60ml, 25 sec): Pour 60ml evenly to saturate the grounds. Once the 25-second bloom finishes, trigger 4 snaps, then pause for a 10-second wait.",
+            "Pour 2 (up to 120ml): Add 60ml in calm concentric circles to hit 120ml on the scale, then take a 10-second wait before the next pour.",
+            "Pour 3 (up to 200ml): Pour another 80ml steadily to bring total water to 200ml, followed by a 10-second wait.",
+            "Final Pour (250ml / 255ml target): Pour the remaining 50ml up to 250ml (max 255ml target), and fire 4 snaps at the end of the pour.",
+            "Drawdown (2:10 – 2:40): Let the coffee drain completely between 2:10 and 2:40 for 1.2–1.5% TDS (~225ml), swirl gently, and serve."
         ),
-        proTips = "Treat it like a structured 3-stage cone pour-over with 4 snaps at #1 Bloom and 4 snaps on #3 Pour 3; adjust snap count or grind size in small steps to tune clarity vs body.",
+        proTips = "Hold a steady 10-second wait between pours so the 4 post-bloom snaps and 4 final snaps keep extraction balanced inside 1.2–1.5% TDS; adjust grind slightly to stay within 2:10–2:40.",
         sourceName = "Oddly Specific",
         manualUrl = SNAP_MANUAL_URL,
         preset = BrewGuidePreset(
             methodName = "SNAP (Oddly Specific)",
             brewMethod = "Snap",
-            dose = "15",
-            targetWaterMl = "240",
-            yieldMl = "215",
-            timeSec = 170,
+            dose = "14.5",
+            targetWaterMl = "255",
+            yieldMl = "225",
+            timeSec = 150,
             grindSetting = "Medium-Fine",
             waterTemp = "93",
-            notes = "Manual: $SNAP_MANUAL_URL",
+            notes = "Target: 1.2-1.5% TDS (10s wait between pours). Manual: $SNAP_MANUAL_URL",
             stages = listOf(
-                BrewPourStageRecord(stepNumber = 1, label = "Bloom", waterMl = "50", timeSec = 40, snaps = 4),
-                BrewPourStageRecord(stepNumber = 2, label = "Pour 2", waterMl = "95", timeSec = 45, snaps = null),
-                BrewPourStageRecord(stepNumber = 3, label = "Pour 3", waterMl = "95", timeSec = 85, snaps = 4)
+                BrewPourStageRecord(stepNumber = 1, label = "Bloom", waterMl = "60", timeSec = 25, snaps = 4),
+                BrewPourStageRecord(stepNumber = 2, label = "Pour 2", waterMl = "60", timeSec = 35, snaps = null),
+                BrewPourStageRecord(stepNumber = 3, label = "Pour 3", waterMl = "80", timeSec = 40, snaps = null),
+                BrewPourStageRecord(stepNumber = 4, label = "Pour 4", waterMl = "50", timeSec = 50, snaps = 4)
             )
         )
     )

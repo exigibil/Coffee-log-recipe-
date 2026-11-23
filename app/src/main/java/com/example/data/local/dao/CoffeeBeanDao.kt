@@ -53,4 +53,7 @@ interface CoffeeBeanDao {
 
     @Query("DELETE FROM coffee_beans WHERE id = :id")
     suspend fun deleteCoffeeBeanById(id: Long)
+
+    @Query("DELETE FROM coffee_beans")
+    suspend fun deleteAllCoffeeBeans()
 }

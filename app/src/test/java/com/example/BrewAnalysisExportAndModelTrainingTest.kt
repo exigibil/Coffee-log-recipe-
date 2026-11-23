@@ -1,0 +1,377 @@
+package com.example
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.lens.CoffeeLabelCustomModel
+import com.example.data.lens.CoffeeLensParser
+import com.example.data.lens.CustomLabelTarget
+import com.example.data.lens.OcrLineBox
+import com.example.data.lens.OcrScanPage
+import com.example.data.local.entity.CoffeeEntity
+import com.example.data.local.entity.RECIPE_TYPE_BREW
+import com.example.data.local.entity.RECIPE_TYPE_ESPRESSO
+import com.example.data.local.entity.RecipeEntity
+import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.ui.BrewStopwatchState
+import com.example.ui.EspressoShotRecord
+import com.example.ui.StopwatchBrewType
+import com.example.ui.analysis.BrewAnalysisCalculator
+import com.example.ui.analysis.BrewAnalysisFilter
+import com.example.ui.dialogs.BrewAnalysisDialog
+import com.example.ui.dialogs.BrewStopwatchDialog
+import com.example.ui.dialogs.CoffeeLensDialog
+import com.example.ui.dialogs.buildEspressoShotSessionExportText
+import com.example.ui.theme.CoffeeLogTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class BrewAnalysisExportAndModelTrainingTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun sampleCoffeesForAnalysis(): List<CoffeeWithRecipes> {
+        val c1 = CoffeeEntity(id = "c1", roaster = "Guido", name = "Ethiopia Guji", origin = "Ethiopia · Guji")
+        val c2 = CoffeeEntity(id = "c2", roaster = "Dropshoot", name = "Colombia Huila", origin = "Colombia · Huila")
+        val r1 = RecipeEntity(
+            id = "r1",
+            coffeeId = "c1",
+            grinder = "DF64",
+            dose = "18",
+            yieldMl = "36",
+            time = "28s",
+            grindSetting = "10",
+            waterTemp = "93°C",
+            recipeType = RECIPE_TYPE_ESPRESSO,
+            waterPpm = "120"
+        )
+        val r2 = RecipeEntity(
+            id = "r2",
+            coffeeId = "c1",
+            grinder = "Comandante",
+            dose = "14.5",
+            yieldMl = "255",
+            time = "02:25",
+            grindSetting = "24",
+            waterTemp = "94°C",
+            recipeType = RECIPE_TYPE_BREW,
+            brewMethod = "Snap",
+            waterPpm = "65"
+        )
+        val r3 = RecipeEntity(
+            id = "r3",
+            coffeeId = "c2",
+            grinder = "Niche Zero",
+            dose = "19",
+            yieldMl = "42",
+            time = "32",
+            grindSetting = "12",
+            recipeType = RECIPE_TYPE_ESPRESSO,
+            waterPpm = "215"
+        )
+        return listOf(
+            CoffeeWithRecipes(coffee = c1, recipes = listOf(r1, r2)),
+            CoffeeWithRecipes(coffee = c2, recipes = listOf(r3))
+        )
+    }
+
+    // =========================================================================
+    // FEATURE 1: BREW ANALYSIS SCREEN (TIME x TDS x YIELD SCATTER PLOT)
+    // =========================================================================
+
+    @Test
+    fun testBrewAnalysisCalculatorParsesTimeTdsAndYieldAcrossFormats() {
+        assertEquals(28.0, BrewAnalysisCalculator.parseBrewTimeSeconds("28s")!!, 0.01)
+        assertEquals(145.0, BrewAnalysisCalculator.parseBrewTimeSeconds("02:25")!!, 0.01)
+        assertEquals(90.0, BrewAnalysisCalculator.parseBrewTimeSeconds("1m 30s")!!, 0.01)
+        assertEquals(120.0, BrewAnalysisCalculator.parseWaterTdsPpm("120 ppm")!!, 0.01)
+
+        val coffees = sampleCoffeesForAnalysis()
+        val (allPoints, allTotal) = BrewAnalysisCalculator.extractPoints(coffees, BrewAnalysisFilter.ALL)
+        assertEquals(3, allTotal)
+        assertEquals(3, allPoints.size)
+
+        val (espPoints, espTotal) = BrewAnalysisCalculator.extractPoints(coffees, BrewAnalysisFilter.ESPRESSO)
+        assertEquals(2, espTotal)
+        assertEquals(2, espPoints.size)
+
+        val (brewPoints, brewTotal) = BrewAnalysisCalculator.extractPoints(coffees, BrewAnalysisFilter.BREW)
+        assertEquals(1, brewTotal)
+        assertEquals(1, brewPoints.size)
+        assertEquals(145.0, brewPoints[0].brewTimeSec, 0.01)
+        assertEquals(255.0, brewPoints[0].yieldMl, 0.01)
+        assertEquals(65.0, brewPoints[0].waterPpm!!, 0.01)
+
+        val summary = BrewAnalysisCalculator.buildSummary(allPoints, allTotal)
+        assertEquals(3, summary.tdsRecordedCount)
+        assertNotNull(summary.timeYieldCorrelation)
+        assertTrue(summary.avgWaterPpm!! > 100.0)
+    }
+
+    @Test
+    fun testBrewAnalysisDialogRendersScatterPlotFiltersAxesAndPointInspection() {
+        val coffees = sampleCoffeesForAnalysis()
+        composeRule.setContent {
+            CoffeeLogTheme {
+                BrewAnalysisDialog(allCoffees = coffees, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("dialog_brew_analysis").assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_brew_analysis_scatter").assertIsDisplayed()
+        composeRule.onNodeWithTag("card_analysis_selected_point").assertIsDisplayed()
+
+        // Switch axis mode to TDS x Yield and filter to Brew
+        composeRule.onNodeWithTag("tab_axis_tds_yield").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("canvas_brew_analysis_scatter").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("chip_analysis_filter_brew").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("card_analysis_selected_point")
+            .assertTextContains("Ethiopia Guji", substring = true)
+    }
+
+    // =========================================================================
+    // FEATURE 2: EXPORT TEXT OF LOGGED SHOT SESSION IN ESPRESSO TIMER
+    // =========================================================================
+
+    @Test
+    fun testBuildEspressoShotSessionExportTextIncludesSummaryAndAllShots() {
+        val shots = listOf(
+            EspressoShotRecord(
+                id = 1L,
+                shotNumber = 1,
+                totalMs = 28400L,
+                firstDripMs = 6200L,
+                doseGrams = "18.0",
+                yieldGrams = "36.0",
+                grindSize = "10.5",
+                targetYieldGrams = "36",
+                ratio = "1:2.0",
+                targetTimeSec = "28",
+                waterPpm = "118",
+                timestamp = 1700000000000L
+            ),
+            EspressoShotRecord(
+                id = 2L,
+                shotNumber = 2,
+                totalMs = 30100L,
+                firstDripMs = 7000L,
+                doseGrams = "18.0",
+                yieldGrams = "38.0",
+                grindSize = "11.0",
+                targetYieldGrams = "36",
+                ratio = "1:2.11",
+                targetTimeSec = "28",
+                waterPpm = "118",
+                timestamp = 1700000060000L
+            )
+        )
+
+        val exported = buildEspressoShotSessionExportText(
+            shots = shots,
+            sessionWaterPpm = "118",
+            preferredGrinder = "DF64 Gen 2",
+            preferredMachine = "Lelit Bianca",
+            nowMs = 1700000100000L
+        )
+
+        assertTrue(exported.contains("Espresso Shot Session Log"))
+        assertTrue(exported.contains("Shots: 2"))
+        assertTrue(exported.contains("Grinder: DF64 Gen 2"))
+        assertTrue(exported.contains("Machine: Lelit Bianca"))
+        assertTrue(exported.contains("Water TDS: 118 ppm"))
+        assertTrue(exported.contains("Shot #1"))
+        assertTrue(exported.contains("28.4s"))
+        assertTrue(exported.contains("Pre-infusion 6.2s"))
+        assertTrue(exported.contains("18.0g → 36.0g"))
+        assertTrue(exported.contains("Shot #2"))
+        assertTrue(exported.contains("Grind 11.0"))
+    }
+
+    @Test
+    fun testStopwatchDialogShowsExportShotSessionModalWithFormattedText() {
+        val state = BrewStopwatchState(
+            brewType = StopwatchBrewType.ESPRESSO,
+            waterPpm = "125",
+            espressoShots = listOf(
+                EspressoShotRecord(
+                    id = 10L,
+                    shotNumber = 1,
+                    totalMs = 27500L,
+                    firstDripMs = 5800L,
+                    doseGrams = "18",
+                    yieldGrams = "36",
+                    grindSize = "9.5",
+                    targetYieldGrams = "36",
+                    ratio = "1:2",
+                    targetTimeSec = "28",
+                    waterPpm = "125",
+                    timestamp = 1700000000000L
+                )
+            )
+        )
+
+        composeRule.setContent {
+            CoffeeLogTheme {
+                BrewStopwatchDialog(
+                    state = state,
+                    allCoffees = emptyList(),
+                    onToggleRunning = {},
+                    onReset = {},
+                    onSelectMode = {},
+                    onSelectBrewType = {},
+                    onSetPourCount = {},
+                    onUpdateStageWaterMl = { _, _ -> },
+                    onSelectActiveStage = {},
+                    onAdvancePourStage = {},
+                    onRemovePourSplit = {},
+                    onMarkFirstDrip = {},
+                    onRecordEspressoShot = {},
+                    onUpdateDose = {},
+                    onUpdateYieldGrams = {},
+                    onUpdateTargetTimeSec = {},
+                    onUpdateGrindSize = {},
+                    onUpdateActualYieldGrams = {},
+                    onApplyToRecipe = { _, _ -> },
+                    onSaveAsNewRecipe = { _, _, _, _ -> },
+                    onSaveAsNewCoffeeWithRecipe = { _, _, _, _, _, _, _, _, _ -> },
+                    preferredGrinder = "Niche Zero",
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("btn_export_shot_session").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("text_shot_session_export_preview")
+            .assertIsDisplayed()
+            .assertTextContains("Shot #1", substring = true)
+            .assertTextContains("27.5s", substring = true)
+            .assertTextContains("Niche Zero", substring = true)
+    }
+
+    // =========================================================================
+    // FEATURE 3: CUSTOM MODEL TRAINING FOR ROAST DATE & ELEVATION RECOGNITION
+    // =========================================================================
+
+    @Test
+    fun testCustomModelBaselineAndOnDeviceTrainingForRoastDateAndElevation() {
+        val model = CoffeeLabelCustomModel.createInMemoryForTest()
+
+        // 1. Baseline detection from spatial ML Kit line boxes
+        val baselinePage = OcrScanPage(
+            text = "Guido\nEthiopia Guji\nRoasted on: 18/09/26\nElevation: 1950 msnm",
+            lines = listOf(
+                OcrLineBox("Guido", 10, 10, 200, 45),
+                OcrLineBox("Ethiopia Guji", 10, 55, 280, 90),
+                OcrLineBox("Roasted on: 18/09/26", 10, 110, 320, 140),
+                OcrLineBox("Elevation: 1950 msnm", 10, 150, 310, 180)
+            ),
+            width = 400,
+            height = 300
+        )
+
+        val baselineParsed = CoffeeLensParser.parsePages(
+            pages = listOf(baselinePage),
+            customModel = model
+        )
+        assertEquals("18/09/26", baselineParsed.roastDate)
+        assertEquals("1950m", baselineParsed.altitude)
+        assertEquals("Guido", baselineParsed.roaster)
+
+        // 2. Teach custom ambiguous bag formats not handled without training
+        model.trainExample(CustomLabelTarget.ROAST_DATE, "Batch: Nov 2026")
+        model.trainExample(CustomLabelTarget.ELEVATION, "Finca Height: 1850")
+
+        val stats = model.getStats()
+        assertEquals(1, stats.roastDateExamplesCount)
+        assertEquals(1, stats.elevationExamplesCount)
+
+        val customPage = OcrScanPage(
+            text = "Sloane\nColombia Tolima\nBatch: Nov 2026\nFinca Height: 1850",
+            lines = listOf(
+                OcrLineBox("Sloane", 10, 10, 180, 40),
+                OcrLineBox("Colombia Tolima", 10, 50, 300, 85),
+                OcrLineBox("Batch: Nov 2026", 10, 100, 260, 130),
+                OcrLineBox("Finca Height: 1850", 10, 145, 290, 175)
+            ),
+            width = 400,
+            height = 300
+        )
+
+        val customParsed = CoffeeLensParser.parsePages(
+            pages = listOf(customPage),
+            customModel = model
+        )
+        assertEquals("Nov 2026", customParsed.roastDate)
+        assertEquals("1850m", customParsed.altitude)
+
+        // Verify slash recipe numbers are never mistaken for dates
+        val recipeCheck = CoffeeLensParser.parse(
+            text = "Guido\nEthiopia Guji\nBatch: Nov 2026\n18/10/36/28",
+            customModel = model
+        )
+        assertEquals("18", recipeCheck.dose)
+        assertEquals("10", recipeCheck.grindSetting)
+        assertEquals("36", recipeCheck.yieldMl)
+        assertEquals("28", recipeCheck.time)
+        assertEquals("Nov 2026", recipeCheck.roastDate)
+    }
+
+    @Test
+    fun testCoffeeLensDialogCustomModelTrainerUiUpdatesStatsAndFields() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        CoffeeLabelCustomModel.getInstance(ctx).resetTraining()
+
+        composeRule.setContent {
+            CoffeeLogTheme {
+                CoffeeLensDialog(
+                    onDismiss = {},
+                    onSaveNew = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("btn_toggle_model_trainer").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("input_trainer_sample_line")
+            .performScrollTo()
+            .performTextReplacement("Lot Date: Dec 2026")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("btn_train_roast_date").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Trained samples: 1 (Roast Date 1 · Elevation 0)", substring = true)
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithTag("btn_reset_custom_model").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, CoffeeLabelCustomModel.getInstance(ctx).getStats().totalTrainedExamples)
+    }
+}

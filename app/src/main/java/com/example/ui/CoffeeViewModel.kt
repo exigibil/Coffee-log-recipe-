@@ -10,8 +10,11 @@ import com.example.data.lens.BrewParamField
 import com.example.data.equipment.EquipmentMemoryState
 import com.example.data.equipment.EquipmentPrefs
 import com.example.data.lens.BrewRecipeOrderPrefs
+import com.example.data.lens.CoffeeLabelCustomModel
 import com.example.data.lens.CoffeeLensGeminiScanner
 import com.example.data.lens.CoffeeLensParser
+import com.example.data.lens.CustomLabelTarget
+import com.example.data.lens.CustomModelStats
 import com.example.data.lens.GeminiVisionOutcome
 import com.example.data.lens.OcrScanPage
 import com.example.data.lens.ParsedLensResult
@@ -356,15 +359,18 @@ data class LensQueueState(
             isGeminiRunning
 }
 
+private const val KEY_FRESH_EMPTY_DATABASE = "fresh_empty_database"
+
 class CoffeeViewModel(application: Application) : AndroidViewModel(application) {
     private val database = CoffeeDatabase.getDatabase(application)
+    private val prefs = application.getSharedPreferences("coffee_settings_prefs", Context.MODE_PRIVATE)
     val repository = CoffeeRepository(
         coffeeDao = database.coffeeDao(),
         roasterDao = database.roasterDao(),
         coroutineScope = viewModelScope,
-        customRegionDao = database.customRegionDao()
+        customRegionDao = database.customRegionDao(),
+        shouldSeedWhenEmpty = { !prefs.getBoolean(KEY_FRESH_EMPTY_DATABASE, false) }
     )
-    private val prefs = application.getSharedPreferences("coffee_settings_prefs", Context.MODE_PRIVATE)
     private var cameraHelperInstance: CameraHelper? = null
     private fun getOrCreateCameraHelper(): CameraHelper {
         val current = cameraHelperInstance
@@ -385,6 +391,12 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _lensState = MutableStateFlow(LensQueueState())
     val lensState: StateFlow<LensQueueState> = _lensState.asStateFlow()
+
+    private val customLabelModel: CoffeeLabelCustomModel by lazy {
+        CoffeeLabelCustomModel.getInstance(getApplication())
+    }
+    private val _customModelStats = MutableStateFlow(CoffeeLabelCustomModel.getInstance(application).getStats())
+    val customModelStats: StateFlow<CustomModelStats> = _customModelStats.asStateFlow()
 
     private val lensExceptionHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
         android.util.Log.e("CoffeeViewModel", "Lens coroutine error", throwable)
@@ -408,6 +420,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _duplicateCoffeeGroupsToConfirm = MutableStateFlow<List<DuplicateCoffeeGroup>>(emptyList())
     val duplicateCoffeeGroupsToConfirm: StateFlow<List<DuplicateCoffeeGroup>> = _duplicateCoffeeGroupsToConfirm.asStateFlow()
+
+    private val _mergeDuplicatesStatus = MutableStateFlow<String?>(null)
+    val mergeDuplicatesStatus: StateFlow<String?> = _mergeDuplicatesStatus.asStateFlow()
 
     private val _autoNoteCleanupToConfirm = MutableStateFlow<List<AutoNoteCleanupCandidate>>(emptyList())
     val autoNoteCleanupToConfirm: StateFlow<List<AutoNoteCleanupCandidate>> = _autoNoteCleanupToConfirm.asStateFlow()
@@ -1643,6 +1658,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun resetToSeedData() {
         viewModelScope.launch {
             _saveState.value = "saving…"
+            prefs.edit().putBoolean(KEY_FRESH_EMPTY_DATABASE, false).commit()
             repository.resetToSeedData()
             _selectedRoasterFilter.value = "All"
             _searchQuery.value = ""
@@ -1660,11 +1676,78 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun clearLocalDatabase() {
+        viewModelScope.launch {
+            _saveState.value = "saving…"
+            prefs.edit().putBoolean(KEY_FRESH_EMPTY_DATABASE, true).commit()
+            repository.clearLocalDatabase()
+            database.coffeeBeanDao().deleteAllCoffeeBeans()
+            database.espressoShotHistoryDao().clearHistory()
+            _selectedRoasterFilter.value = "All"
+            _searchQuery.value = ""
+            _syncCheckState.value = SyncCheckState.Idle
+            _mergeDuplicatesStatus.value = null
+            _saveState.value = "saved"
+            _stopwatchFeedback.tryEmit(
+                StopwatchSaveFeedback.InfoMessage("Local database cleared. Ready to start fresh!")
+            )
+        }
+    }
+
     // Lens Smart Scanning & Non-Blocking Async FIFO Queue
     fun parseLensText(text: String): ParsedLensResult {
         val knownRoasters = knownRoasterNamesSnapshot()
         val order = BrewRecipeOrderPrefs.loadPreferredOrder(getApplication())
-        return CoffeeLensParser.parse(text, knownRoasters, allCoffees.value, order)
+        return CoffeeLensParser.parse(text, knownRoasters, allCoffees.value, order, customLabelModel)
+    }
+
+    fun trainCustomLabelModel(
+        target: CustomLabelTarget,
+        sampleLine: String,
+        neighborHeader: String = ""
+    ) {
+        val state = _lensState.value
+        val activePages = listOfNotNull(state.side1.page, state.side2.page)
+        val matchedBox = activePages.flatMap { it.lines }.firstOrNull { box ->
+            box.text.trim().equals(sampleLine.trim(), ignoreCase = true) ||
+                box.text.contains(sampleLine.trim(), ignoreCase = true)
+        }
+        val pageHeight = activePages.firstOrNull { matchedBox != null && it.lines.contains(matchedBox) }?.height ?: 0
+
+        val updatedStats = customLabelModel.trainExample(
+            target = target,
+            rawLine = sampleLine,
+            neighborHeader = neighborHeader,
+            lineBox = matchedBox,
+            pageHeight = pageHeight
+        )
+        _customModelStats.value = updatedStats
+
+        // Immediately re-evaluate active scan/text so the user sees updated predictions
+        if (activePages.any { it.text.isNotBlank() || it.barcodeUrl.isNotBlank() }) {
+            mergeCurrentOcrPages()
+        } else if (state.rawText.isNotBlank()) {
+            val reparsed = parseLensText(state.rawText)
+            _lensState.update { cur ->
+                cur.copy(
+                    parsedResult = reparsed.copy(
+                        roastDate = reparsed.roastDate.ifBlank { cur.parsedResult.roastDate },
+                        altitude = reparsed.altitude.ifBlank { cur.parsedResult.altitude }
+                    )
+                )
+            }
+        }
+    }
+
+    fun resetCustomLabelModel() {
+        _customModelStats.value = customLabelModel.resetTraining()
+        val state = _lensState.value
+        val activePages = listOfNotNull(state.side1.page, state.side2.page)
+        if (activePages.any { it.text.isNotBlank() }) {
+            mergeCurrentOcrPages()
+        } else if (state.rawText.isNotBlank()) {
+            _lensState.update { it.copy(parsedResult = parseLensText(it.rawText)) }
+        }
     }
 
     private fun knownRoasterNamesSnapshot(): List<String> {
@@ -1820,7 +1903,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 pages = pages,
                 knownRoasters = knownRoasters,
                 existingCoffees = allCoffees.value,
-                preferredRecipeOrder = preferredOrder
+                preferredRecipeOrder = preferredOrder,
+                customModel = customLabelModel
             ).let { res ->
                 if (barcodeUrl.isNotBlank() && res.passportUrl.isBlank()) res.copy(passportUrl = barcodeUrl) else res
             }
@@ -2191,7 +2275,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 pages = listOf(page),
                 knownRoasters = knownRoasters,
                 existingCoffees = allCoffees.value,
-                preferredRecipeOrder = preferredOrder
+                preferredRecipeOrder = preferredOrder,
+                customModel = customLabelModel
             )
             _lensState.update { cur ->
                 val preservedUrl = parsed.passportUrl.ifBlank {
@@ -3379,15 +3464,27 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     // --- One-time Settings Cleanup Tools (Preview + Explicit Confirm) ---
 
-    fun scanForDuplicateCoffeesPreview(onEmpty: () -> Unit = {}) {
+    fun clearMergeDuplicatesStatus() {
+        _mergeDuplicatesStatus.value = null
+    }
+
+    fun scanForDuplicateCoffeesPreview(
+        onResult: ((groupsCount: Int, extraCopiesCount: Int) -> Unit)? = null,
+        onEmpty: () -> Unit = {}
+    ) {
         viewModelScope.launch {
             val groups = repository.findDuplicateCoffeeGroups()
+            val extraCopies = groups.sumOf { it.extras.size }
             if (groups.isEmpty()) {
                 _duplicateCoffeeGroupsToConfirm.value = emptyList()
+                _mergeDuplicatesStatus.value = "No duplicate coffees found to merge."
                 onEmpty()
             } else {
                 _duplicateCoffeeGroupsToConfirm.value = groups
+                _mergeDuplicatesStatus.value =
+                    "Found ${groups.size} duplicate group(s) ($extraCopies extra copy/ies). Review below to merge."
             }
+            onResult?.invoke(groups.size, extraCopies)
         }
     }
 
@@ -3412,14 +3509,20 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
             val mergedCopies = results.sumOf { it.deletedCoffeeIds.size }
+            val msg = "Merged $mergedCopies duplicate coffee record(s)."
+            _mergeDuplicatesStatus.value = msg
             _stopwatchFeedback.tryEmit(
-                StopwatchSaveFeedback.InfoMessage("Merged $mergedCopies duplicate coffee record(s)")
+                StopwatchSaveFeedback.InfoMessage(msg)
             )
         }
     }
 
     fun dismissDuplicateCoffeeCleanup() {
+        val hadPending = _duplicateCoffeeGroupsToConfirm.value.isNotEmpty()
         _duplicateCoffeeGroupsToConfirm.value = emptyList()
+        if (hadPending) {
+            _mergeDuplicatesStatus.value = "Merge canceled. No coffees were changed."
+        }
     }
 
     fun scanForAutoGeneratedShotNotesPreview(onEmpty: () -> Unit = {}) {

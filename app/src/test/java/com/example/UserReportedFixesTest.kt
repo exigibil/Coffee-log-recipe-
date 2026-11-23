@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -837,7 +838,15 @@ class UserReportedFixesTest {
 
         composeRule.onNodeWithTag("btn_settings").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("switch_dark_mode").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("switch_dark_mode").assertIsDisplayed()
+        val headerIconBounds = composeRule.onNodeWithTag("icon_settings_header").getUnclippedBoundsInRoot()
+        val darkSwitchBounds = composeRule.onNodeWithTag("switch_dark_mode").getUnclippedBoundsInRoot()
+        val headerCenterY = (headerIconBounds.top + headerIconBounds.bottom) / 2
+        val switchCenterY = (darkSwitchBounds.top + darkSwitchBounds.bottom) / 2
+        assertTrue(
+            "Dark mode toggle must be on the same row as the Settings icon",
+            kotlin.math.abs(headerCenterY.value - switchCenterY.value) <= 12f
+        )
         composeRule.onNodeWithTag("switch_dark_mode").performClick()
         composeRule.waitForIdle()
 
@@ -1264,5 +1273,123 @@ class UserReportedFixesTest {
 
         cameraBitmap.recycle()
         db.close()
+    }
+
+    @Test
+    fun testSimplifiedSettingsUnifiedSyncExportImportDuplicateMergeAndClearLocalDatabase() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("coffee_settings_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .remove("fresh_empty_database")
+            .commit()
+
+        val viewModel = CoffeeViewModel(app)
+        composeRule.setContent {
+            CoffeeApp(viewModel = viewModel)
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.allCoffees.value.isNotEmpty()
+        }
+        composeRule.waitForIdle()
+
+        // 1. Open Settings -> verify unified compact Firebase Sync card, header row, Equipment button (not inline), single Export / Import, no Secure Sync / old cleanup tools
+        composeRule.onNodeWithTag("btn_settings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("row_settings_header").assertIsDisplayed()
+        composeRule.onNodeWithTag("switch_dark_mode").assertIsDisplayed()
+        composeRule.onNodeWithTag("card_firebase_sync_menu").assertIsDisplayed()
+        composeRule.onNodeWithTag("sync_health_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("switch_auto_sync").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_trigger_full_sync").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_settings_equipment").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithTag("input_settings_preferred_grinder").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Share & Sync").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Secure Sync").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Field Cleanup & Undo Log").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Clean Auto-Generated Shot Notes…").assertCountEquals(0)
+
+        // 2. Open Export / Import -> no Secure Sync tab, has Export + Import + Merge Duplicate Coffees
+        composeRule.onNodeWithTag("btn_settings_export_import").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_export_import").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Secure Sync").assertCountEquals(0)
+        composeRule.onNodeWithTag("btn_save_json_file").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_save_csv_file").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_pick_import_file").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_import_merge").performScrollTo().assertIsDisplayed()
+
+        // 3. Tap Merge Duplicate Coffees when no duplicates exist -> shows clear message
+        composeRule.onNodeWithTag("btn_export_import_merge_duplicates").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.mergeDuplicatesStatus.value != null
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("text_merge_duplicates_status")
+            .performScrollTo()
+            .assertTextContains("No duplicate coffees found", substring = true)
+
+        // 4. Add an actual duplicate coffee, then tap Merge Duplicate Coffees -> message + user review dialog -> confirm merge
+        val existingCoffee = viewModel.allCoffees.value.first().coffee
+        viewModel.addCoffee(
+            roaster = existingCoffee.roaster,
+            name = existingCoffee.name,
+            originCountry = existingCoffee.originCountry,
+            originZone = existingCoffee.originZone,
+            process = existingCoffee.process,
+            variety = existingCoffee.variety,
+            notes = ""
+        )
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.allCoffees.value.count {
+                it.coffee.roaster.equals(existingCoffee.roaster, ignoreCase = true) &&
+                    it.coffee.name.equals(existingCoffee.name, ignoreCase = true)
+            } >= 2
+        }
+        composeRule.onNodeWithTag("btn_export_import_merge_duplicates").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.duplicateCoffeeGroupsToConfirm.value.isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_duplicate_coffees_cleanup").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_confirm_merge_duplicate_coffees").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.duplicateCoffeeGroupsToConfirm.value.isEmpty() &&
+                viewModel.mergeDuplicatesStatus.value?.contains("Merged", ignoreCase = true) == true
+        }
+        composeRule.onNodeWithTag("btn_close_export_import").performClick()
+        composeRule.waitForIdle()
+
+        // 5. Open Settings -> Clean Up Local Database -> confirm -> database becomes empty and stays empty on fresh ViewModel
+        composeRule.onNodeWithTag("btn_settings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_clear_local_database").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_confirm_clear_local_database").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.allCoffees.value.isEmpty()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("empty_database_state").assertIsDisplayed()
+
+        // Simulate app restart with fresh ViewModel: must stay empty (not re-seed sample database)
+        val freshVm = CoffeeViewModel(app)
+        freshVm.repository.awaitInitialSeed()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(0, app.let {
+            CoffeeDatabase.getDatabase(it).coffeeDao().getCoffeeCount()
+        })
+
+        // Clean up shared preference and restore seed data synchronously for subsequent tests
+        app.getSharedPreferences("coffee_settings_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("fresh_empty_database", false)
+            .commit()
+        freshVm.repository.resetToSeedData()
     }
 }
