@@ -10,6 +10,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,22 +23,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Height
+import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.ModelTraining
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,13 +54,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.lens.CustomLabelCategory
 import com.example.data.lens.CustomLabelTarget
 import com.example.data.lens.CustomModelStats
+import com.example.data.lens.ParsedLensResult
 import com.example.data.lens.TrainedLabelExample
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
-import com.example.ui.theme.CoffeeSuccess
 import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
@@ -73,8 +73,8 @@ internal fun LensCustomModelTrainerCard(
     rawText: String,
     detectedOriginCountry: String = "",
     detectedRegion: String = "",
-    detectedRoastDate: String,
-    detectedElevation: String,
+    detectedElevation: String = "",
+    parsedResult: ParsedLensResult = ParsedLensResult(),
     modelStats: CustomModelStats,
     trainedExamples: List<TrainedLabelExample> = emptyList(),
     onTrainExample: (target: CustomLabelTarget, sampleLine: String, correctedValue: String) -> Unit,
@@ -85,6 +85,14 @@ internal fun LensCustomModelTrainerCard(
     var expanded by remember { mutableStateOf(false) }
     var trainingSampleLine by remember { mutableStateOf("") }
     var correctedValue by remember { mutableStateOf("") }
+    var selectedTarget by remember { mutableStateOf(CustomLabelTarget.ORIGIN_COUNTRY) }
+
+    val beanTargets = remember {
+        CustomLabelTarget.entries.filter { it.isUiTrainable && it.category == CustomLabelCategory.BEAN }
+    }
+    val recipeTargets = remember {
+        CustomLabelTarget.entries.filter { it.isUiTrainable && it.category == CustomLabelCategory.RECIPE }
+    }
 
     val ocrLines = remember(rawText) {
         rawText.lines()
@@ -98,12 +106,12 @@ internal fun LensCustomModelTrainerCard(
         rawText.split(Regex("""[\s,·|/;()\[\]]+"""))
             .map { it.trim().trim('.', ':', '-', '–') }
             .filter { token ->
-                token.length >= 3 &&
-                    token.any { it.isLetter() } &&
+                token.length >= 2 &&
+                    token.any { it.isLetterOrDigit() } &&
                     ocrLines.none { it.equals(token, ignoreCase = false) }
             }
             .distinct()
-            .take(14)
+            .take(16)
     }
 
     LaunchedEffect(rawText) {
@@ -115,14 +123,44 @@ internal fun LensCustomModelTrainerCard(
     }
 
     val statsSubtitle = remember(modelStats) {
-        buildString {
-            append("Trained samples: ${modelStats.totalTrainedExamples} (")
-            if (modelStats.originCountryExamplesCount > 0 || modelStats.regionExamplesCount > 0) {
-                append("Origin ${modelStats.originCountryExamplesCount} · Region ${modelStats.regionExamplesCount} · ")
+        if (modelStats.totalTrainedExamples == 0) {
+            "Trained samples: 0 (Tap a line or word below to train)"
+        } else {
+            val activeParts = CustomLabelTarget.entries
+                .filter { it.isUiTrainable }
+                .mapNotNull { t ->
+                    val c = modelStats.countFor(t)
+                    if (c > 0) "${t.displayName} $c" else null
+                }
+            if (activeParts.isNotEmpty()) {
+                "Trained samples: ${modelStats.totalTrainedExamples} (${activeParts.joinToString(" · ")})"
+            } else {
+                "Trained samples: ${modelStats.totalTrainedExamples}"
             }
-            append("Roast Date ${modelStats.roastDateExamplesCount} · Elevation ${modelStats.elevationExamplesCount})")
         }
     }
+
+    fun fallbackDetectedFor(target: CustomLabelTarget): String = when (target) {
+        CustomLabelTarget.ORIGIN_COUNTRY -> parsedResult.originCountry.ifBlank { detectedOriginCountry }
+        CustomLabelTarget.REGION -> parsedResult.originZone.ifBlank { detectedRegion }
+        CustomLabelTarget.ELEVATION -> parsedResult.altitude.ifBlank { detectedElevation }
+        CustomLabelTarget.VARIETY -> parsedResult.variety
+        CustomLabelTarget.PROCESS -> parsedResult.process
+        CustomLabelTarget.ROASTER -> parsedResult.roaster
+        CustomLabelTarget.COFFEE_NAME -> parsedResult.name
+        CustomLabelTarget.FARM -> parsedResult.farm
+        CustomLabelTarget.ROAST_LEVEL -> parsedResult.roastLevel
+        CustomLabelTarget.NOTES -> parsedResult.notes
+        CustomLabelTarget.DOSE -> parsedResult.dose
+        CustomLabelTarget.YIELD -> parsedResult.yieldMl
+        CustomLabelTarget.TIME -> parsedResult.time
+        CustomLabelTarget.GRIND_SETTING -> parsedResult.grindSetting
+        CustomLabelTarget.WATER_TEMP -> parsedResult.waterTemp
+        CustomLabelTarget.ROAST_DATE -> parsedResult.roastDate
+    }.trim()
+
+    val fallbackCandidate = fallbackDetectedFor(selectedTarget)
+    val canTrainSelected = trainingSampleLine.isNotBlank() || fallbackCandidate.isNotBlank()
 
     Card(
         modifier = Modifier
@@ -185,7 +223,7 @@ internal fun LensCustomModelTrainerCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "How it works: tap a scanned line/word (or type a typo like BKENYA), optionally type the corrected word (e.g. Kenia), then tap which field it belongs to.",
+                        text = "How it works: tap a scanned line/word (or type a typo like BKENYA), optionally type the corrected value, pick any Bean or Recipe field below, then tap Train.",
                         fontSize = 11.sp,
                         color = CoffeeTextSecondary,
                         lineHeight = 15.sp
@@ -267,7 +305,7 @@ internal fun LensCustomModelTrainerCard(
                         value = trainingSampleLine,
                         onValueChange = { trainingSampleLine = it },
                         label = { Text("Scanned OCR text / word", fontSize = 11.sp) },
-                        placeholder = { Text("e.g. BKENYA, Nyeri, or Batch: Nov 2026", color = CoffeeTextMuted, fontSize = 11.sp) },
+                        placeholder = { Text("e.g. SL28, BKENYA, 38ml, or 12.5", color = CoffeeTextMuted, fontSize = 11.sp) },
                         singleLine = true,
                         colors = coffeeTextFieldColors(),
                         modifier = Modifier
@@ -279,7 +317,7 @@ internal fun LensCustomModelTrainerCard(
                         value = correctedValue,
                         onValueChange = { correctedValue = it },
                         label = { Text("Save as / fix typo (optional)", fontSize = 11.sp) },
-                        placeholder = { Text("e.g. Kenia (maps BKENYA → Kenya)", color = CoffeeTextMuted, fontSize = 11.sp) },
+                        placeholder = { Text("e.g. Kenia, SL28 & SL34, or 38", color = CoffeeTextMuted, fontSize = 11.sp) },
                         singleLine = true,
                         colors = coffeeTextFieldColors(),
                         modifier = Modifier
@@ -287,156 +325,69 @@ internal fun LensCustomModelTrainerCard(
                             .testTag("input_trainer_corrected_value")
                     )
 
-                    // Row 1: Origin Country & Region
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Text(
+                        text = "ASSIGN TO FIELD (BEAN & ORIGIN):",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted
+                    )
+                    TrainerTargetChipRow(
+                        targets = beanTargets,
+                        selectedTarget = selectedTarget,
+                        modelStats = modelStats,
+                        onSelectTarget = { selectedTarget = it }
+                    )
+
+                    Text(
+                        text = "ASSIGN TO FIELD (RECIPE & BREW):",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted
+                    )
+                    TrainerTargetChipRow(
+                        targets = recipeTargets,
+                        selectedTarget = selectedTarget,
+                        modelStats = modelStats,
+                        onSelectTarget = { selectedTarget = it }
+                    )
+
+                    Button(
+                        onClick = {
+                            val candidate = trainingSampleLine.trim().ifBlank { fallbackCandidate }
+                            if (candidate.isNotBlank()) {
+                                onTrainExample(selectedTarget, candidate, correctedValue.trim())
+                                correctedValue = ""
+                                Toast.makeText(context, "Trained ${selectedTarget.displayName} ✓", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        enabled = canTrainSelected,
+                        colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_train_selected_field")
                     ) {
-                        Button(
-                            onClick = {
-                                val candidate = trainingSampleLine.trim().ifBlank { detectedOriginCountry.trim() }
-                                if (candidate.isNotBlank()) {
-                                    onTrainExample(CustomLabelTarget.ORIGIN_COUNTRY, candidate, correctedValue.trim())
-                                    correctedValue = ""
-                                    Toast.makeText(context, "Trained Origin Country ✓", Toast.LENGTH_SHORT).show()
-                                }
+                        Icon(
+                            imageVector = if (selectedTarget.category == CustomLabelCategory.BEAN) {
+                                Icons.Default.LocalCafe
+                            } else {
+                                Icons.Default.Tune
                             },
-                            enabled = trainingSampleLine.isNotBlank() || detectedOriginCountry.isNotBlank(),
-                            colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 42.dp)
-                                .testTag("btn_train_origin_country")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Public,
-                                contentDescription = null,
-                                tint = CoffeeOnPrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "Origin Country",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CoffeeOnPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                val candidate = trainingSampleLine.trim().ifBlank { detectedRegion.trim() }
-                                if (candidate.isNotBlank()) {
-                                    onTrainExample(CustomLabelTarget.REGION, candidate, correctedValue.trim())
-                                    correctedValue = ""
-                                    Toast.makeText(context, "Trained Region ✓", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            enabled = trainingSampleLine.isNotBlank() || detectedRegion.isNotBlank(),
-                            border = BorderStroke(1.dp, CoffeePrimary),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 42.dp)
-                                .testTag("btn_train_region")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Place,
-                                contentDescription = null,
-                                tint = CoffeePrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "Region",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CoffeePrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    // Row 2: Roast Date & Elevation
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                val candidate = trainingSampleLine.trim().ifBlank { detectedRoastDate.trim() }
-                                if (candidate.isNotBlank()) {
-                                    onTrainExample(CustomLabelTarget.ROAST_DATE, candidate, correctedValue.trim())
-                                    correctedValue = ""
-                                    Toast.makeText(context, "Trained Roast Date pattern ✓", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            enabled = trainingSampleLine.isNotBlank() || detectedRoastDate.isNotBlank(),
-                            colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 42.dp)
-                                .testTag("btn_train_roast_date")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CalendarToday,
-                                contentDescription = null,
-                                tint = CoffeeOnPrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "Train Roast Date",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CoffeeOnPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                val candidate = trainingSampleLine.trim().ifBlank { detectedElevation.trim() }
-                                if (candidate.isNotBlank()) {
-                                    onTrainExample(CustomLabelTarget.ELEVATION, candidate, correctedValue.trim())
-                                    correctedValue = ""
-                                    Toast.makeText(context, "Trained Elevation pattern ✓", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            enabled = trainingSampleLine.isNotBlank() || detectedElevation.isNotBlank(),
-                            border = BorderStroke(1.dp, CoffeeSuccess),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 42.dp)
-                                .testTag("btn_train_elevation")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Height,
-                                contentDescription = null,
-                                tint = CoffeeSuccess,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = "Train Elevation",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CoffeeSuccess,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                            contentDescription = null,
+                            tint = CoffeeOnPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Train ${selectedTarget.displayName}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeOnPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
 
                     if (trainedExamples.isNotEmpty()) {
@@ -476,7 +427,7 @@ internal fun LensCustomModelTrainerCard(
                                     IconButton(
                                         onClick = { onRemoveExample(ex) },
                                         modifier = Modifier
-                                            .size(24.dp)
+                                            .size(28.dp)
                                             .testTag("btn_remove_trained_rule_$idx")
                                     ) {
                                         Icon(
@@ -515,6 +466,51 @@ internal fun LensCustomModelTrainerCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TrainerTargetChipRow(
+    targets: List<CustomLabelTarget>,
+    selectedTarget: CustomLabelTarget,
+    modelStats: CustomModelStats,
+    onSelectTarget: (CustomLabelTarget) -> Unit
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        targets.forEach { target ->
+            val isSelected = selectedTarget == target
+            val count = modelStats.countFor(target)
+            val label = if (count > 0) "${target.displayName} ($count)" else target.displayName
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 36.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (isSelected) CoffeePrimary else CoffeeSurface)
+                    .border(
+                        width = 1.dp,
+                        color = if (isSelected) CoffeePrimary else CoffeeBorder,
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    .clickable { onSelectTarget(target) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .testTag("chip_train_target_${target.name.lowercase()}"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 11.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) CoffeeOnPrimary else CoffeeText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

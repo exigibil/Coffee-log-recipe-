@@ -362,15 +362,22 @@ class BrewAnalysisExportAndModelTrainingTest {
         composeRule.onNodeWithTag("btn_toggle_model_trainer").performScrollTo().performClick()
         composeRule.waitForIdle()
 
+        // Train Roast Date button is completely removed
+        composeRule.onAllNodesWithTag("btn_train_roast_date").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("chip_train_target_roast_date").assertCountEquals(0)
+
         composeRule.onNodeWithTag("input_trainer_sample_line")
             .performScrollTo()
-            .performTextReplacement("Lot Date: Dec 2026")
+            .performTextReplacement("Finca Height: 1920m")
+        composeRule.onNodeWithTag("chip_train_target_elevation")
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("btn_train_roast_date").performScrollTo().performClick()
+        composeRule.onNodeWithTag("btn_train_selected_field").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Trained samples: 1 (Roast Date 1 · Elevation 0)", substring = true)
+        composeRule.onNodeWithText("Trained samples: 1 (Elevation 1)", substring = true)
             .performScrollTo()
             .assertIsDisplayed()
 
@@ -458,7 +465,8 @@ class BrewAnalysisExportAndModelTrainingTest {
         composeRule.onNodeWithTag("input_trainer_corrected_value")
             .performScrollTo()
             .performTextReplacement("Kenia")
-        composeRule.onNodeWithTag("btn_train_origin_country").performScrollTo().performClick()
+        composeRule.onNodeWithTag("chip_train_target_origin_country").performScrollTo().performClick()
+        composeRule.onNodeWithTag("btn_train_selected_field").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         // Country field immediately updates to Kenya and rule appears in trainer
@@ -477,7 +485,8 @@ class BrewAnalysisExportAndModelTrainingTest {
         composeRule.onNodeWithTag("input_trainer_corrected_value")
             .performScrollTo()
             .performTextReplacement("Kirinyaga")
-        composeRule.onNodeWithTag("btn_train_region").performScrollTo().performClick()
+        composeRule.onNodeWithTag("chip_train_target_region").performScrollTo().performClick()
+        composeRule.onNodeWithTag("btn_train_selected_field").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("input_lens_origin_zone")
@@ -488,5 +497,96 @@ class BrewAnalysisExportAndModelTrainingTest {
         composeRule.onNodeWithTag("btn_remove_trained_rule_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, CoffeeLabelCustomModel.getInstance(ctx).getStats().totalTrainedExamples)
+    }
+
+    @Test
+    fun testCustomModelAndUiTrainVarietyYieldGrindSizeAndProcess() {
+        val model = CoffeeLabelCustomModel.createInMemoryForTest()
+
+        // Train custom headers / OCR tokens for Variety, Process, Yield, and Grind Size
+        model.trainExample(CustomLabelTarget.VARIETY, "SOI SPECIAL: SL28X", correctedValue = "SL28")
+        model.trainExample(CustomLabelTarget.PROCESS, "Metoda: Fermentat", correctedValue = "Anaerobic")
+        model.trainExample(CustomLabelTarget.YIELD, "Cesk: 44ml")
+        model.trainExample(CustomLabelTarget.GRIND_SETTING, "Treapta: 11.5")
+
+        val customPage = OcrScanPage(
+            text = "Roaster Custom\nSOI SPECIAL: SL28X\nMetoda: Fermentat\nCesk: 44ml\nTreapta: 11.5",
+            lines = listOf(
+                OcrLineBox("Roaster Custom", 10, 10, 220, 40),
+                OcrLineBox("SOI SPECIAL: SL28X", 10, 50, 260, 80),
+                OcrLineBox("Metoda: Fermentat", 10, 90, 250, 120),
+                OcrLineBox("Cesk: 44ml", 10, 130, 180, 160),
+                OcrLineBox("Treapta: 11.5", 10, 170, 200, 200)
+            ),
+            width = 400,
+            height = 300
+        )
+
+        val parsed = CoffeeLensParser.parsePages(pages = listOf(customPage), customModel = model)
+        assertEquals("SL28", parsed.variety)
+        assertEquals("Anaerobic", parsed.process)
+        assertEquals("44", parsed.yieldMl)
+        assertEquals("11.5", parsed.grindSetting)
+
+        // Also test UI flow inside CoffeeLensDialog for Variety, Yield, and Grind Size
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        CoffeeLabelCustomModel.getInstance(ctx).resetTraining()
+
+        composeRule.setContent {
+            CoffeeLogTheme {
+                CoffeeLensDialog(
+                    onDismiss = {},
+                    onSaveNew = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("input_lens_text")
+            .performScrollTo()
+            .performTextReplacement("Guido\nSL2B\nFinal cup: 41ml\nDial: 12.5")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("btn_toggle_model_trainer").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Train SL2B -> SL28 as Variety
+        composeRule.onNodeWithTag("input_trainer_sample_line")
+            .performScrollTo()
+            .performTextReplacement("SL2B")
+        composeRule.onNodeWithTag("input_trainer_corrected_value")
+            .performScrollTo()
+            .performTextReplacement("SL28")
+        composeRule.onNodeWithTag("chip_train_target_variety").performScrollTo().performClick()
+        composeRule.onNodeWithTag("btn_train_selected_field").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("input_lens_variety")
+            .performScrollTo()
+            .assertTextContains("SL28", substring = true)
+
+        // Train Final cup: 41ml as Yield
+        composeRule.onNodeWithTag("input_trainer_sample_line")
+            .performScrollTo()
+            .performTextReplacement("Final cup: 41ml")
+        composeRule.onNodeWithTag("chip_train_target_yield").performScrollTo().performClick()
+        composeRule.onNodeWithTag("btn_train_selected_field").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("input_lens_yield")
+            .performScrollTo()
+            .assertTextContains("41", substring = true)
+
+        // Train Dial: 12.5 as Grind Size
+        composeRule.onNodeWithTag("input_trainer_sample_line")
+            .performScrollTo()
+            .performTextReplacement("Dial: 12.5")
+        composeRule.onNodeWithTag("chip_train_target_grind_setting").performScrollTo().performClick()
+        composeRule.onNodeWithTag("btn_train_selected_field").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("input_lens_grind")
+            .performScrollTo()
+            .assertTextContains("12.5", substring = true)
     }
 }

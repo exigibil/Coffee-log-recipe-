@@ -122,8 +122,8 @@ internal fun LensDetectedFieldsSection(
         rawText = rawText,
         detectedOriginCountry = parsedResult.originCountry,
         detectedRegion = parsedResult.originZone,
-        detectedRoastDate = parsedResult.roastDate,
         detectedElevation = parsedResult.altitude,
+        parsedResult = parsedResult,
         modelStats = customModelStats,
         trainedExamples = trainedExamples,
         onTrainExample = onTrainCustomLabelModel,
@@ -395,7 +395,10 @@ private fun LensBeanDetailsSection(
             onValueChange = { v -> onUpdateParsed { it.copy(farm = v) } },
             placeholder = { Text("e.g. Finca El Paraiso, Hacienda La Esmeralda", color = CoffeeTextMuted) },
             singleLine = true,
-            colors = coffeeTextFieldColors()
+            colors = coffeeTextFieldColors(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("input_lens_farm")
         )
     }
 
@@ -411,7 +414,10 @@ private fun LensBeanDetailsSection(
                 value = parsedResult.process,
                 onValueChange = { v -> onUpdateParsed { it.copy(process = v) } },
                 singleLine = true,
-                colors = coffeeTextFieldColors()
+                colors = coffeeTextFieldColors(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_lens_process")
             )
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -420,7 +426,10 @@ private fun LensBeanDetailsSection(
                 value = parsedResult.variety,
                 onValueChange = { v -> onUpdateParsed { it.copy(variety = v) } },
                 singleLine = true,
-                colors = coffeeTextFieldColors()
+                colors = coffeeTextFieldColors(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_lens_variety")
             )
         }
     }
@@ -816,7 +825,9 @@ private fun LensRecipeNumbersSection(
         OutlinedTextField(
             value = parsedResult.notes,
             onValueChange = { v -> onUpdateParsed { it.copy(notes = v) } },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("input_lens_notes"),
             minLines = 2,
             maxLines = 3,
             colors = coffeeTextFieldColors()

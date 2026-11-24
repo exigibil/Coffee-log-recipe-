@@ -601,23 +601,48 @@ object CoffeeLensParser {
             .distinct()
             .filter { it.isNotBlank() && !it.equals("Unlabeled", ignoreCase = true) }
 
-        val detectedRoaster = detectRoaster(
+        val activeModel = customModel ?: CoffeeLabelCustomModel.createInMemoryForTest()
+
+        val ruleRoaster = detectRoaster(
             fullText = filteredFullText,
             lines = effectiveLines,
             pageLines = page.lines,
             spatialFields = spatialFields,
             allRoasterCandidates = allRoasterCandidates
         )
+        val modelRoasterPrediction = activeModel.predictField(CustomLabelTarget.ROASTER, page)
+        val detectedRoaster = if (modelRoasterPrediction != null &&
+            (ruleRoaster.isBlank() || modelRoasterPrediction.matchedByCustomTraining)
+        ) {
+            modelRoasterPrediction.extractedValue
+        } else {
+            ruleRoaster
+        }
 
-        val detectedProcess = detectProcess(lines = effectiveLines, spatialFields = spatialFields)
+        val ruleProcess = detectProcess(lines = effectiveLines, spatialFields = spatialFields)
+        val modelProcessPrediction = activeModel.predictField(CustomLabelTarget.PROCESS, page)
+        val detectedProcess = if (modelProcessPrediction != null &&
+            (ruleProcess.isBlank() || modelProcessPrediction.matchedByCustomTraining)
+        ) {
+            modelProcessPrediction.extractedValue
+        } else {
+            ruleProcess
+        }
 
-        val detectedVariety = detectVariety(
+        val ruleVariety = detectVariety(
             fullText = filteredFullText,
             lines = effectiveLines,
             spatialFields = spatialFields
         )
+        val modelVarietyPrediction = activeModel.predictField(CustomLabelTarget.VARIETY, page)
+        val detectedVariety = if (modelVarietyPrediction != null &&
+            (ruleVariety.isBlank() || modelVarietyPrediction.matchedByCustomTraining)
+        ) {
+            modelVarietyPrediction.extractedValue
+        } else {
+            ruleVariety
+        }
 
-        val activeModel = customModel ?: CoffeeLabelCustomModel.createInMemoryForTest()
         val originResult = detectOriginCountryAndRegion(
             fullText = filteredFullText,
             lines = effectiveLines,
@@ -663,10 +688,18 @@ object CoffeeLensParser {
             }
         }
 
-        val detectedFarm = detectProducerOrFarm(
+        val ruleFarm = detectProducerOrFarm(
             lines = effectiveLines,
             spatialFields = spatialFields
         )
+        val modelFarmPrediction = activeModel.predictField(CustomLabelTarget.FARM, page)
+        val detectedFarm = if (modelFarmPrediction != null &&
+            (ruleFarm.isBlank() || modelFarmPrediction.matchedByCustomTraining)
+        ) {
+            modelFarmPrediction.extractedValue
+        } else {
+            ruleFarm
+        }
 
         // Never autofill altitude from Atlas; extract from label + custom ML Kit model
         val spatialAltitude = spatialFields[CanonicalField.ALTITUDE].orEmpty()
@@ -702,16 +735,58 @@ object CoffeeLensParser {
         }
 
         val detectedRoast = detectRoastProfile(effectiveLines, filteredFullText, spatialFields)
-        val detectedRoastLevel = detectRoastLevel(effectiveLines, spatialFields)
+        val ruleRoastLevel = detectRoastLevel(effectiveLines, spatialFields)
+        val modelRoastLevelPrediction = activeModel.predictField(CustomLabelTarget.ROAST_LEVEL, page)
+        val detectedRoastLevel = if (modelRoastLevelPrediction != null &&
+            (ruleRoastLevel.isBlank() || modelRoastLevelPrediction.matchedByCustomTraining)
+        ) {
+            modelRoastLevelPrediction.extractedValue
+        } else {
+            ruleRoastLevel
+        }
 
         val recipe = extractStrictRecipeNumbers(filteredFullText, spatialFields, preferredRecipeOrder)
-        val detectedWaterTemp = detectWaterTemp(filteredFullText, spatialFields)
+        val modelDosePrediction = activeModel.predictField(CustomLabelTarget.DOSE, page)
+        val modelYieldPrediction = activeModel.predictField(CustomLabelTarget.YIELD, page)
+        val modelTimePrediction = activeModel.predictField(CustomLabelTarget.TIME, page)
+        val modelGrindPrediction = activeModel.predictField(CustomLabelTarget.GRIND_SETTING, page)
+
+        val finalDose = if (modelDosePrediction != null && (recipe.dose.isBlank() || modelDosePrediction.matchedByCustomTraining)) {
+            modelDosePrediction.extractedValue
+        } else recipe.dose
+        val finalYield = if (modelYieldPrediction != null && (recipe.yield.isBlank() || modelYieldPrediction.matchedByCustomTraining)) {
+            modelYieldPrediction.extractedValue
+        } else recipe.yield
+        val finalTime = if (modelTimePrediction != null && (recipe.time.isBlank() || modelTimePrediction.matchedByCustomTraining)) {
+            modelTimePrediction.extractedValue
+        } else recipe.time
+        val finalGrind = if (modelGrindPrediction != null && (recipe.grind.isBlank() || modelGrindPrediction.matchedByCustomTraining)) {
+            modelGrindPrediction.extractedValue
+        } else recipe.grind
+
+        val ruleWaterTemp = detectWaterTemp(filteredFullText, spatialFields)
+        val modelWaterTempPrediction = activeModel.predictField(CustomLabelTarget.WATER_TEMP, page)
+        val detectedWaterTemp = if (modelWaterTempPrediction != null &&
+            (ruleWaterTemp.isBlank() || modelWaterTempPrediction.matchedByCustomTraining)
+        ) {
+            modelWaterTempPrediction.extractedValue
+        } else {
+            ruleWaterTemp
+        }
 
         // Strict QR passport URL or explicit http/www url
         val detectedPassportUrl = normalizeValidHttpUrl(page.barcodeUrl)
             .ifBlank { detectPassportUrl(filteredFullText) }
 
-        val detectedNotes = detectAndTranslateNotes(effectiveLines, spatialFields)
+        val ruleNotes = detectAndTranslateNotes(effectiveLines, spatialFields)
+        val modelNotesPrediction = activeModel.predictField(CustomLabelTarget.NOTES, page)
+        val detectedNotes = if (modelNotesPrediction != null &&
+            (ruleNotes.isBlank() || modelNotesPrediction.matchedByCustomTraining)
+        ) {
+            modelNotesPrediction.extractedValue
+        } else {
+            ruleNotes
+        }
 
         val rawDetectedName = detectCoffeeName(
             lines = effectiveLines,
@@ -726,8 +801,14 @@ object CoffeeLensParser {
             detectedVariety = detectedVariety,
             printedOriginFallback = originResult.translatedOriginFallback
         )
-
-        val cleanedName = cleanNameAgainstRegion(rawDetectedName, detectedRegion, detectedCountry, filteredFullText)
+        val modelNamePrediction = activeModel.predictField(CustomLabelTarget.COFFEE_NAME, page)
+        val cleanedName = if (modelNamePrediction != null &&
+            (rawDetectedName.isBlank() || modelNamePrediction.matchedByCustomTraining)
+        ) {
+            modelNamePrediction.extractedValue
+        } else {
+            cleanNameAgainstRegion(rawDetectedName, detectedRegion, detectedCountry, filteredFullText)
+        }
         val detectedOrigin = buildOriginString(detectedCountry, detectedRegion, detectedFarm, "")
 
         val baseResult = ParsedLensResult(
@@ -742,10 +823,10 @@ object CoffeeLensParser {
             process = detectedProcess,
             variety = detectedVariety,
             notes = detectedNotes,
-            dose = recipe.dose,
-            yieldMl = recipe.yield,
-            time = recipe.time,
-            grindSetting = recipe.grind,
+            dose = finalDose,
+            yieldMl = finalYield,
+            time = finalTime,
+            grindSetting = finalGrind,
             waterTemp = detectedWaterTemp,
             passportUrl = detectedPassportUrl,
             grinder = "",

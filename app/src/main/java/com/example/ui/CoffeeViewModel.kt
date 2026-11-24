@@ -1734,13 +1734,13 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         _customModelStats.value = updatedStats
         _trainedLabelExamples.value = customLabelModel.getTrainedExamples()
 
-        reapplyLensScanAfterModelChange()
+        reapplyLensScanAfterModelChange(preserveManualWhenBlank = true)
     }
 
     fun removeCustomLabelExample(example: TrainedLabelExample) {
         _customModelStats.value = customLabelModel.removeExample(example)
         _trainedLabelExamples.value = customLabelModel.getTrainedExamples()
-        reapplyLensScanAfterModelChange()
+        reapplyLensScanAfterModelChange(preserveManualWhenBlank = false)
     }
 
     fun resetCustomLabelModel() {
@@ -1755,7 +1755,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun reapplyLensScanAfterModelChange() {
+    private fun reapplyLensScanAfterModelChange(preserveManualWhenBlank: Boolean = true) {
         val state = _lensState.value
         val activePages = listOfNotNull(state.side1.page, state.side2.page)
         if (activePages.any { it.text.isNotBlank() || it.barcodeUrl.isNotBlank() }) {
@@ -1763,15 +1763,30 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         } else if (state.rawText.isNotBlank()) {
             val reparsed = parseLensText(state.rawText)
             _lensState.update { cur ->
-                cur.copy(
-                    parsedResult = reparsed.copy(
+                val next = if (preserveManualWhenBlank) {
+                    reparsed.copy(
+                        roaster = reparsed.roaster.ifBlank { cur.parsedResult.roaster },
+                        name = reparsed.name.ifBlank { cur.parsedResult.name },
                         originCountry = reparsed.originCountry.ifBlank { cur.parsedResult.originCountry },
                         originZone = reparsed.originZone.ifBlank { cur.parsedResult.originZone },
+                        farm = reparsed.farm.ifBlank { cur.parsedResult.farm },
                         origin = reparsed.origin.ifBlank { cur.parsedResult.origin },
                         roastDate = reparsed.roastDate.ifBlank { cur.parsedResult.roastDate },
-                        altitude = reparsed.altitude.ifBlank { cur.parsedResult.altitude }
+                        altitude = reparsed.altitude.ifBlank { cur.parsedResult.altitude },
+                        process = reparsed.process.ifBlank { cur.parsedResult.process },
+                        variety = reparsed.variety.ifBlank { cur.parsedResult.variety },
+                        roastLevel = reparsed.roastLevel.ifBlank { cur.parsedResult.roastLevel },
+                        notes = reparsed.notes.ifBlank { cur.parsedResult.notes },
+                        dose = reparsed.dose.ifBlank { cur.parsedResult.dose },
+                        yieldMl = reparsed.yieldMl.ifBlank { cur.parsedResult.yieldMl },
+                        time = reparsed.time.ifBlank { cur.parsedResult.time },
+                        grindSetting = reparsed.grindSetting.ifBlank { cur.parsedResult.grindSetting },
+                        waterTemp = reparsed.waterTemp.ifBlank { cur.parsedResult.waterTemp }
                     )
-                )
+                } else {
+                    reparsed
+                }
+                cur.copy(parsedResult = next)
             }
         }
     }
