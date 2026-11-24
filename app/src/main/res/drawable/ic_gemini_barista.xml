@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Primary Gemini 4-point sparkle rising from espresso cup -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M17.5,2.0C17.85,4.9 19.1,6.15 22.0,6.5C19.1,6.85 17.85,8.1 17.5,11.0C17.15,8.1 15.9,6.85 13.0,6.5C15.9,6.15 17.15,4.9 17.5,2.0Z" />
+    <!-- Secondary Gemini mini sparkle -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M9.5,3.5C9.72,5.05 10.45,5.78 12.0,6.0C10.45,6.22 9.72,6.95 9.5,8.5C9.28,6.95 8.55,6.22 7.0,6.0C8.55,5.78 9.28,5.05 9.5,3.5Z" />
+    <!-- Barista espresso cup body -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3.5,11.5H14.5V15.1C14.5,18.05 12.15,20.3 9.0,20.3C5.85,20.3 3.5,18.05 3.5,15.1V11.5Z" />
+    <!-- Espresso cup handle -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M14.5,12.6H16.2C17.35,12.6 18.2,13.45 18.2,14.6C18.2,15.75 17.35,16.6 16.2,16.6H14.3" />
+    <!-- Espresso saucer -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M2.6,21.0C2.6,20.56 2.96,20.2 3.4,20.2H14.6C15.04,20.2 15.4,20.56 15.4,21.0C15.4,21.44 15.04,21.8 14.6,21.8H3.4C2.96,21.8 2.6,21.44 2.6,21.0Z" />
+</vector>

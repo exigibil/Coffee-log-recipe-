@@ -1106,9 +1106,15 @@ object LabelLanguageDictionary {
             .trim()
     }
 
+    private val NON_ROASTER_FUZZY_EXCLUSIONS = setOf(
+        "roast", "roasts", "roasted", "roasting", "tostato", "tostado", "torrefie", "gerostet"
+    )
+
     private fun isFuzzyRoasterCoreWord(token: String): Boolean {
         if (token.length < 5) return false
+        if (NON_ROASTER_FUZZY_EXCLUSIONS.contains(token)) return false
         val folded = foldOcrConfusions(token)
+        if (NON_ROASTER_FUZZY_EXCLUSIONS.contains(folded)) return false
         return GENERIC_ROASTER_CORE_WORDS.any { core ->
             val maxDist = if (core.length >= 7) 2 else 1
             kotlin.math.abs(folded.length - core.length) <= maxDist && levenshtein(folded, core) <= maxDist
@@ -1198,7 +1204,9 @@ object LabelLanguageDictionary {
         if (lines.isEmpty()) return ""
 
         val genericBoxes = lines.filter { box ->
-            containsGenericRoasterPhrase(box.text)
+            val hdrField = matchLineAsHeader(box.text)?.field
+            (hdrField == null || hdrField == CanonicalField.ROASTER) &&
+                containsGenericRoasterPhrase(box.text)
         }
         if (genericBoxes.isEmpty()) return ""
 

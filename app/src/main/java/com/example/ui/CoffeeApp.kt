@@ -136,6 +136,7 @@ import com.example.ui.auth.StorageLocation
 import com.example.ui.dialogs.RoasterFilterDialog
 import com.example.ui.dialogs.SettingsDialog
 import com.example.ui.dialogs.StorageSettingsDialog
+import com.example.ui.dialogs.BaristaChatDialog
 import com.example.ui.dialogs.BrewAnalysisDialog
 import com.example.ui.dialogs.BrewStopwatchDialog
 import com.example.ui.dialogs.formatStopwatchWholeSeconds
@@ -211,7 +212,11 @@ fun CoffeeApp(
     var isCoffeeKnowledgeOpen by remember { mutableStateOf(false) }
     var isVarietyTreeOpen by remember { mutableStateOf(false) }
     var isBrewAnalysisOpen by remember { mutableStateOf(false) }
+    var isBaristaChatOpen by remember { mutableStateOf(false) }
     var isStopwatchOpen by remember { mutableStateOf(false) }
+    val baristaMessages by viewModel.baristaMessages.collectAsStateWithLifecycle()
+    val baristaUiState by viewModel.baristaUiState.collectAsStateWithLifecycle()
+    val baristaFocusedCoffeeId by viewModel.baristaFocusedCoffeeId.collectAsStateWithLifecycle()
     var knowledgeInitialTab by remember { mutableStateOf(com.example.ui.dialogs.KnowledgeTab.ORIGINS) }
     var knowledgeTargetCoffee by remember { mutableStateOf<CoffeeWithRecipes?>(null) }
     var isInfoMenuOpen by remember { mutableStateOf(false) }
@@ -337,7 +342,10 @@ fun CoffeeApp(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
                         Image(
                             painter = painterResource(id = R.drawable.coffee_logo),
                             contentDescription = "Coffee Log Logo",
@@ -350,58 +358,88 @@ fun CoffeeApp(
                             text = "Coffee Log",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
-                            color = CoffeeText
+                            color = CoffeeText,
+                            maxLines = 1
                         )
                     }
 
-                    // Single unified Settings & Sync button
-                    val indicatorColor = when {
-                        syncCheckState is SyncCheckState.AttentionNeeded && storageLocation == StorageLocation.FIREBASE -> CoffeeWarning
-                        syncStatus == SyncStatus.SYNCED -> CoffeeSuccess
-                        syncStatus == SyncStatus.PENDING_CHANGES -> CoffeeWarning
-                        syncStatus == SyncStatus.SYNCING -> CoffeePrimary
-                        else -> CoffeeTextMuted
-                    }
-                    Surface(
-                        onClick = {
-                            viewModel.isSettingsOpen.value = true
-                            viewModel.checkSyncHealth()
-                        },
-                        shape = RoundedCornerShape(999.dp),
-                        color = CoffeeSurface,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("btn_settings")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        // Gemini-inspired Barista Chat icon button near app name & Settings
+                        Surface(
+                            onClick = { isBaristaChatOpen = true },
+                            shape = RoundedCornerShape(999.dp),
+                            color = CoffeePrimary.copy(alpha = 0.14f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, CoffeePrimary.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .widthIn(min = 48.dp)
+                                .testTag("btn_barista_chat")
                         ) {
                             Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(indicatorColor)
-                            )
-                            Text(
-                                text = when (syncStatus) {
-                                    SyncStatus.SYNCED -> "Settings"
-                                    SyncStatus.PENDING_CHANGES -> if (pendingChangesCount > 0) "Settings ($pendingChangesCount)" else "Settings"
-                                    SyncStatus.SYNCING -> "Syncing…"
-                                    SyncStatus.OFFLINE -> "Settings"
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = CoffeeText
-                            )
-                            Icon(
-                                imageVector = Icons.Default.Settings,
-                                contentDescription = "Settings & Sync Status",
-                                modifier = Modifier.size(16.dp),
-                                tint = CoffeePrimary
-                            )
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_gemini_barista),
+                                    contentDescription = androidx.compose.ui.res.stringResource(id = R.string.barista_chat_cd),
+                                    tint = CoffeePrimary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+
+                        // Single unified Settings & Sync button
+                        val indicatorColor = when {
+                            syncCheckState is SyncCheckState.AttentionNeeded && storageLocation == StorageLocation.FIREBASE -> CoffeeWarning
+                            syncStatus == SyncStatus.SYNCED -> CoffeeSuccess
+                            syncStatus == SyncStatus.PENDING_CHANGES -> CoffeeWarning
+                            syncStatus == SyncStatus.SYNCING -> CoffeePrimary
+                            else -> CoffeeTextMuted
+                        }
+                        Surface(
+                            onClick = {
+                                viewModel.isSettingsOpen.value = true
+                                viewModel.checkSyncHealth()
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            color = CoffeeSurface,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_settings")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(indicatorColor)
+                                )
+                                Text(
+                                    text = when (syncStatus) {
+                                        SyncStatus.SYNCED -> "Settings"
+                                        SyncStatus.PENDING_CHANGES -> if (pendingChangesCount > 0) "Settings ($pendingChangesCount)" else "Settings"
+                                        SyncStatus.SYNCING -> "Syncing…"
+                                        SyncStatus.OFFLINE -> "Settings"
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CoffeeText
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = "Settings & Sync Status",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = CoffeePrimary
+                                )
+                            }
                         }
                     }
                 }
@@ -604,42 +642,6 @@ fun CoffeeApp(
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("Analysis", color = CoffeeText, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                                 }
-
-                                // 4. View Mode Toggle (Cards ⇄ Table unified toggle button)
-                                val isTable = viewMode == ViewMode.TABLE
-                                Row(
-                                    modifier = Modifier
-                                        .background(
-                                            if (isTable) CoffeePrimary.copy(alpha = 0.15f) else CoffeeSurface,
-                                            RoundedCornerShape(8.dp)
-                                        )
-                                        .border(
-                                            1.dp,
-                                            if (isTable) CoffeePrimary else CoffeeBorder,
-                                            RoundedCornerShape(8.dp)
-                                        )
-                                        .clickable {
-                                            val nextMode = if (isTable) ViewMode.CARDS else ViewMode.TABLE
-                                            viewModel.setViewMode(nextMode)
-                                        }
-                                        .padding(horizontal = 9.dp, vertical = 9.dp)
-                                        .testTag(if (isTable) "toggle_cards_view" else "toggle_table_view"),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = if (isTable) Icons.Default.ViewAgenda else Icons.Default.ViewHeadline,
-                                        contentDescription = if (isTable) "Switch to Cards View" else "Switch to Table View",
-                                        tint = if (isTable) CoffeePrimary else CoffeeTextSecondary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = if (isTable) "Cards" else "Table",
-                                        fontSize = 12.sp,
-                                        color = if (isTable) CoffeePrimary else CoffeeText,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
                             }
 
                             // Left Carousel Fade
@@ -699,12 +701,12 @@ fun CoffeeApp(
                 }
             }
 
-            // Fixed Roaster Filter, Sort & A→Z Direction Row (above the database coffee sum row)
+            // Fixed Roaster Filter, Sort, A→Z Direction & View Mode Toggle Row (above the database coffee sum row)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // 1. Roaster Filter & Manage compound control
@@ -724,11 +726,12 @@ fun CoffeeApp(
                 ) {
                     Row(
                         modifier = Modifier
+                            .weight(1f, fill = false)
                             .clickable {
                                 viewModel.refreshRoasters()
                                 isRoasterFilterDialogOpen = true
                             }
-                            .padding(start = 8.dp, end = 3.dp, top = 6.dp, bottom = 6.dp)
+                            .padding(start = 7.dp, end = 2.dp, top = 6.dp, bottom = 6.dp)
                             .testTag("filter_roaster_dropdown"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -738,7 +741,7 @@ fun CoffeeApp(
                             tint = if (filterRoaster == "All") CoffeeTextSecondary else CoffeePrimary,
                             modifier = Modifier.size(14.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             text = if (filterRoaster == "All") "Roasters" else filterRoaster,
                             fontSize = 11.sp,
@@ -746,7 +749,9 @@ fun CoffeeApp(
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 88.dp)
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .widthIn(max = 88.dp)
                         )
                         Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = CoffeeTextSecondary, modifier = Modifier.size(15.dp))
                     }
@@ -764,7 +769,7 @@ fun CoffeeApp(
                             viewModel.isManageRoastersOpen.value = true
                         },
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(30.dp)
                             .testTag("btn_manage_roasters")
                     ) {
                         Icon(
@@ -793,7 +798,7 @@ fun CoffeeApp(
                                 RoundedCornerShape(8.dp)
                             )
                             .clickable { sortDropdownExpanded = true }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .padding(horizontal = 7.dp, vertical = 6.dp)
                             .testTag("btn_sort"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -946,7 +951,7 @@ fun CoffeeApp(
                             .background(activeTheme.backgroundColor, RoundedCornerShape(8.dp))
                             .border(1.dp, activeTheme.borderColor, RoundedCornerShape(8.dp))
                             .clickable { viewModel.toggleSortAscending() }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .padding(horizontal = 7.dp, vertical = 6.dp)
                             .testTag("active_sort_bar"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -968,12 +973,12 @@ fun CoffeeApp(
                     }
 
                     if (sortOption != CoffeeSortOption.ROASTER_DEFAULT || !sortAscending) {
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clickable { viewModel.resetSort() }
-                                .padding(3.dp)
+                                .padding(2.dp)
                                 .testTag("btn_reset_sort")
                         ) {
                             Icon(
@@ -984,6 +989,44 @@ fun CoffeeApp(
                             )
                         }
                     }
+                }
+
+                // 4. View Mode Toggle (Cards ⇄ Table) on the right next to A→Z sort
+                val isTable = viewMode == ViewMode.TABLE
+                Row(
+                    modifier = Modifier
+                        .background(
+                            if (isTable) CoffeePrimary.copy(alpha = 0.15f) else CoffeeSurface,
+                            RoundedCornerShape(8.dp)
+                        )
+                        .border(
+                            1.dp,
+                            if (isTable) CoffeePrimary else CoffeeBorder,
+                            RoundedCornerShape(8.dp)
+                        )
+                        .clickable {
+                            val nextMode = if (isTable) ViewMode.CARDS else ViewMode.TABLE
+                            viewModel.setViewMode(nextMode)
+                        }
+                        .padding(horizontal = 7.dp, vertical = 6.dp)
+                        .testTag(if (isTable) "toggle_cards_view" else "toggle_table_view"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (isTable) Icons.Default.ViewAgenda else Icons.Default.ViewHeadline,
+                        contentDescription = if (isTable) "Switch to Cards View" else "Switch to Table View",
+                        tint = if (isTable) CoffeePrimary else CoffeeTextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = if (isTable) "Cards" else "Table",
+                        fontSize = 11.sp,
+                        color = if (isTable) CoffeePrimary else CoffeeText,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
 
@@ -1736,6 +1779,22 @@ fun CoffeeApp(
             onRemoveRememberedMachine = { viewModel.removeRememberedMachine(it) },
             onUpdateWaterPpm = { viewModel.updateStopwatchWaterPpm(it) },
             onDismiss = { isStopwatchOpen = false }
+        )
+    }
+
+    if (isBaristaChatOpen) {
+        BaristaChatDialog(
+            messages = baristaMessages,
+            uiState = baristaUiState,
+            allCoffees = allCoffeesList,
+            focusedCoffeeId = baristaFocusedCoffeeId,
+            equipment = equipmentState,
+            stopwatch = stopwatchState,
+            onSelectFocusedCoffee = { viewModel.setBaristaFocusedCoffee(it) },
+            onSendMessage = { prompt, bitmap -> viewModel.sendBaristaMessage(prompt, bitmap) },
+            onRetryLast = { viewModel.retryLastBaristaMessage() },
+            onClearChat = { viewModel.clearBaristaChat() },
+            onDismiss = { isBaristaChatOpen = false }
         )
     }
     } // end CoffeeLogTheme

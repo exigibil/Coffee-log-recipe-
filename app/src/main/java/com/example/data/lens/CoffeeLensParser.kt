@@ -310,7 +310,19 @@ object CoffeeLensParser {
         for (indiv in individualResults.drop(1)) {
             val rawCountry = merged.originCountry.ifBlank { indiv.originCountry }.ifBlank { combinedResult.originCountry }
             val rawZone = pickBetterRegion(merged.originZone, indiv.originZone, combinedResult.originZone)
-            val (nextCountry, nextZone) = resolveCountryAndRegionAllowingCustom(rawCountry, rawZone, explicitOriginOrRegion = false)
+            val hasCustomTrainedRegion = rawZone.isNotBlank() && (indiv.originZone.isNotBlank() || merged.originZone.isNotBlank()) &&
+                customModel?.getTrainedExamples()?.any { it.target == CustomLabelTarget.REGION } == true
+            val (resolvedCountry, resolvedZone) = resolveCountryAndRegionAllowingCustom(
+                rawCountry,
+                rawZone,
+                explicitOriginOrRegion = hasCustomTrainedRegion
+            )
+            val nextCountry = resolvedCountry.ifBlank {
+                if (rawCountry.isNotBlank() && customModel?.hasCustomOriginCountryValue(rawCountry) == true) rawCountry else ""
+            }
+            val nextZone = resolvedZone.ifBlank {
+                if (hasCustomTrainedRegion) CoffeeCountries.cleanTitleCasePlace(rawZone).ifBlank { rawZone } else ""
+            }
             val nextFarm = merged.farm.ifBlank { indiv.farm }.ifBlank { combinedResult.farm }
             val nextOrigin = buildOriginString(nextCountry, nextZone, nextFarm, merged.origin.ifBlank { indiv.origin })
 
@@ -355,11 +367,21 @@ object CoffeeLensParser {
             )
         }
 
-        val (finalCountry, finalZone) = resolveCountryAndRegionAllowingCustom(
-            merged.originCountry.ifBlank { combinedResult.originCountry },
-            pickBetterRegion(merged.originZone, combinedResult.originZone, ""),
-            explicitOriginOrRegion = false
+        val mergedRawCountry = merged.originCountry.ifBlank { combinedResult.originCountry }
+        val mergedRawZone = pickBetterRegion(merged.originZone, combinedResult.originZone, "")
+        val hasCustomTrainedFinalRegion = mergedRawZone.isNotBlank() &&
+            customModel?.getTrainedExamples()?.any { it.target == CustomLabelTarget.REGION } == true
+        val (resolvedFinalCountry, resolvedFinalZone) = resolveCountryAndRegionAllowingCustom(
+            mergedRawCountry,
+            mergedRawZone,
+            explicitOriginOrRegion = hasCustomTrainedFinalRegion
         )
+        val finalCountry = resolvedFinalCountry.ifBlank {
+            if (mergedRawCountry.isNotBlank() && customModel?.hasCustomOriginCountryValue(mergedRawCountry) == true) mergedRawCountry else ""
+        }
+        val finalZone = resolvedFinalZone.ifBlank {
+            if (hasCustomTrainedFinalRegion) CoffeeCountries.cleanTitleCasePlace(mergedRawZone).ifBlank { mergedRawZone } else ""
+        }
         val finalFarm = merged.farm.ifBlank { combinedResult.farm }
         val finalName = cleanNameAgainstRegion(
             merged.name.ifBlank { combinedResult.name },
@@ -427,13 +449,16 @@ object CoffeeLensParser {
         val rawCountry = gemini.originCountry.ifBlank { ocr.originCountry }
         val rawZone = pickBetterRegion(gemini.originZone, ocr.originZone, "")
         // Never allow Gemini to register an unprinted invented subregion (like "Gisagara Dahwe") as custom
-        val (resolvedCountry, resolvedZone) = CoffeeCountries.resolveCountryAndRegion(rawCountry, rawZone)
+        val (atlasCountry, resolvedZone) = CoffeeCountries.resolveCountryAndRegion(rawCountry, rawZone)
+        val resolvedCountry = atlasCountry.ifBlank {
+            if (gemini.originCountry.isBlank() && ocr.originCountry.isNotBlank()) ocr.originCountry else ""
+        }
         val finalZone = if (resolvedZone.isNotBlank()) {
             resolvedZone
         } else {
-            // Keep OCR-verified custom zone if rawText contains it cleanly
+            // Keep OCR/custom-trained zone if rawText contains it cleanly or it came from OCR model
             val ocrZone = ocr.originZone
-            if (ocrZone.isNotBlank() && rawText.contains(ocrZone, ignoreCase = true) &&
+            if (ocrZone.isNotBlank() && (rawText.contains(ocrZone, ignoreCase = true) || gemini.originZone.isBlank()) &&
                 CoffeeCountries.isValidCustomPlaceName(ocrZone)
             ) {
                 ocrZone
@@ -592,6 +617,7 @@ object CoffeeLensParser {
             spatialFields = spatialFields
         )
 
+        val activeModel = customModel ?: CoffeeLabelCustomModel.createInMemoryForTest()
         val originResult = detectOriginCountryAndRegion(
             fullText = filteredFullText,
             lines = effectiveLines,
@@ -600,8 +626,42 @@ object CoffeeLensParser {
             detectedProcess = detectedProcess,
             detectedVariety = detectedVariety
         )
-        val detectedCountry = originResult.country
-        val detectedRegion = originResult.region
+        val modelCountryPrediction = activeModel.predictOriginCountry(page)
+        val modelRegionPrediction = activeModel.predictRegion(page)
+
+        var detectedCountry = if (modelCountryPrediction != null &&
+            (originResult.country.isBlank() || modelCountryPrediction.matchedByCustomTraining)
+        ) {
+            modelCountryPrediction.extractedValue
+        } else {
+            originResult.country
+        }
+        var detectedRegion = if (modelRegionPrediction != null &&
+            (originResult.region.isBlank() || modelRegionPrediction.matchedByCustomTraining)
+        ) {
+            modelRegionPrediction.extractedValue
+        } else {
+            originResult.region
+        }
+        if (detectedCountry.isBlank() && detectedRegion.isNotBlank()) {
+            CoffeeCountries.findCountryAndRegionAcrossAtlas(detectedRegion)?.let { (cInfo, canonReg) ->
+                detectedCountry = cInfo.canonicalName
+                detectedRegion = canonReg
+            }
+        }
+        if (detectedCountry.isNotBlank() && detectedRegion.isNotBlank()) {
+            val canon = CoffeeCountries.resolveCanonicalRegionForCountry(detectedCountry, detectedRegion)
+            if (canon.isNotBlank() &&
+                (modelRegionPrediction?.matchedByCustomTraining != true ||
+                    SearchUtils.normalize(canon) == SearchUtils.normalize(detectedRegion))
+            ) {
+                detectedRegion = canon
+            } else if (modelRegionPrediction != null && modelRegionPrediction.matchedByCustomTraining) {
+                CoffeeCountries.registerCustomRegion(detectedCountry, detectedRegion)?.second?.let {
+                    detectedRegion = it
+                }
+            }
+        }
 
         val detectedFarm = detectProducerOrFarm(
             lines = effectiveLines,
@@ -616,7 +676,6 @@ object CoffeeLensParser {
         } else {
             CoffeeDataScanner.extractAltitude(filteredFullText).first
         }
-        val activeModel = customModel ?: CoffeeLabelCustomModel.createInMemoryForTest()
         val modelElevationPrediction = activeModel.predictElevation(page)
         val detectedAltitude = ruleAltitude.ifBlank {
             modelElevationPrediction?.extractedValue.orEmpty()

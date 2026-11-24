@@ -6,6 +6,11 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.ai.BaristaChatContextBuilder
+import com.example.data.ai.BaristaChatMessage
+import com.example.data.ai.BaristaChatRole
+import com.example.data.ai.BaristaChatService
+import com.example.data.ai.BaristaChatUiState
 import com.example.data.lens.BrewParamField
 import com.example.data.equipment.EquipmentMemoryState
 import com.example.data.equipment.EquipmentPrefs
@@ -18,6 +23,7 @@ import com.example.data.lens.CustomModelStats
 import com.example.data.lens.GeminiVisionOutcome
 import com.example.data.lens.OcrScanPage
 import com.example.data.lens.ParsedLensResult
+import com.example.data.lens.TrainedLabelExample
 import com.example.data.local.CoffeeDatabase
 import com.example.data.local.dao.AtomicStopwatchSaveResult
 import com.example.data.local.entity.BrewPourStageRecord
@@ -397,6 +403,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     }
     private val _customModelStats = MutableStateFlow(CoffeeLabelCustomModel.getInstance(application).getStats())
     val customModelStats: StateFlow<CustomModelStats> = _customModelStats.asStateFlow()
+    private val _trainedLabelExamples = MutableStateFlow(CoffeeLabelCustomModel.getInstance(application).getTrainedExamples())
+    val trainedLabelExamples: StateFlow<List<TrainedLabelExample>> = _trainedLabelExamples.asStateFlow()
 
     private val lensExceptionHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
         android.util.Log.e("CoffeeViewModel", "Lens coroutine error", throwable)
@@ -1704,7 +1712,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun trainCustomLabelModel(
         target: CustomLabelTarget,
         sampleLine: String,
-        neighborHeader: String = ""
+        neighborHeader: String = "",
+        correctedValue: String = ""
     ) {
         val state = _lensState.value
         val activePages = listOfNotNull(state.side1.page, state.side2.page)
@@ -1719,11 +1728,36 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             rawLine = sampleLine,
             neighborHeader = neighborHeader,
             lineBox = matchedBox,
-            pageHeight = pageHeight
+            pageHeight = pageHeight,
+            correctedValue = correctedValue
         )
         _customModelStats.value = updatedStats
+        _trainedLabelExamples.value = customLabelModel.getTrainedExamples()
 
-        // Immediately re-evaluate active scan/text so the user sees updated predictions
+        reapplyLensScanAfterModelChange()
+    }
+
+    fun removeCustomLabelExample(example: TrainedLabelExample) {
+        _customModelStats.value = customLabelModel.removeExample(example)
+        _trainedLabelExamples.value = customLabelModel.getTrainedExamples()
+        reapplyLensScanAfterModelChange()
+    }
+
+    fun resetCustomLabelModel() {
+        _customModelStats.value = customLabelModel.resetTraining()
+        _trainedLabelExamples.value = emptyList()
+        val state = _lensState.value
+        val activePages = listOfNotNull(state.side1.page, state.side2.page)
+        if (activePages.any { it.text.isNotBlank() }) {
+            mergeCurrentOcrPages()
+        } else if (state.rawText.isNotBlank()) {
+            _lensState.update { it.copy(parsedResult = parseLensText(it.rawText)) }
+        }
+    }
+
+    private fun reapplyLensScanAfterModelChange() {
+        val state = _lensState.value
+        val activePages = listOfNotNull(state.side1.page, state.side2.page)
         if (activePages.any { it.text.isNotBlank() || it.barcodeUrl.isNotBlank() }) {
             mergeCurrentOcrPages()
         } else if (state.rawText.isNotBlank()) {
@@ -1731,22 +1765,14 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             _lensState.update { cur ->
                 cur.copy(
                     parsedResult = reparsed.copy(
+                        originCountry = reparsed.originCountry.ifBlank { cur.parsedResult.originCountry },
+                        originZone = reparsed.originZone.ifBlank { cur.parsedResult.originZone },
+                        origin = reparsed.origin.ifBlank { cur.parsedResult.origin },
                         roastDate = reparsed.roastDate.ifBlank { cur.parsedResult.roastDate },
                         altitude = reparsed.altitude.ifBlank { cur.parsedResult.altitude }
                     )
                 )
             }
-        }
-    }
-
-    fun resetCustomLabelModel() {
-        _customModelStats.value = customLabelModel.resetTraining()
-        val state = _lensState.value
-        val activePages = listOfNotNull(state.side1.page, state.side2.page)
-        if (activePages.any { it.text.isNotBlank() }) {
-            mergeCurrentOcrPages()
-        } else if (state.rawText.isNotBlank()) {
-            _lensState.update { it.copy(parsedResult = parseLensText(it.rawText)) }
         }
     }
 
@@ -3563,9 +3589,114 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         _autoNoteCleanupToConfirm.value = emptyList()
     }
 
+    // -------------------------------------------------------------------------
+    // Gemini Barista Chat
+    // -------------------------------------------------------------------------
+
+    private val _baristaMessages = MutableStateFlow<List<BaristaChatMessage>>(emptyList())
+    val baristaMessages: StateFlow<List<BaristaChatMessage>> = _baristaMessages.asStateFlow()
+
+    private val _baristaUiState = MutableStateFlow<BaristaChatUiState>(BaristaChatUiState.Idle)
+    val baristaUiState: StateFlow<BaristaChatUiState> = _baristaUiState.asStateFlow()
+
+    private val _baristaFocusedCoffeeId = MutableStateFlow<String?>(null)
+    val baristaFocusedCoffeeId: StateFlow<String?> = _baristaFocusedCoffeeId.asStateFlow()
+
+    private var baristaChatJob: Job? = null
+    private var lastBaristaPrompt: String? = null
+    private var lastBaristaBitmap: Bitmap? = null
+
+    fun setBaristaFocusedCoffee(coffeeId: String?) {
+        _baristaFocusedCoffeeId.value = coffeeId
+    }
+
+    fun clearBaristaChat() {
+        baristaChatJob?.cancel()
+        baristaChatJob = null
+        lastBaristaPrompt = null
+        lastBaristaBitmap = null
+        _baristaMessages.value = emptyList()
+        _baristaUiState.value = BaristaChatUiState.Idle
+    }
+
+    fun sendBaristaMessage(prompt: String, attachedImage: Bitmap? = null) {
+        val trimmed = prompt.trim()
+        if (trimmed.isBlank() && attachedImage == null) return
+
+        val focusId = _baristaFocusedCoffeeId.value
+        val focusCoffeeLabel = focusId?.let { id ->
+            allCoffees.value.firstOrNull { it.coffee.id == id }?.let { cwr ->
+                listOf(cwr.coffee.roaster, cwr.coffee.name).filter { it.isNotBlank() }.joinToString(" · ")
+            }
+        }
+
+        val priorHistory = _baristaMessages.value
+        val userMessage = BaristaChatMessage(
+            role = BaristaChatRole.USER,
+            text = trimmed,
+            focusCoffeeLabel = focusCoffeeLabel?.takeIf { it.isNotBlank() },
+            hasAttachedPhoto = attachedImage != null
+        )
+        _baristaMessages.value = priorHistory + userMessage
+        lastBaristaPrompt = trimmed
+        lastBaristaBitmap = attachedImage
+        launchBaristaStream(priorHistory = priorHistory, prompt = trimmed, attachedImage = attachedImage)
+    }
+
+    fun retryLastBaristaMessage() {
+        val prompt = lastBaristaPrompt ?: return
+        val current = _baristaMessages.value
+        val priorHistory = if (current.lastOrNull()?.role == BaristaChatRole.USER) {
+            current.dropLast(1)
+        } else {
+            current
+        }
+        launchBaristaStream(priorHistory = priorHistory, prompt = prompt, attachedImage = lastBaristaBitmap)
+    }
+
+    private fun launchBaristaStream(
+        priorHistory: List<BaristaChatMessage>,
+        prompt: String,
+        attachedImage: Bitmap?
+    ) {
+        baristaChatJob?.cancel()
+        baristaChatJob = viewModelScope.launch {
+            _baristaUiState.value = BaristaChatUiState.Loading
+            val contextSummary = BaristaChatContextBuilder.buildContextSummary(
+                allCoffees = allCoffees.value,
+                focusedCoffeeId = _baristaFocusedCoffeeId.value,
+                equipment = _equipmentState.value,
+                stopwatch = _stopwatchState.value
+            )
+            try {
+                val reply = BaristaChatService.streamReply(
+                    history = priorHistory,
+                    userPrompt = prompt,
+                    contextSummary = contextSummary,
+                    attachedImage = attachedImage,
+                    onChunk = { accumulated ->
+                        _baristaUiState.value = BaristaChatUiState.Streaming(accumulated)
+                    }
+                )
+                _baristaMessages.value = _baristaMessages.value + BaristaChatMessage(
+                    role = BaristaChatRole.MODEL,
+                    text = reply
+                )
+                _baristaUiState.value = BaristaChatUiState.Idle
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                val msg = t.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: "Failed to get a response from Gemini Barista."
+                _baristaUiState.value = BaristaChatUiState.Error(msg)
+            }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         stopwatchTickerJob?.cancel()
+        baristaChatJob?.cancel()
         cleanupFirestoreSync?.invoke()
         publicRecipesJob?.cancel()
         releaseLensCameraOnDismiss()

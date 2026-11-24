@@ -2,9 +2,11 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -137,17 +139,18 @@ class BrewAnalysisExportAndModelTrainingTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("dialog_brew_analysis").assertIsDisplayed()
-        composeRule.onNodeWithTag("canvas_brew_analysis_scatter").assertIsDisplayed()
-        composeRule.onNodeWithTag("card_analysis_selected_point").assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_brew_analysis_scatter").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("card_analysis_selected_point").performScrollTo().assertIsDisplayed()
 
         // Switch axis mode to TDS x Yield and filter to Brew
-        composeRule.onNodeWithTag("tab_axis_tds_yield").performClick()
+        composeRule.onNodeWithTag("tab_axis_tds_yield").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("canvas_brew_analysis_scatter").assertIsDisplayed()
+        composeRule.onNodeWithTag("canvas_brew_analysis_scatter").performScrollTo().assertIsDisplayed()
 
-        composeRule.onNodeWithTag("chip_analysis_filter_brew").performClick()
+        composeRule.onNodeWithTag("chip_analysis_filter_brew").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("card_analysis_selected_point")
+            .performScrollTo()
             .assertTextContains("Ethiopia Guji", substring = true)
     }
 
@@ -368,10 +371,122 @@ class BrewAnalysisExportAndModelTrainingTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Trained samples: 1 (Roast Date 1 · Elevation 0)", substring = true)
+            .performScrollTo()
             .assertIsDisplayed()
 
         composeRule.onNodeWithTag("btn_reset_custom_model").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(0, CoffeeLabelCustomModel.getInstance(ctx).getStats().totalTrainedExamples)
+    }
+
+    @Test
+    fun testCustomModelOriginCountryAndRegionWithOcrTypoMapping() {
+        val model = CoffeeLabelCustomModel.createInMemoryForTest()
+
+        // Unrecognized OCR typo "BKENYA" and "K1R1NYAGA" before training
+        val page = OcrScanPage(
+            text = "Guido\nBKENYA\nK1R1NYAGA\n18/10/36/28",
+            lines = listOf(
+                OcrLineBox("Guido", 10, 10, 180, 40),
+                OcrLineBox("BKENYA", 10, 50, 180, 80),
+                OcrLineBox("K1R1NYAGA", 10, 90, 220, 120),
+                OcrLineBox("18/10/36/28", 10, 130, 240, 160)
+            ),
+            width = 400,
+            height = 300
+        )
+
+        val before = CoffeeLensParser.parsePages(pages = listOf(page), customModel = model)
+        assertEquals("", before.originCountry)
+        assertEquals("", before.originZone)
+
+        // Teach BKENYA -> Kenia (maps to canonical Kenya) as ORIGIN_COUNTRY, and K1R1NYAGA -> Kirinyaga as REGION
+        model.trainExample(CustomLabelTarget.ORIGIN_COUNTRY, "BKENYA", correctedValue = "Kenia")
+        model.trainExample(CustomLabelTarget.REGION, "K1R1NYAGA", correctedValue = "Kirinyaga")
+
+        val stats = model.getStats()
+        assertEquals(1, stats.originCountryExamplesCount)
+        assertEquals(1, stats.regionExamplesCount)
+
+        val after = CoffeeLensParser.parsePages(pages = listOf(page), customModel = model)
+        assertEquals("Kenya", after.originCountry)
+        assertEquals("Kirinyaga", after.originZone)
+        assertEquals("18", after.dose)
+        assertEquals("36", after.yieldMl)
+
+        // Also test marking raw text directly as Region without correctedValue
+        model.trainExample(CustomLabelTarget.REGION, "Kaffa Highlands")
+        val regionPage = OcrScanPage(text = "Roaster X\nEthiopia\nKaffa Highlands")
+        val regionParsed = CoffeeLensParser.parsePages(pages = listOf(regionPage), customModel = model)
+        assertEquals("Ethiopia", regionParsed.originCountry)
+        assertEquals("Kaffa Highlands", regionParsed.originZone)
+    }
+
+    @Test
+    fun testCoffeeLensDialogSimplifiedUploadAndOriginRegionTrainerUi() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        CoffeeLabelCustomModel.getInstance(ctx).resetTraining()
+
+        composeRule.setContent {
+            CoffeeLogTheme {
+                CoffeeLensDialog(
+                    onDismiss = {},
+                    onSaveNew = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Simplified upload card: Browse button exists, Side 1 & Side 2 buttons are removed
+        composeRule.onNodeWithTag("btn_lens_pick_photos").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithTag("btn_lens_pick_side1").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("btn_lens_pick_side2").assertCountEquals(0)
+
+        // Enter scanned label text containing BKENYA and K1R1NYAGA
+        composeRule.onNodeWithTag("input_lens_text")
+            .performScrollTo()
+            .performTextReplacement("Guido\nBKENYA\nK1R1NYAGA")
+        composeRule.waitForIdle()
+
+        // Open Bag Label Trainer and map BKENYA -> Kenia as Origin Country
+        composeRule.onNodeWithTag("btn_toggle_model_trainer").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("input_trainer_sample_line")
+            .performScrollTo()
+            .performTextReplacement("BKENYA")
+        composeRule.onNodeWithTag("input_trainer_corrected_value")
+            .performScrollTo()
+            .performTextReplacement("Kenia")
+        composeRule.onNodeWithTag("btn_train_origin_country").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Country field immediately updates to Kenya and rule appears in trainer
+        composeRule.onNodeWithTag("input_lens_origin_country")
+            .performScrollTo()
+            .assertTextContains("Kenya", substring = true)
+        composeRule.onNodeWithTag("trained_rule_item_0")
+            .performScrollTo()
+            .assertTextContains("BKENYA", substring = true)
+            .assertTextContains("Kenia", substring = true)
+
+        // Teach K1R1NYAGA -> Kirinyaga as Region
+        composeRule.onNodeWithTag("input_trainer_sample_line")
+            .performScrollTo()
+            .performTextReplacement("K1R1NYAGA")
+        composeRule.onNodeWithTag("input_trainer_corrected_value")
+            .performScrollTo()
+            .performTextReplacement("Kirinyaga")
+        composeRule.onNodeWithTag("btn_train_region").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("input_lens_origin_zone")
+            .performScrollTo()
+            .assertTextContains("Kirinyaga", substring = true)
+
+        // Remove first trained rule cleanly
+        composeRule.onNodeWithTag("btn_remove_trained_rule_0").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, CoffeeLabelCustomModel.getInstance(ctx).getStats().totalTrainedExamples)
     }
 }

@@ -512,26 +512,38 @@ class UserReportedFixesTest {
             timerBounds.left >= addBounds.right - androidx.compose.ui.unit.Dp(2f)
         )
 
-        // Filter, Sort button, and A→Z toggle all sit on the SAME row; database coffee sum is on a new row below
+        // Filter, Sort button, A→Z toggle, and Table view button all sit on the SAME row; database coffee sum is on a new row below
         composeRule.onNodeWithTag("filter_roaster_dropdown").assertIsDisplayed()
         composeRule.onNodeWithTag("btn_sort").assertIsDisplayed()
         composeRule.onNodeWithTag("active_sort_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("toggle_table_view").assertIsDisplayed()
         composeRule.onNodeWithTag("text_database_coffee_sum").assertIsDisplayed()
         val roasterFilterBounds = composeRule.onNodeWithTag("filter_roaster_dropdown").getUnclippedBoundsInRoot()
         val sortBtnBounds = composeRule.onNodeWithTag("btn_sort").getUnclippedBoundsInRoot()
         val aToZBtnBounds = composeRule.onNodeWithTag("active_sort_bar").getUnclippedBoundsInRoot()
+        val tableToggleBounds = composeRule.onNodeWithTag("toggle_table_view").getUnclippedBoundsInRoot()
         val coffeeSumBounds = composeRule.onNodeWithTag("text_database_coffee_sum").getUnclippedBoundsInRoot()
         assertTrue(
-            "Roasters filter (${roasterFilterBounds.top}), Sort (${sortBtnBounds.top}), and A→Z (${aToZBtnBounds.top}) must be on the same horizontal row",
+            "Roasters filter (${roasterFilterBounds.top}), Sort (${sortBtnBounds.top}), A→Z (${aToZBtnBounds.top}), and Table (${tableToggleBounds.top}) must be on the same horizontal row with Table to the right of A→Z",
             roasterFilterBounds.right <= sortBtnBounds.left + androidx.compose.ui.unit.Dp(2f) &&
                 sortBtnBounds.right <= aToZBtnBounds.left + androidx.compose.ui.unit.Dp(2f) &&
+                aToZBtnBounds.right <= tableToggleBounds.left + androidx.compose.ui.unit.Dp(2f) &&
                 kotlin.math.abs(roasterFilterBounds.top.value - sortBtnBounds.top.value) < 16f &&
-                kotlin.math.abs(sortBtnBounds.top.value - aToZBtnBounds.top.value) < 16f
+                kotlin.math.abs(sortBtnBounds.top.value - aToZBtnBounds.top.value) < 16f &&
+                kotlin.math.abs(aToZBtnBounds.top.value - tableToggleBounds.top.value) < 16f
         )
         assertTrue(
-            "Database coffee sum (${coffeeSumBounds.top}) must be on a new row below Sort/Filter/A→Z row (${sortBtnBounds.bottom})",
+            "Database coffee sum (${coffeeSumBounds.top}) must be on a new row below Sort/Filter/A→Z/Table row (${sortBtnBounds.bottom})",
             coffeeSumBounds.top >= sortBtnBounds.bottom - androidx.compose.ui.unit.Dp(1f)
         )
+
+        // Verify Table <-> Cards view toggle works in its new position
+        composeRule.onNodeWithTag("toggle_table_view").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("toggle_cards_view").assertIsDisplayed()
+        composeRule.onNodeWithTag("toggle_cards_view").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("toggle_table_view").assertIsDisplayed()
 
         // Open Brew Stopwatch dialog
         composeRule.onNodeWithTag("btn_brew_stopwatch").performClick()

@@ -457,15 +457,8 @@ internal fun LensPhotoUploadSection(
     isAnySideLoaded: Boolean,
     loadedCount: Int,
     isScanningAny: Boolean,
-    side1State: LensSideScanState,
-    side2State: LensSideScanState,
+    hasFailedScan: Boolean,
     onPickMultiPhotos: () -> Unit,
-    onPickSide1: () -> Unit,
-    onRetrySide1: () -> Unit,
-    onClearSide1: () -> Unit,
-    onPickSide2: () -> Unit,
-    onRetrySide2: () -> Unit,
-    onClearSide2: () -> Unit,
     onRescanLoaded: () -> Unit,
     onClearAllPhotos: () -> Unit
 ) {
@@ -522,9 +515,9 @@ internal fun LensPhotoUploadSection(
                 Column {
                     Text(
                         text = when {
-                            isScanningAny -> "Background scanning (${loadedCount.coerceAtLeast(1)} side)…"
-                            loadedCount == 1 -> "1 Bag Side Loaded (OCR Ready)"
-                            loadedCount >= 2 -> "2 Bag Sides Loaded (OCR Ready)"
+                            isScanningAny -> "Scanning photo(s) (${loadedCount.coerceAtLeast(1)})…"
+                            loadedCount == 1 -> "1 Photo Loaded (OCR Ready)"
+                            loadedCount >= 2 -> "2 Photos Loaded (OCR Ready)"
                             else -> "Upload Label Photo(s)"
                         },
                         fontSize = 13.sp,
@@ -533,9 +526,9 @@ internal fun LensPhotoUploadSection(
                     )
                     Text(
                         text = if (isAnySideLoaded) {
-                            "Pick Side 1 or Side 2 anytime • Survives rotation"
+                            "Tap Change to replace photo(s) • Survives rotation"
                         } else {
-                            "Select 1 photo (full info) or 2 photos (both sides)"
+                            "Pick 1 or 2 photos (front & back)"
                         },
                         fontSize = 11.sp,
                         color = CoffeeTextMuted
@@ -559,43 +552,60 @@ internal fun LensPhotoUploadSection(
         }
     }
 
-    Spacer(modifier = Modifier.height(6.dp))
+    if (isAnySideLoaded) {
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .background(CoffeeBackground, RoundedCornerShape(8.dp))
+                    .border(
+                        1.dp,
+                        if (hasFailedScan) CoffeeDanger else CoffeeBorder,
+                        RoundedCornerShape(8.dp)
+                    )
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = when {
+                        isScanningAny -> "Scanning ${loadedCount.coerceAtLeast(1)} photo(s)…"
+                        hasFailedScan -> "Scan had an error — tap Re-scan"
+                        else -> "$loadedCount photo(s) scanned"
+                    },
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (hasFailedScan) CoffeeDanger else CoffeeTextSecondary
+                )
+                if (hasFailedScan) {
+                    Row(
+                        modifier = Modifier
+                            .clickable { onRescanLoaded() }
+                            .padding(start = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Retry scan",
+                            tint = CoffeePrimary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text("Retry", fontSize = 11.sp, color = CoffeePrimary, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        SidePickerCard(
-            sideLabel = "Side 1 (Front)",
-            sideState = side1State,
-            buttonTestTag = "btn_lens_pick_side1",
-            retryTestTag = "btn_retry_side1",
-            clearTestTag = "btn_clear_side1",
-            onPick = onPickSide1,
-            onRetry = onRetrySide1,
-            onClear = onClearSide1,
-            modifier = Modifier.weight(1f)
-        )
-
-        SidePickerCard(
-            sideLabel = "Side 2 (Back)",
-            sideState = side2State,
-            buttonTestTag = "btn_lens_pick_side2",
-            retryTestTag = "btn_retry_side2",
-            clearTestTag = "btn_clear_side2",
-            onPick = onPickSide2,
-            onRetry = onRetrySide2,
-            onClear = onClearSide2,
-            modifier = Modifier.weight(1f)
-        )
-
-        if (isAnySideLoaded) {
             Box(
                 modifier = Modifier
                     .background(CoffeePrimary, RoundedCornerShape(8.dp))
                     .clickable { onRescanLoaded() }
-                    .padding(horizontal = 10.dp, vertical = 10.dp)
+                    .padding(horizontal = 10.dp, vertical = 9.dp)
                     .testTag("btn_lens_rescan"),
                 contentAlignment = Alignment.Center
             ) {
@@ -612,7 +622,7 @@ internal fun LensPhotoUploadSection(
                     .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
                     .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
                     .clickable { onClearAllPhotos() }
-                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                    .padding(horizontal = 9.dp, vertical = 9.dp)
                     .testTag("btn_lens_clear_photos"),
                 contentAlignment = Alignment.Center
             ) {
@@ -722,105 +732,4 @@ internal fun LensSamplePresetsAndRawTextSection(
     )
 }
 
-@Composable
-internal fun SidePickerCard(
-    sideLabel: String,
-    sideState: LensSideScanState,
-    buttonTestTag: String,
-    retryTestTag: String,
-    clearTestTag: String,
-    onPick: () -> Unit,
-    onRetry: () -> Unit,
-    onClear: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isLoaded = sideState.uri != null
-    val statusText = when (sideState.status) {
-        LensSideStatus.IDLE -> "+ $sideLabel"
-        LensSideStatus.QUEUED -> "$sideLabel · Queued"
-        LensSideStatus.ANALYZING -> "$sideLabel · Scanning…"
-        LensSideStatus.DONE -> "✓ $sideLabel"
-        LensSideStatus.FAILED -> "$sideLabel · Failed"
-    }
-    val borderColor = when (sideState.status) {
-        LensSideStatus.FAILED -> CoffeeDanger
-        LensSideStatus.DONE -> CoffeeSuccess
-        LensSideStatus.QUEUED, LensSideStatus.ANALYZING -> CoffeePrimary
-        LensSideStatus.IDLE -> CoffeeBorder
-    }
 
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(CoffeeBackground, RoundedCornerShape(8.dp))
-                .border(1.dp, borderColor, RoundedCornerShape(8.dp))
-                .clickable(enabled = true) { onPick() }
-                .padding(horizontal = 8.dp, vertical = 7.dp)
-                .testTag(buttonTestTag),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (sideState.status == LensSideStatus.ANALYZING) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(12.dp),
-                    strokeWidth = 1.8.dp,
-                    color = CoffeePrimary
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-            }
-            Text(
-                text = statusText,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = when (sideState.status) {
-                    LensSideStatus.FAILED -> CoffeeDanger
-                    LensSideStatus.DONE -> CoffeeSuccess
-                    LensSideStatus.QUEUED, LensSideStatus.ANALYZING -> CoffeePrimary
-                    LensSideStatus.IDLE -> CoffeeTextSecondary
-                },
-                maxLines = 1
-            )
-        }
-
-        if (isLoaded && (sideState.status == LensSideStatus.FAILED || sideState.status == LensSideStatus.DONE)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                if (sideState.status == LensSideStatus.FAILED) {
-                    Row(
-                        modifier = Modifier
-                            .clickable { onRetry() }
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                            .testTag(retryTestTag),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Retry scan",
-                            tint = CoffeePrimary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("Retry", fontSize = 10.sp, color = CoffeePrimary, fontWeight = FontWeight.Bold)
-                    }
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
-                }
-                Text(
-                    text = "Remove",
-                    fontSize = 10.sp,
-                    color = CoffeeTextMuted,
-                    modifier = Modifier
-                        .clickable { onClear() }
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                        .testTag(clearTestTag)
-                )
-            }
-        }
-    }
-}

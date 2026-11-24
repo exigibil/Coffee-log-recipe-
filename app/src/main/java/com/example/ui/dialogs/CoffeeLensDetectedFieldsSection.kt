@@ -48,6 +48,7 @@ import com.example.data.lens.CoffeeLensParser
 import com.example.data.lens.CustomLabelTarget
 import com.example.data.lens.CustomModelStats
 import com.example.data.lens.ParsedLensResult
+import com.example.data.lens.TrainedLabelExample
 import com.example.data.origin.CoffeeCountries
 import com.example.data.variety.CoffeeVarietyManager
 import com.example.ui.components.CountryDropdownField
@@ -83,7 +84,9 @@ internal fun LensDetectedFieldsSection(
     onRemoveRememberedGrinder: (String) -> Unit = {},
     onRemoveRememberedMachine: (String) -> Unit = {},
     customModelStats: CustomModelStats = CustomModelStats(0, 0, 0, 0),
-    onTrainCustomLabelModel: (CustomLabelTarget, String) -> Unit = { _, _ -> },
+    trainedExamples: List<TrainedLabelExample> = emptyList(),
+    onTrainCustomLabelModel: (CustomLabelTarget, String, String) -> Unit = { _, _, _ -> },
+    onRemoveCustomLabelExample: (TrainedLabelExample) -> Unit = {},
     onResetCustomLabelModel: () -> Unit = {}
 ) {
     LensDetectedFieldsHeader(
@@ -117,10 +120,14 @@ internal fun LensDetectedFieldsSection(
 
     LensCustomModelTrainerCard(
         rawText = rawText,
+        detectedOriginCountry = parsedResult.originCountry,
+        detectedRegion = parsedResult.originZone,
         detectedRoastDate = parsedResult.roastDate,
         detectedElevation = parsedResult.altitude,
         modelStats = customModelStats,
+        trainedExamples = trainedExamples,
         onTrainExample = onTrainCustomLabelModel,
+        onRemoveExample = onRemoveCustomLabelExample,
         onResetModel = onResetCustomLabelModel
     )
     Spacer(modifier = Modifier.height(8.dp))

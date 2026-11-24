@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -590,10 +591,10 @@ class CoffeeFixes12ItemsTest {
             }
         }
 
-        // Even while Side 1 is analyzing, BOTH Side 1 & Side 2 picker buttons remain enabled in UI!
+        // Even while Side 1 is analyzing, Browse picker button remains enabled and Side 1/Side 2 buttons are removed!
         composeRule.onNodeWithTag("btn_lens_pick_photos").assertIsEnabled()
-        composeRule.onNodeWithTag("btn_lens_pick_side1").assertIsEnabled()
-        composeRule.onNodeWithTag("btn_lens_pick_side2").assertIsEnabled()
+        composeRule.onAllNodesWithTag("btn_lens_pick_side1").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("btn_lens_pick_side2").assertCountEquals(0)
 
         // Enqueue Side 2 immediately without waiting for Side 1
         vm.enqueueLensSidePhoto(LensSide.SIDE_2, Uri.parse("content://test/side2.jpg"))
@@ -1091,8 +1092,8 @@ class CoffeeFixes12ItemsTest {
 
         composeRule.onNodeWithTag("tab_lens_update_existing").performClick()
         composeRule.onNodeWithTag("btn_lens_pick_photos").performClick()
-        composeRule.onNodeWithTag("btn_lens_pick_side1").performClick()
-        composeRule.onNodeWithTag("btn_lens_pick_side2").performClick()
+        composeRule.onAllNodesWithTag("btn_lens_pick_side1").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("btn_lens_pick_side2").assertCountEquals(0)
         composeRule.onNodeWithTag("btn_lens_add_confirm").performClick()
 
         composeRule.waitForIdle()

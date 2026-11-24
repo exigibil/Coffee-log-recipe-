@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Coffee Log</string>
+    <string name="barista_chat_title">Barista Chat</string>
+    <string name="barista_chat_cd">Open Gemini Barista Chat</string>
 </resources>

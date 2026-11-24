@@ -60,10 +60,10 @@ import com.example.data.lens.CustomLabelTarget
 import com.example.data.lens.GeminiVisionOutcome
 import com.example.data.lens.OcrScanPage
 import com.example.data.lens.ParsedLensResult
+import com.example.data.lens.TrainedLabelExample
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.CoffeeViewModel
-import com.example.ui.LensSide
 import com.example.ui.LensSideScanState
 import com.example.ui.LensSideStatus
 import com.example.ui.theme.CoffeeBackground
@@ -103,8 +103,11 @@ fun CoffeeLensDialog(
 
     val localCustomModel = remember { CoffeeLabelCustomModel.getInstance(context) }
     var localModelStats by remember { mutableStateOf(localCustomModel.getStats()) }
+    var localTrainedExamples by remember { mutableStateOf(localCustomModel.getTrainedExamples()) }
     val vmCustomModelStats = viewModel?.customModelStats?.collectAsStateWithLifecycle()?.value
+    val vmTrainedExamples = viewModel?.trainedLabelExamples?.collectAsStateWithLifecycle()?.value
     val activeModelStats = vmCustomModelStats ?: localModelStats
+    val activeTrainedExamples = vmTrainedExamples ?: localTrainedExamples
 
     val cameraHelper = remember { CameraHelper(context) }
     var isLiveCameraActive by remember { mutableStateOf(false) }
@@ -295,18 +298,6 @@ fun CoffeeLensDialog(
         }
     }
 
-    fun handlePickedSide1(uri: Uri?) {
-        if (uri == null) return
-        if (viewModel != null) viewModel.enqueueLensSidePhoto(LensSide.SIDE_1, uri)
-        else processUploadedPhotosLocal(if (localScannedPhotoUris.size >= 2) listOf(uri, localScannedPhotoUris[1]) else listOf(uri))
-    }
-
-    fun handlePickedSide2(uri: Uri?) {
-        if (uri == null) return
-        if (viewModel != null) viewModel.enqueueLensSidePhoto(LensSide.SIDE_2, uri)
-        else processUploadedPhotosLocal(if (localScannedPhotoUris.isNotEmpty()) listOf(localScannedPhotoUris[0], uri) else listOf(uri))
-    }
-
     val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(2)) { uris ->
         if (uris.isNotEmpty()) {
             if (viewModel != null) viewModel.enqueueLensPhotos(uris) else processUploadedPhotosLocal(uris)
@@ -317,10 +308,11 @@ fun CoffeeLensDialog(
             if (viewModel != null) viewModel.enqueueLensPhotos(uris) else processUploadedPhotosLocal(uris)
         }
     }
-    val fallbackSide1ContentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { handlePickedSide1(it) }
-    val fallbackSide2ContentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { handlePickedSide2(it) }
-    val side1PickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { handlePickedSide1(it) }
-    val side2PickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { handlePickedSide2(it) }
+    val fallbackSingleContentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            if (viewModel != null) viewModel.enqueueLensPhotos(listOf(uri)) else processUploadedPhotosLocal(listOf(uri))
+        }
+    }
 
     val onSaveAction = {
         if (lensMode == LensMode.UPDATE_EXISTING) {
@@ -459,8 +451,7 @@ fun CoffeeLensDialog(
                     isAnySideLoaded = isAnySideLoaded,
                     loadedCount = loadedCount,
                     isScanningAny = isScanningAny,
-                    side1State = side1State,
-                    side2State = side2State,
+                    hasFailedScan = side1State.status == LensSideStatus.FAILED || side2State.status == LensSideStatus.FAILED,
                     onPickMultiPhotos = {
                         localScanErrorDetail = null
                         try {
@@ -470,56 +461,14 @@ fun CoffeeLensDialog(
                             try {
                                 fallbackMultiContentLauncher.launch("image/*")
                             } catch (t2: Throwable) {
-                                Log.w("CoffeeLensDialog", "GetMultipleContents unavailable, trying single Side 1", t2)
+                                Log.w("CoffeeLensDialog", "GetMultipleContents unavailable, trying single GetContent", t2)
                                 try {
-                                    fallbackSide1ContentLauncher.launch("image/*")
+                                    fallbackSingleContentLauncher.launch("image/*")
                                 } catch (_: Throwable) {
                                     Toast.makeText(context, "No photo picker available on this device", Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }
-                    },
-                    onPickSide1 = {
-                        localScanErrorDetail = null
-                        try {
-                            side1PickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        } catch (t: Throwable) {
-                            Log.w("CoffeeLensDialog", "Side 1 PickVisualMedia unavailable", t)
-                            try {
-                                fallbackSide1ContentLauncher.launch("image/*")
-                            } catch (_: Throwable) {
-                                Toast.makeText(context, "No photo picker available on this device", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    },
-                    onRetrySide1 = {
-                        if (viewModel != null) viewModel.retryLensSide(LensSide.SIDE_1)
-                        else if (localScannedPhotoUris.isNotEmpty()) processUploadedPhotosLocal(localScannedPhotoUris)
-                    },
-                    onClearSide1 = {
-                        if (viewModel != null) viewModel.clearLensSide(LensSide.SIDE_1)
-                        else localScannedPhotoUris = localScannedPhotoUris.drop(1)
-                    },
-                    onPickSide2 = {
-                        localScanErrorDetail = null
-                        try {
-                            side2PickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        } catch (t: Throwable) {
-                            Log.w("CoffeeLensDialog", "Side 2 PickVisualMedia unavailable", t)
-                            try {
-                                fallbackSide2ContentLauncher.launch("image/*")
-                            } catch (_: Throwable) {
-                                Toast.makeText(context, "No photo picker available on this device", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    },
-                    onRetrySide2 = {
-                        if (viewModel != null) viewModel.retryLensSide(LensSide.SIDE_2)
-                        else if (localScannedPhotoUris.size >= 2) processUploadedPhotosLocal(localScannedPhotoUris)
-                    },
-                    onClearSide2 = {
-                        if (viewModel != null) viewModel.clearLensSide(LensSide.SIDE_2)
-                        else if (localScannedPhotoUris.size >= 2) localScannedPhotoUris = listOf(localScannedPhotoUris[0])
                     },
                     onRescanLoaded = {
                         if (viewModel != null) viewModel.rescanLoadedLensPhotos()
@@ -585,11 +534,24 @@ fun CoffeeLensDialog(
                         else onRemoveRememberedMachine(removed)
                     },
                     customModelStats = activeModelStats,
-                    onTrainCustomLabelModel = { target, sampleLine ->
+                    trainedExamples = activeTrainedExamples,
+                    onTrainCustomLabelModel = { target, sampleLine, correctedVal ->
                         if (viewModel != null) {
-                            viewModel.trainCustomLabelModel(target, sampleLine)
+                            viewModel.trainCustomLabelModel(target, sampleLine, correctedValue = correctedVal)
                         } else {
-                            localModelStats = localCustomModel.trainExample(target, sampleLine)
+                            localModelStats = localCustomModel.trainExample(target, sampleLine, correctedValue = correctedVal)
+                            localTrainedExamples = localCustomModel.getTrainedExamples()
+                            if (localRawText.isNotBlank()) {
+                                localParsedResult = runParse(localRawText)
+                            }
+                        }
+                    },
+                    onRemoveCustomLabelExample = { ex ->
+                        if (viewModel != null) {
+                            viewModel.removeCustomLabelExample(ex)
+                        } else {
+                            localModelStats = localCustomModel.removeExample(ex)
+                            localTrainedExamples = localCustomModel.getTrainedExamples()
                             if (localRawText.isNotBlank()) {
                                 localParsedResult = runParse(localRawText)
                             }
@@ -600,6 +562,7 @@ fun CoffeeLensDialog(
                             viewModel.resetCustomLabelModel()
                         } else {
                             localModelStats = localCustomModel.resetTraining()
+                            localTrainedExamples = emptyList()
                             if (localRawText.isNotBlank()) {
                                 localParsedResult = runParse(localRawText)
                             }

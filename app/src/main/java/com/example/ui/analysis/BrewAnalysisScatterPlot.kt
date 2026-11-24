@@ -155,14 +155,14 @@ private fun ScatterPlotCanvas(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(248.dp)
+            .height(224.dp)
             .background(CoffeeSurfaceVariant.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
             .padding(4.dp)
     ) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(240.dp)
+                .height(216.dp)
                 .testTag("canvas_brew_analysis_scatter")
                 .pointerInput(points, axisMode, xMin, xMax, yMin, yMax) {
                     detectTapGestures { tap ->
