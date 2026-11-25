@@ -61,6 +61,12 @@ class AuthViewModel : ViewModel() {
     private val _storageLocation = MutableStateFlow<StorageLocation?>(null)
     val storageLocation: StateFlow<StorageLocation?> = _storageLocation.asStateFlow()
 
+    private val _previousStorageLocation = MutableStateFlow<StorageLocation?>(null)
+    val previousStorageLocation: StateFlow<StorageLocation?> = _previousStorageLocation.asStateFlow()
+
+    private val _returnToSettingsOnBack = MutableStateFlow(false)
+    val returnToSettingsOnBack: StateFlow<Boolean> = _returnToSettingsOnBack.asStateFlow()
+
     private val authStateListener = FirebaseAuth.AuthStateListener { firebaseAuth ->
         val user = try {
             firebaseAuth.currentUser
@@ -88,10 +94,30 @@ class AuthViewModel : ViewModel() {
 
     fun chooseStorageLocation(location: StorageLocation) {
         _storageLocation.value = location
+        _previousStorageLocation.value = null
+        _returnToSettingsOnBack.value = false
     }
 
-    fun resetStorageChoice() {
+    fun resetStorageChoice(fromSettings: Boolean = true) {
+        val current = _storageLocation.value
+        if (current != null) {
+            _previousStorageLocation.value = current
+        }
+        _returnToSettingsOnBack.value = fromSettings && (current != null || _previousStorageLocation.value != null)
         _storageLocation.value = null
+    }
+
+    fun returnToPreviousStorage(): StorageLocation? {
+        val prev = _previousStorageLocation.value ?: return null
+        val restored = if (prev == StorageLocation.FIREBASE && _currentUser.value == null) {
+            StorageLocation.LOCAL
+        } else {
+            prev
+        }
+        _storageLocation.value = restored
+        _previousStorageLocation.value = null
+        _returnToSettingsOnBack.value = false
+        return restored
     }
 
     fun clearError() {
@@ -130,6 +156,8 @@ class AuthViewModel : ViewModel() {
                     val user = authResult.user
                     if (user != null) {
                         _storageLocation.value = StorageLocation.FIREBASE
+                        _previousStorageLocation.value = null
+                        _returnToSettingsOnBack.value = false
                         _uiState.value = AuthUiState.Success(user)
                     } else {
                         _uiState.value = AuthUiState.Error("Sign-in succeeded but user profile was not returned.")
@@ -150,7 +178,12 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    fun signOut() {
+    fun signOut(fromSettings: Boolean = false) {
+        val current = _storageLocation.value
+        if (fromSettings && current != null) {
+            _previousStorageLocation.value = current
+            _returnToSettingsOnBack.value = true
+        }
         try {
             auth?.signOut()
         } catch (t: Throwable) {

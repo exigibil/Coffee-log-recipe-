@@ -41,6 +41,8 @@ import com.example.ui.CoffeeApp
 import com.example.ui.CoffeeViewModel
 import com.example.ui.SyncCheckState
 import com.example.ui.SyncStatus
+import com.example.ui.auth.AuthViewModel
+import com.example.ui.auth.LoginScreen
 import com.example.ui.auth.StorageLocation
 import com.example.ui.dialogs.CoffeeVarietyTreeDialog
 import com.example.ui.dialogs.CommunityRecipesDialog
@@ -58,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -1561,5 +1564,54 @@ class UserReportedFixesTest {
             .putBoolean("fresh_empty_database", false)
             .commit()
         freshVm.repository.resetToSeedData()
+    }
+
+    @Test
+    fun testAccountSelectionBackButtonReturnsToSettingsMenu() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val authViewModel = AuthViewModel()
+        val coffeeViewModel = CoffeeViewModel(app)
+
+        // Initial launch before any storage choice: no back button shown
+        assertFalse(authViewModel.returnToSettingsOnBack.value)
+        assertNull(authViewModel.previousStorageLocation.value)
+
+        authViewModel.chooseStorageLocation(StorageLocation.LOCAL)
+        assertEquals(StorageLocation.LOCAL, authViewModel.storageLocation.value)
+
+        // Switching storage mode from Settings remembers previous location and enables Back
+        authViewModel.resetStorageChoice(fromSettings = true)
+        assertNull(authViewModel.storageLocation.value)
+        assertEquals(StorageLocation.LOCAL, authViewModel.previousStorageLocation.value)
+        assertTrue(authViewModel.returnToSettingsOnBack.value)
+
+        composeRule.setContent {
+            CoffeeLogTheme {
+                LoginScreen(
+                    authViewModel = authViewModel,
+                    onStorageSelected = {},
+                    onBackToSettings = {
+                        if (authViewModel.returnToPreviousStorage() != null) {
+                            coffeeViewModel.isSettingsOpen.value = true
+                        }
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("btn_back_to_settings").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(StorageLocation.LOCAL, authViewModel.storageLocation.value)
+        assertFalse(authViewModel.returnToSettingsOnBack.value)
+        assertNull(authViewModel.previousStorageLocation.value)
+        assertTrue(coffeeViewModel.isSettingsOpen.value)
+
+        // If user came from FIREBASE via Settings and is signed out, returning restores LOCAL safely
+        authViewModel.chooseStorageLocation(StorageLocation.FIREBASE)
+        authViewModel.signOut(fromSettings = true)
+        assertTrue(authViewModel.returnToSettingsOnBack.value)
+        assertEquals(StorageLocation.LOCAL, authViewModel.returnToPreviousStorage())
     }
 }

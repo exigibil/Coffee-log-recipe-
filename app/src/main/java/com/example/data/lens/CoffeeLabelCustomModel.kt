@@ -38,8 +38,7 @@ enum class CustomLabelTarget(
     YIELD("Yield (ml/g)", CustomLabelCategory.RECIPE),
     TIME("Time (s)", CustomLabelCategory.RECIPE),
     GRIND_SETTING("Grind Size", CustomLabelCategory.RECIPE),
-    WATER_TEMP("Water Temp", CustomLabelCategory.RECIPE),
-    ROAST_DATE("Roast Date", CustomLabelCategory.BEAN, isUiTrainable = false)
+    WATER_TEMP("Water Temp", CustomLabelCategory.RECIPE)
 }
 
 data class TrainedLabelExample(
@@ -59,7 +58,6 @@ data class CustomLabelPrediction(
 )
 
 data class CustomModelStats(
-    val roastDateExamplesCount: Int,
     val elevationExamplesCount: Int,
     val totalTrainedExamples: Int,
     val learnedFeatureCount: Int,
@@ -70,7 +68,6 @@ data class CustomModelStats(
     fun countFor(target: CustomLabelTarget): Int = countsByTarget[target] ?: when (target) {
         CustomLabelTarget.ORIGIN_COUNTRY -> originCountryExamplesCount
         CustomLabelTarget.REGION -> regionExamplesCount
-        CustomLabelTarget.ROAST_DATE -> roastDateExamplesCount
         CustomLabelTarget.ELEVATION -> elevationExamplesCount
         else -> 0
     }
@@ -109,7 +106,6 @@ class CoffeeLabelCustomModel private constructor(
         val allKeys = mutableSetOf<String>()
         deltaWeightsByTarget.values.forEach { allKeys.addAll(it.keys) }
         CustomModelStats(
-            roastDateExamplesCount = counts[CustomLabelTarget.ROAST_DATE] ?: 0,
             elevationExamplesCount = counts[CustomLabelTarget.ELEVATION] ?: 0,
             totalTrainedExamples = examples.size,
             learnedFeatureCount = allKeys.size,
@@ -194,7 +190,6 @@ class CoffeeLabelCustomModel private constructor(
     fun predictField(target: CustomLabelTarget, page: OcrScanPage): CustomLabelPrediction? = when (target) {
         CustomLabelTarget.ORIGIN_COUNTRY -> predictOriginCountry(page)
         CustomLabelTarget.REGION -> predictRegion(page)
-        CustomLabelTarget.ROAST_DATE -> predictRoastDate(page)
         CustomLabelTarget.ELEVATION -> predictElevation(page)
         else -> predictGenericField(target, page)
     }
@@ -276,44 +271,6 @@ class CoffeeLabelCustomModel private constructor(
                         extractedValue = extracted,
                         confidence = prob,
                         matchedByCustomTraining = true
-                    )
-                }
-            }
-        }
-        best
-    }
-
-    fun predictRoastDate(page: OcrScanPage): CustomLabelPrediction? = synchronized(lock) {
-        val candidates = buildLineCandidates(page)
-
-        val directWithFix = findBestDirectMatch(CustomLabelTarget.ROAST_DATE, candidates)
-        if (directWithFix != null && directWithFix.second.correctedValue.isNotBlank()) {
-            return CustomLabelPrediction(
-                target = CustomLabelTarget.ROAST_DATE,
-                rawLine = directWithFix.first.text,
-                extractedValue = directWithFix.second.correctedValue.trim(),
-                confidence = directWithFix.third,
-                matchedByCustomTraining = true
-            )
-        }
-
-        var best: CustomLabelPrediction? = null
-        var bestScore = Float.MIN_VALUE
-
-        for (cand in candidates) {
-            if (isLikelyRecipeSlashOrRatio(cand.text)) continue
-            val feats = extractFeatures(cand.text, cand.neighborHeader, cand.box, page.height)
-            val prob = scoreProbability(CustomLabelTarget.ROAST_DATE, feats)
-            val extracted = extractRoastDateValue(cand.text, prob >= 0.58f)
-            if (extracted.isNotBlank() && prob >= ROAST_DATE_CONFIDENCE_THRESHOLD) {
-                if (prob > bestScore) {
-                    bestScore = prob
-                    best = CustomLabelPrediction(
-                        target = CustomLabelTarget.ROAST_DATE,
-                        rawLine = cand.text,
-                        extractedValue = extracted,
-                        confidence = prob,
-                        matchedByCustomTraining = hasLearnedFeatureHit(CustomLabelTarget.ROAST_DATE, feats)
                     )
                 }
             }
@@ -562,7 +519,6 @@ class CoffeeLabelCustomModel private constructor(
             CustomLabelTarget.ORIGIN_COUNTRY -> resolveOriginCountryOutput(trimmed, raw)
             CustomLabelTarget.REGION -> resolveRegionOutput(trimmed, raw)
             CustomLabelTarget.ELEVATION -> extractElevationValue(raw, trimmed, allowHeaderlessWithModel = true).ifBlank { trimmed }
-            CustomLabelTarget.ROAST_DATE -> extractRoastDateValue(raw, allowLooseMonthYear = true).ifBlank { trimmed }
         }
     }
 
@@ -676,7 +632,6 @@ class CoffeeLabelCustomModel private constructor(
     private fun baselineWeightsFor(target: CustomLabelTarget): Map<String, Double> = when (target) {
         CustomLabelTarget.ORIGIN_COUNTRY -> BASELINE_ORIGIN_COUNTRY_WEIGHTS
         CustomLabelTarget.REGION -> BASELINE_REGION_WEIGHTS
-        CustomLabelTarget.ROAST_DATE -> BASELINE_ROAST_DATE_WEIGHTS
         CustomLabelTarget.ELEVATION -> BASELINE_ELEVATION_WEIGHTS
         CustomLabelTarget.VARIETY -> BASELINE_VARIETY_WEIGHTS
         CustomLabelTarget.PROCESS -> BASELINE_PROCESS_WEIGHTS
@@ -761,7 +716,6 @@ class CoffeeLabelCustomModel private constructor(
         // Keep legacy per-target keys synchronized for smooth upgrades
         editor.putString(KEY_ORIGIN_COUNTRY_WEIGHTS, JSONObject(deltaMapFor(CustomLabelTarget.ORIGIN_COUNTRY)).toString())
         editor.putString(KEY_REGION_WEIGHTS, JSONObject(deltaMapFor(CustomLabelTarget.REGION)).toString())
-        editor.putString(KEY_ROAST_DATE_WEIGHTS, JSONObject(deltaMapFor(CustomLabelTarget.ROAST_DATE)).toString())
         editor.putString(KEY_ELEVATION_WEIGHTS, JSONObject(deltaMapFor(CustomLabelTarget.ELEVATION)).toString())
         editor.apply()
     }
@@ -808,7 +762,6 @@ class CoffeeLabelCustomModel private constructor(
             if (!loadedAll) {
                 loadWeightMap(p, KEY_ORIGIN_COUNTRY_WEIGHTS, deltaMapFor(CustomLabelTarget.ORIGIN_COUNTRY))
                 loadWeightMap(p, KEY_REGION_WEIGHTS, deltaMapFor(CustomLabelTarget.REGION))
-                loadWeightMap(p, KEY_ROAST_DATE_WEIGHTS, deltaMapFor(CustomLabelTarget.ROAST_DATE))
                 loadWeightMap(p, KEY_ELEVATION_WEIGHTS, deltaMapFor(CustomLabelTarget.ELEVATION))
             }
         }
@@ -829,11 +782,9 @@ class CoffeeLabelCustomModel private constructor(
         private const val KEY_ALL_TARGET_WEIGHTS = "all_target_weights_v2"
         private const val KEY_ORIGIN_COUNTRY_WEIGHTS = "origin_country_weights_v1"
         private const val KEY_REGION_WEIGHTS = "region_weights_v1"
-        private const val KEY_ROAST_DATE_WEIGHTS = "roast_date_weights_v1"
         private const val KEY_ELEVATION_WEIGHTS = "elevation_weights_v1"
         private const val MAX_STORED_EXAMPLES = 80
         private const val ORIGIN_REGION_CONFIDENCE_THRESHOLD = 0.56f
-        private const val ROAST_DATE_CONFIDENCE_THRESHOLD = 0.56f
         private const val ELEVATION_CONFIDENCE_THRESHOLD = 0.56f
         private const val GENERAL_FIELD_CONFIDENCE_THRESHOLD = 0.56f
 
@@ -927,17 +878,6 @@ class CoffeeLabelCustomModel private constructor(
             "kw:region" to 1.8,
             "kw:roast_date" to -1.5,
             "kw:elevation" to -1.5
-        )
-
-        private val BASELINE_ROAST_DATE_WEIGHTS: Map<String, Double> = mapOf(
-            "bias" to -2.1,
-            "kw:roast_date" to 2.2,
-            "struct:date_numeric" to 2.6,
-            "struct:date_iso" to 2.7,
-            "struct:date_month_name" to 2.1,
-            "struct:month_year" to 1.4,
-            "kw:elevation" to -1.5,
-            "struct:elev_unit" to -1.2
         )
 
         private val BASELINE_ELEVATION_WEIGHTS: Map<String, Double> = mapOf(
@@ -1040,33 +980,6 @@ class CoffeeLabelCustomModel private constructor(
                 curr.copyInto(prev)
             }
             return prev[b.length]
-        }
-
-        private fun isLikelyRecipeSlashOrRatio(line: String): Boolean {
-            val slashes = Regex("""\d+(?:\.\d+)?\s*/\s*\d+(?:\.\d+)?\s*/\s*\d+(?:\.\d+)?(?:\s*/\s*\d+(?:\.\d+)?)?""")
-            return slashes.containsMatchIn(line)
-        }
-
-        internal fun extractRoastDateValue(line: String, allowLooseMonthYear: Boolean): String {
-            val cleaned = line.trim()
-            if (cleaned.isBlank()) return ""
-
-            DATE_ISO_REGEX.find(cleaned)?.let { return it.value }
-            DATE_SLASH_DOT_DASH_REGEX.find(cleaned)?.let { return it.value }
-
-            val fullMonthDate = Regex(
-                """(?i)\b(?:\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ian|mai|iun|iul|noi|ene|abr|ago|dic|fev|avr|juin|juil|aout|dez|okt|marz|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)[a-z]*\.?\s*\d{2,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s+\d{2,4})\b"""
-            ).find(cleaned)
-            if (fullMonthDate != null) return fullMonthDate.value.trim()
-
-            if (allowLooseMonthYear) {
-                MONTH_YEAR_REGEX.find(cleaned)?.let { return it.value.trim() }
-                Regex("""(?i)\b(?:\d{1,2}\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ian|mai|iun|iul|noi)[a-z]*\.?(?:\s+\d{1,4})?\b""")
-                    .find(cleaned)?.let { m ->
-                        if (m.value.any { it.isDigit() }) return m.value.trim()
-                    }
-            }
-            return ""
         }
 
         internal fun extractElevationValue(

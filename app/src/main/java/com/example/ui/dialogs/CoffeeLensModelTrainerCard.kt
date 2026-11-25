@@ -156,7 +156,6 @@ internal fun LensCustomModelTrainerCard(
         CustomLabelTarget.TIME -> parsedResult.time
         CustomLabelTarget.GRIND_SETTING -> parsedResult.grindSetting
         CustomLabelTarget.WATER_TEMP -> parsedResult.waterTemp
-        CustomLabelTarget.ROAST_DATE -> parsedResult.roastDate
     }.trim()
 
     val fallbackCandidate = fallbackDetectedFor(selectedTarget)

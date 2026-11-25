@@ -1,5 +1,6 @@
 package com.example.ui.auth
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
@@ -78,6 +80,7 @@ import com.example.ui.theme.CoffeeTextSecondary
 fun LoginScreen(
     authViewModel: AuthViewModel,
     onStorageSelected: (StorageLocation) -> Unit,
+    onBackToSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -85,11 +88,31 @@ fun LoginScreen(
     val currentUser by authViewModel.currentUser.collectAsStateWithLifecycle()
     val scrollState = rememberScrollState()
 
+    BackHandler(enabled = onBackToSettings != null) {
+        onBackToSettings?.invoke()
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = CoffeeBackground,
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    if (onBackToSettings != null) {
+                        IconButton(
+                            onClick = onBackToSettings,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("btn_back_to_settings")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back to Settings",
+                                tint = CoffeeText
+                            )
+                        }
+                    }
+                },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(

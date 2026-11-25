@@ -1889,7 +1889,6 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                         originZone = reparsed.originZone.ifBlank { cur.parsedResult.originZone },
                         farm = reparsed.farm.ifBlank { cur.parsedResult.farm },
                         origin = reparsed.origin.ifBlank { cur.parsedResult.origin },
-                        roastDate = reparsed.roastDate.ifBlank { cur.parsedResult.roastDate },
                         altitude = reparsed.altitude.ifBlank { cur.parsedResult.altitude },
                         process = reparsed.process.ifBlank { cur.parsedResult.process },
                         variety = reparsed.variety.ifBlank { cur.parsedResult.variety },

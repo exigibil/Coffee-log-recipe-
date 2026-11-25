@@ -436,36 +436,18 @@ private fun LensBeanDetailsSection(
 
     Spacer(modifier = Modifier.height(8.dp))
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text("ROAST LEVEL", fontSize = 9.sp, color = CoffeeTextMuted)
-            OutlinedTextField(
-                value = parsedResult.roastLevel,
-                onValueChange = { v -> onUpdateParsed { it.copy(roastLevel = v) } },
-                placeholder = { Text("Light / Medium / Dark", color = CoffeeTextMuted, fontSize = 11.sp) },
-                singleLine = true,
-                colors = coffeeTextFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("input_lens_roast_level")
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text("ROAST DATE", fontSize = 9.sp, color = CoffeeTextMuted)
-            OutlinedTextField(
-                value = parsedResult.roastDate,
-                onValueChange = { v -> onUpdateParsed { it.copy(roastDate = v) } },
-                placeholder = { Text("e.g. 19 Oct 2026", color = CoffeeTextMuted, fontSize = 11.sp) },
-                singleLine = true,
-                colors = coffeeTextFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("input_lens_roast_date")
-            )
-        }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text("ROAST LEVEL", fontSize = 9.sp, color = CoffeeTextMuted)
+        OutlinedTextField(
+            value = parsedResult.roastLevel,
+            onValueChange = { v -> onUpdateParsed { it.copy(roastLevel = v) } },
+            placeholder = { Text("Light / Medium / Dark", color = CoffeeTextMuted, fontSize = 11.sp) },
+            singleLine = true,
+            colors = coffeeTextFieldColors(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("input_lens_roast_level")
+        )
     }
 
     val processSuggestions = remember(parsedResult.process) {

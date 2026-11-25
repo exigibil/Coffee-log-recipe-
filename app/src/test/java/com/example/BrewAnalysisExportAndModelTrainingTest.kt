@@ -596,14 +596,14 @@ class BrewAnalysisExportAndModelTrainingTest {
     }
 
     // =========================================================================
-    // FEATURE 3: CUSTOM MODEL TRAINING FOR ROAST DATE & ELEVATION RECOGNITION
+    // FEATURE 3: CUSTOM MODEL TRAINING FOR ELEVATION RECOGNITION (DATES IGNORED)
     // =========================================================================
 
     @Test
-    fun testCustomModelBaselineAndOnDeviceTrainingForRoastDateAndElevation() {
+    fun testCustomModelBaselineAndOnDeviceTrainingForElevationIgnoringDates() {
         val model = CoffeeLabelCustomModel.createInMemoryForTest()
 
-        // 1. Baseline detection from spatial ML Kit line boxes
+        // 1. Baseline detection from spatial ML Kit line boxes (printed roast dates ignored)
         val baselinePage = OcrScanPage(
             text = "Guido\nEthiopia Guji\nRoasted on: 18/09/26\nElevation: 1950 msnm",
             lines = listOf(
@@ -620,24 +620,22 @@ class BrewAnalysisExportAndModelTrainingTest {
             pages = listOf(baselinePage),
             customModel = model
         )
-        assertEquals("18/09/26", baselineParsed.roastDate)
         assertEquals("1950m", baselineParsed.altitude)
         assertEquals("Guido", baselineParsed.roaster)
+        assertTrue(!baselineParsed.name.contains("18/09/26"))
 
         // 2. Teach custom ambiguous bag formats not handled without training
-        model.trainExample(CustomLabelTarget.ROAST_DATE, "Batch: Nov 2026")
         model.trainExample(CustomLabelTarget.ELEVATION, "Finca Height: 1850")
 
         val stats = model.getStats()
-        assertEquals(1, stats.roastDateExamplesCount)
         assertEquals(1, stats.elevationExamplesCount)
 
         val customPage = OcrScanPage(
-            text = "Sloane\nColombia Tolima\nBatch: Nov 2026\nFinca Height: 1850",
+            text = "Sloane\nColombia Tolima\nRoasted on: 22.09.2026\nFinca Height: 1850",
             lines = listOf(
                 OcrLineBox("Sloane", 10, 10, 180, 40),
                 OcrLineBox("Colombia Tolima", 10, 50, 300, 85),
-                OcrLineBox("Batch: Nov 2026", 10, 100, 260, 130),
+                OcrLineBox("Roasted on: 22.09.2026", 10, 100, 260, 130),
                 OcrLineBox("Finca Height: 1850", 10, 145, 290, 175)
             ),
             width = 400,
@@ -648,19 +646,18 @@ class BrewAnalysisExportAndModelTrainingTest {
             pages = listOf(customPage),
             customModel = model
         )
-        assertEquals("Nov 2026", customParsed.roastDate)
         assertEquals("1850m", customParsed.altitude)
+        assertTrue(!customParsed.notes.contains("2026"))
 
         // Verify slash recipe numbers are never mistaken for dates
         val recipeCheck = CoffeeLensParser.parse(
-            text = "Guido\nEthiopia Guji\nBatch: Nov 2026\n18/10/36/28",
+            text = "Guido\nEthiopia Guji\nRoasted on: 18/09/26\n18/10/36/28",
             customModel = model
         )
         assertEquals("18", recipeCheck.dose)
         assertEquals("10", recipeCheck.grindSetting)
         assertEquals("36", recipeCheck.yieldMl)
         assertEquals("28", recipeCheck.time)
-        assertEquals("Nov 2026", recipeCheck.roastDate)
     }
 
     @Test
@@ -678,10 +675,13 @@ class BrewAnalysisExportAndModelTrainingTest {
         }
         composeRule.waitForIdle()
 
+        // Roast Date input field and training controls are completely removed
+        composeRule.onAllNodesWithTag("input_lens_roast_date").assertCountEquals(0)
+
         composeRule.onNodeWithTag("btn_toggle_model_trainer").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        // Train Roast Date button is completely removed
+        // Train Roast Date button & chip are completely removed
         composeRule.onAllNodesWithTag("btn_train_roast_date").assertCountEquals(0)
         composeRule.onAllNodesWithTag("chip_train_target_roast_date").assertCountEquals(0)
 

@@ -1501,12 +1501,12 @@ fun CoffeeApp(
             onToggleAutoSync = { viewModel.toggleAutoSync(it) },
             onTriggerFullSync = { viewModel.triggerFullDatabaseSync() },
             onSwitchStorageRequested = {
-                authViewModel?.resetStorageChoice()
+                authViewModel?.resetStorageChoice(fromSettings = true)
                 viewModel.isSettingsOpen.value = false
                 viewModel.isStorageSettingsOpen.value = false
             },
             onSignOutRequested = {
-                authViewModel?.signOut()
+                authViewModel?.signOut(fromSettings = true)
                 viewModel.isSettingsOpen.value = false
                 viewModel.isStorageSettingsOpen.value = false
             },

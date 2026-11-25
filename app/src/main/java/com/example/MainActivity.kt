@@ -93,6 +93,8 @@ class MainActivity : ComponentActivity() {
 
                 val storageLocation by authViewModel.storageLocation.collectAsStateWithLifecycle()
                 val currentUser by authViewModel.currentUser.collectAsStateWithLifecycle()
+                val returnToSettings by authViewModel.returnToSettingsOnBack.collectAsStateWithLifecycle()
+                val previousLocation by authViewModel.previousStorageLocation.collectAsStateWithLifecycle()
 
                 val databaseId = try {
                     getString(R.string.firestore_database_id)
@@ -109,6 +111,15 @@ class MainActivity : ComponentActivity() {
                         authViewModel = authViewModel,
                         onStorageSelected = { location ->
                             coffeeViewModel.setStorageLocation(location, currentUser?.uid, databaseId, authorName)
+                        },
+                        onBackToSettings = if (returnToSettings && previousLocation != null) {
+                            {
+                                if (authViewModel.returnToPreviousStorage() != null) {
+                                    coffeeViewModel.isSettingsOpen.value = true
+                                }
+                            }
+                        } else {
+                            null
                         }
                     )
                 } else {
