@@ -204,6 +204,7 @@ fun CoffeeApp(
     val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
     val stopwatchState by viewModel.stopwatchState.collectAsStateWithLifecycle()
     val equipmentState by viewModel.equipmentState.collectAsStateWithLifecycle()
+    val learnedGrinderProfiles by viewModel.learnedGrinderProfiles.collectAsStateWithLifecycle()
 
     var isRoasterFilterDialogOpen by remember { mutableStateOf(false) }
     var isNormalizationHistoryOpen by remember { mutableStateOf(false) }
@@ -220,6 +221,7 @@ fun CoffeeApp(
     var knowledgeInitialTab by remember { mutableStateOf(com.example.ui.dialogs.KnowledgeTab.ORIGINS) }
     var knowledgeTargetCoffee by remember { mutableStateOf<CoffeeWithRecipes?>(null) }
     var isInfoMenuOpen by remember { mutableStateOf(false) }
+    var returnToInfoMenu by remember { mutableStateOf(false) }
     var exportInitialFormat by remember { mutableStateOf("CSV") }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -626,7 +628,10 @@ fun CoffeeApp(
 
                                 // 3. Brew Analysis Scatter Plot
                                 Button(
-                                    onClick = { isBrewAnalysisOpen = true },
+                                    onClick = {
+                                        returnToInfoMenu = false
+                                        isBrewAnalysisOpen = true
+                                    },
                                     colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurface),
                                     border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder),
                                     shape = RoundedCornerShape(8.dp),
@@ -1243,6 +1248,7 @@ fun CoffeeApp(
                                         viewModel.openCopyModal(coffee, recipe)
                                     },
                                     onOpenKnowledge = { targetCoffee ->
+                                        returnToInfoMenu = false
                                         knowledgeTargetCoffee = targetCoffee
                                         knowledgeInitialTab = com.example.ui.dialogs.KnowledgeTab.ORIGINS
                                         isCoffeeKnowledgeOpen = true
@@ -1524,6 +1530,8 @@ fun CoffeeApp(
             onSavePreferredMachine = { viewModel.setPreferredMachine(it) },
             onRemoveRememberedGrinder = { viewModel.removeRememberedGrinder(it) },
             onRemoveRememberedMachine = { viewModel.removeRememberedMachine(it) },
+            learnedGrinderProfiles = learnedGrinderProfiles,
+            onResetGrinderLearning = { viewModel.resetGrinderLearning(it) },
             onDismiss = {
                 viewModel.isSettingsOpen.value = false
                 viewModel.isStorageSettingsOpen.value = false
@@ -1650,23 +1658,30 @@ fun CoffeeApp(
 
     if (isInfoMenuOpen) {
         InfoMenuDialog(
-            onDismiss = { isInfoMenuOpen = false },
+            onDismiss = {
+                isInfoMenuOpen = false
+                returnToInfoMenu = false
+            },
             onOpenCoffeeKnowledge = {
                 isInfoMenuOpen = false
+                returnToInfoMenu = true
                 knowledgeTargetCoffee = null
                 knowledgeInitialTab = com.example.ui.dialogs.KnowledgeTab.ORIGINS
                 isCoffeeKnowledgeOpen = true
             },
             onOpenEspressoCompass = {
                 isInfoMenuOpen = false
+                returnToInfoMenu = true
                 isEspressoCompassOpen = true
             },
             onOpenVarietyTree = {
                 isInfoMenuOpen = false
+                returnToInfoMenu = true
                 isVarietyTreeOpen = true
             },
             onOpenBrewAnalysis = {
                 isInfoMenuOpen = false
+                returnToInfoMenu = true
                 isBrewAnalysisOpen = true
             }
         )
@@ -1675,14 +1690,34 @@ fun CoffeeApp(
     if (isBrewAnalysisOpen) {
         BrewAnalysisDialog(
             allCoffees = allCoffeesList,
-            onDismiss = { isBrewAnalysisOpen = false }
+            onBackToInfo = if (returnToInfoMenu) {
+                {
+                    isBrewAnalysisOpen = false
+                    returnToInfoMenu = false
+                    isInfoMenuOpen = true
+                }
+            } else null,
+            onDismiss = {
+                isBrewAnalysisOpen = false
+                returnToInfoMenu = false
+            }
         )
     }
 
     if (isVarietyTreeOpen) {
         CoffeeVarietyTreeDialog(
             isDarkMode = isDarkMode,
-            onDismiss = { isVarietyTreeOpen = false }
+            onBackToInfo = if (returnToInfoMenu) {
+                {
+                    isVarietyTreeOpen = false
+                    returnToInfoMenu = false
+                    isInfoMenuOpen = true
+                }
+            } else null,
+            onDismiss = {
+                isVarietyTreeOpen = false
+                returnToInfoMenu = false
+            }
         )
     }
 
@@ -1690,6 +1725,24 @@ fun CoffeeApp(
         CoffeeKnowledgeDialog(
             initialTab = knowledgeInitialTab,
             targetCoffee = knowledgeTargetCoffee,
+            onBackToInfo = if (returnToInfoMenu) {
+                {
+                    isCoffeeKnowledgeOpen = false
+                    knowledgeTargetCoffee = null
+                    returnToInfoMenu = false
+                    isInfoMenuOpen = true
+                }
+            } else null,
+            onDismiss = {
+                isCoffeeKnowledgeOpen = false
+                knowledgeTargetCoffee = null
+                returnToInfoMenu = false
+            }
+        )
+    }
+
+    if (isEspressoCompassOpen) {
+        EspressoCompassDialog(
             allCoffees = allCoffeesList,
             preferredGrinder = equipmentState.preferredGrinder,
             onUseBrewGuidePreset = { targetId, newName, newRoaster, preset, grinder ->
@@ -1701,16 +1754,17 @@ fun CoffeeApp(
                     grinder = grinder
                 )
             },
+            onBackToInfo = if (returnToInfoMenu) {
+                {
+                    isEspressoCompassOpen = false
+                    returnToInfoMenu = false
+                    isInfoMenuOpen = true
+                }
+            } else null,
             onDismiss = {
-                isCoffeeKnowledgeOpen = false
-                knowledgeTargetCoffee = null
+                isEspressoCompassOpen = false
+                returnToInfoMenu = false
             }
-        )
-    }
-
-    if (isEspressoCompassOpen) {
-        EspressoCompassDialog(
-            onDismiss = { isEspressoCompassOpen = false }
         )
     }
 
@@ -1778,6 +1832,9 @@ fun CoffeeApp(
             onRemoveRememberedGrinder = { viewModel.removeRememberedGrinder(it) },
             onRemoveRememberedMachine = { viewModel.removeRememberedMachine(it) },
             onUpdateWaterPpm = { viewModel.updateStopwatchWaterPpm(it) },
+            learnedProfile = viewModel.getActiveLearnedProfile(stopwatchState),
+            onApplySuggestedGrind = { viewModel.applySuggestedGrind(it) },
+            onUpdateShotContext = { g, k, n -> viewModel.updateStopwatchShotContext(g, k, n) },
             onDismiss = { isStopwatchOpen = false }
         )
     }

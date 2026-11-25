@@ -58,6 +58,16 @@ service cloud.firestore {
              data.isCustom == true;
     }
 
+    function isValidGrinderSetting(data) {
+      return data.grinderKey is string && data.grinderKey.size() > 0 && data.grinderKey.size() <= 128 &&
+             data.grinderName is string && data.grinderName.size() <= 200 &&
+             (!('secondsPerGrindUnit' in data) || data.secondsPerGrindUnit == null || data.secondsPerGrindUnit is number) &&
+             data.sampleCount is int && data.sampleCount >= 0 &&
+             data.grindStep is number && data.grindStep >= 0 &&
+             data.minGrind is number && data.minGrind >= 0 &&
+             data.lastUpdated is int;
+    }
+
     function isValidPublicRecipe(data) {
       return data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
              data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128 &&
@@ -67,6 +77,10 @@ service cloud.firestore {
              data.yieldMl is string && data.yieldMl.size() <= 50 &&
              data.isPublic == true &&
              (!('starCount' in data) || (data.starCount is int && data.starCount >= 0)) &&
+             !('secondsPerGrindUnit' in data) &&
+             !('sampleCount' in data) &&
+             !('grindStep' in data) &&
+             !('baseSecondsPerGrindUnit' in data) &&
              isValidOptionalWaterPpm(data);
     }
 
@@ -94,6 +108,12 @@ service cloud.firestore {
       match /custom_regions/{regionId} {
         allow read: if isOwner(userId);
         allow create, update: if isOwner(userId) && isValidCustomRegion(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /grinder_settings/{grinderId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidGrinderSetting(request.resource.data);
         allow delete: if isOwner(userId);
       }
     }

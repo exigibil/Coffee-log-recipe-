@@ -113,6 +113,46 @@ class BaristaChatTest {
     }
 
     @Test
+    fun testBaristaChatContextBuilderSearchesFullLibraryBeyondFirstTenCoffees() {
+        val manyCoffees = (1..15).map { idx ->
+            val name = if (idx == 14) "Kenya Nyeri Peaberry" else "Blend $idx"
+            val coffee = CoffeeEntity(
+                id = "c_$idx",
+                roaster = if (idx == 14) "Nordic Roasters" else "Roaster $idx",
+                name = name,
+                origin = if (idx == 14) "Kenya" else "Brazil",
+                process = "Washed",
+                variety = "SL28",
+                notes = ""
+            )
+            val recipe = RecipeEntity(
+                id = "r_$idx",
+                coffeeId = "c_$idx",
+                grinder = "Comandante",
+                dose = "15",
+                yieldMl = "250",
+                time = "165s",
+                grindSetting = "23",
+                recipeType = RECIPE_TYPE_ESPRESSO,
+                brewMethod = if (idx == 14) "V60" else "Espresso"
+            )
+            CoffeeWithRecipes(coffee, listOf(recipe))
+        }
+
+        val summary = BaristaChatContextBuilder.buildContextSummary(
+            allCoffees = manyCoffees,
+            focusedCoffeeId = null,
+            equipment = EquipmentMemoryState(),
+            stopwatch = BrewStopwatchState(),
+            userQuery = "Find my Kenya V60 recipe"
+        )
+
+        assertTrue(summary.contains("QUERY-MATCHED COFFEES & RECIPES"))
+        assertTrue(summary.contains("Nordic Roasters — Kenya Nyeri Peaberry"))
+        assertTrue(summary.contains("V60"))
+    }
+
+    @Test
     fun testBaristaChatDialogEmptyStateQuickPromptFocusAndComposeInput() {
         val coffees = sampleCoffees()
         var selectedFocus: String? = null

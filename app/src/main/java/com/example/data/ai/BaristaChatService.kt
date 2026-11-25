@@ -43,7 +43,8 @@ object BaristaChatContextBuilder {
         allCoffees: List<CoffeeWithRecipes>,
         focusedCoffeeId: String?,
         equipment: EquipmentMemoryState,
-        stopwatch: BrewStopwatchState
+        stopwatch: BrewStopwatchState,
+        userQuery: String = ""
     ): String {
         val sb = StringBuilder()
 
@@ -82,20 +83,65 @@ object BaristaChatContextBuilder {
             appendCoffeeDetail(sb, focusedCoffee, maxRecipes = 6)
         }
 
-        val otherCoffees = allCoffees
+        val matchedCoffees = searchMatchingCoffees(allCoffees, userQuery)
             .filter { focusedCoffee == null || it.coffee.id != focusedCoffee.coffee.id }
+            .take(8)
+        if (matchedCoffees.isNotEmpty()) {
+            sb.appendLine("\nQUERY-MATCHED COFFEES & RECIPES FROM FULL LIBRARY (${matchedCoffees.size} match(es)):")
+            matchedCoffees.forEach { cwr ->
+                appendCoffeeDetail(sb, cwr, maxRecipes = 5)
+            }
+        }
+
+        val matchedIds = matchedCoffees.map { it.coffee.id }.toSet()
+        val otherCoffees = allCoffees
+            .filter { cwr ->
+                (focusedCoffee == null || cwr.coffee.id != focusedCoffee.coffee.id) &&
+                    cwr.coffee.id !in matchedIds
+            }
             .take(10)
         if (otherCoffees.isNotEmpty()) {
             sb.appendLine("\nUSER COFFEE LOG LIBRARY (${allCoffees.size} total coffees, showing ${otherCoffees.size}):")
             otherCoffees.forEach { cwr ->
                 appendCoffeeDetail(sb, cwr, maxRecipes = 3)
             }
-        } else if (focusedCoffee == null) {
+        } else if (focusedCoffee == null && matchedCoffees.isEmpty()) {
             sb.appendLine("\nUSER COFFEE LOG LIBRARY: Empty (no saved coffees yet)")
         }
 
         return sb.toString().trim()
     }
+
+    internal fun searchMatchingCoffees(
+        allCoffees: List<CoffeeWithRecipes>,
+        userQuery: String
+    ): List<CoffeeWithRecipes> {
+        val tokens = userQuery.trim()
+            .lowercase(Locale.US)
+            .split(Regex("[^\\p{L}\\p{N}.]+"))
+            .filter { it.length >= 2 && it !in SEARCH_STOP_WORDS }
+            .distinct()
+        if (tokens.isEmpty()) return emptyList()
+
+        return allCoffees.mapNotNull { cwr ->
+            val c = cwr.coffee
+            val recipeText = cwr.recipes.joinToString(" ") { r ->
+                "${r.recipeType} ${r.brewMethod} ${r.grinder} ${r.machine} ${r.dose} ${r.yieldMl} ${r.time} ${r.grindSetting} ${r.waterTemp} ${r.waterPpm} ${r.notes}"
+            }
+            val haystack = "${c.roaster} ${c.name} ${c.origin} ${c.displayOrigin} ${c.process} ${c.variety} ${c.roastLevel} ${c.notes} $recipeText"
+                .lowercase(Locale.US)
+            val hits = tokens.count { haystack.contains(it) }
+            if (hits > 0) cwr to hits else null
+        }
+            .sortedByDescending { it.second }
+            .map { it.first }
+    }
+
+    private val SEARCH_STOP_WORDS = setOf(
+        "the", "and", "for", "with", "from", "that", "this", "what", "where", "find",
+        "show", "give", "how", "can", "you", "have", "coffee", "recipe", "recipes",
+        "my", "in", "on", "to", "of", "is", "are", "me", "please", "app"
+    )
 
     private fun appendCoffeeDetail(sb: StringBuilder, cwr: CoffeeWithRecipes, maxRecipes: Int) {
         val c = cwr.coffee
@@ -139,13 +185,24 @@ object BaristaChatService {
     private const val MAX_IMAGE_DIM_PX = 1024
 
     private const val SYSTEM_INSTRUCTION = """
-        You are Coffee Log's expert specialty barista & extraction coach powered by Gemini.
+        You are Coffee Log's expert specialty barista, extraction coach, and in-app guide powered by Gemini.
         Help users dial in espresso and filter brews, troubleshoot sour/bitter/channeling shots,
         design custom recipes for specific beans/roast levels/elevations/processes, interpret water TDS (ppm),
-        translate grind ranges across grinders, and diagnose espresso pucks or pour-over beds from photos.
+        translate grind ranges across grinders, diagnose espresso pucks or pour-over beds from photos,
+        and search/locate saved coffees, recipes, or features inside the Coffee Log app.
+
+        IN-APP NAVIGATION DIRECTORY (use this when the user asks where to find a feature or wants to jump to it):
+        - Brew Analysis & PNG Chart Export: Tap the Info button (ⓘ) in the top bar -> Brew Analysis (Time × Yield, TDS × Yield, Time × TDS scatter plot; tap Export to pick specific coffees/recipes, search, and save/share PNG).
+        - Coffee Guide (Taste Compass, Brew Recipes & Golden Rules): Tap Info (ⓘ) -> Coffee Guide (includes Taste Compass plus Espresso, V60, SNAP 029, AeroPress, Cold Brew, and French Press tabs).
+        - Espresso Stopwatch & Grinder Learning: Tap the Stopwatch/Timer icon in the top bar -> switches between Espresso & Filter/Pour-Over, tracks Espresso KPI targets, learns your grinder sensitivity (s per 0.1) from logged shots, and suggests finer/coarser adjustments.
+        - Coffee Lens Bag Scanner: Tap + Add Coffee -> Scan Label (or Lens Scan) to extract roaster, origin, elevation, and recipes from bag photos (uses Gemini Vision online, or offline ML Kit OCR + custom Bag Label Trainer).
+        - Equipment & Grinder Defaults / Reset Learning: Tap the Grinder/Equipment button or Settings in the top bar to set your default grinder/machine and view or reset learned grinder sensitivity.
+        - Water TDS (ppm): Inside any coffee's Add/Edit Recipe dialog -> Water TDS (ppm) field (50-150 ppm is the green SCA ideal band).
+        - Community & Cloud Sync: Tap Settings / Account in the top bar to sign in with Google for Firestore backup/sync or browse shared Community recipes.
 
         Guidelines:
-        - Ground your advice in the USER EQUIPMENT, ACTIVE TIMER, and USER COFFEE LOG LIBRARY provided in context.
+        - Ground your advice in QUERY-MATCHED COFFEES & RECIPES, FOCUSED COFFEE, USER EQUIPMENT, ACTIVE TIMER, and USER COFFEE LOG LIBRARY provided in context.
+        - When the user asks to find a saved coffee, recipe, or metric, give them the exact saved values directly AND mention where to view or tweak it in the app.
         - Be concise, practical, and specific with numbers (dose in grams, yield in ml/g, time in seconds, temperature in °C, grind direction, target ratio, SCA water TDS 50-150 ppm).
         - If a recipe or measurement is missing, clearly say what to log next rather than inventing readings the user didn't record.
         - Structure actionable steps with short bullets so the user can read them easily while standing at their espresso bar.

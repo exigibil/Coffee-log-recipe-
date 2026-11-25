@@ -4,6 +4,10 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -28,7 +32,14 @@ import com.example.ui.BrewStopwatchState
 import com.example.ui.EspressoShotRecord
 import com.example.ui.StopwatchBrewType
 import com.example.ui.analysis.BrewAnalysisCalculator
+import com.example.ui.analysis.BrewAnalysisChartExporter
 import com.example.ui.analysis.BrewAnalysisFilter
+import com.example.ui.analysis.ScatterAxisMode
+import com.example.ui.analysis.ScatterPointColorBucket
+import com.example.ui.analysis.buildDotFullDescription
+import com.example.ui.analysis.buildDotShortLabel
+import com.example.ui.analysis.classifyPointColorBucket
+import com.example.ui.analysis.waterPpmColorBucket
 import com.example.ui.dialogs.BrewAnalysisDialog
 import com.example.ui.dialogs.BrewStopwatchDialog
 import com.example.ui.dialogs.CoffeeLensDialog
@@ -152,6 +163,314 @@ class BrewAnalysisExportAndModelTrainingTest {
         composeRule.onNodeWithTag("card_analysis_selected_point")
             .performScrollTo()
             .assertTextContains("Ethiopia Guji", substring = true)
+    }
+
+    @Test
+    fun testBrewAnalysisWaterPpm100IsGreenBucketAndChartExportsValidPng() {
+        assertEquals(ScatterPointColorBucket.SOFT_BLUE, waterPpmColorBucket(35.0))
+        assertEquals(ScatterPointColorBucket.IDEAL_GREEN, waterPpmColorBucket(100.0))
+        assertEquals(ScatterPointColorBucket.IDEAL_GREEN, waterPpmColorBucket(150.0))
+        assertEquals(ScatterPointColorBucket.MODERATE_YELLOW, waterPpmColorBucket(175.0))
+        assertEquals(ScatterPointColorBucket.HARD_RED, waterPpmColorBucket(230.0))
+        assertEquals(ScatterPointColorBucket.MISSING_MUTED, waterPpmColorBucket(null))
+
+        val coffee = CoffeeEntity(
+            id = "c_100",
+            roaster = "Guido",
+            name = "Kenya 100ppm",
+            origin = "Kenya",
+            process = "Washed",
+            variety = "SL28",
+            notes = ""
+        )
+        val recipe100 = RecipeEntity(
+            id = "r_100",
+            coffeeId = "c_100",
+            grinder = "DF64",
+            dose = "18",
+            yieldMl = "36",
+            time = "28s",
+            grindSetting = "10",
+            recipeType = RECIPE_TYPE_ESPRESSO,
+            waterPpm = "100"
+        )
+        val recipeSlowFilter = RecipeEntity(
+            id = "r_slow",
+            coffeeId = "c_100",
+            grinder = "Comandante",
+            dose = "15",
+            yieldMl = "250",
+            time = "210s",
+            recipeType = RECIPE_TYPE_BREW,
+            brewMethod = "V60",
+            waterPpm = "65"
+        )
+        val coffees = listOf(CoffeeWithRecipes(coffee, listOf(recipe100, recipeSlowFilter)))
+        val (points, total) = BrewAnalysisCalculator.extractPoints(coffees, BrewAnalysisFilter.ALL)
+        assertEquals(2, points.size)
+        assertEquals(
+            ScatterPointColorBucket.IDEAL_GREEN,
+            classifyPointColorBucket(points[0], ScatterAxisMode.TIME_VS_YIELD)
+        )
+        assertEquals(
+            ScatterPointColorBucket.HARD_RED,
+            classifyPointColorBucket(points[1], ScatterAxisMode.TDS_VS_YIELD)
+        )
+        assertEquals(
+            ScatterPointColorBucket.HARD_RED,
+            classifyPointColorBucket(points[1], ScatterAxisMode.TIME_VS_TDS)
+        )
+
+        val summary = BrewAnalysisCalculator.buildSummary(points, total)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val pngFile = BrewAnalysisChartExporter.exportChartPngToCache(
+            context = context,
+            points = points,
+            axisMode = ScatterAxisMode.TIME_VS_YIELD,
+            filter = BrewAnalysisFilter.ALL,
+            summary = summary,
+            selectedPointId = points[0].recipeId,
+            isDarkTheme = true
+        )
+        assertTrue(pngFile.exists())
+        val bytes = pngFile.readBytes()
+        assertTrue("Expected non-empty PNG file", bytes.size > 1000)
+        assertEquals(0x89.toByte(), bytes[0])
+        assertEquals(0x50.toByte(), bytes[1])
+        assertEquals(0x4E.toByte(), bytes[2])
+        assertEquals(0x47.toByte(), bytes[3])
+        val uri = androidx.core.content.FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            pngFile
+        )
+        assertNotNull(uri)
+        pngFile.delete()
+
+        // Verify Export Chart button & modal + Selected legend item appear in UI
+        composeRule.setContent {
+            CoffeeLogTheme {
+                BrewAnalysisDialog(allCoffees = coffees, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("legend_brew_analysis").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Selected", substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_export_brew_chart").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("dialog_export_brew_chart").assertIsDisplayed()
+        composeRule.onNodeWithTag("img_export_brew_chart_preview").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_save_brew_chart_png").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_share_brew_chart_png").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_close_export_brew_chart").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("dialog_export_brew_chart").assertCountEquals(0)
+    }
+
+    @Test
+    fun testExportSingleCoffeeMultipleRecipesSelectsAllDotsWithDifferentiatedLabels() {
+        val coffee = CoffeeEntity(
+            id = "c_multi",
+            roaster = "Guido",
+            name = "Ethiopia Worka",
+            origin = "Ethiopia",
+            process = "Natural",
+            variety = "74110",
+            notes = ""
+        )
+        val rEsp = RecipeEntity(
+            id = "r_m1",
+            coffeeId = "c_multi",
+            grinder = "DF64",
+            dose = "18",
+            yieldMl = "38",
+            time = "27s",
+            grindSetting = "10.5",
+            recipeType = RECIPE_TYPE_ESPRESSO,
+            waterPpm = "100"
+        )
+        val rV60 = RecipeEntity(
+            id = "r_m2",
+            coffeeId = "c_multi",
+            grinder = "Comandante",
+            dose = "15",
+            yieldMl = "250",
+            time = "165s",
+            grindSetting = "24",
+            recipeType = RECIPE_TYPE_BREW,
+            brewMethod = "V60",
+            waterPpm = "65"
+        )
+        val rSnap = RecipeEntity(
+            id = "r_m3",
+            coffeeId = "c_multi",
+            grinder = "Comandante",
+            dose = "16",
+            yieldMl = "260",
+            time = "140s",
+            grindSetting = "22",
+            recipeType = RECIPE_TYPE_BREW,
+            brewMethod = "Snap",
+            waterPpm = "85"
+        )
+        val coffees = listOf(CoffeeWithRecipes(coffee, listOf(rEsp, rV60, rSnap)))
+        val (points, total) = BrewAnalysisCalculator.extractPoints(coffees, BrewAnalysisFilter.ALL)
+        assertEquals(3, points.size)
+
+        // Differentiated dot labels distinguish every recipe of the same coffee
+        val short1 = buildDotShortLabel(1, points[0], sameCoffeeCount = 3, multipleCoffees = false)
+        val short2 = buildDotShortLabel(2, points[1], sameCoffeeCount = 3, multipleCoffees = false)
+        val short3 = buildDotShortLabel(3, points[2], sameCoffeeCount = 3, multipleCoffees = false)
+        assertTrue(short1.startsWith("#1 Espresso"))
+        assertTrue(short2.startsWith("#2 V60"))
+        assertTrue(short3.startsWith("#3 Snap"))
+        assertTrue(setOf(short1, short2, short3).size == 3)
+
+        val full2 = buildDotFullDescription(2, points[1])
+        assertTrue(full2.contains("#2 Guido — Ethiopia Worka"))
+        assertTrue(full2.contains("V60"))
+        assertTrue(full2.contains("Grind 24"))
+        assertTrue(full2.contains("65ppm"))
+
+        // Exported bitmap height expands below 860px to render the Dots/Recipes Key
+        val summary = BrewAnalysisCalculator.buildSummary(points, total)
+        val bmp = BrewAnalysisChartExporter.renderChartBitmap(
+            points = points,
+            axisMode = ScatterAxisMode.TIME_VS_YIELD,
+            filter = BrewAnalysisFilter.ALL,
+            summary = summary,
+            selectedPointId = points[0].recipeId,
+            isDarkTheme = true
+        )
+        assertEquals(1200, bmp.width)
+        assertTrue("Expected dynamic height with Dot Key > 860, got ${bmp.height}", bmp.height > 860)
+
+        composeRule.setContent {
+            CoffeeLogTheme {
+                BrewAnalysisDialog(allCoffees = coffees, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("btn_export_brew_chart").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("dialog_export_brew_chart").assertIsDisplayed()
+        composeRule.onNodeWithTag("text_export_selection_count").performScrollTo().assertTextContains("3/3", substring = true)
+        composeRule.onNodeWithTag("checkbox_export_coffee_c_multi").performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag("checkbox_export_recipe_r_m1").performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag("checkbox_export_recipe_r_m2").performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag("checkbox_export_recipe_r_m3").performScrollTo().assertIsOn()
+
+        // Clear all -> disables export, then click coffee checkbox -> selects all 3 recipes of that coffee
+        composeRule.onNodeWithTag("btn_export_clear_all_recipes").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("text_export_selection_count").performScrollTo().assertTextContains("0/3", substring = true)
+        composeRule.onNodeWithTag("btn_save_brew_chart_png").assertIsNotEnabled()
+        composeRule.onNodeWithTag("btn_share_brew_chart_png").assertIsNotEnabled()
+        composeRule.onNodeWithTag("empty_export_chart_selection").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("checkbox_export_coffee_c_multi").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("text_export_selection_count").performScrollTo().assertTextContains("3/3", substring = true)
+        composeRule.onNodeWithTag("checkbox_export_recipe_r_m1").performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag("checkbox_export_recipe_r_m2").performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag("checkbox_export_recipe_r_m3").performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag("btn_save_brew_chart_png").assertIsEnabled()
+        composeRule.onNodeWithTag("btn_share_brew_chart_png").assertIsEnabled()
+
+        // Toggle off just one recipe -> coffee checkbox becomes unchecked while 2/3 stay plotted
+        composeRule.onNodeWithTag("checkbox_export_recipe_r_m2").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("text_export_selection_count").performScrollTo().assertTextContains("2/3", substring = true)
+        composeRule.onNodeWithTag("checkbox_export_coffee_c_multi").performScrollTo().assertIsOff()
+        composeRule.onNodeWithTag("checkbox_export_recipe_r_m2").performScrollTo().assertIsOff()
+    }
+
+    @Test
+    fun testExportFiveCoffeesOneRecipeEachMapsEveryCoffeeToItsDot() {
+        val fiveCoffees = (1..5).map { idx ->
+            val coffee = CoffeeEntity(
+                id = "c_$idx",
+                roaster = "Roaster $idx",
+                name = "Origin Bean $idx",
+                origin = "Region $idx",
+                process = "Washed",
+                variety = "Bourbon",
+                notes = ""
+            )
+            val recipe = RecipeEntity(
+                id = "r_$idx",
+                coffeeId = "c_$idx",
+                grinder = "DF64",
+                dose = "18",
+                yieldMl = "${34 + idx * 2}",
+                time = "${25 + idx}s",
+                grindSetting = "${10 + idx * 0.2}",
+                recipeType = RECIPE_TYPE_ESPRESSO,
+                waterPpm = "${80 + idx * 15}"
+            )
+            CoffeeWithRecipes(coffee, listOf(recipe))
+        }
+
+        val (points, _) = BrewAnalysisCalculator.extractPoints(fiveCoffees, BrewAnalysisFilter.ALL)
+        assertEquals(5, points.size)
+        points.forEachIndexed { idx, pt ->
+            val shortLabel = buildDotShortLabel(idx + 1, pt, sameCoffeeCount = 1, multipleCoffees = true)
+            assertTrue(shortLabel.startsWith("#${idx + 1} Origin Bean ${idx + 1}"))
+        }
+
+        composeRule.setContent {
+            CoffeeLogTheme {
+                BrewAnalysisDialog(allCoffees = fiveCoffees, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("btn_export_brew_chart").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("text_export_selection_count").performScrollTo().assertTextContains("5/5", substring = true)
+        (1..5).forEach { idx ->
+            composeRule.onNodeWithTag("checkbox_export_coffee_c_$idx").performScrollTo().assertIsOn()
+        }
+
+        // Deselect 2 coffees -> 3/5 remain selected
+        composeRule.onNodeWithTag("checkbox_export_coffee_c_2").performScrollTo().performClick()
+        composeRule.onNodeWithTag("checkbox_export_coffee_c_4").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("text_export_selection_count").performScrollTo().assertTextContains("3/5", substring = true)
+        composeRule.onNodeWithTag("checkbox_export_coffee_c_1").performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag("checkbox_export_coffee_c_2").performScrollTo().assertIsOff()
+        composeRule.onNodeWithTag("checkbox_export_coffee_c_3").performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag("checkbox_export_coffee_c_4").performScrollTo().assertIsOff()
+        composeRule.onNodeWithTag("checkbox_export_coffee_c_5").performScrollTo().assertIsOn()
+
+        // Re-select all -> 5/5 restored
+        composeRule.onNodeWithTag("btn_export_select_all_recipes").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("text_export_selection_count").performScrollTo().assertTextContains("5/5", substring = true)
+        composeRule.onNodeWithTag("img_export_brew_chart_preview").performScrollTo().assertIsDisplayed()
+
+        // Search filter narrows list to matching coffee/recipe and clear button restores all 5
+        composeRule.onNodeWithTag("input_export_chart_search")
+            .performScrollTo()
+            .performTextReplacement("Origin Bean 3")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("checkbox_export_coffee_c_3").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithTag("checkbox_export_coffee_c_1").assertCountEquals(0)
+
+        composeRule.onNodeWithTag("btn_clear_export_chart_search").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("checkbox_export_coffee_c_1").performScrollTo().assertIsDisplayed()
+
+        // Non-matching search shows empty search state
+        composeRule.onNodeWithTag("input_export_chart_search")
+            .performScrollTo()
+            .performTextReplacement("Nonexistent Roast XYZ")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("empty_export_chart_search").performScrollTo().assertIsDisplayed()
     }
 
     // =========================================================================

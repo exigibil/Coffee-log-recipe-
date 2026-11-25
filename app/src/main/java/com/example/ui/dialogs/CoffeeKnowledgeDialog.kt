@@ -1,5 +1,6 @@
 package com.example.ui.dialogs
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,14 +19,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.WaterDrop
@@ -70,27 +70,20 @@ import com.example.ui.theme.CoffeeTextSecondary
 enum class KnowledgeTab(val title: String, val icon: ImageVector) {
     ORIGINS("Origins", Icons.Default.Public),
     VARIETIES("Varieties", Icons.Default.Spa),
-    PROCESSING("Process", Icons.Default.WaterDrop),
-    SCIENCE("Brew", Icons.Default.Science)
+    PROCESSING("Process", Icons.Default.WaterDrop)
 }
 
 @Composable
 fun CoffeeKnowledgeDialog(
     initialTab: KnowledgeTab = KnowledgeTab.ORIGINS,
     targetCoffee: CoffeeWithRecipes? = null,
-    allCoffees: List<CoffeeWithRecipes> = emptyList(),
-    preferredGrinder: String = "",
-    onUseBrewGuidePreset: ((
-        targetCoffeeId: String?,
-        newCoffeeName: String,
-        newCoffeeRoaster: String,
-        preset: BrewGuidePreset,
-        grinder: String
-    ) -> Unit)? = null,
+    onBackToInfo: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
-    var selectedTabIndex by remember(initialTab, targetCoffee?.coffee?.id) { mutableIntStateOf(initialTab.ordinal) }
-    var pendingPreset by remember { mutableStateOf<BrewGuidePreset?>(null) }
+    BackHandler { onBackToInfo?.invoke() ?: onDismiss() }
+    var selectedTabIndex by remember(initialTab, targetCoffee?.coffee?.id) {
+        mutableIntStateOf(initialTab.ordinal.coerceIn(0, KnowledgeTab.values().lastIndex))
+    }
     val tabs = KnowledgeTab.values()
     val matchedCountry = remember(targetCoffee) {
         targetCoffee?.coffee?.displayCountry?.trim().orEmpty()
@@ -126,22 +119,42 @@ fun CoffeeKnowledgeDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(CoffeePrimary.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.LocalCafe,
-                                contentDescription = null,
-                                tint = CoffeePrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (onBackToInfo != null) {
+                            IconButton(
+                                onClick = onBackToInfo,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("btn_back_to_info")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back to Info Menu",
+                                    tint = CoffeeText,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(CoffeePrimary.copy(alpha = 0.2f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.LocalCafe,
+                                    contentDescription = null,
+                                    tint = CoffeePrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
                         }
-                        Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -165,7 +178,7 @@ fun CoffeeKnowledgeDialog(
                                 }
                             }
                             Text(
-                                text = "Origins, Varieties, Processing & Brewing Science",
+                                text = "Origins, Varieties & Processing",
                                 fontSize = 11.sp,
                                 color = CoffeeTextMuted
                             )
@@ -328,28 +341,10 @@ fun CoffeeKnowledgeDialog(
                             initialVarietyQuery = matchedVariety
                         )
                         KnowledgeTab.PROCESSING -> ProcessingTabContent()
-                        KnowledgeTab.SCIENCE -> ScienceTabContent(
-                            onUsePreset = { preset -> pendingPreset = preset }
-                        )
                     }
                 }
             }
         }
-    }
-
-    pendingPreset?.let { preset ->
-        UseBrewGuideRecipeDialog(
-            preset = preset,
-            allCoffees = allCoffees,
-            initialCoffeeId = targetCoffee?.coffee?.id,
-            preferredGrinder = preferredGrinder,
-            onDismiss = { pendingPreset = null },
-            onConfirmSave = { targetId, newName, newRoaster, filledPreset, grinder ->
-                onUseBrewGuidePreset?.invoke(targetId, newName, newRoaster, filledPreset, grinder)
-                pendingPreset = null
-                onDismiss()
-            }
-        )
     }
 }
 
@@ -1485,76 +1480,6 @@ private fun ProcessingTabContent() {
 }
 
 // ==========================================
-// TAB 4: SCIENCE & DETAILED BREW GUIDES
-// ==========================================
-
-@Composable
-private fun ScienceTabContent(
-    onUsePreset: (BrewGuidePreset) -> Unit
-) {
-    val brewGuides = remember { buildDefaultBrewGuides() }
-
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("knowledge_brew_guides_list"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // Extraction Science Overview Card
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(
-                        text = "🔬 The Science of Coffee Extraction",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeePrimary
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "A roasted coffee bean is ~70% insoluble cellulose fiber and ~30% water-soluble compounds (fruit acids, caffeine, sugars, plant lipids, and bitter melanoidins).",
-                        fontSize = 11.sp,
-                        color = CoffeeTextSecondary,
-                        lineHeight = 16.sp
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        ExtractionPill(title = "<18% Under-extracted", desc = "Sour, salty, sharp, lacking sweetness", color = Color(0xFFEF5350), modifier = Modifier.weight(1f))
-                        ExtractionPill(title = "18%–22% Sweet Spot", desc = "Sweet, ripe fruit, balanced acidity, clean finish", color = CoffeePrimary, modifier = Modifier.weight(1f))
-                        ExtractionPill(title = ">22% Over-extracted", desc = "Bitter, astringent, dry woody aftertaste", color = Color(0xFFAB47BC), modifier = Modifier.weight(1f))
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "💧 Water Chemistry: Ideal brewing water has 120–150 mg/L TDS with 50–70 ppm calcium/magnesium hardness (which bind with flavor volatiles) and 40–50 ppm bicarbonate alkalinity (which buffers acidity).",
-                        fontSize = 11.sp,
-                        color = CoffeeTextMuted,
-                        lineHeight = 15.sp
-                    )
-                }
-            }
-        }
-
-        // Detailed Brewing Guides
-        itemsIndexed(brewGuides) { index, guide ->
-            BrewGuideCard(
-                guide = guide,
-                index = index,
-                onUsePreset = onUsePreset
-            )
-        }
-    }
-}
-
-// ==========================================
 // SHARED COMPOSABLES
 // ==========================================
 
@@ -1573,24 +1498,5 @@ private fun InfoField(label: String, value: String, highlight: Boolean = false) 
             color = if (highlight) CoffeeText else CoffeeTextSecondary,
             lineHeight = 15.sp
         )
-    }
-}
-
-@Composable
-private fun ExtractionPill(
-    title: String,
-    desc: String,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .background(color.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
-            .border(1.dp, color.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
-            .padding(6.dp)
-    ) {
-        Text(text = title, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = color)
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(text = desc, fontSize = 9.sp, color = CoffeeTextSecondary, lineHeight = 12.sp)
     }
 }

@@ -322,3 +322,55 @@ test("Optional waterPpm accepts numeric text up to 6 chars (0-1000, max 1 decima
       .set(samplePublicRecipe("pub_ppm_bad", ALICE_UID, { waterPpm: "99.99" }))
   );
 });
+
+test("Private grinder_settings enforces owner-only access, validates schema, and stays excluded from public_recipes", async () => {
+  const aliceDb = authedDb(ALICE_UID);
+  const bobDb = authedDb(BOB_UID);
+
+  const validGrinderDoc = {
+    grinderKey: "niche zero",
+    grinderName: "Niche Zero",
+    secondsPerGrindUnit: -10.5,
+    sampleCount: 5,
+    grindStep: 0.1,
+    minGrind: 0.0,
+    lastUpdated: 1700000000000,
+    baseSecondsPerGrindUnit: null,
+    baseSampleCount: 0,
+    activeSessionKey: "coffee1|niche zero",
+    activeSessionLastTimestamp: 1700000000000,
+  };
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("grinder_settings").doc("niche zero").set(validGrinderDoc)
+  );
+
+  // Owner can read & delete
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("grinder_settings").doc("niche zero").get()
+  );
+
+  // Cross-user read & write denied
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("grinder_settings").doc("niche zero").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("grinder_settings").doc("niche zero").set(validGrinderDoc)
+  );
+
+  // Invalid negative sampleCount denied
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("grinder_settings").doc("bad").set({
+      ...validGrinderDoc,
+      sampleCount: -1,
+    })
+  );
+
+  // Learned grinder fields must never be published to public_recipes
+  await assertFails(
+    aliceDb.collection("public_recipes").doc("pub_leak").set(
+      samplePublicRecipe("pub_leak", ALICE_UID, { secondsPerGrindUnit: -10.0 })
+    )
+  );
+});
+

@@ -14,6 +14,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.espresso.GrindTimeLearner
+import com.example.data.espresso.LearnedGrinderProfile
+import com.example.data.espresso.LearnerShot
 import com.example.ui.BrewStopwatchState
 import com.example.ui.EspressoShotRecord
 import java.text.SimpleDateFormat
@@ -25,7 +28,8 @@ fun buildEspressoShotSessionExportText(
     sessionWaterPpm: String = "",
     preferredGrinder: String = "",
     preferredMachine: String = "",
-    nowMs: Long = System.currentTimeMillis()
+    nowMs: Long = System.currentTimeMillis(),
+    learnedProfile: LearnedGrinderProfile? = null
 ): String {
     if (shots.isEmpty()) {
         return "Espresso Shot Session Log\nNo shots logged in the current session."
@@ -59,7 +63,7 @@ fun buildEspressoShotSessionExportText(
     val yieldList = ordered.mapNotNull { it.yieldGrams.trim().replace(',', '.').toDoubleOrNull() }
     val summaryParts = mutableListOf(String.format(Locale.US, "Avg Time: %.1fs", avgTimeSec))
     if (preInfusionList.isNotEmpty()) {
-        summaryParts.add(String.format(Locale.US, "Avg 1st Drip: %.1fs", preInfusionList.average()))
+        summaryParts.add(String.format(Locale.US, "Avg Pre-infusion: %.1fs", preInfusionList.average()))
     }
     if (yieldList.isNotEmpty()) {
         summaryParts.add(String.format(Locale.US, "Avg Yield: %.1fg", yieldList.average()))
@@ -98,6 +102,57 @@ fun buildEspressoShotSessionExportText(
         sb.appendLine("${shot.shotNumber}. ${lineParts.joinToString(" · ")}")
     }
 
+    val lastShot = ordered.lastOrNull()
+    if (lastShot != null) {
+        val lastGrind = GrindTimeLearner.parseNumber(lastShot.grindSize)
+        val lastTarget = GrindTimeLearner.parseNumber(lastShot.targetTimeSec)
+        val lastTimeSec = lastShot.totalMs / 1000.0
+        if (lastGrind != null && lastTarget != null && lastTarget > 0.0 && lastTimeSec > 0.0) {
+            val effectiveProfile = if (learnedProfile?.secondsPerGrindUnit != null) {
+                learnedProfile
+            } else {
+                val learnerShots = ordered.map { s ->
+                    LearnerShot(
+                        grindSetting = GrindTimeLearner.parseNumber(s.grindSize),
+                        timeSec = s.totalMs / 1000.0,
+                        doseGrams = GrindTimeLearner.parseNumber(s.doseGrams),
+                        yieldGrams = GrindTimeLearner.parseNumber(s.yieldGrams),
+                        targetTimeSec = GrindTimeLearner.parseNumber(s.targetTimeSec),
+                        timestamp = s.timestamp,
+                        coffeeKey = s.coffeeKey,
+                        grinder = s.grinder
+                    )
+                }
+                val sessionEstimate = GrindTimeLearner.computeSessionSlope(
+                    rawShots = learnerShots,
+                    defaultGrinder = preferredGrinder,
+                    targetCoffeeKey = lastShot.coffeeKey,
+                    targetGrinder = lastShot.grinder.ifBlank { preferredGrinder }
+                )
+                sessionEstimate?.let { est ->
+                    LearnedGrinderProfile(
+                        grinderKey = GrindTimeLearner.resolveGrinderKey(lastShot.grinder, preferredGrinder),
+                        grinderName = GrindTimeLearner.resolveGrinderName(lastShot.grinder, preferredGrinder),
+                        secondsPerGrindUnit = est.slopeSecondsPerUnit,
+                        sampleCount = est.sampleCount,
+                        lastUpdated = nowMs,
+                        grindStep = est.observedGrindStep
+                    )
+                }
+            }
+            val suggestion = GrindTimeLearner.suggestGrindAdjustment(
+                measuredTimeSec = lastTimeSec,
+                targetTimeSec = lastTarget,
+                currentGrind = lastGrind,
+                profile = effectiveProfile,
+                toleranceSec = 0.0
+            )
+            if (suggestion != null) {
+                sb.appendLine(suggestion.copyLogText)
+            }
+        }
+    }
+
     return sb.toString().trimEnd()
 }
 
@@ -105,13 +160,15 @@ fun buildEspressoShotSessionExportText(
     state: BrewStopwatchState,
     preferredGrinder: String = "",
     preferredMachine: String = "",
-    nowMs: Long = System.currentTimeMillis()
+    nowMs: Long = System.currentTimeMillis(),
+    learnedProfile: LearnedGrinderProfile? = null
 ): String = buildEspressoShotSessionExportText(
     shots = state.espressoShots,
     sessionWaterPpm = state.waterPpm,
-    preferredGrinder = preferredGrinder,
+    preferredGrinder = state.activeGrinder.ifBlank { preferredGrinder },
     preferredMachine = preferredMachine,
-    nowMs = nowMs
+    nowMs = nowMs,
+    learnedProfile = learnedProfile
 )
 
 internal fun copyTextToClipboardWithToast(

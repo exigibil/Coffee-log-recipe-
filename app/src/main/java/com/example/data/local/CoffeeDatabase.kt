@@ -8,11 +8,13 @@ import com.example.data.local.dao.CoffeeBeanDao
 import com.example.data.local.dao.CoffeeDao
 import com.example.data.local.dao.CustomRegionDao
 import com.example.data.local.dao.EspressoShotHistoryDao
+import com.example.data.local.dao.GrinderLearningDao
 import com.example.data.local.dao.RoasterDao
 import com.example.data.local.entity.CoffeeBean
 import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.CustomRegionEntity
 import com.example.data.local.entity.EspressoShotHistoryEntity
+import com.example.data.local.entity.GrinderLearningEntity
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
 
@@ -26,9 +28,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RoasterEntity::class,
         CustomRegionEntity::class,
         CoffeeBean::class,
-        EspressoShotHistoryEntity::class
+        EspressoShotHistoryEntity::class,
+        GrinderLearningEntity::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = false
 )
 abstract class CoffeeDatabase : RoomDatabase() {
@@ -37,6 +40,7 @@ abstract class CoffeeDatabase : RoomDatabase() {
     abstract fun roasterDao(): RoasterDao
     abstract fun customRegionDao(): CustomRegionDao
     abstract fun espressoShotHistoryDao(): EspressoShotHistoryDao
+    abstract fun grinderLearningDao(): GrinderLearningDao
 
     companion object {
         @Volatile
@@ -415,12 +419,42 @@ abstract class CoffeeDatabase : RoomDatabase() {
             }
         }
 
+        private fun ensureGrinderLearningTable(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `grinder_learning` (
+                    `grinderKey` TEXT NOT NULL,
+                    `grinderName` TEXT NOT NULL,
+                    `secondsPerGrindUnit` REAL,
+                    `sampleCount` INTEGER NOT NULL,
+                    `grindStep` REAL NOT NULL,
+                    `minGrind` REAL NOT NULL,
+                    `lastUpdated` INTEGER NOT NULL,
+                    `baseSecondsPerGrindUnit` REAL,
+                    `baseSampleCount` INTEGER NOT NULL,
+                    `activeSessionKey` TEXT NOT NULL,
+                    `activeSessionLastTimestamp` INTEGER NOT NULL,
+                    PRIMARY KEY(`grinderKey`)
+                )
+                """.trimIndent()
+            )
+        }
+
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureColumn(db, "espresso_shot_history", "grinder", "TEXT NOT NULL DEFAULT ''")
+                ensureColumn(db, "espresso_shot_history", "coffeeKey", "TEXT NOT NULL DEFAULT ''")
+                ensureColumn(db, "espresso_shot_history", "coffeeName", "TEXT NOT NULL DEFAULT ''")
+                ensureGrinderLearningTable(db)
+            }
+        }
+
         val ALL_MIGRATIONS: Array<Migration>
             get() = arrayOf(
                 MIGRATION_1_5, MIGRATION_2_5, MIGRATION_3_5, MIGRATION_4_5,
                 MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
                 MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
-                MIGRATION_13_14, MIGRATION_14_15
+                MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16
             )
 
         fun getDatabase(context: Context): CoffeeDatabase {

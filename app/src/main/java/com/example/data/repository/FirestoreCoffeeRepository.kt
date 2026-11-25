@@ -3,12 +3,14 @@ package com.example.data.repository
 import android.util.Log
 import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.CustomRegionEntity
+import com.example.data.local.entity.GrinderLearningEntity
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.entity.buildCustomRegionId
 import com.example.data.model.PublicRecipe
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.awaitClose
@@ -22,12 +24,22 @@ private const val TAG = "FirestoreCoffeeRepo"
 class FirestoreCoffeeRepository(
     private val db: FirebaseFirestore
 ) {
+    private fun grinderDocId(grinderKey: String): String {
+        val cleaned = grinderKey.trim()
+            .replace("/", "_")
+            .replace(".", "_")
+            .take(128)
+        return cleaned.ifBlank { "default_grinder" }
+    }
+
     fun listenToUserData(
         userId: String,
         onCoffeesUpdated: (List<CoffeeEntity>) -> Unit,
         onRecipesUpdated: (List<RecipeEntity>) -> Unit,
         onRoastersUpdated: (List<RoasterEntity>) -> Unit,
-        onCustomRegionsUpdated: (List<CustomRegionEntity>) -> Unit = {}
+        onCustomRegionsUpdated: (List<CustomRegionEntity>) -> Unit = {},
+        onGrinderProfilesUpdated: (List<GrinderLearningEntity>) -> Unit = {},
+        onEquipmentDefaultsUpdated: ((preferredGrinder: String, preferredMachine: String) -> Unit)? = null
     ): () -> Unit {
         val userDoc = db.collection("users").document(userId)
 
@@ -165,11 +177,119 @@ class FirestoreCoffeeRepository(
                 }
             }
 
+        val grinderProfilesReg: ListenerRegistration = userDoc.collection("grinder_settings")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.w(TAG, "Error listening to grinder_settings", error)
+                    return@addSnapshotListener
+                }
+                if (snapshot != null) {
+                    val profiles = snapshot.documents.mapNotNull { doc ->
+                        try {
+                            val key = doc.getString("grinderKey") ?: doc.id
+                            if (key.isBlank()) return@mapNotNull null
+                            GrinderLearningEntity(
+                                grinderKey = key,
+                                grinderName = doc.getString("grinderName") ?: "",
+                                secondsPerGrindUnit = doc.getDouble("secondsPerGrindUnit"),
+                                sampleCount = (doc.getLong("sampleCount") ?: 0L).toInt().coerceAtLeast(0),
+                                grindStep = doc.getDouble("grindStep") ?: 0.0,
+                                minGrind = doc.getDouble("minGrind") ?: 0.0,
+                                lastUpdated = doc.getLong("lastUpdated") ?: System.currentTimeMillis(),
+                                baseSecondsPerGrindUnit = doc.getDouble("baseSecondsPerGrindUnit"),
+                                baseSampleCount = (doc.getLong("baseSampleCount") ?: 0L).toInt().coerceAtLeast(0),
+                                activeSessionKey = doc.getString("activeSessionKey") ?: "",
+                                activeSessionLastTimestamp = doc.getLong("activeSessionLastTimestamp") ?: 0L
+                            )
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Failed to parse grinder_settings doc: ${doc.id}", e)
+                            null
+                        }
+                    }
+                    onGrinderProfilesUpdated(profiles)
+                }
+            }
+
+        val userProfileReg: ListenerRegistration? = onEquipmentDefaultsUpdated?.let { callback ->
+            userDoc.addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.w(TAG, "Error listening to user equipment defaults", error)
+                    return@addSnapshotListener
+                }
+                if (snapshot != null && snapshot.exists()) {
+                    val prefGrinder = snapshot.getString("preferredGrinder") ?: ""
+                    val prefMachine = snapshot.getString("preferredMachine") ?: ""
+                    callback(prefGrinder, prefMachine)
+                }
+            }
+        }
+
         return {
             coffeesReg.remove()
             recipesReg.remove()
             roastersReg.remove()
             customRegionsReg.remove()
+            grinderProfilesReg.remove()
+            userProfileReg?.remove()
+        }
+    }
+
+    suspend fun saveEquipmentDefaults(userId: String, preferredGrinder: String, preferredMachine: String) {
+        val docRef = db.collection("users").document(userId)
+        val data = mapOf(
+            "preferredGrinder" to preferredGrinder.trim(),
+            "preferredMachine" to preferredMachine.trim(),
+            "equipmentUpdatedAt" to System.currentTimeMillis()
+        )
+        docRef.set(data, SetOptions.merge()).await()
+    }
+
+    suspend fun saveGrinderProfile(userId: String, profile: GrinderLearningEntity) {
+        val docRef = db.collection("users").document(userId)
+            .collection("grinder_settings").document(grinderDocId(profile.grinderKey))
+        val data = hashMapOf<String, Any?>(
+            "grinderKey" to profile.grinderKey,
+            "grinderName" to profile.grinderName,
+            "secondsPerGrindUnit" to profile.secondsPerGrindUnit,
+            "sampleCount" to profile.sampleCount,
+            "grindStep" to profile.grindStep,
+            "minGrind" to profile.minGrind,
+            "lastUpdated" to profile.lastUpdated,
+            "baseSecondsPerGrindUnit" to profile.baseSecondsPerGrindUnit,
+            "baseSampleCount" to profile.baseSampleCount,
+            "activeSessionKey" to profile.activeSessionKey,
+            "activeSessionLastTimestamp" to profile.activeSessionLastTimestamp
+        )
+        docRef.set(data).await()
+    }
+
+    suspend fun deleteGrinderProfile(userId: String, grinderKey: String) {
+        db.collection("users").document(userId)
+            .collection("grinder_settings").document(grinderDocId(grinderKey)).delete().await()
+    }
+
+    suspend fun fetchGrinderProfiles(userId: String): List<GrinderLearningEntity> {
+        val snap = db.collection("users").document(userId).collection("grinder_settings").get().await()
+        return snap.documents.mapNotNull { doc ->
+            try {
+                val key = doc.getString("grinderKey") ?: doc.id
+                if (key.isBlank()) return@mapNotNull null
+                GrinderLearningEntity(
+                    grinderKey = key,
+                    grinderName = doc.getString("grinderName") ?: "",
+                    secondsPerGrindUnit = doc.getDouble("secondsPerGrindUnit"),
+                    sampleCount = (doc.getLong("sampleCount") ?: 0L).toInt().coerceAtLeast(0),
+                    grindStep = doc.getDouble("grindStep") ?: 0.0,
+                    minGrind = doc.getDouble("minGrind") ?: 0.0,
+                    lastUpdated = doc.getLong("lastUpdated") ?: System.currentTimeMillis(),
+                    baseSecondsPerGrindUnit = doc.getDouble("baseSecondsPerGrindUnit"),
+                    baseSampleCount = (doc.getLong("baseSampleCount") ?: 0L).toInt().coerceAtLeast(0),
+                    activeSessionKey = doc.getString("activeSessionKey") ?: "",
+                    activeSessionLastTimestamp = doc.getLong("activeSessionLastTimestamp") ?: 0L
+                )
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 
@@ -463,7 +583,8 @@ class FirestoreCoffeeRepository(
         recipes: List<RecipeEntity>,
         roasters: List<RoasterEntity>,
         authorName: String = "Coffee Barista",
-        customRegions: List<CustomRegionEntity> = emptyList()
+        customRegions: List<CustomRegionEntity> = emptyList(),
+        grinderProfiles: List<GrinderLearningEntity> = emptyList()
     ) {
         coffees.forEach { saveCoffee(userId, it) }
         recipes.forEach { recipe ->
@@ -472,6 +593,7 @@ class FirestoreCoffeeRepository(
         }
         roasters.forEach { saveRoaster(userId, it) }
         customRegions.forEach { saveCustomRegion(userId, it) }
+        grinderProfiles.forEach { saveGrinderProfile(userId, it) }
     }
 
     suspend fun fetchCustomRegions(userId: String): List<CustomRegionEntity> {

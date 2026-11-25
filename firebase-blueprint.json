@@ -113,6 +113,25 @@
         "createdAt": { "type": "integer" }
       },
       "required": ["id", "countryCanonical", "regionCanonical", "isCustom"]
+    },
+    "GrinderSetting": {
+      "title": "GrinderSetting",
+      "description": "Private per-user learned grinder sensitivity and calibration settings",
+      "type": "object",
+      "properties": {
+        "grinderKey": { "type": "string" },
+        "grinderName": { "type": "string" },
+        "secondsPerGrindUnit": { "type": "number" },
+        "sampleCount": { "type": "integer" },
+        "grindStep": { "type": "number" },
+        "minGrind": { "type": "number" },
+        "lastUpdated": { "type": "integer" },
+        "baseSecondsPerGrindUnit": { "type": "number" },
+        "baseSampleCount": { "type": "integer" },
+        "activeSessionKey": { "type": "string" },
+        "activeSessionLastTimestamp": { "type": "integer" }
+      },
+      "required": ["grinderKey", "grinderName", "sampleCount", "grindStep", "minGrind", "lastUpdated"]
     }
   },
   "firestore": {
@@ -131,6 +150,10 @@
     "/users/{userId}/custom_regions/{regionId}": {
       "schema": { "$ref": "#/entities/CustomRegion" },
       "description": "User custom coffee origin regions per country"
+    },
+    "/users/{userId}/grinder_settings/{grinderId}": {
+      "schema": { "$ref": "#/entities/GrinderSetting" },
+      "description": "Private user grinder learning and sensitivity settings"
     },
     "/public_recipes/{recipeId}": {
       "schema": { "$ref": "#/entities/PublicRecipe" },

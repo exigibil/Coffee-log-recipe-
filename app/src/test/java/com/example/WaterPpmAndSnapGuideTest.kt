@@ -42,9 +42,9 @@ import com.example.ui.components.BrewRecipeBlock
 import com.example.ui.components.RecipeBlock
 import com.example.ui.components.WaterPpmInputSection
 import com.example.ui.dialogs.BrewGuidePreset
-import com.example.ui.dialogs.CoffeeKnowledgeDialog
 import com.example.ui.dialogs.CommunityRecipeCard
-import com.example.ui.dialogs.KnowledgeTab
+import com.example.ui.dialogs.EspressoCompassDialog
+import com.example.ui.dialogs.EspressoCompassTab
 import com.example.ui.dialogs.SNAP_MANUAL_URL
 import com.example.ui.dialogs.buildDefaultBrewGuides
 import com.example.ui.dialogs.buildStopwatchSummaryText
@@ -559,8 +559,9 @@ class WaterPpmAndSnapGuideTest {
         assertFalse(isAllowedManualHttpUrl(""))
 
         val guides = buildDefaultBrewGuides()
+        assertEquals(listOf("ESPRESSO", "V60", "SNAP (Oddly Specific)", "AEROPRESS", "COLD BREW", "FRENCH PRESS"), guides.map { it.method })
         val snapIndex = guides.indexOfLast { it.method.contains("SNAP") }
-        assertEquals(guides.lastIndex, snapIndex)
+        assertEquals(2, snapIndex)
 
         var savedPreset: BrewGuidePreset? = null
         var savedGrinder = ""
@@ -580,9 +581,8 @@ class WaterPpmAndSnapGuideTest {
         )
 
         composeRule.setContent {
-            CoffeeKnowledgeDialog(
-                initialTab = KnowledgeTab.SCIENCE,
-                targetCoffee = existingCoffee,
+            EspressoCompassDialog(
+                initialTab = EspressoCompassTab.BREW_RECIPES,
                 allCoffees = listOf(existingCoffee),
                 preferredGrinder = "Commandante C40",
                 onUseBrewGuidePreset = { _, newName, _, preset, grinder ->
@@ -594,7 +594,8 @@ class WaterPpmAndSnapGuideTest {
             )
         }
 
-        composeRule.onNodeWithTag("knowledge_brew_guides_list").performScrollToIndex(snapIndex + 1)
+        composeRule.onNodeWithTag("brew_method_tab_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("brew_method_tab_snap").performClick()
         composeRule.onNodeWithText("SNAP (Oddly Specific)").assertIsDisplayed()
         composeRule.onNodeWithText("2:10 – 2:40 total brew time").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("1.2 – 1.5% TDS (~225ml)").performScrollTo().assertIsDisplayed()

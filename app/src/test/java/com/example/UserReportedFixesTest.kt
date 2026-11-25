@@ -44,6 +44,7 @@ import com.example.ui.SyncStatus
 import com.example.ui.auth.StorageLocation
 import com.example.ui.dialogs.CoffeeVarietyTreeDialog
 import com.example.ui.dialogs.CommunityRecipesDialog
+import com.example.ui.dialogs.EspressoCompassDialog
 import com.example.ui.dialogs.InfoMenuDialog
 import com.example.ui.dialogs.SettingsDialog
 import kotlinx.coroutines.flow.first
@@ -404,23 +405,180 @@ class UserReportedFixesTest {
                 onOpenVarietyTree = { varietyTreeOpened = true }
             )
         }
-        composeRule.onNodeWithTag("btn_menu_coffee_knowledge").assertIsDisplayed()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_menu_espresso_compass").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_menu_coffee_knowledge").assertIsDisplayed()
+        composeRule.onNodeWithText("Coffee Guide").assertIsDisplayed()
+        composeRule.onNodeWithText("Espresso/Brew").assertIsDisplayed()
+        composeRule.onNodeWithText("Step by Step guide for beginners").assertIsDisplayed()
+        // Coffee Guide must be first (above Coffee Knowledge)
+        val guideBounds = composeRule.onNodeWithTag("btn_menu_espresso_compass").getUnclippedBoundsInRoot()
+        val knowledgeBounds = composeRule.onNodeWithTag("btn_menu_coffee_knowledge").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Coffee Guide (${guideBounds.top}) must appear above Coffee Knowledge (${knowledgeBounds.top})",
+            guideBounds.top < knowledgeBounds.top
+        )
+        // Standard Brew Ratios & Dial-in Golden Rules were moved into each recipe tab inside Brew Recipes
+        composeRule.onAllNodesWithText("Standard Brew Ratios", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Dial-in Golden Rules", substring = true).assertCountEquals(0)
+
         composeRule.onNodeWithTag("btn_menu_variety_tree").assertIsDisplayed()
         composeRule.onNodeWithTag("btn_menu_variety_tree").performClick()
         assertTrue(varietyTreeOpened)
     }
 
     @Test
+    fun testEspressoCompassReunitesTasteCompassAndBrewRecipesTabs() {
+        composeRule.setContent {
+            EspressoCompassDialog(onDismiss = {})
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("espresso_compass_dialog").assertIsDisplayed()
+        composeRule.onNodeWithText("Coffee Guide").assertIsDisplayed()
+        composeRule.onNodeWithText("Step by Step guide for beginners").assertIsDisplayed()
+        composeRule.onNodeWithTag("compass_brew_tab_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("compass_tab_brew_recipes").assertIsDisplayed()
+        composeRule.onNodeWithTag("compass_tab_compass").assertIsDisplayed()
+
+        // Brew Recipes is first (to the left of Taste Compass) and is open by default
+        val brewTabBounds = composeRule.onNodeWithTag("compass_tab_brew_recipes").getUnclippedBoundsInRoot()
+        val compassTabBounds = composeRule.onNodeWithTag("compass_tab_compass").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Brew Recipes tab (${brewTabBounds.left}) must sit to the left of Taste Compass tab (${compassTabBounds.left})",
+            brewTabBounds.left < compassTabBounds.left
+        )
+
+        composeRule.onNodeWithTag("brew_method_tab_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("brew_method_tab_espresso").assertIsDisplayed()
+        composeRule.onNodeWithTag("brew_method_tab_v60").assertIsDisplayed()
+        composeRule.onNodeWithTag("brew_method_tab_snap").assertIsDisplayed()
+        composeRule.onNodeWithTag("brew_method_tab_aeropress").assertIsDisplayed()
+        composeRule.onNodeWithTag("brew_method_tab_cold_brew").assertIsDisplayed()
+        composeRule.onNodeWithTag("brew_method_tab_french_press").assertIsDisplayed()
+        composeRule.onNodeWithTag("knowledge_brew_guides_list").assertIsDisplayed()
+        composeRule.onNodeWithText("ESPRESSO").assertIsDisplayed()
+
+        // Espresso tab shows its tailored Standard Brew Ratios & Dial-in Golden Rules below the guide card
+        composeRule.onNodeWithTag("knowledge_brew_guides_list").performScrollToIndex(1)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("card_recipe_brew_ratios_0").assertIsDisplayed()
+        composeRule.onNodeWithText("Ristretto").assertIsDisplayed()
+        composeRule.onNodeWithTag("card_recipe_golden_rules_0").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Dial-in Golden Rules", substring = true).performScrollTo().assertIsDisplayed()
+
+        // Verify V60 tab shows "V60" without "POUR-OVER" and shows V60 ratios & golden rules
+        composeRule.onNodeWithTag("brew_method_tab_v60").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("knowledge_brew_guides_list").performScrollToIndex(0)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("V60 / POUR-OVER").assertDoesNotExist()
+        composeRule.onNodeWithText("PERCOLATION FILTER").assertIsDisplayed()
+        composeRule.onNodeWithTag("knowledge_brew_guides_list").performScrollToIndex(1)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("card_recipe_brew_ratios_1").assertIsDisplayed()
+        composeRule.onNodeWithText("Filter / V60 Standard").assertIsDisplayed()
+        composeRule.onNodeWithTag("card_recipe_golden_rules_1").performScrollTo().assertIsDisplayed()
+
+        // Verify Snap tab and card header display SNAP 029 L-stripe badge instead of ⚡
+        composeRule.onAllNodesWithText("⚡", substring = true).assertCountEquals(0)
+        val snapTabBounds = composeRule.onNodeWithTag("brew_method_tab_snap").getUnclippedBoundsInRoot()
+        val snapBadgeNode = composeRule.onNodeWithTag("snap_029_badge_tab", useUnmergedTree = true)
+        val snapBadgeBounds = snapBadgeNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "snapBadgeBounds=$snapBadgeBounds must be inside snapTabBounds=$snapTabBounds",
+            snapBadgeBounds.right > snapBadgeBounds.left && snapBadgeBounds.bottom > snapBadgeBounds.top
+        )
+        snapBadgeNode.assertIsDisplayed()
+        composeRule.onNodeWithTag("brew_method_tab_snap").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("knowledge_brew_guides_list").performScrollToIndex(0)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("SNAP (Oddly Specific)").assertIsDisplayed()
+        composeRule.onNodeWithTag("snap_029_badge_card").assertIsDisplayed()
+        composeRule.onAllNodesWithText("029", useUnmergedTree = true).assertCountEquals(2)
+
+        // Verify AeroPress tab switches to AEROPRESS guide
+        composeRule.onNodeWithTag("brew_method_tab_aeropress").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("knowledge_brew_guides_list").performScrollToIndex(0)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("AEROPRESS").assertIsDisplayed()
+
+        // Verify Cold Brew and French Press tabs switch cleanly
+        composeRule.onNodeWithTag("brew_method_tab_cold_brew").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("COLD BREW").assertIsDisplayed()
+        composeRule.onNodeWithTag("brew_method_tab_french_press").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("FRENCH PRESS").assertIsDisplayed()
+
+        // Switch to Taste Compass (2nd tab)
+        composeRule.onNodeWithTag("compass_tab_compass").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_open_compass_source").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun testInfoMenuSubDialogsShowBackToInfoButtonAndNavigateBack() {
+        var backClicks = 0
+        val dialogStep = androidx.compose.runtime.mutableIntStateOf(0)
+        composeRule.setContent {
+            when (dialogStep.intValue) {
+                0 -> EspressoCompassDialog(
+                    onBackToInfo = { backClicks++ },
+                    onDismiss = {}
+                )
+                1 -> com.example.ui.dialogs.CoffeeKnowledgeDialog(
+                    onBackToInfo = { backClicks++ },
+                    onDismiss = {}
+                )
+                2 -> com.example.ui.dialogs.BrewAnalysisDialog(
+                    allCoffees = emptyList(),
+                    onBackToInfo = { backClicks++ },
+                    onDismiss = {}
+                )
+                else -> com.example.ui.dialogs.BrewAnalysisDialog(
+                    allCoffees = emptyList(),
+                    onBackToInfo = null,
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_back_to_info").assertIsDisplayed().performClick()
+        assertEquals(1, backClicks)
+
+        dialogStep.intValue = 1
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_back_to_info").assertIsDisplayed().performClick()
+        assertEquals(2, backClicks)
+
+        dialogStep.intValue = 2
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_back_to_info").assertIsDisplayed().performClick()
+        assertEquals(3, backClicks)
+
+        // When not opened from Info menu (onBackToInfo = null), back button is hidden
+        dialogStep.intValue = 3
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("btn_back_to_info").assertCountEquals(0)
+    }
+
+    @Test
     fun testCoffeeVarietyTreeDialogRendersHeaderAndCloseButton() {
         var dismissed = false
+        var backClicked = false
         composeRule.setContent {
             CoffeeVarietyTreeDialog(
+                onBackToInfo = { backClicked = true },
                 onDismiss = { dismissed = true }
             )
         }
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("dialog_coffee_variety_tree").assertIsDisplayed()
         composeRule.onNodeWithText("Coffee Variety Family Tree").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_back_to_info").assertIsDisplayed().performClick()
+        assertTrue(backClicked)
         composeRule.onNodeWithTag("btn_close_variety_tree").performClick()
         assertTrue(dismissed)
     }

@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Insights
@@ -42,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -57,11 +60,16 @@ import com.example.ui.analysis.BrewAnalysisPoint
 import com.example.ui.analysis.BrewAnalysisScatterPlotCard
 import com.example.ui.analysis.BrewAnalysisSummary
 import com.example.ui.analysis.ScatterAxisMode
+import com.example.ui.analysis.ScatterPointColorBucket
+import com.example.ui.analysis.bucketComposeColor
+import com.example.ui.analysis.buildDotShortLabel
+import com.example.ui.analysis.classifyPointColorBucket
+import com.example.ui.analysis.filterPointsForAxis
+import com.example.ui.analysis.waterPpmColorBucket
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
-import com.example.ui.theme.CoffeeSuccess
 import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
@@ -72,9 +80,10 @@ import java.util.Locale
 @Composable
 fun BrewAnalysisDialog(
     allCoffees: List<CoffeeWithRecipes>,
+    onBackToInfo: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
-    BackHandler { onDismiss() }
+    BackHandler { onBackToInfo?.invoke() ?: onDismiss() }
 
     var filter by remember { mutableStateOf(BrewAnalysisFilter.ALL) }
     var axisMode by remember { mutableStateOf(ScatterAxisMode.TIME_VS_YIELD) }
@@ -82,18 +91,32 @@ fun BrewAnalysisDialog(
     val (points, totalMatching) = remember(allCoffees, filter) {
         BrewAnalysisCalculator.extractPoints(allCoffees, filter)
     }
+    val plottedPoints = remember(points, axisMode) {
+        filterPointsForAxis(points, axisMode)
+    }
     val summary = remember(points, totalMatching) {
         BrewAnalysisCalculator.buildSummary(points, totalMatching)
     }
 
     var selectedPointId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(points) {
-        if (selectedPointId == null || points.none { it.recipeId == selectedPointId }) {
-            selectedPointId = points.firstOrNull()?.recipeId
+    var showExportChartDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(plottedPoints, points) {
+        val activePool = plottedPoints.ifEmpty { points }
+        if (selectedPointId == null || activePool.none { it.recipeId == selectedPointId }) {
+            selectedPointId = activePool.firstOrNull()?.recipeId
         }
     }
-    val selectedPoint = remember(points, selectedPointId) {
-        points.firstOrNull { it.recipeId == selectedPointId } ?: points.firstOrNull()
+    val selectedPoint = remember(plottedPoints, points, selectedPointId) {
+        plottedPoints.firstOrNull { it.recipeId == selectedPointId }
+            ?: points.firstOrNull { it.recipeId == selectedPointId }
+            ?: plottedPoints.firstOrNull()
+            ?: points.firstOrNull()
+    }
+    val selectedDotNumber = remember(plottedPoints, selectedPoint) {
+        selectedPoint?.let { sp ->
+            val idx = plottedPoints.indexOfFirst { it.recipeId == sp.recipeId }
+            if (idx >= 0) idx + 1 else null
+        }
     }
 
     Dialog(
@@ -114,7 +137,10 @@ fun BrewAnalysisDialog(
                     .fillMaxWidth()
                     .padding(14.dp)
             ) {
-                BrewAnalysisHeader(onDismiss = onDismiss)
+                BrewAnalysisHeader(
+                    onBackToInfo = onBackToInfo,
+                    onDismiss = onDismiss
+                )
                 Spacer(modifier = Modifier.height(10.dp))
                 HorizontalDivider(color = CoffeeBorder)
                 Spacer(modifier = Modifier.height(10.dp))
@@ -139,19 +165,25 @@ fun BrewAnalysisDialog(
                         points = points,
                         axisMode = axisMode,
                         selectedPointId = selectedPoint?.recipeId,
-                        onSelectPoint = { selectedPointId = it.recipeId }
+                        onSelectPoint = { selectedPointId = it.recipeId },
+                        onExportChart = { showExportChartDialog = true }
                     )
 
-                    if (points.isNotEmpty()) {
+                    if (plottedPoints.isNotEmpty()) {
                         BrewAnalysisPointSelectorStrip(
-                            points = points,
+                            points = plottedPoints,
+                            axisMode = axisMode,
                             selectedPointId = selectedPoint?.recipeId,
                             onSelectPoint = { selectedPointId = it.recipeId }
                         )
                     }
 
                     if (selectedPoint != null) {
-                        BrewAnalysisSelectedPointCard(point = selectedPoint)
+                        BrewAnalysisSelectedPointCard(
+                            point = selectedPoint,
+                            dotNumber = selectedDotNumber,
+                            axisMode = axisMode
+                        )
                     }
 
                     BrewAnalysisInsightCard(summary = summary)
@@ -159,31 +191,64 @@ fun BrewAnalysisDialog(
             }
         }
     }
+
+    if (showExportChartDialog) {
+        BrewAnalysisExportChartDialog(
+            plottedPoints = plottedPoints,
+            axisMode = axisMode,
+            filter = filter,
+            selectedPointId = selectedPoint?.recipeId,
+            onDismiss = { showExportChartDialog = false }
+        )
+    }
 }
 
 @Composable
-private fun BrewAnalysisHeader(onDismiss: () -> Unit) {
+private fun BrewAnalysisHeader(
+    onBackToInfo: (() -> Unit)?,
+    onDismiss: () -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(CoffeePrimary.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Analytics,
-                    contentDescription = null,
-                    tint = CoffeePrimary,
-                    modifier = Modifier.size(22.dp)
-                )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            if (onBackToInfo != null) {
+                IconButton(
+                    onClick = onBackToInfo,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("btn_back_to_info")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back to Info Menu",
+                        tint = CoffeeText,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(CoffeePrimary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Analytics,
+                        contentDescription = null,
+                        tint = CoffeePrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
             }
-            Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(
                     text = "Brew Analysis",
@@ -349,12 +414,15 @@ private fun SummaryMetricTile(label: String, value: String, modifier: Modifier =
 @Composable
 private fun BrewAnalysisPointSelectorStrip(
     points: List<BrewAnalysisPoint>,
+    axisMode: ScatterAxisMode,
     selectedPointId: String?,
     onSelectPoint: (BrewAnalysisPoint) -> Unit
 ) {
+    val coffeeCounts = remember(points) { points.groupingBy { it.coffeeId }.eachCount() }
+    val multipleCoffees = coffeeCounts.size > 1
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            text = "LOGGED RECIPES IN PLOT (${points.size})",
+            text = "DOTS & RECIPES IN PLOT (${points.size})",
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             color = CoffeeTextMuted
@@ -367,23 +435,67 @@ private fun BrewAnalysisPointSelectorStrip(
         ) {
             points.forEachIndexed { idx, pt ->
                 val selected = pt.recipeId == selectedPointId
+                val bucket = classifyPointColorBucket(pt, axisMode)
+                val dotColor = bucketComposeColor(bucket)
+                val dotTextColor = when (bucket) {
+                    ScatterPointColorBucket.SOFT_BLUE,
+                    ScatterPointColorBucket.MODERATE_YELLOW -> Color(0xFF170D03)
+                    ScatterPointColorBucket.MISSING_MUTED -> CoffeeText
+                    ScatterPointColorBucket.IDEAL_GREEN,
+                    ScatterPointColorBucket.HARD_RED -> Color.White
+                }
                 val tdsSuffix = pt.waterPpm?.let { " · ${it.toInt()}ppm" } ?: ""
+                val dotTag = buildDotShortLabel(
+                    number = idx + 1,
+                    pt = pt,
+                    sameCoffeeCount = coffeeCounts[pt.coffeeId] ?: 1,
+                    multipleCoffees = multipleCoffees
+                )
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 40.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (selected) CoffeePrimary.copy(alpha = 0.18f) else CoffeeSurface)
-                        .border(1.dp, if (selected) CoffeePrimary else CoffeeBorder, RoundedCornerShape(8.dp))
+                        .background(if (selected) CoffeeSurfaceVariant else CoffeeSurface)
+                        .border(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) CoffeeText else CoffeeBorder,
+                            shape = RoundedCornerShape(8.dp)
+                        )
                         .clickable { onSelectPoint(pt) }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("chip_analysis_point_$idx")
+                        .testTag("chip_analysis_point_$idx"),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    Text(
-                        text = "${pt.coffeeName.ifBlank { pt.roaster }} (${pt.brewTimeSec.toInt()}s → ${pt.yieldMl.toInt()}ml$tdsSuffix)",
-                        fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) CoffeePrimary else CoffeeText,
-                        maxLines = 1
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (bucket == ScatterPointColorBucket.MISSING_MUTED) {
+                                        Modifier.border(1.5.dp, dotColor, CircleShape)
+                                    } else {
+                                        Modifier.background(dotColor, CircleShape)
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${idx + 1}",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = dotTextColor
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "$dotTag$tdsSuffix",
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) CoffeeText else CoffeeTextSecondary,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -391,7 +503,22 @@ private fun BrewAnalysisPointSelectorStrip(
 }
 
 @Composable
-private fun BrewAnalysisSelectedPointCard(point: BrewAnalysisPoint) {
+private fun BrewAnalysisSelectedPointCard(
+    point: BrewAnalysisPoint,
+    dotNumber: Int? = null,
+    axisMode: ScatterAxisMode = ScatterAxisMode.TIME_VS_YIELD
+) {
+    val tdsBucket = waterPpmColorBucket(point.waterPpm)
+    val tdsBadgeColor = bucketComposeColor(tdsBucket)
+    val plotBucket = classifyPointColorBucket(point, axisMode)
+    val plotDotColor = bucketComposeColor(plotBucket)
+    val plotDotInk = when (plotBucket) {
+        ScatterPointColorBucket.SOFT_BLUE,
+        ScatterPointColorBucket.MODERATE_YELLOW -> Color(0xFF170D03)
+        ScatterPointColorBucket.MISSING_MUTED -> CoffeeText
+        ScatterPointColorBucket.IDEAL_GREEN,
+        ScatterPointColorBucket.HARD_RED -> Color.White
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -399,7 +526,7 @@ private fun BrewAnalysisSelectedPointCard(point: BrewAnalysisPoint) {
             .testTag("card_analysis_selected_point"),
         colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, CoffeePrimary.copy(alpha = 0.6f))
+        border = BorderStroke(1.dp, CoffeeBorder)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -407,33 +534,61 @@ private fun BrewAnalysisSelectedPointCard(point: BrewAnalysisPoint) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "${point.roaster} — ${point.coffeeName}",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeeText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = point.brewMethod + if (point.ratioText.isNotBlank()) " · Ratio ${point.ratioText}" else "",
-                        fontSize = 11.sp,
-                        color = CoffeePrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (dotNumber != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (plotBucket == ScatterPointColorBucket.MISSING_MUTED) {
+                                        Modifier.border(1.5.dp, plotDotColor, CircleShape)
+                                    } else {
+                                        Modifier.background(plotDotColor, CircleShape)
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "$dotNumber",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = plotDotInk
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${point.roaster} — ${point.coffeeName}",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = point.brewMethod + if (point.ratioText.isNotBlank()) " · Ratio ${point.ratioText}" else "",
+                            fontSize = 11.sp,
+                            color = CoffeePrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
                 if (point.waterPpm != null) {
                     Row(
                         modifier = Modifier
-                            .background(CoffeeSuccess.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                            .background(tdsBadgeColor.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Default.WaterDrop,
                             contentDescription = null,
-                            tint = CoffeeSuccess,
+                            tint = tdsBadgeColor,
                             modifier = Modifier.size(12.dp)
                         )
                         Spacer(modifier = Modifier.width(3.dp))
@@ -441,7 +596,7 @@ private fun BrewAnalysisSelectedPointCard(point: BrewAnalysisPoint) {
                             text = "${point.waterPpm.toInt()} ppm",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = CoffeeSuccess
+                            color = tdsBadgeColor
                         )
                     }
                 }
@@ -527,3 +682,6 @@ private fun BrewAnalysisInsightCard(summary: BrewAnalysisSummary) {
         }
     }
 }
+
+
+

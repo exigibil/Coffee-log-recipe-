@@ -259,7 +259,8 @@ class CoffeeFixes12ItemsTest {
                 CoffeeDatabase.MIGRATION_11_12,
                 CoffeeDatabase.MIGRATION_12_13,
                 CoffeeDatabase.MIGRATION_13_14,
-                CoffeeDatabase.MIGRATION_14_15
+                CoffeeDatabase.MIGRATION_14_15,
+                CoffeeDatabase.MIGRATION_15_16
             )
             .allowMainThreadQueries()
             .build()
@@ -714,21 +715,19 @@ class CoffeeFixes12ItemsTest {
         val t1 = composeRule.onNodeWithTag("knowledge_tab_origins")
         val t2 = composeRule.onNodeWithTag("knowledge_tab_varieties")
         val t3 = composeRule.onNodeWithTag("knowledge_tab_processing")
-        val t4 = composeRule.onNodeWithTag("knowledge_tab_science")
 
         t1.assertIsDisplayed()
         t2.assertIsDisplayed()
         t3.assertIsDisplayed()
-        t4.assertIsDisplayed()
+        composeRule.onNodeWithTag("knowledge_tab_science").assertDoesNotExist()
 
         val b1 = t1.getUnclippedBoundsInRoot()
         val b2 = t2.getUnclippedBoundsInRoot()
         val b3 = t3.getUnclippedBoundsInRoot()
-        val b4 = t4.getUnclippedBoundsInRoot()
 
-        // All 4 tabs sit on the exact same horizontal row (no wrapping) and meet 48dp height
-        assertEquals(b1.top.value, b4.top.value, 2f)
-        assertTrue(b1.left < b2.left && b2.left < b3.left && b3.left < b4.left)
+        // All 3 tabs sit on the exact same horizontal row (no wrapping) and meet 48dp height
+        assertEquals(b1.top.value, b3.top.value, 2f)
+        assertTrue(b1.left < b2.left && b2.left < b3.left)
         assertTrue((b1.bottom - b1.top) >= 48.dp)
     }
 
@@ -818,7 +817,8 @@ class CoffeeFixes12ItemsTest {
                 CoffeeDatabase.MIGRATION_11_12,
                 CoffeeDatabase.MIGRATION_12_13,
                 CoffeeDatabase.MIGRATION_13_14,
-                CoffeeDatabase.MIGRATION_14_15
+                CoffeeDatabase.MIGRATION_14_15,
+                CoffeeDatabase.MIGRATION_15_16
             )
             .allowMainThreadQueries()
             .build()
@@ -931,7 +931,8 @@ class CoffeeFixes12ItemsTest {
                 CoffeeDatabase.MIGRATION_11_12,
                 CoffeeDatabase.MIGRATION_12_13,
                 CoffeeDatabase.MIGRATION_13_14,
-                CoffeeDatabase.MIGRATION_14_15
+                CoffeeDatabase.MIGRATION_14_15,
+                CoffeeDatabase.MIGRATION_15_16
             )
             .allowMainThreadQueries()
             .build()

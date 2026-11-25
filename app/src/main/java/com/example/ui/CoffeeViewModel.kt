@@ -14,6 +14,10 @@ import com.example.data.ai.BaristaChatUiState
 import com.example.data.lens.BrewParamField
 import com.example.data.equipment.EquipmentMemoryState
 import com.example.data.equipment.EquipmentPrefs
+import com.example.data.espresso.GrindSuggestion
+import com.example.data.espresso.GrindTimeLearner
+import com.example.data.espresso.LearnedGrinderProfile
+import com.example.data.espresso.LearnerShot
 import com.example.data.lens.BrewRecipeOrderPrefs
 import com.example.data.lens.CoffeeLabelCustomModel
 import com.example.data.lens.CoffeeLensGeminiScanner
@@ -31,6 +35,7 @@ import com.example.data.local.entity.BrewRecipeCodec
 import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.CustomRegionEntity
 import com.example.data.local.entity.EspressoShotHistoryEntity
+import com.example.data.local.entity.GrinderLearningEntity
 import com.example.data.local.entity.RECIPE_TYPE_BREW
 import com.example.data.local.entity.RECIPE_TYPE_ESPRESSO
 import com.example.data.local.entity.RecipeEntity
@@ -38,6 +43,8 @@ import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.entity.isBrewRecipe
 import com.example.data.local.entity.originCountry
 import com.example.data.local.entity.region
+import com.example.data.local.entity.toDomain
+import com.example.data.local.entity.toEntity
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.origin.CoffeeCountries
 import com.example.data.repository.AutoNoteCleanupCandidate
@@ -69,6 +76,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -185,6 +193,9 @@ data class EspressoShotRecord(
     val ratio: String = "",
     val targetTimeSec: String = "",
     val waterPpm: String = "",
+    val grinder: String = "",
+    val coffeeKey: String = "",
+    val coffeeName: String = "",
     val timestamp: Long = System.currentTimeMillis(),
     val id: Long = 0L
 )
@@ -207,10 +218,15 @@ data class EspressoDialInEvaluation(
     val verdictTitle: String,
     val isOnTarget: Boolean,
     val summaryLine: String,
-    val suggestions: List<String>
+    val suggestions: List<String>,
+    val grindSuggestion: GrindSuggestion? = null,
+    val noLearningHint: String? = null
 )
 
-fun evaluateEspressoDialIn(state: BrewStopwatchState): EspressoDialInEvaluation? {
+fun evaluateEspressoDialIn(
+    state: BrewStopwatchState,
+    learnedProfile: LearnedGrinderProfile? = null
+): EspressoDialInEvaluation? {
     if (!state.brewType.isEspresso || state.isRunning || state.elapsedMs <= 0L) return null
     val actualSec = state.elapsedMs / 1000.0
     val targetSec = state.espressoTargetTimeSec.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 } ?: 28.0
@@ -283,11 +299,27 @@ fun evaluateEspressoDialIn(state: BrewStopwatchState): EspressoDialInEvaluation?
         if (flowRateText != null) add(flowRateText)
     }
 
+    val currentGrindNum = GrindTimeLearner.parseNumber(grind)
+    val learnedSuggestion = if (learnedProfile?.secondsPerGrindUnit != null && currentGrindNum != null) {
+        GrindTimeLearner.suggestGrindAdjustment(
+            measuredTimeSec = actualSec,
+            targetTimeSec = targetSec,
+            currentGrind = currentGrindNum,
+            profile = learnedProfile,
+            toleranceSec = GrindTimeLearner.DEFAULT_TIME_TOLERANCE_SEC
+        )
+    } else null
+    val noLearningHint = if (learnedProfile?.secondsPerGrindUnit == null) {
+        "Log 2 shots with different grind settings and I will learn your grinder"
+    } else null
+
     return EspressoDialInEvaluation(
         verdictTitle = verdictTitle,
         isOnTarget = isBalanced,
         summaryLine = summaryParts.joinToString(" · "),
-        suggestions = suggestions
+        suggestions = suggestions,
+        grindSuggestion = learnedSuggestion,
+        noLearningHint = noLearningHint
     )
 }
 
@@ -310,7 +342,10 @@ data class BrewStopwatchState(
     val espressoGrindSize: String = "2.5",
     val espressoActualYieldGrams: String = "",
     val brewActualYieldMl: String = "",
-    val waterPpm: String = ""
+    val waterPpm: String = "",
+    val activeGrinder: String = "",
+    val activeCoffeeKey: String = "",
+    val activeCoffeeName: String = ""
 ) {
     val targetWaterSumMl: Int
         get() = preparedPours.sumOf {
@@ -464,6 +499,11 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     private val _equipmentState = MutableStateFlow(EquipmentPrefs.loadState(prefs, emptyList()))
     val equipmentState: StateFlow<EquipmentMemoryState> = _equipmentState.asStateFlow()
 
+    val learnedGrinderProfiles: StateFlow<Map<String, LearnedGrinderProfile>> =
+        database.grinderLearningDao().observeAll()
+            .map { entities -> entities.associate { it.grinderKey to it.toDomain() } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
     init {
         val startupExceptionHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
             android.util.Log.e("CoffeeViewModel", "Startup initialization failed", throwable)
@@ -484,6 +524,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                             ratio = e.ratio,
                             targetTimeSec = e.targetTimeSec,
                             waterPpm = e.waterPpm,
+                            grinder = e.grinder,
+                            coffeeKey = e.coffeeKey,
+                            coffeeName = e.coffeeName,
                             timestamp = e.timestamp,
                             id = e.id
                         )
@@ -557,11 +600,23 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun setPreferredGrinder(value: String) {
         EquipmentPrefs.setPreferredGrinder(prefs, value)
         _equipmentState.value = EquipmentPrefs.loadState(prefs, allCoffees.value)
+        viewModelScope.launch {
+            executeFirebaseSyncIfEnabled { uid ->
+                val eq = _equipmentState.value
+                firestoreRepo?.saveEquipmentDefaults(uid, eq.preferredGrinder, eq.preferredMachine)
+            }
+        }
     }
 
     fun setPreferredMachine(value: String) {
         EquipmentPrefs.setPreferredMachine(prefs, value)
         _equipmentState.value = EquipmentPrefs.loadState(prefs, allCoffees.value)
+        viewModelScope.launch {
+            executeFirebaseSyncIfEnabled { uid ->
+                val eq = _equipmentState.value
+                firestoreRepo?.saveEquipmentDefaults(uid, eq.preferredGrinder, eq.preferredMachine)
+            }
+        }
     }
 
     fun removeRememberedGrinder(value: String) {
@@ -635,6 +690,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         )
         suspend fun deleteCoffee(userId: String, coffeeId: String)
         suspend fun deleteRecipe(userId: String, recipeId: String)
+        suspend fun fetchGrinderProfiles(userId: String): List<GrinderLearningEntity> = emptyList()
+        suspend fun syncGrinderProfiles(userId: String, profiles: List<GrinderLearningEntity>) {}
+        suspend fun syncEquipmentDefaults(userId: String, preferredGrinder: String, preferredMachine: String) {}
     }
 
     internal var syncHealthFetcherOverride: (suspend (String) -> Triple<List<CoffeeEntity>, List<RecipeEntity>, List<RoasterEntity>>)? = null
@@ -896,6 +954,29 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
         override suspend fun deleteRecipe(userId: String, recipeId: String) =
             this@asSyncDelegate.deleteRecipe(userId, recipeId)
+
+        override suspend fun fetchGrinderProfiles(userId: String) =
+            this@asSyncDelegate.fetchGrinderProfiles(userId)
+
+        override suspend fun syncGrinderProfiles(userId: String, profiles: List<GrinderLearningEntity>) {
+            profiles.forEach { this@asSyncDelegate.saveGrinderProfile(userId, it) }
+        }
+
+        override suspend fun syncEquipmentDefaults(userId: String, preferredGrinder: String, preferredMachine: String) {
+            this@asSyncDelegate.saveEquipmentDefaults(userId, preferredGrinder, preferredMachine)
+        }
+    }
+
+    private suspend fun mergeRemoteGrinderProfiles(remoteProfiles: List<GrinderLearningEntity>) {
+        if (remoteProfiles.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            remoteProfiles.forEach { remote ->
+                val local = database.grinderLearningDao().getByKey(remote.grinderKey)
+                if (local == null || remote.lastUpdated > local.lastUpdated) {
+                    database.grinderLearningDao().upsert(remote)
+                }
+            }
+        }
     }
 
     private suspend fun reconcileAndSyncWithFirestore(
@@ -910,6 +991,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             val preMergeCoffees = withContext(Dispatchers.IO) { database.coffeeDao().getAllCoffeesList() }
             val preMergeRoasters = withContext(Dispatchers.IO) { database.roasterDao().getRoastersList() }
             val preMergeCustomRegions = withContext(Dispatchers.IO) { database.customRegionDao().getAllCustomRegions() }
+            val preMergeGrinderProfiles = withContext(Dispatchers.IO) { database.grinderLearningDao().getAllList() }
 
             // 1. Upload current local items to Firestore so local edits are preserved before fetch
             if (preMergeCoffees.isNotEmpty() || preMergeRoasters.isNotEmpty() || preMergeCustomRegions.isNotEmpty()) {
@@ -922,6 +1004,13 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     customRegions = preMergeCustomRegions
                 )
             }
+            if (preMergeGrinderProfiles.isNotEmpty()) {
+                delegate.syncGrinderProfiles(userId, preMergeGrinderProfiles)
+            }
+            val eqState = _equipmentState.value
+            if (eqState.preferredGrinder.isNotBlank() || eqState.preferredMachine.isNotBlank()) {
+                delegate.syncEquipmentDefaults(userId, eqState.preferredGrinder, eqState.preferredMachine)
+            }
 
             // 2. Fetch remote snapshot & merge into local Room with deduplication
             val (remoteCoffees, remoteRecipes, remoteRoasters) = delegate.fetchAllUserData(userId)
@@ -929,6 +1018,12 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             if (remoteCustomRegions.isNotEmpty()) {
                 repository.mergeCustomRegions(remoteCustomRegions)
             }
+            val remoteGrinderProfiles = try {
+                delegate.fetchGrinderProfiles(userId)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            mergeRemoteGrinderProfiles(remoteGrinderProfiles)
 
             var stats = MergeStats(0, 0, 0, 0, 0)
             if (remoteCoffees.isNotEmpty() || remoteRecipes.isNotEmpty() || remoteRoasters.isNotEmpty()) {
@@ -943,6 +1038,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             val postMergeCoffees = withContext(Dispatchers.IO) { database.coffeeDao().getAllCoffeesList() }
             val postMergeRoasters = withContext(Dispatchers.IO) { database.roasterDao().getRoastersList() }
             val postMergeCustomRegions = withContext(Dispatchers.IO) { database.customRegionDao().getAllCustomRegions() }
+            val postMergeGrinderProfiles = withContext(Dispatchers.IO) { database.grinderLearningDao().getAllList() }
 
             val postMergeCoffeeEntities = postMergeCoffees.map { it.coffee }
             val postMergeRecipeEntities = postMergeCoffees.flatMap { it.recipes }
@@ -960,6 +1056,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 authorName = currentAuthorName,
                 customRegions = postMergeCustomRegions
             )
+            if (postMergeGrinderProfiles.isNotEmpty()) {
+                delegate.syncGrinderProfiles(userId, postMergeGrinderProfiles)
+            }
 
             obsoleteRemoteRecipeIds.forEach { oldRecipeId ->
                 try {
@@ -1009,6 +1108,25 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             onCustomRegionsUpdated = { remoteRegions ->
                 viewModelScope.launch {
                     repository.mergeCustomRegions(remoteRegions)
+                }
+            },
+            onGrinderProfilesUpdated = { remoteProfiles ->
+                viewModelScope.launch {
+                    mergeRemoteGrinderProfiles(remoteProfiles)
+                }
+            },
+            onEquipmentDefaultsUpdated = { remoteGrinder, remoteMachine ->
+                var changed = false
+                if (_equipmentState.value.preferredGrinder.isBlank() && remoteGrinder.isNotBlank()) {
+                    EquipmentPrefs.setPreferredGrinder(prefs, remoteGrinder)
+                    changed = true
+                }
+                if (_equipmentState.value.preferredMachine.isBlank() && remoteMachine.isNotBlank()) {
+                    EquipmentPrefs.setPreferredMachine(prefs, remoteMachine)
+                    changed = true
+                }
+                if (changed) {
+                    _equipmentState.value = EquipmentPrefs.loadState(prefs, allCoffees.value)
                 }
             }
         )
@@ -2915,6 +3033,46 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         _stopwatchState.update { it.copy(elapsedMs = elapsed, espressoFirstDripMs = elapsed) }
     }
 
+    fun resolveActiveGrinderName(state: BrewStopwatchState = _stopwatchState.value): String {
+        return GrindTimeLearner.resolveGrinderName(state.activeGrinder, _equipmentState.value.preferredGrinder)
+    }
+
+    fun getActiveLearnedProfile(state: BrewStopwatchState = _stopwatchState.value): LearnedGrinderProfile? {
+        val key = GrindTimeLearner.resolveGrinderKey(state.activeGrinder, _equipmentState.value.preferredGrinder)
+        return learnedGrinderProfiles.value[key]
+    }
+
+    fun updateStopwatchShotContext(grinder: String, coffeeKey: String, coffeeName: String) {
+        _stopwatchState.update { st ->
+            if (st.activeGrinder == grinder && st.activeCoffeeKey == coffeeKey && st.activeCoffeeName == coffeeName) {
+                st
+            } else {
+                st.copy(
+                    activeGrinder = grinder.trim(),
+                    activeCoffeeKey = coffeeKey.trim(),
+                    activeCoffeeName = coffeeName.trim()
+                )
+            }
+        }
+    }
+
+    fun applySuggestedGrind(suggestedGrind: Double) {
+        val formatted = GrindTimeLearner.formatCompactDecimal(suggestedGrind, 2)
+        _stopwatchState.update { it.copy(espressoGrindSize = formatted) }
+    }
+
+    fun resetGrinderLearning(grinderName: String) {
+        val key = GrindTimeLearner.resolveGrinderKey(grinderName, _equipmentState.value.preferredGrinder)
+        viewModelScope.launch(Dispatchers.IO) {
+            shotHistoryMutex.withLock {
+                database.grinderLearningDao().deleteByKey(key)
+            }
+            executeFirebaseSyncIfEnabled { uid ->
+                firestoreRepo?.deleteGrinderProfile(uid, key)
+            }
+        }
+    }
+
     fun recordEspressoShot() {
         val elapsed = currentElapsedStopwatchMs()
         if (elapsed <= 0L) return
@@ -2932,6 +3090,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         val nextNumber = (stateSnapshot.espressoShots.maxOfOrNull { it.shotNumber } ?: 0) + 1
         val targetTime = stateSnapshot.espressoTargetTimeSec.trim()
         val ppm = WaterPpmHelper.normalizeForStorage(stateSnapshot.waterPpm)
+        val defaultGrinder = _equipmentState.value.preferredGrinder
+        val resolvedGrinder = GrindTimeLearner.resolveGrinderName(stateSnapshot.activeGrinder, defaultGrinder)
+        val shotCoffeeKey = stateSnapshot.activeCoffeeKey.trim()
+        val shotCoffeeName = stateSnapshot.activeCoffeeName.trim()
 
         val immediateRecord = EspressoShotRecord(
             shotNumber = nextNumber,
@@ -2944,6 +3106,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             ratio = ratio,
             targetTimeSec = targetTime,
             waterPpm = ppm,
+            grinder = resolvedGrinder,
+            coffeeKey = shotCoffeeKey,
+            coffeeName = shotCoffeeName,
             timestamp = now
         )
         _stopwatchState.update { state ->
@@ -2951,7 +3116,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             state.copy(elapsedMs = elapsed, espressoShots = updatedList)
         }
 
-        // Persist strictly to local Room table (never touches recipe notes, coffee notes, Firestore sync, or Community)
+        // Persist shot to local Room table & update private learned grinder profile (never touches recipe notes or Community)
         val genAtCapture = shotHistoryResetGen.get()
         viewModelScope.launch(Dispatchers.IO) {
             shotHistoryMutex.withLock {
@@ -2968,10 +3133,44 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                         ratio = ratio,
                         targetTimeSec = targetTime,
                         waterPpm = ppm,
+                        grinder = resolvedGrinder,
+                        coffeeKey = shotCoffeeKey,
+                        coffeeName = shotCoffeeName,
                         timestamp = now
                     ),
                     maxCount = 30
                 )
+
+                val recentEntities = database.espressoShotHistoryDao().getRecentShotsList().reversed()
+                val learnerShots = recentEntities.map { ent ->
+                    LearnerShot(
+                        grindSetting = GrindTimeLearner.parseNumber(ent.grindSize),
+                        timeSec = ent.totalMs / 1000.0,
+                        doseGrams = GrindTimeLearner.parseNumber(ent.doseGrams),
+                        yieldGrams = GrindTimeLearner.parseNumber(ent.actualYieldGrams.ifBlank { ent.targetYieldGrams }),
+                        targetTimeSec = GrindTimeLearner.parseNumber(ent.targetTimeSec),
+                        timestamp = ent.timestamp,
+                        coffeeKey = ent.coffeeKey,
+                        grinder = ent.grinder
+                    )
+                }
+                val grinderKey = GrindTimeLearner.normalizeKey(resolvedGrinder)
+                val existing = database.grinderLearningDao().getByKey(grinderKey)?.toDomain()
+                val updatedProfile = GrindTimeLearner.learnFromHistory(
+                    existingProfile = existing,
+                    historyShots = learnerShots,
+                    defaultGrinder = defaultGrinder,
+                    targetCoffeeKey = shotCoffeeKey,
+                    targetGrinder = resolvedGrinder,
+                    nowMs = now
+                )
+                if (updatedProfile != null) {
+                    val entity = updatedProfile.toEntity()
+                    database.grinderLearningDao().upsert(entity)
+                    executeFirebaseSyncIfEnabled { uid ->
+                        firestoreRepo?.saveGrinderProfile(uid, entity)
+                    }
+                }
             }
         }
     }
@@ -3008,6 +3207,12 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch(Dispatchers.IO) {
             shotHistoryMutex.withLock {
                 database.espressoShotHistoryDao().clearHistory()
+                // Deleting history must NOT erase learned grinder slopes; promote current learned values as base.
+                val profiles = database.grinderLearningDao().getAllList()
+                if (profiles.isNotEmpty()) {
+                    val promoted = profiles.map { GrindTimeLearner.promoteBaseOnHistoryCleared(it.toDomain()).toEntity() }
+                    database.grinderLearningDao().upsertAll(promoted)
+                }
             }
         }
     }
@@ -3034,7 +3239,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 espressoActualYieldGrams = "",
                 espressoGrindSize = shot.grindSize.trim(),
                 espressoTargetTimeSec = targetTimeToFill,
-                waterPpm = shot.waterPpm.trim()
+                waterPpm = shot.waterPpm.trim(),
+                activeGrinder = shot.grinder.ifBlank { st.activeGrinder },
+                activeCoffeeKey = shot.coffeeKey.ifBlank { st.activeCoffeeKey },
+                activeCoffeeName = shot.coffeeName.ifBlank { st.activeCoffeeName }
             )
         }
     }
@@ -3681,7 +3889,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 allCoffees = allCoffees.value,
                 focusedCoffeeId = _baristaFocusedCoffeeId.value,
                 equipment = _equipmentState.value,
-                stopwatch = _stopwatchState.value
+                stopwatch = _stopwatchState.value,
+                userQuery = prompt
             )
             try {
                 val reply = BaristaChatService.streamReply(

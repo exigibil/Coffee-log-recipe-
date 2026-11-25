@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,12 +14,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,21 +43,32 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.BrewPourStageRecord
@@ -85,6 +100,12 @@ data class BrewGuidePreset(
     val stages: List<BrewPourStageRecord>
 )
 
+data class BrewRatioItem(
+    val name: String,
+    val ratio: String,
+    val desc: String
+)
+
 data class BrewRecipeGuide(
     val method: String,
     val badge: String,
@@ -101,7 +122,10 @@ data class BrewRecipeGuide(
     val intro: String = "",
     val sourceName: String = "",
     val manualUrl: String = "",
-    val preset: BrewGuidePreset? = null
+    val preset: BrewGuidePreset? = null,
+    val ratioGuide: List<BrewRatioItem> = emptyList(),
+    val goldenRules: List<String> = emptyList(),
+    val useSnapLogo: Boolean = false
 )
 
 fun isAllowedManualHttpUrl(rawUrl: String): Boolean {
@@ -135,10 +159,21 @@ fun buildDefaultBrewGuides(): List<BrewRecipeGuide> = listOf(
             "Stop extraction promptly when scale reads 36.0g (between 27–29 seconds).",
             "Stir espresso with a small spoon before sipping to blend crema oils with sweet dense body."
         ),
-        proTips = "Dial-in rules: If shot finishes in <25s (sour/thin), grind finer. If shot finishes in >32s (bitter/dry), grind coarser. Change only one variable at a time!"
+        proTips = "Dial-in rules: If shot finishes in <25s (sour/thin), grind finer. If shot finishes in >32s (bitter/dry), grind coarser. Change only one variable at a time!",
+        ratioGuide = listOf(
+            BrewRatioItem("Ristretto", "1 : 1 — 1 : 1.5", "Rich, heavy body, reduced acidity"),
+            BrewRatioItem("Espresso Normale", "1 : 2 — 1 : 2.5", "Standard espresso, balanced sweet & sour"),
+            BrewRatioItem("Lungo", "1 : 3 — 1 : 4", "High extraction, lighter body, tea-like")
+        ),
+        goldenRules = listOf(
+            "Lock Dose First: Keep dry grounds consistent (e.g. 18.0g) while dialing in.",
+            "Taste Sour / Salty? Increase yield or grind slightly finer to extract more sweetness.",
+            "Taste Bitter / Dry / Astringent? Decrease yield or coarsen grind to extract less.",
+            "Water Temp: 92°C–94°C for dark/medium roasts, 94°C–96°C for light roasts."
+        )
     ),
     BrewRecipeGuide(
-        method = "V60 / POUR-OVER",
+        method = "V60",
         badge = "PERCOLATION FILTER",
         iconEmoji = "⏳",
         ratio = "1 : 16.6 (60g coffee per 1 Liter)",
@@ -157,57 +192,24 @@ fun buildDefaultBrewGuides(): List<BrewRecipeGuide> = listOf(
             "Phase 4 - Drawdown (2:15 – 3:30): Give cone one gentle swirl to wash down clinging grounds and settle a flat coffee bed. Allow liquid to drain completely by 3:00–3:30.",
             "Swirl carafe to aerate and equalize temperature before pouring into cup."
         ),
-        proTips = "If drawdown stalls past 3:45 (muddy/bitter), coarsen grind or check grinder fines. If water drains too fast under 2:30 (sour/weak), grind finer."
-    ),
-    BrewRecipeGuide(
-        method = "COLD BREW",
-        badge = "SLOW COLD IMMERSION",
-        iconEmoji = "🧊",
-        ratio = "1 : 8.0 (Rich Concentrate) or 1 : 12 (Ready to drink)",
-        dose = "100.0g coarsely ground coffee",
-        water = "800.0g cool filtered water",
-        time = "16 – 20 hrs (room temp) or 20 – 24 hrs (refrigerated)",
-        temp = "Room temp (20°C) or Chilled (4°C)",
-        grindSize = "Coarse (like coarse sea salt or breadcrumbs)",
-        targetYield = "~650g rich cold brew concentrate",
-        steps = listOf(
-            "Coarsely grind fresh coffee. Avoid fine dust to keep brew crystal-clear and sweet.",
-            "Place grounds in a large brewing jar or French press. Add 800g cool filtered water.",
-            "Stir gently for 30 seconds with a bamboo paddle or spoon to ensure all coffee grounds are fully wetted.",
-            "Seal with airtight lid. Place in refrigerator for 20–24 hours (or cool dark cupboard for 16–18 hours).",
-            "Primary Filtration: Decant liquid through a fine stainless steel mesh strainer to remove coarse grounds.",
-            "Secondary Clarification: Pass concentrate through a rinsed V60 paper filter or cloth to capture micro-fines and oils.",
-            "Transfer clean concentrate into an airtight glass bottle and store in refrigerator (fresh for 10–14 days)."
+        proTips = "If drawdown stalls past 3:45 (muddy/bitter), coarsen grind or check grinder fines. If water drains too fast under 2:30 (sour/weak), grind finer.",
+        ratioGuide = listOf(
+            BrewRatioItem("Filter / V60 Standard", "1 : 16.6 (60g/L)", "Bright clarity, sparkling fruit acidity"),
+            BrewRatioItem("Balanced Daily", "1 : 16 (62.5g/L)", "Sweet, balanced body and clean finish"),
+            BrewRatioItem("Richer Cup", "1 : 15 (66g/L)", "Higher sweetness and fuller mouthfeel")
         ),
-        proTips = "Serving: Dilute 1:1 with ice water, tonic water, whole milk, or oat milk. Cold extraction minimizes chlorogenic acid breakdown, yielding natural chocolate sweetness with zero bitterness."
-    ),
-    BrewRecipeGuide(
-        method = "FRENCH PRESS",
-        badge = "FULL IMMERSION CLEAN METHOD",
-        iconEmoji = "🫖",
-        ratio = "1 : 13.3 (75g coffee per 1 Liter for robust body)",
-        dose = "30.0g coarsely ground coffee",
-        water = "400.0g water at 95°C",
-        time = "9:00 – 10:00 minutes (Hoffmann Cupping Method)",
-        temp = "95°C (directly off the boil)",
-        grindSize = "Medium-Coarse",
-        targetYield = "~340g silky, sweet, silt-free coffee",
-        steps = listOf(
-            "Preheat French press with hot water, then discard. Place 30.0g ground coffee inside, tare scale.",
-            "Pour 400g water rapidly and vigorously directly off the boil to agitate and wet all grounds.",
-            "Rest plunger lid on top of carafe to trap heat, but DO NOT press down. Leave untouched for 4:00 minutes.",
-            "At 4:00 minutes: Remove lid. Use a spoon to gently stir the top crust 2–3 times. The crust will break and grounds will sink.",
-            "Use two spoons to skim off the floating foam, white bubbles, and remaining surface grounds and discard. This eliminates bitter astringent fines.",
-            "Replace plunger lid with mesh screen resting just below the liquid surface. DO NOT PLUNGE TO BOTTOM.",
-            "Wait an additional 5:00 minutes (total 9:00–10:00). Micro-fines naturally settle to the bottom undisturbed.",
-            "Decant slowly into your cup without depressing the plunger. Enjoy rich, heavy body without powdery sludge!"
-        ),
-        proTips = "Why avoid plunging? Forcing the plunger through the coffee bed creates turbulence, kicking fine sediment back into suspension. Gravity settling yields a cup as clean as pour-over with the heavy sweetness of immersion."
+        goldenRules = listOf(
+            "Lock Dose & Pour Water First: Keep 30g coffee to 500g water steady while tuning grind.",
+            "Taste Sour / Thin (<2:30 drawdown)? Grind slightly finer or raise water temp to extract more.",
+            "Taste Bitter / Muddy (>3:45 drawdown)? Coarsen grind and pour gently near the center.",
+            "Water Temp: 92°C–94°C for medium roasts, 94°C–96°C for dense light roasts."
+        )
     ),
     BrewRecipeGuide(
         method = "SNAP (Oddly Specific)",
         badge = "ACTIVE POUR-OVER (ROMANIA)",
-        iconEmoji = "⚡",
+        iconEmoji = "",
+        useSnapLogo = true,
         intro = "An active pour-over brewer, patented and designed in Romania for extraction control.",
         ratio = "1 : 17.2 – 17.6",
         dose = "14.5g medium-fine coffee",
@@ -243,6 +245,113 @@ fun buildDefaultBrewGuides(): List<BrewRecipeGuide> = listOf(
                 BrewPourStageRecord(stepNumber = 3, label = "Pour 3", waterMl = "80", timeSec = 40, snaps = null),
                 BrewPourStageRecord(stepNumber = 4, label = "Pour 4", waterMl = "50", timeSec = 50, snaps = 4)
             )
+        ),
+        ratioGuide = listOf(
+            BrewRatioItem("Snap Standard", "1 : 17.2 — 1 : 17.6", "Target 1.2–1.5% TDS (~225ml yield)"),
+            BrewRatioItem("Higher Strength", "1 : 16 (15.5g / 250ml)", "Richer body while keeping 4+4 snap cadence")
+        ),
+        goldenRules = listOf(
+            "Lock Dose & 10s Waits: Keep 14.5g dose and 10-second pauses fixed between pours.",
+            "Taste Sour / Fast (<2:10 drawdown)? Grind slightly finer or pour up to the full 255ml.",
+            "Taste Bitter / Slow (>2:40 drawdown)? Coarsen grind slightly so post-snap drawdown finishes on time.",
+            "Water Temp: 93°C baseline (94°C–95°C for high-altitude light roasts)."
+        )
+    ),
+    BrewRecipeGuide(
+        method = "AEROPRESS",
+        badge = "GENTLE PRESSURE IMMERSION",
+        iconEmoji = "🧪",
+        ratio = "1 : 18.2 (55g coffee per 1 Liter)",
+        dose = "11.0g fine-medium coffee",
+        water = "200.0g filtered water at 93°C",
+        time = "2:30 minutes total brew time",
+        temp = "93°C (90°C for dark, 95°C for light)",
+        grindSize = "Medium-Fine (slightly finer than V60)",
+        targetYield = "~180g clean, sweet full-bodied cup",
+        steps = listOf(
+            "Place paper filter inside cap and screw onto AeroPress barrel (standard upright method — no pre-rinse needed).",
+            "Add 11.0g ground coffee into chamber, shake gently to level, and tare scale to 0.0g.",
+            "Pour 200.0g water at 93°C smoothly to wet all grounds evenly, then immediately insert plunger ~1cm to create a vacuum seal.",
+            "Steep undisturbed until 2:00 minutes.",
+            "At 2:00 minutes: Hold barrel and plunger together and give one gentle swirl to knock grounds off the walls.",
+            "Wait 30 seconds (until 2:30) so coffee grounds settle cleanly to the bottom.",
+            "Press steadily and gently for ~30 seconds until you hear a soft hiss, then stop pressing."
+        ),
+        proTips = "Stop pressing as soon as it hisses to keep harsh dry compounds out. If the cup tastes hollow or sour, grind slightly finer; if bitter, lower water temp to 90°C or coarsen grind.",
+        ratioGuide = listOf(
+            BrewRatioItem("Hoffmann Upright", "1 : 18.2 (55g/L)", "Clean clarity, sweet balanced cup"),
+            BrewRatioItem("Classic AeroPress", "1 : 15 — 1 : 16", "Full body, punchier sweetness")
+        ),
+        goldenRules = listOf(
+            "Lock Dose & Time First: Keep 11g / 200g and 2:30 total steep time steady.",
+            "Taste Hollow / Sour? Grind finer or raise water temperature toward 95°C.",
+            "Taste Bitter / Dry? Stop pressing right at the hiss, coarsen grind, or lower temp to 90°C.",
+            "Water Temp: 90°C–92°C for dark/medium roasts, 93°C–95°C for light roasts."
+        )
+    ),
+    BrewRecipeGuide(
+        method = "COLD BREW",
+        badge = "SLOW COLD IMMERSION",
+        iconEmoji = "🧊",
+        ratio = "1 : 8.0 (Rich Concentrate) or 1 : 12 (Ready to drink)",
+        dose = "100.0g coarsely ground coffee",
+        water = "800.0g cool filtered water",
+        time = "16 – 20 hrs (room temp) or 20 – 24 hrs (refrigerated)",
+        temp = "Room temp (20°C) or Chilled (4°C)",
+        grindSize = "Coarse (like coarse sea salt or breadcrumbs)",
+        targetYield = "~650g rich cold brew concentrate",
+        steps = listOf(
+            "Coarsely grind fresh coffee. Avoid fine dust to keep brew crystal-clear and sweet.",
+            "Place grounds in a large brewing jar or French press. Add 800g cool filtered water.",
+            "Stir gently for 30 seconds with a bamboo paddle or spoon to ensure all coffee grounds are fully wetted.",
+            "Seal with airtight lid. Place in refrigerator for 20–24 hours (or cool dark cupboard for 16–18 hours).",
+            "Primary Filtration: Decant liquid through a fine stainless steel mesh strainer to remove coarse grounds.",
+            "Secondary Clarification: Pass concentrate through a rinsed V60 paper filter or cloth to capture micro-fines and oils.",
+            "Transfer clean concentrate into an airtight glass bottle and store in refrigerator (fresh for 10–14 days)."
+        ),
+        proTips = "Serving: Dilute 1:1 with ice water, tonic water, whole milk, or oat milk. Cold extraction minimizes chlorogenic acid breakdown, yielding natural chocolate sweetness with zero bitterness.",
+        ratioGuide = listOf(
+            BrewRatioItem("Cold Concentrate", "1 : 8", "Rich base — dilute 1:1 with water or milk"),
+            BrewRatioItem("Ready to Drink", "1 : 12", "Smooth, sweet straight over ice")
+        ),
+        goldenRules = listOf(
+            "Lock Ratio First: Pick 1:8 for concentrate or 1:12 for ready-to-drink before adjusting time.",
+            "Taste Weak / Under-extracted? Steep up to 24 hours in the fridge or step grind slightly finer.",
+            "Taste Woody / Bitter / Silty? Use a coarser grind, shorten steep to 16–18h, and clarify through paper.",
+            "Water Temp: Cold or cool filtered water (4°C–20°C) keeps acidity low and sweetness smooth."
+        )
+    ),
+    BrewRecipeGuide(
+        method = "FRENCH PRESS",
+        badge = "FULL IMMERSION CLEAN METHOD",
+        iconEmoji = "🫖",
+        ratio = "1 : 13.3 (75g coffee per 1 Liter for robust body)",
+        dose = "30.0g coarsely ground coffee",
+        water = "400.0g water at 95°C",
+        time = "9:00 – 10:00 minutes (Hoffmann Cupping Method)",
+        temp = "95°C (directly off the boil)",
+        grindSize = "Medium-Coarse",
+        targetYield = "~340g silky, sweet, silt-free coffee",
+        steps = listOf(
+            "Preheat French press with hot water, then discard. Place 30.0g ground coffee inside, tare scale.",
+            "Pour 400g water rapidly and vigorously directly off the boil to agitate and wet all grounds.",
+            "Rest plunger lid on top of carafe to trap heat, but DO NOT press down. Leave untouched for 4:00 minutes.",
+            "At 4:00 minutes: Remove lid. Use a spoon to gently stir the top crust 2–3 times. The crust will break and grounds will sink.",
+            "Use two spoons to skim off the floating foam, white bubbles, and remaining surface grounds and discard. This eliminates bitter astringent fines.",
+            "Replace plunger lid with mesh screen resting just below the liquid surface. DO NOT PLUNGE TO BOTTOM.",
+            "Wait an additional 5:00 minutes (total 9:00–10:00). Micro-fines naturally settle to the bottom undisturbed.",
+            "Decant slowly into your cup without depressing the plunger. Enjoy rich, heavy body without powdery sludge!"
+        ),
+        proTips = "Why avoid plunging? Forcing the plunger through the coffee bed creates turbulence, kicking fine sediment back into suspension. Gravity settling yields a cup as clean as pour-over with the heavy sweetness of immersion.",
+        ratioGuide = listOf(
+            BrewRatioItem("Full Body Immersion", "1 : 13.3 (75g/L)", "Rich, velvety mouthfeel and sweetness"),
+            BrewRatioItem("Lighter Immersion", "1 : 15 — 1 : 16.6", "Cleaner aromatics, lighter texture")
+        ),
+        goldenRules = listOf(
+            "Lock Ratio & Never Plunge: Let gravity settle fines for 5 minutes after skimming at 4:00.",
+            "Taste Sour / Flat? Grind slightly finer (medium) or stir gently when breaking the crust.",
+            "Taste Bitter / Muddy? Do not press the plunger to the bottom and always skim surface foam.",
+            "Water Temp: 93°C–95°C directly off the boil for complete immersion extraction."
         )
     )
 )
@@ -286,7 +395,16 @@ internal fun BrewGuideCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(text = guide.iconEmoji, fontSize = 20.sp)
+                    if (guide.useSnapLogo) {
+                        Snap029LogoBadge(
+                            width = 36.dp,
+                            height = 26.dp,
+                            numberFontSize = 10.sp,
+                            modifier = Modifier.testTag("snap_029_badge_card")
+                        )
+                    } else {
+                        Text(text = guide.iconEmoji, fontSize = 20.sp)
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = guide.method,
@@ -772,3 +890,373 @@ private fun GuideFormField(
         )
     }
 }
+
+private data class BrewMethodTabMeta(
+    val label: String,
+    val tag: String
+)
+
+private val brewMethodTabs = listOf(
+    BrewMethodTabMeta(label = "Espresso", tag = "brew_method_tab_espresso"),
+    BrewMethodTabMeta(label = "V60", tag = "brew_method_tab_v60"),
+    BrewMethodTabMeta(label = "Snap", tag = "brew_method_tab_snap"),
+    BrewMethodTabMeta(label = "AeroPress", tag = "brew_method_tab_aeropress"),
+    BrewMethodTabMeta(label = "Cold Brew", tag = "brew_method_tab_cold_brew"),
+    BrewMethodTabMeta(label = "French Press", tag = "brew_method_tab_french_press")
+)
+
+@Composable
+fun BrewScienceGuidesContent(
+    onUsePreset: (BrewGuidePreset) -> Unit
+) {
+    val brewGuides = remember { buildDefaultBrewGuides() }
+    var selectedGuideIndex by remember { mutableIntStateOf(0) }
+    val safeIndex = selectedGuideIndex.coerceIn(0, brewGuides.lastIndex.coerceAtLeast(0))
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        BrewMethodTabsBar(
+            guides = brewGuides,
+            selectedIndex = safeIndex,
+            onSelectIndex = { selectedGuideIndex = it }
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .testTag("knowledge_brew_guides_list"),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            val activeGuide = brewGuides[safeIndex]
+
+            item(key = "guide_$safeIndex") {
+                BrewGuideCard(
+                    guide = activeGuide,
+                    index = safeIndex,
+                    onUsePreset = onUsePreset
+                )
+            }
+
+            if (activeGuide.ratioGuide.isNotEmpty() || activeGuide.goldenRules.isNotEmpty()) {
+                item(key = "ratios_rules_$safeIndex") {
+                    RecipeRatiosAndGoldenRulesSection(
+                        guide = activeGuide,
+                        index = safeIndex
+                    )
+                }
+            }
+
+            item(key = "extraction_science") {
+                ExtractionScienceOverviewCard()
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecipeRatiosAndGoldenRulesSection(
+    guide: BrewRecipeGuide,
+    index: Int
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (guide.ratioGuide.isNotEmpty()) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("card_recipe_brew_ratios_$index"),
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
+                border = BorderStroke(1.dp, CoffeeBorder.copy(alpha = 0.65f))
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = "☕ Standard Brew Ratios",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        color = CoffeeText
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    guide.ratioGuide.forEachIndexed { idx, item ->
+                        if (idx > 0) Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(CoffeeSurfaceVariant, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(text = item.name, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = CoffeeText)
+                                Text(text = item.desc, fontSize = 10.sp, color = CoffeeTextMuted)
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = item.ratio,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                                color = CoffeePrimary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (guide.goldenRules.isNotEmpty()) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("card_recipe_golden_rules_$index"),
+                shape = RoundedCornerShape(10.dp),
+                colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
+                border = BorderStroke(1.dp, CoffeeBorder.copy(alpha = 0.65f))
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = "🎛️ Dial-in Golden Rules",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        color = CoffeeText
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    guide.goldenRules.forEach { rule ->
+                        Text(
+                            text = "• $rule",
+                            fontSize = 11.sp,
+                            color = CoffeeTextSecondary,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrewMethodTabsBar(
+    guides: List<BrewRecipeGuide>,
+    selectedIndex: Int,
+    onSelectIndex: (Int) -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("brew_method_tab_bar"),
+        shape = RoundedCornerShape(10.dp),
+        color = CoffeeSurface,
+        border = BorderStroke(1.dp, CoffeeBorder)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            brewMethodTabs.chunked(3).forEachIndexed { rowIndex, rowTabs ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    rowTabs.forEachIndexed { colIndex, tab ->
+                        val tabIndex = rowIndex * 3 + colIndex
+                        val isSelected = selectedIndex == tabIndex
+                        val guide = guides.getOrNull(tabIndex)
+                        val emoji = guide?.iconEmoji.orEmpty()
+                        val useSnapLogo = guide?.useSnapLogo == true
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    if (isSelected) CoffeePrimary.copy(alpha = 0.18f) else CoffeeSurfaceVariant.copy(alpha = 0.55f)
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSelected) CoffeePrimary.copy(alpha = 0.7f) else CoffeeBorder.copy(alpha = 0.6f),
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .clickable { onSelectIndex(tabIndex) }
+                                .padding(horizontal = 6.dp, vertical = 6.dp)
+                                .testTag(tab.tag),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                if (useSnapLogo) {
+                                    Snap029LogoBadge(
+                                        width = 26.dp,
+                                        height = 19.dp,
+                                        numberFontSize = 7.5.sp,
+                                        modifier = Modifier.testTag("snap_029_badge_tab")
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                } else if (emoji.isNotEmpty()) {
+                                    Text(text = emoji, fontSize = 11.sp)
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
+                                Text(
+                                    text = tab.label,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) CoffeePrimary else CoffeeTextSecondary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtractionScienceOverviewCard() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = "🔬 The Science of Coffee Extraction",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = CoffeePrimary
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "A roasted coffee bean is ~70% insoluble cellulose fiber and ~30% water-soluble compounds (fruit acids, caffeine, sugars, plant lipids, and bitter melanoidins).",
+                fontSize = 11.sp,
+                color = CoffeeTextSecondary,
+                lineHeight = 16.sp
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ExtractionPill(
+                    title = "<18% Under-extracted",
+                    desc = "Sour, salty, sharp, lacking sweetness",
+                    color = Color(0xFFEF5350),
+                    modifier = Modifier.weight(1f)
+                )
+                ExtractionPill(
+                    title = "18%–22% Sweet Spot",
+                    desc = "Sweet, ripe fruit, balanced acidity, clean finish",
+                    color = CoffeePrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                ExtractionPill(
+                    title = ">22% Over-extracted",
+                    desc = "Bitter, astringent, dry woody aftertaste",
+                    color = Color(0xFFAB47BC),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "💧 Water Chemistry: Ideal brewing water has 120–150 mg/L TDS with 50–70 ppm calcium/magnesium hardness (which bind with flavor volatiles) and 40–50 ppm bicarbonate alkalinity (which buffers acidity).",
+                fontSize = 11.sp,
+                color = CoffeeTextMuted,
+                lineHeight = 15.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExtractionPill(
+    title: String,
+    desc: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .background(color.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+            .border(1.dp, color.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
+            .padding(6.dp)
+    ) {
+        Text(text = title, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = color)
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(text = desc, fontSize = 9.sp, color = CoffeeTextSecondary, lineHeight = 12.sp)
+    }
+}
+
+@Composable
+private fun Snap029LogoBadge(
+    width: Dp,
+    height: Dp,
+    numberFontSize: TextUnit,
+    modifier: Modifier = Modifier
+) {
+    val stripeColors = remember {
+        listOf(
+            Color(0xFF4A1822), // Burgundy (outermost)
+            Color(0xFFC2282B), // Crimson red
+            Color(0xFFE0641B), // Burnt orange
+            Color(0xFFF0B41C)  // Golden yellow (innermost)
+        )
+    }
+    val innerBandPadding = height * 0.32f
+    Box(
+        modifier = modifier
+            .size(width = width, height = height)
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color(0xFFF3EFE6))
+            .border(0.75.dp, CoffeeBorder.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+            .semantics { contentDescription = "SNAP 029 logo" }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stripeWidth = size.minDimension * 0.08f
+            val baseRadius = size.minDimension * 0.34f
+            stripeColors.forEachIndexed { idx, color ->
+                val offset = (idx + 0.5f) * stripeWidth
+                val cornerR = (baseRadius - offset).coerceAtLeast(stripeWidth * 0.5f)
+                val path = Path().apply {
+                    moveTo(offset, -1f)
+                    lineTo(offset, size.height - offset - cornerR)
+                    quadraticTo(offset, size.height - offset, offset + cornerR, size.height - offset)
+                    lineTo(size.width + 1f, size.height - offset)
+                }
+                drawPath(
+                    path = path,
+                    color = color,
+                    style = Stroke(width = stripeWidth + 0.5f, cap = StrokeCap.Butt)
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = innerBandPadding, bottom = innerBandPadding),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "029",
+                fontSize = numberFontSize,
+                lineHeight = numberFontSize,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color(0xFF1F1A18),
+                letterSpacing = (-0.2).sp,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+

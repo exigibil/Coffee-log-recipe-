@@ -42,7 +42,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -82,6 +81,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.data.espresso.GrindTimeLearner
+import com.example.data.espresso.LearnedGrinderProfile
+import com.example.data.espresso.LearnerShot
 import com.example.data.local.entity.isBrewRecipe
 import com.example.data.local.entity.originCountry
 import com.example.data.local.entity.region
@@ -89,7 +91,6 @@ import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.CoffeeMatchingUtils
 import com.example.ui.BrewStopwatchMode
 import com.example.ui.BrewStopwatchState
-import com.example.ui.EspressoDialInEvaluation
 import com.example.ui.EspressoShotRecord
 import com.example.ui.PreparedPourStage
 import com.example.ui.StopwatchBrewType
@@ -170,7 +171,10 @@ fun BrewStopwatchDialog(
     rememberedMachines: List<String> = emptyList(),
     onRemoveRememberedGrinder: (String) -> Unit = {},
     onRemoveRememberedMachine: (String) -> Unit = {},
-    onUpdateWaterPpm: (String) -> Unit = {}
+    onUpdateWaterPpm: (String) -> Unit = {},
+    learnedProfile: LearnedGrinderProfile? = null,
+    onApplySuggestedGrind: (Double) -> Unit = {},
+    onUpdateShotContext: (grinder: String, coffeeKey: String, coffeeName: String) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -241,6 +245,7 @@ fun BrewStopwatchDialog(
                         } else {
                             StopwatchEspressoSection(
                                 state = state,
+                                learnedProfile = learnedProfile,
                                 onUpdateDose = onUpdateDose,
                                 onUpdateYieldGrams = onUpdateYieldGrams,
                                 onUpdateTargetTimeSec = onUpdateTargetTimeSec,
@@ -249,18 +254,21 @@ fun BrewStopwatchDialog(
                                 onRecordEspressoShot = onRecordEspressoShot,
                                 onResetEspressoShots = onResetEspressoShots,
                                 onDeleteEspressoShot = onDeleteEspressoShot,
+                                onApplySuggestedGrind = onApplySuggestedGrind,
                                 onExportShotSession = {
                                     shotSessionExportPreview = buildEspressoShotSessionExportText(
                                         state = state,
                                         preferredGrinder = preferredGrinder,
-                                        preferredMachine = preferredMachine
+                                        preferredMachine = preferredMachine,
+                                        learnedProfile = learnedProfile
                                     )
                                 },
                                 onShareShotSession = {
                                     val text = buildEspressoShotSessionExportText(
                                         state = state,
                                         preferredGrinder = preferredGrinder,
-                                        preferredMachine = preferredMachine
+                                        preferredMachine = preferredMachine,
+                                        learnedProfile = learnedProfile
                                     )
                                     sharePlainTextWithChooser(
                                         context = context,
@@ -278,7 +286,7 @@ fun BrewStopwatchDialog(
                             allCoffees = allCoffees,
                             isSaving = isSaving,
                             onCopyLog = {
-                                val summary = buildStopwatchSummaryText(state)
+                                val summary = buildStopwatchSummaryText(state, learnedProfile)
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 clipboard?.setPrimaryClip(ClipData.newPlainText("Brew Stopwatch", summary))
                                 Toast.makeText(context, "Brew timing copied", Toast.LENGTH_SHORT).show()
@@ -322,7 +330,8 @@ fun BrewStopwatchDialog(
                             rememberedMachines = rememberedMachines,
                             onRemoveRememberedGrinder = onRemoveRememberedGrinder,
                             onRemoveRememberedMachine = onRemoveRememberedMachine,
-                            onUpdateWaterPpm = onUpdateWaterPpm
+                            onUpdateWaterPpm = onUpdateWaterPpm,
+                            onUpdateShotContext = onUpdateShotContext
                         )
                     }
                 }
@@ -1075,6 +1084,7 @@ private fun PreparedPourStageRow(
 @Composable
 private fun StopwatchEspressoSection(
     state: BrewStopwatchState,
+    learnedProfile: LearnedGrinderProfile? = null,
     onUpdateDose: (String) -> Unit,
     onUpdateYieldGrams: (String) -> Unit,
     onUpdateTargetTimeSec: (String) -> Unit,
@@ -1083,6 +1093,7 @@ private fun StopwatchEspressoSection(
     onRecordEspressoShot: () -> Unit,
     onResetEspressoShots: () -> Unit,
     onDeleteEspressoShot: (Long, Int) -> Unit,
+    onApplySuggestedGrind: (Double) -> Unit = {},
     onExportShotSession: () -> Unit = {},
     onShareShotSession: () -> Unit = {}
 ) {
@@ -1367,57 +1378,12 @@ private fun StopwatchEspressoSection(
         }
 
         // Dial-In Evaluation Card shown whenever Espresso stopwatch stops with elapsed > 0
-        val evaluation = evaluateEspressoDialIn(state)
+        val evaluation = evaluateEspressoDialIn(state, learnedProfile)
         if (evaluation != null) {
-            StopwatchEspressoAdviceCard(evaluation = evaluation)
-        }
-    }
-}
-
-@Composable
-private fun StopwatchEspressoAdviceCard(evaluation: EspressoDialInEvaluation) {
-    val accent = if (evaluation.isOnTarget) CoffeeSuccess else CoffeeWarning
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("card_espresso_kpi_advice"),
-        colors = CardDefaults.cardColors(containerColor = accent.copy(alpha = 0.10f)),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.65f))
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Tune,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = evaluation.verdictTitle,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = accent
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = evaluation.summaryLine,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = CoffeeText
+            StopwatchEspressoAdviceCard(
+                evaluation = evaluation,
+                onApplySuggestedGrind = onApplySuggestedGrind
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            evaluation.suggestions.forEach { tip ->
-                Text(
-                    text = "• $tip",
-                    fontSize = 11.sp,
-                    color = CoffeeTextSecondary,
-                    lineHeight = 16.sp,
-                    modifier = Modifier.padding(vertical = 1.dp)
-                )
-            }
         }
     }
 }
@@ -1460,7 +1426,8 @@ private fun StopwatchSaveSection(
     rememberedMachines: List<String> = emptyList(),
     onRemoveRememberedGrinder: (String) -> Unit = {},
     onRemoveRememberedMachine: (String) -> Unit = {},
-    onUpdateWaterPpm: (String) -> Unit = {}
+    onUpdateWaterPpm: (String) -> Unit = {},
+    onUpdateShotContext: (grinder: String, coffeeKey: String, coffeeName: String) -> Unit = { _, _, _ -> }
 ) {
     val isEspressoMode = state.brewType.isEspresso
     val recipeChoices = remember(allCoffees, isEspressoMode) {
@@ -1560,6 +1527,37 @@ private fun StopwatchSaveSection(
         } else if (currentTypedMatchKey == null) {
             lastAutoSwitchedMatchKey = null
         }
+    }
+
+    val contextGrinder: String
+    val contextCoffeeKey: String
+    val contextCoffeeName: String
+    when (selectedSaveMode) {
+        StopwatchSaveMode.UPDATE_EXISTING -> {
+            val chosenCoffee = selectedRecipeChoice?.let { ch -> allCoffees.find { it.coffee.id == ch.coffeeId } }
+            val chosenRecipe = selectedRecipeChoice?.let { ch -> chosenCoffee?.recipes?.find { it.id == ch.recipeId } }
+            contextGrinder = chosenRecipe?.grinder?.trim()?.takeIf { it.isNotBlank() } ?: preferredGrinder.trim()
+            contextCoffeeKey = chosenCoffee?.coffee?.id.orEmpty()
+            contextCoffeeName = chosenCoffee?.coffee?.let { "${it.roaster} ${it.name}".trim() }.orEmpty()
+        }
+        StopwatchSaveMode.ADD_RECIPE_TO_COFFEE -> {
+            contextGrinder = grinderInput.trim().ifBlank { preferredGrinder.trim() }
+            contextCoffeeKey = selectedCoffee?.coffee?.id.orEmpty()
+            contextCoffeeName = selectedCoffee?.coffee?.let { "${it.roaster} ${it.name}".trim() }.orEmpty()
+        }
+        StopwatchSaveMode.ADD_NEW_COFFEE -> {
+            contextGrinder = grinderInput.trim().ifBlank { preferredGrinder.trim() }
+            val normRoaster = CoffeeMatchingUtils.normalizeMatchToken(newCoffeeRoaster)
+            val normName = CoffeeMatchingUtils.normalizeMatchToken(newCoffeeName)
+            contextCoffeeKey = matchedExistingCoffee?.coffee?.id
+                ?: if (normName.isNotBlank()) "new:$normRoaster|$normName" else ""
+            contextCoffeeName = listOf(newCoffeeRoaster.trim(), newCoffeeName.trim())
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+        }
+    }
+    LaunchedEffect(contextGrinder, contextCoffeeKey, contextCoffeeName) {
+        onUpdateShotContext(contextGrinder, contextCoffeeKey, contextCoffeeName)
     }
 
     val totalRoundedSec = ((state.elapsedMs + 500L) / 1000L).toInt().coerceAtLeast(0)
@@ -1887,7 +1885,10 @@ fun formatStopwatchSecondsDecimal(ms: Long): String {
     return String.format(Locale.US, "%.1fs", secs)
 }
 
-fun buildStopwatchSummaryText(state: BrewStopwatchState): String {
+fun buildStopwatchSummaryText(
+    state: BrewStopwatchState,
+    learnedProfile: LearnedGrinderProfile? = null
+): String {
     val totalSec = ((state.elapsedMs + 500L) / 1000L).toInt()
     return if (!state.brewType.isEspresso) {
         val header = buildString {
@@ -1905,7 +1906,7 @@ fun buildStopwatchSummaryText(state: BrewStopwatchState): String {
         }
         (listOf(header) + ppmLine + stageLines).joinToString("\n")
     } else {
-        val pre = state.espressoFirstDripMs?.let { " · First drip ${formatStopwatchSecondsDecimal(it)}" } ?: ""
+        val pre = state.espressoFirstDripMs?.let { " · Pre-infusion ${formatStopwatchSecondsDecimal(it)}" } ?: ""
         val yieldOut = state.espressoActualYieldGrams.trim().ifBlank { state.espressoYieldGrams.trim() }
         val qty = if (state.doseGrams.isNotBlank() || yieldOut.isNotBlank()) {
             " · ${state.doseGrams.ifBlank { "?" }}g → ${yieldOut.ifBlank { "?" }}g"
@@ -1913,12 +1914,79 @@ fun buildStopwatchSummaryText(state: BrewStopwatchState): String {
         val grind = state.espressoGrindSize.trim().takeIf { it.isNotBlank() }?.let { " · Grind $it" } ?: ""
         val header = "Espresso Extraction — ${formatStopwatchSecondsDecimal(state.elapsedMs)} (${totalSec}s)$pre$qty$grind"
         val ppmLine = state.waterPpm.trim().takeIf { it.isNotBlank() }?.let { listOf("Water: $it ppm") } ?: emptyList()
-        val eval = evaluateEspressoDialIn(state)
+
+        val lastShot = state.espressoShots.maxByOrNull { it.shotNumber }
+        val effectiveProfile = if (learnedProfile?.secondsPerGrindUnit != null) {
+            learnedProfile
+        } else if (state.espressoShots.size >= 2) {
+            val orderedShots = state.espressoShots.sortedBy { it.shotNumber }
+            val learnerShots = orderedShots.map { s ->
+                LearnerShot(
+                    grindSetting = GrindTimeLearner.parseNumber(s.grindSize),
+                    timeSec = s.totalMs / 1000.0,
+                    doseGrams = GrindTimeLearner.parseNumber(s.doseGrams),
+                    yieldGrams = GrindTimeLearner.parseNumber(s.yieldGrams),
+                    targetTimeSec = GrindTimeLearner.parseNumber(s.targetTimeSec),
+                    timestamp = s.timestamp,
+                    coffeeKey = s.coffeeKey,
+                    grinder = s.grinder
+                )
+            }
+            val refCoffeeKey = state.activeCoffeeKey.ifBlank { lastShot?.coffeeKey.orEmpty() }
+            val refGrinder = state.activeGrinder.ifBlank { lastShot?.grinder.orEmpty() }
+            val est = GrindTimeLearner.computeSessionSlope(
+                rawShots = learnerShots,
+                defaultGrinder = refGrinder,
+                targetCoffeeKey = refCoffeeKey,
+                targetGrinder = refGrinder
+            )
+            est?.let {
+                LearnedGrinderProfile(
+                    grinderKey = GrindTimeLearner.resolveGrinderKey(refGrinder, ""),
+                    grinderName = GrindTimeLearner.resolveGrinderName(refGrinder, ""),
+                    secondsPerGrindUnit = it.slopeSecondsPerUnit,
+                    sampleCount = it.sampleCount,
+                    lastUpdated = System.currentTimeMillis(),
+                    grindStep = it.observedGrindStep
+                )
+            }
+        } else null
+
+        val eval = evaluateEspressoDialIn(state, effectiveProfile)
         val evalLines = eval?.let { listOf("KPI: ${it.verdictTitle}") + it.suggestions.map { s -> "* $s" } } ?: emptyList()
+
+        val currentGrind = GrindTimeLearner.parseNumber(state.espressoGrindSize)
+        val currentTarget = GrindTimeLearner.parseNumber(state.espressoTargetTimeSec)
+        val copySuggestionLine = when {
+            state.elapsedMs > 0L && currentGrind != null && currentTarget != null && effectiveProfile?.secondsPerGrindUnit != null -> {
+                GrindTimeLearner.suggestGrindAdjustment(
+                    measuredTimeSec = state.elapsedMs / 1000.0,
+                    targetTimeSec = currentTarget,
+                    currentGrind = currentGrind,
+                    profile = effectiveProfile,
+                    toleranceSec = 0.0
+                )?.let { listOf(it.copyLogText) } ?: emptyList()
+            }
+            lastShot != null && effectiveProfile?.secondsPerGrindUnit != null -> {
+                val lg = GrindTimeLearner.parseNumber(lastShot.grindSize)
+                val lt = GrindTimeLearner.parseNumber(lastShot.targetTimeSec)
+                if (lg != null && lt != null) {
+                    GrindTimeLearner.suggestGrindAdjustment(
+                        measuredTimeSec = lastShot.totalMs / 1000.0,
+                        targetTimeSec = lt,
+                        currentGrind = lg,
+                        profile = effectiveProfile,
+                        toleranceSec = 0.0
+                    )?.let { listOf(it.copyLogText) } ?: emptyList()
+                } else emptyList()
+            }
+            else -> emptyList()
+        }
+
         val shots = state.espressoShots.map { sh ->
-            val sp = sh.firstDripMs?.let { " · Pre ${formatStopwatchSecondsDecimal(it)}" } ?: ""
+            val sp = sh.firstDripMs?.let { " · Pre-infusion ${formatStopwatchSecondsDecimal(it)}" } ?: ""
             "- Shot #${sh.shotNumber}: ${formatStopwatchSecondsDecimal(sh.totalMs)}$sp"
         }
-        (listOf(header) + ppmLine + evalLines + shots).joinToString("\n")
+        (listOf(header) + ppmLine + evalLines + copySuggestionLine + shots).joinToString("\n")
     }
 }

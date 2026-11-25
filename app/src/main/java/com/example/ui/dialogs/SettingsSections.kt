@@ -62,6 +62,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.espresso.GrindTimeLearner
+import com.example.data.espresso.LearnedGrinderProfile
 import com.example.ui.SyncCheckState
 import com.example.ui.SyncStatus
 import com.example.ui.auth.StorageLocation
@@ -430,6 +432,8 @@ internal fun DefaultEquipmentDialog(
     onSavePreferredMachine: (String) -> Unit,
     onRemoveRememberedGrinder: (String) -> Unit = {},
     onRemoveRememberedMachine: (String) -> Unit = {},
+    learnedGrinderProfiles: Map<String, LearnedGrinderProfile> = emptyMap(),
+    onResetGrinderLearning: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     var grinderDraft by remember(preferredGrinder) { mutableStateOf(preferredGrinder) }
@@ -539,6 +543,45 @@ internal fun DefaultEquipmentDialog(
                     },
                     chipTagPrefix = "chip_settings_machine"
                 )
+
+                val activeGrinderName = grinderDraft.trim().ifBlank { preferredGrinder.trim() }
+                val activeGrinderKey = GrindTimeLearner.resolveGrinderKey(activeGrinderName, preferredGrinder)
+                val learnedProfile = learnedGrinderProfiles[activeGrinderKey]
+                val learnedLine = learnedProfile?.let { GrindTimeLearner.formatLearnedSummaryLine(it) }
+                    ?: "Learned: not calibrated yet (log 2 shots with different grinds)"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = learnedLine,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (learnedProfile?.secondsPerGrindUnit != null) CoffeePrimary else CoffeeTextSecondary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("text_grinder_learned_slope")
+                    )
+                    TextButton(
+                        onClick = { onResetGrinderLearning(activeGrinderName) },
+                        enabled = learnedProfile?.secondsPerGrindUnit != null,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_reset_grinder_learning")
+                    ) {
+                        Text(
+                            text = "Reset learning",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (learnedProfile?.secondsPerGrindUnit != null) CoffeeDanger else CoffeeTextMuted
+                        )
+                    }
+                }
             }
         },
         confirmButton = {

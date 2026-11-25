@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.espresso.LearnedGrinderProfile
 import com.example.ui.SyncCheckState
 import com.example.ui.SyncStatus
 import com.example.ui.auth.StorageLocation
@@ -83,6 +84,8 @@ fun SettingsDialog(
     onSavePreferredMachine: (String) -> Unit = {},
     onRemoveRememberedGrinder: (String) -> Unit = {},
     onRemoveRememberedMachine: (String) -> Unit = {},
+    learnedGrinderProfiles: Map<String, LearnedGrinderProfile> = emptyMap(),
+    onResetGrinderLearning: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -310,6 +313,8 @@ fun SettingsDialog(
             onSavePreferredMachine = onSavePreferredMachine,
             onRemoveRememberedGrinder = onRemoveRememberedGrinder,
             onRemoveRememberedMachine = onRemoveRememberedMachine,
+            learnedGrinderProfiles = learnedGrinderProfiles,
+            onResetGrinderLearning = onResetGrinderLearning,
             onDismiss = { showEquipmentModal = false }
         )
     }

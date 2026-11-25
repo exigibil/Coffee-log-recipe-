@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
@@ -113,6 +114,7 @@ private fun cleanupVarietyWebView(webView: WebView?) {
 @Composable
 fun CoffeeVarietyTreeDialog(
     isDarkMode: Boolean = true,
+    onBackToInfo: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -127,7 +129,7 @@ fun CoffeeVarietyTreeDialog(
         if (!showNativeFallback && webView != null && webView.canGoBack()) {
             webView.goBack()
         } else {
-            onDismiss()
+            onBackToInfo?.invoke() ?: onDismiss()
         }
     }
 
@@ -163,21 +165,38 @@ fun CoffeeVarietyTreeDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(CoffeePrimary.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AccountTree,
-                                contentDescription = null,
-                                tint = CoffeePrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                        if (onBackToInfo != null) {
+                            IconButton(
+                                onClick = onBackToInfo,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("btn_back_to_info")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Back to Info Menu",
+                                    tint = CoffeeText,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(CoffeePrimary.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AccountTree,
+                                    contentDescription = null,
+                                    tint = CoffeePrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
                         }
-                        Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
                                 text = "Coffee Variety Family Tree",
