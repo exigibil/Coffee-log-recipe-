@@ -328,7 +328,9 @@ class EquipmentLensAndLabelsTest {
             }
         }
 
-        composeRule.onNodeWithTag("btn_save_mode_new_coffee").performScrollTo().performClick()
+        composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_save_mode_new_coffee").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("input_stopwatch_new_coffee_grinder")
             .performScrollTo()
@@ -337,8 +339,8 @@ class EquipmentLensAndLabelsTest {
             .performScrollTo()
             .assertTextContains("Linea Micra")
 
-        // Ensure quick chips strip is vertically scrolled into Dialog viewport before horizontal scroll/click
-        composeRule.onNodeWithText("Quick pick machine").performScrollTo()
+        // Ensure combined quick chips strip is vertically scrolled cleanly into Dialog viewport
+        composeRule.onNodeWithTag("input_stopwatch_water_ppm").performScrollTo()
         composeRule.onNodeWithTag("chip_stopwatch_new_coffee_grinder_1").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("input_stopwatch_new_coffee_grinder")
@@ -484,13 +486,15 @@ class EquipmentLensAndLabelsTest {
             }
         }
 
-        composeRule.onNodeWithTag("btn_save_mode_new_coffee").performScrollTo().performClick()
+        composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_save_mode_new_coffee").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("input_stopwatch_new_coffee_grinder")
             .performScrollTo()
             .assertTextContains("Bad Grinder")
 
-        composeRule.onNodeWithText("Quick pick machine").performScrollTo()
+        composeRule.onNodeWithTag("input_stopwatch_water_ppm").performScrollTo()
         composeRule.onNodeWithTag("btn_remove_chip_stopwatch_new_coffee_grinder_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onAllNodesWithText("Bad Grinder").assertCountEquals(0)

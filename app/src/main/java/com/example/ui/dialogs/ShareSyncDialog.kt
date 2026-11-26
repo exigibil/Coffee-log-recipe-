@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MergeType
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
@@ -35,6 +36,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -76,6 +78,7 @@ fun ShareSyncDialog(
     repository: CoffeeRepository,
     mergeDuplicatesStatus: String? = null,
     onScanDuplicateCoffees: () -> Unit = {},
+    onBackToSettings: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onDataUpdated: () -> Unit
 ) {
@@ -137,7 +140,26 @@ fun ShareSyncDialog(
         containerColor = CoffeeSurface,
         modifier = Modifier.testTag("dialog_export_import"),
         title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (onBackToSettings != null) {
+                    IconButton(
+                        onClick = onBackToSettings,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("btn_back_export_import_to_settings")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back to Settings",
+                            tint = CoffeeText,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
                 Icon(
                     imageVector = Icons.Default.Description,
                     contentDescription = null,

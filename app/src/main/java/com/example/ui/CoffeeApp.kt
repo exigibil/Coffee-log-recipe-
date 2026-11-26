@@ -1431,6 +1431,11 @@ fun CoffeeApp(
             onScanDuplicateCoffees = {
                 viewModel.scanForDuplicateCoffeesPreview()
             },
+            onBackToSettings = {
+                viewModel.clearMergeDuplicatesStatus()
+                viewModel.isShareSyncOpen.value = false
+                viewModel.isSettingsOpen.value = true
+            },
             onDismiss = {
                 viewModel.clearMergeDuplicatesStatus()
                 viewModel.isShareSyncOpen.value = false
@@ -1825,6 +1830,8 @@ fun CoffeeApp(
             snackbarHostState = snackbarHostState,
             onDeleteEspressoShot = { shotId, shotNum -> viewModel.deleteEspressoShot(shotId, shotNum) },
             onLoadShotFromHistory = { shot -> viewModel.loadStopwatchFromShotHistory(shot) },
+            onDeleteShotFromHistory = { shotId, shotNum -> viewModel.deleteEspressoShotFromHistory(shotId, shotNum) },
+            onClearShotHistory = { viewModel.clearEspressoShotHistory() },
             preferredGrinder = equipmentState.preferredGrinder,
             preferredMachine = equipmentState.preferredMachine,
             rememberedGrinders = equipmentState.rememberedGrinders,
@@ -1832,6 +1839,7 @@ fun CoffeeApp(
             onRemoveRememberedGrinder = { viewModel.removeRememberedGrinder(it) },
             onRemoveRememberedMachine = { viewModel.removeRememberedMachine(it) },
             onUpdateWaterPpm = { viewModel.updateStopwatchWaterPpm(it) },
+            onUpdateEspressoOrigin = { viewModel.updateStopwatchEspressoOrigin(it) },
             learnedProfile = viewModel.getActiveLearnedProfile(stopwatchState),
             onApplySuggestedGrind = { viewModel.applySuggestedGrind(it) },
             onUpdateShotContext = { g, k, n -> viewModel.updateStopwatchShotContext(g, k, n) },

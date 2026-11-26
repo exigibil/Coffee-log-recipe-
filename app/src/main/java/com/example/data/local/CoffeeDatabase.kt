@@ -31,7 +31,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         EspressoShotHistoryEntity::class,
         GrinderLearningEntity::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = false
 )
 abstract class CoffeeDatabase : RoomDatabase() {
@@ -449,12 +449,18 @@ abstract class CoffeeDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureColumn(db, "espresso_shot_history", "coffeeOrigin", "TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         val ALL_MIGRATIONS: Array<Migration>
             get() = arrayOf(
                 MIGRATION_1_5, MIGRATION_2_5, MIGRATION_3_5, MIGRATION_4_5,
                 MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
                 MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
-                MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16
+                MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17
             )
 
         fun getDatabase(context: Context): CoffeeDatabase {

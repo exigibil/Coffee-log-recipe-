@@ -38,9 +38,9 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 .tr{list-style:none;margin:0;padding:0}
 .tr .tr{position:relative;margin-left:14px;padding-left:18px;padding-top:0;padding-bottom:4px}
 .tr li{position:relative;margin:0;padding:1px 0}
-.tr .tr>li:not(:last-child)::after{content:"";position:absolute;left:-18px;top:0;bottom:0;width:0;border-left:2.5px solid color-mix(in srgb,var(--br) 78%,transparent)}
-.tr .tr>li:not(:last-child)::before{content:"";position:absolute;left:-18px;top:17px;width:12px;border-top:2px solid color-mix(in srgb,var(--br) 78%,transparent)}
-.tr .tr>li:last-child::after{content:"";position:absolute;left:-18px;top:0;width:12px;height:19px;border-left:2.5px solid color-mix(in srgb,var(--br) 78%,transparent);border-bottom:2px solid color-mix(in srgb,var(--br) 78%,transparent);border-bottom-left-radius:6px}
+.tr .tr>li:not(:last-child)::after{content:"";position:absolute;left:-18px;top:0;bottom:0;width:0;border-left:2.5px solid color-mix(in srgb,var(--pbr,var(--br)) 78%,transparent)}
+.tr .tr>li:not(:last-child)::before{content:"";position:absolute;left:-18px;top:17px;width:12px;border-top:2px solid color-mix(in srgb,var(--pbr,var(--br)) 78%,transparent)}
+.tr .tr>li:last-child::after{content:"";position:absolute;left:-18px;top:0;width:12px;height:19px;border-left:2.5px solid color-mix(in srgb,var(--pbr,var(--br)) 78%,transparent);border-bottom:2px solid color-mix(in srgb,var(--pbr,var(--br)) 78%,transparent);border-bottom-left-radius:6px}
 .tr .tr>li.vsep{height:0;margin:0;padding:0}
 .tr .tr>li.vsep::before,.tr .tr>li.vsep::after{display:none}
 .vtag{position:absolute;left:-25px;top:8px;writing-mode:vertical-rl;transform:rotate(180deg);font-size:9px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--br);background:var(--bg);padding:3px 2px;line-height:1;white-space:nowrap;pointer-events:none;border-radius:4px;opacity:.95;z-index:1}
@@ -257,7 +257,7 @@ function tree(a,parentObj){
  }else{
   itemsHtml=a.map(o=>'<li style="--br:'+o.col+'">'+mk(o,true)+(o.c?tree(o.c,o):'')+'</li>').join('');
  }
- return '<ul class="tr"'+(parentObj?' style="--br:'+parentObj.col+'"':'')+'>'+itemsHtml+'</ul>';
+ return '<ul class="tr"'+(parentObj?' style="--br:'+parentObj.col+';--pbr:'+parentObj.col+'"':'')+'>'+itemsHtml+'</ul>';
 }
 const sub=o=>hit(o)||(o.c||[]).some(sub);
 const br=(a,d)=>a.map(o=>'<details class="n" style="--br:'+o.col+'"'+(d<2||sub(o)?' open':'')+'><summary><span class="nm'+(hit(o)?' hit':'')+'">'+esc(o.n)+'</span>'+qm(o)+'</summary>'+(o.p?'<p class="pl">'+esc(o.p)+'</p>':'')+'<p class="d">'+esc(o.d)+'</p>'+(o.c?br(o.c,d+1):'')+'</details>').join('');

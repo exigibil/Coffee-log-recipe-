@@ -186,64 +186,131 @@ fun EquipmentQuickChipsRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             options.forEachIndexed { idx, option ->
-                val isSelected = selectedValue.trim().equals(option, ignoreCase = true)
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            color = if (isSelected) CoffeePrimary else CoffeeSurfaceVariant,
-                            shape = RoundedCornerShape(999.dp)
-                        )
-                        .border(
-                            width = 1.dp,
-                            color = if (isSelected) CoffeePrimary else CoffeeBorder,
-                            shape = RoundedCornerShape(999.dp)
-                        ),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clickable { onSelect(option) }
-                            .padding(
-                                start = 9.dp,
-                                end = if (onRemove != null) 4.dp else 9.dp,
-                                top = 4.dp,
-                                bottom = 4.dp
-                            )
-                            .testTag("${chipTagPrefix}_$idx")
-                    ) {
-                        Text(
-                            text = option,
-                            fontSize = 10.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) CoffeeBackground else CoffeeTextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (onRemove != null) {
-                        Box(
-                            modifier = Modifier
-                                .padding(end = 4.dp)
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isSelected) CoffeeBackground.copy(alpha = 0.16f)
-                                    else CoffeeBackground.copy(alpha = 0.45f)
-                                )
-                                .clickable { onRemove(option) }
-                                .testTag("btn_remove_${chipTagPrefix}_$idx"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Remove suggested $option",
-                                tint = if (isSelected) CoffeeBackground else CoffeeTextMuted,
-                                modifier = Modifier.size(11.dp)
-                            )
-                        }
-                    }
-                }
+                EquipmentQuickChipPill(
+                    option = option,
+                    isSelected = selectedValue.trim().equals(option, ignoreCase = true),
+                    onSelect = { onSelect(option) },
+                    chipTag = "${chipTagPrefix}_$idx",
+                    onRemove = if (onRemove != null) { { onRemove(option) } } else null
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun EquipmentCombinedQuickChipsRow(
+    grinderOptions: List<String>,
+    selectedGrinder: String,
+    onSelectGrinder: (String) -> Unit,
+    grinderChipTagPrefix: String,
+    machineOptions: List<String>,
+    selectedMachine: String,
+    onSelectMachine: (String) -> Unit,
+    machineChipTagPrefix: String,
+    modifier: Modifier = Modifier,
+    onRemoveGrinder: ((String) -> Unit)? = null,
+    onRemoveMachine: ((String) -> Unit)? = null
+) {
+    if (grinderOptions.isEmpty() && machineOptions.isEmpty()) return
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        grinderOptions.forEachIndexed { idx, option ->
+            EquipmentQuickChipPill(
+                option = option,
+                isSelected = selectedGrinder.trim().equals(option, ignoreCase = true),
+                onSelect = { onSelectGrinder(option) },
+                chipTag = "${grinderChipTagPrefix}_$idx",
+                onRemove = if (onRemoveGrinder != null) { { onRemoveGrinder(option) } } else null
+            )
+        }
+        if (grinderOptions.isNotEmpty() && machineOptions.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(16.dp)
+                    .background(CoffeeBorder)
+            )
+        }
+        machineOptions.forEachIndexed { idx, option ->
+            EquipmentQuickChipPill(
+                option = option,
+                isSelected = selectedMachine.trim().equals(option, ignoreCase = true),
+                onSelect = { onSelectMachine(option) },
+                chipTag = "${machineChipTagPrefix}_$idx",
+                onRemove = if (onRemoveMachine != null) { { onRemoveMachine(option) } } else null
+            )
+        }
+    }
+}
+
+@Composable
+private fun EquipmentQuickChipPill(
+    option: String,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+    chipTag: String,
+    onRemove: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(
+                color = if (isSelected) CoffeePrimary else CoffeeSurfaceVariant,
+                shape = RoundedCornerShape(999.dp)
+            )
+            .border(
+                width = 1.dp,
+                color = if (isSelected) CoffeePrimary else CoffeeBorder,
+                shape = RoundedCornerShape(999.dp)
+            ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .clickable(onClick = onSelect)
+                .padding(
+                    start = 9.dp,
+                    end = if (onRemove != null) 4.dp else 9.dp,
+                    top = 4.dp,
+                    bottom = 4.dp
+                )
+                .testTag(chipTag)
+        ) {
+            Text(
+                text = option,
+                fontSize = 10.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                color = if (isSelected) CoffeeBackground else CoffeeTextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (onRemove != null) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 4.dp)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isSelected) CoffeeBackground.copy(alpha = 0.16f)
+                        else CoffeeBackground.copy(alpha = 0.45f)
+                    )
+                    .clickable(onClick = onRemove)
+                    .testTag("btn_remove_$chipTag"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Remove suggested $option",
+                    tint = if (isSelected) CoffeeBackground else CoffeeTextMuted,
+                    modifier = Modifier.size(11.dp)
+                )
             }
         }
     }

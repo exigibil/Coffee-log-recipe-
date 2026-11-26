@@ -6,14 +6,20 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.CoffeeDatabase
@@ -26,11 +32,15 @@ import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.CoffeeMatchingUtils
 import com.example.data.repository.CoffeeRepository
 import com.example.ui.BrewStopwatchMode
+import com.example.ui.BrewStopwatchState
 import com.example.ui.CoffeeViewModel
 import com.example.ui.EspressoShotRecord
+import com.example.ui.StopwatchBrewType
 import com.example.ui.StopwatchSaveFeedback
 import com.example.ui.dialogs.BrewStopwatchDialog
+import com.example.ui.dialogs.buildEspressoShotSessionExportText
 import com.example.ui.evaluateEspressoDialIn
+import com.example.ui.theme.CoffeeLogTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -639,7 +649,9 @@ class StopwatchAndDeduplicationTest {
         composeRule.onNodeWithTag("text_espresso_kpi_ratio").performScrollTo().assertTextContains("1 : 2.2", substring = true)
 
         // 2. Switch to "+ New Coffee", type matching roaster & coffee name with case/accents/spaces
-        composeRule.onNodeWithTag("btn_save_mode_new_coffee").performScrollTo().performClick()
+        composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_save_mode_new_coffee").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("input_stopwatch_new_coffee_roaster").performScrollTo().performTextReplacement("  gÚido ")
         composeRule.onNodeWithTag("input_stopwatch_new_coffee_name").performScrollTo().performTextReplacement("ácalem")
@@ -650,4 +662,475 @@ class StopwatchAndDeduplicationTest {
         composeRule.onNodeWithTag("btn_stopwatch_save_new_recipe").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("dropdown_stopwatch_existing_coffee").assertTextContains("Guido – Acalem", substring = true)
     }
+
+    @Test
+    fun testEspressoTabAddFromHistoryButtonDisplaysDifferentCoffeesAndFiltersPicker() {
+        val coffee1 = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c_hist_1",
+                roaster = "Guido",
+                name = "Acalem",
+                originCountry = "Ethiopia",
+                process = "Washed",
+                variety = "Heirloom",
+                notes = ""
+            ),
+            recipes = listOf(
+                RecipeEntity(
+                    id = "r_hist_1",
+                    coffeeId = "c_hist_1",
+                    grinder = "Niche",
+                    dose = "18",
+                    yieldMl = "36",
+                    time = "28s",
+                    grindSetting = "2.5"
+                )
+            )
+        )
+        val coffee2 = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c_hist_2",
+                roaster = "Onyx",
+                name = "Geometry",
+                originCountry = "Colombia",
+                process = "Washed",
+                variety = "Bourbon",
+                notes = ""
+            ),
+            recipes = listOf(
+                RecipeEntity(
+                    id = "r_hist_2",
+                    coffeeId = "c_hist_2",
+                    grinder = "Lagom",
+                    dose = "20",
+                    yieldMl = "45",
+                    time = "26s",
+                    grindSetting = "3.1"
+                )
+            )
+        )
+        val shot1 = EspressoShotRecord(
+            id = 101L,
+            shotNumber = 2,
+            totalMs = 29_500L,
+            firstDripMs = 6_000L,
+            doseGrams = "18",
+            yieldGrams = "36",
+            grindSize = "2.5",
+            ratio = "1 : 2.0",
+            targetTimeSec = "28",
+            grinder = "Niche",
+            coffeeKey = "c_hist_1",
+            coffeeName = "Guido – Acalem"
+        )
+        val shot2 = EspressoShotRecord(
+            id = 102L,
+            shotNumber = 1,
+            totalMs = 26_200L,
+            firstDripMs = 5_100L,
+            doseGrams = "20",
+            yieldGrams = "45",
+            grindSize = "3.1",
+            ratio = "1 : 2.3",
+            targetTimeSec = "26",
+            grinder = "Lagom",
+            coffeeKey = "c_hist_2",
+            coffeeName = "Onyx – Geometry"
+        )
+
+        var loadedShot: EspressoShotRecord? = null
+        composeRule.setContent {
+            var state by androidx.compose.runtime.remember {
+                mutableStateOf(
+                    com.example.ui.BrewStopwatchState(
+                        mode = BrewStopwatchMode.ESPRESSO,
+                        brewType = com.example.ui.StopwatchBrewType.ESPRESSO,
+                        elapsedMs = 28_000L,
+                        activeCoffeeKey = "c_hist_1",
+                        activeCoffeeName = "Guido – Acalem",
+                        espressoShots = listOf(shot1, shot2)
+                    )
+                )
+            }
+            BrewStopwatchDialog(
+                state = state,
+                allCoffees = listOf(coffee1, coffee2),
+                onToggleRunning = {},
+                onReset = {},
+                onSelectMode = {},
+                onSelectBrewType = {},
+                onSetPourCount = {},
+                onUpdateStageWaterMl = { _, _ -> },
+                onSelectActiveStage = {},
+                onAdvancePourStage = {},
+                onRemovePourSplit = {},
+                onMarkFirstDrip = {},
+                onRecordEspressoShot = {},
+                onUpdateDose = { state = state.copy(doseGrams = it) },
+                onUpdateYieldGrams = { state = state.copy(espressoYieldGrams = it) },
+                onUpdateTargetTimeSec = { state = state.copy(espressoTargetTimeSec = it) },
+                onUpdateGrindSize = { state = state.copy(espressoGrindSize = it) },
+                onUpdateActualYieldGrams = {},
+                onApplyToRecipe = { _, _ -> },
+                onSaveAsNewRecipe = { _, _, _, _ -> },
+                onSaveAsNewCoffeeWithRecipe = { _, _, _, _, _, _, _, _, _ -> },
+                onLoadShotFromHistory = { shot ->
+                    loadedShot = shot
+                    state = state.copy(
+                        doseGrams = shot.doseGrams,
+                        espressoYieldGrams = shot.yieldGrams,
+                        espressoGrindSize = shot.grindSize,
+                        espressoTargetTimeSec = shot.targetTimeSec,
+                        elapsedMs = shot.totalMs,
+                        activeGrinder = shot.grinder,
+                        activeCoffeeKey = shot.coffeeKey,
+                        activeCoffeeName = shot.coffeeName
+                    )
+                },
+                onUpdateShotContext = { grinder, key, name ->
+                    state = state.copy(
+                        activeGrinder = grinder,
+                        activeCoffeeKey = key,
+                        activeCoffeeName = name
+                    )
+                },
+                onDismiss = {}
+            )
+        }
+        composeRule.waitForIdle()
+
+        // SESSION SHOT LOG shows shots from different coffees with coffee names
+        composeRule.onNodeWithTag("espresso_shot_row_2").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("espresso_shot_row_1").performScrollTo().assertIsDisplayed()
+
+        // Espresso KPI Targets section no longer duplicates "Add from history"; access it via button at end of modal
+        composeRule.onAllNodesWithTag("btn_espresso_add_from_history").assertCountEquals(0)
+        composeRule.onNodeWithTag("btn_add_from_history").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("dialog_shot_history_picker").assertIsDisplayed()
+        composeRule.onNodeWithTag("chip_history_coffee_all").assertIsDisplayed()
+        composeRule.onNodeWithTag("chip_history_coffee_1").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        // Selecting filtered Onyx shot loads its parameters & coffee context
+        composeRule.onNodeWithTag("shot_history_item_0").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(shot2.shotNumber, loadedShot?.shotNumber)
+        assertEquals("c_hist_2", loadedShot?.coffeeKey)
+        composeRule.onNodeWithTag("text_espresso_kpi_ratio").performScrollTo().assertTextContains("1 : 2.3", substring = true)
+    }
+
+    @Test
+    fun testShotHistoryRoomSavesLast30ShotsAcrossDifferentCoffeesAndSurvivesRestart() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val db = CoffeeDatabase.getDatabase(app)
+        db.espressoShotHistoryDao().clearHistory()
+
+        val vm1 = CoffeeViewModel(app)
+        vm1.repository.awaitInitialSeed()
+        vm1.setStopwatchMode(BrewStopwatchMode.ESPRESSO)
+
+        val coffees = listOf(
+            Triple("c_eth", "Guido – Acalem", "Niche"),
+            Triple("c_col", "Onyx – Geometry", "Lagom"),
+            Triple("c_pan", "La Cabra – Gesha", "EK43")
+        )
+
+        for (i in 1..32) {
+            val (cKey, cName, grinder) = coffees[(i - 1) % coffees.size]
+            vm1.updateStopwatchShotContext(grinder = grinder, coffeeKey = cKey, coffeeName = cName)
+            vm1.updateStopwatchDose("18")
+            vm1.updateStopwatchYieldGrams("36")
+            vm1.updateStopwatchGrindSize("2.${i % 9}")
+            vm1.setStopwatchElapsedForTest((25_000L + (i % 5) * 1000L))
+            vm1.recordEspressoShot()
+            ShadowLooper.idleMainLooper()
+            delay(5)
+        }
+
+        withTimeout(5000) {
+            while (true) {
+                val recent = vm1.shotHistoryRepository.getRecentShots()
+                if (recent.size == 30 && recent.firstOrNull()?.shotNumber == 32) break
+                ShadowLooper.idleMainLooper()
+                delay(20)
+            }
+        }
+        ShadowLooper.idleMainLooper()
+
+        val persisted = vm1.shotHistoryRepository.getRecentShots()
+        assertEquals(30, persisted.size)
+        // Oldest 2 shots (#1 and #2) trimmed; #32..#3 retained across all 3 different coffees
+        assertEquals(32, persisted.first().shotNumber)
+        assertEquals(3, persisted.last().shotNumber)
+        assertEquals(setOf("Guido – Acalem", "Onyx – Geometry", "La Cabra – Gesha"), persisted.map { it.coffeeName }.toSet())
+
+        // Resetting the actual SESSION SHOT LOG must NOT reset the 30-shot Room history!
+        vm1.resetEspressoShots()
+        ShadowLooper.idleMainLooper()
+        assertTrue(vm1.stopwatchState.value.espressoShots.isEmpty())
+        assertEquals(30, vm1.stopwatchState.value.shotHistory.size)
+        assertEquals(30, vm1.shotHistoryRepository.getRecentShots().size)
+
+        // Recreate ViewModel (simulated app restart) -> Room history reloads all 30 multi-coffee shots
+        val vm2 = CoffeeViewModel(app)
+        withTimeout(5000) {
+            while (vm2.stopwatchState.value.shotHistory.size < 30) {
+                ShadowLooper.idleMainLooper()
+                delay(20)
+            }
+        }
+        assertEquals(30, vm2.stopwatchState.value.shotHistory.size)
+        assertEquals(32, vm2.stopwatchState.value.shotHistory.first().shotNumber)
+        assertTrue(vm2.stopwatchState.value.shotHistory.any { it.coffeeName == "Onyx – Geometry" })
+
+        vm2.clearEspressoShotHistory()
+        withTimeout(5000) {
+            while (db.espressoShotHistoryDao().getRecentShotsList().isNotEmpty()) {
+                ShadowLooper.idleMainLooper()
+                delay(20)
+            }
+        }
+        ShadowLooper.idleMainLooper()
+    }
+
+    @Test
+    fun testCompactSaveBrewSectionDropdownAndBoundedCoffeePicker() {
+        val sampleCoffees = (1..8).map { idx ->
+            CoffeeWithRecipes(
+                coffee = CoffeeEntity(
+                    id = "c_compact_$idx",
+                    roaster = if (idx == 6) "Dropshot" else "Roaster $idx",
+                    name = if (idx == 6) "Kenya Nyeri" else "Coffee Lot $idx",
+                    originCountry = if (idx == 6) "Kenya" else "Ethiopia",
+                    process = "Washed",
+                    variety = "SL28",
+                    notes = ""
+                ),
+                recipes = listOf(
+                    RecipeEntity(
+                        id = "r_compact_$idx",
+                        coffeeId = "c_compact_$idx",
+                        grinder = if (idx == 6) "Lagom P64" else "Niche Zero",
+                        dose = "18",
+                        yieldMl = "36",
+                        time = "28s",
+                        grindSetting = "2.2"
+                    )
+                )
+            )
+        }
+        val state = BrewStopwatchState(
+            mode = BrewStopwatchMode.ESPRESSO,
+            brewType = StopwatchBrewType.ESPRESSO,
+            elapsedMs = 28_000L,
+            doseGrams = "18",
+            espressoYieldGrams = "36",
+            espressoGrindSize = "2.2",
+            espressoTargetTimeSec = "28"
+        )
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                BrewStopwatchDialog(
+                    state = state,
+                    allCoffees = sampleCoffees,
+                    onToggleRunning = {},
+                    onReset = {},
+                    onSelectMode = {},
+                    onSelectBrewType = {},
+                    onSetPourCount = {},
+                    onUpdateStageWaterMl = { _, _ -> },
+                    onSelectActiveStage = {},
+                    onAdvancePourStage = {},
+                    onRemovePourSplit = {},
+                    onMarkFirstDrip = {},
+                    onRecordEspressoShot = {},
+                    onUpdateDose = {},
+                    onUpdateYieldGrams = {},
+                    onUpdateTargetTimeSec = {},
+                    onUpdateGrindSize = {},
+                    onUpdateActualYieldGrams = {},
+                    onApplyToRecipe = { _, _ -> },
+                    onSaveAsNewRecipe = { _, _, _, _ -> },
+                    onSaveAsNewCoffeeWithRecipe = { _, _, _, _, _, _, _, _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 0. Coffee selector is removed from Espresso KPI Targets; Origin field is present instead
+        composeRule.onNodeWithTag("btn_espresso_coffee_selector").assertDoesNotExist()
+        composeRule.onNodeWithTag("input_stopwatch_espresso_origin").performScrollTo().assertIsDisplayed()
+
+        // 1. Unified save mode dropdown defaults to Update Recipe and lists all 3 save modes cleanly
+        composeRule.onNodeWithTag("dropdown_save_mode")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("Update Recipe")
+
+        // 2. Update Recipe picker opens in a compact bounded popup (<= 220dp height) and search bar stays FIXED on top while list scrolls
+        composeRule.onNodeWithTag("dropdown_stopwatch_update_target").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val updateMenuBounds = composeRule.onNodeWithTag("menu_stopwatch_update_target").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val updateMenuHeightDp = updateMenuBounds.bottom.value - updateMenuBounds.top.value
+        assertTrue("Update picker height should be compact (<= 220dp), was $updateMenuHeightDp", updateMenuHeightDp <= 220f)
+        val filterBeforeScroll = composeRule.onNodeWithTag("input_filter_update_target").assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("list_stopwatch_update_target").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        val filterAfterScroll = composeRule.onNodeWithTag("input_filter_update_target").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Search bar must stay fixed at top when list scrolls (before=${filterBeforeScroll.top}, after=${filterAfterScroll.top})",
+            kotlin.math.abs(filterBeforeScroll.top.value - filterAfterScroll.top.value) < 2f
+        )
+        composeRule.onNodeWithTag("input_filter_update_target").performTextInput("Kenya")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Dropshot – Kenya Nyeri").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dropdown_stopwatch_update_target").assertTextContains("Dropshot – Kenya Nyeri")
+
+        // 3. Switch mode via the single dropdown button to "+ Recipe on Coffee"
+        composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_save_mode_update_recipe").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_save_mode_new_coffee").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_save_mode_new_recipe").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dropdown_save_mode").assertTextContains("+ Recipe on Coffee")
+
+        // Verify Temp (°C) and Water TDS sit on ONE compact shared row
+        composeRule.onNodeWithTag("input_stopwatch_recipe_temp").performScrollTo().assertIsDisplayed()
+        val tempBounds = composeRule.onNodeWithTag("input_stopwatch_recipe_temp").getUnclippedBoundsInRoot()
+        val tdsBounds = composeRule.onNodeWithTag("input_stopwatch_water_ppm").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Temp and Water TDS must share one compact row (tempTop=${tempBounds.top}, tdsTop=${tdsBounds.top})",
+            kotlin.math.abs(tempBounds.top.value - tdsBounds.top.value) < 6f
+        )
+
+        // 4. Existing coffee picker also opens in a compact bounded popup with fixed top search bar
+        composeRule.onNodeWithTag("dropdown_stopwatch_existing_coffee").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val existingMenuBounds = composeRule.onNodeWithTag("menu_stopwatch_existing_coffee").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val existingMenuHeightDp = existingMenuBounds.bottom.value - existingMenuBounds.top.value
+        assertTrue("Existing coffee picker height should be compact (<= 220dp), was $existingMenuHeightDp", existingMenuHeightDp <= 220f)
+        val existingFilterBefore = composeRule.onNodeWithTag("input_filter_existing_coffee").assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("list_stopwatch_existing_coffee").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        val existingFilterAfter = composeRule.onNodeWithTag("input_filter_existing_coffee").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Existing coffee search bar must stay fixed at top when list scrolls",
+            kotlin.math.abs(existingFilterBefore.top.value - existingFilterAfter.top.value) < 2f
+        )
+        composeRule.onNodeWithTag("input_filter_existing_coffee").performTextInput("Kenya")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Dropshot – Kenya Nyeri").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dropdown_stopwatch_existing_coffee").assertTextContains("Dropshot – Kenya Nyeri")
+    }
+
+    @Test
+    fun testEspressoKpiOriginFlowsToSessionLogHistoryPickerAndDatabase() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val db = CoffeeDatabase.getDatabase(app)
+        db.espressoShotHistoryDao().clearHistory()
+
+        val viewModel = CoffeeViewModel(app)
+        viewModel.repository.awaitInitialSeed()
+        viewModel.setStopwatchMode(BrewStopwatchMode.ESPRESSO)
+
+        // Log shot #1 with Origin "Ethiopia Guji"
+        viewModel.updateStopwatchEspressoOrigin("Ethiopia Guji")
+        viewModel.updateStopwatchDose("18")
+        viewModel.updateStopwatchYieldGrams("36")
+        viewModel.updateStopwatchGrindSize("2.4")
+        viewModel.setStopwatchElapsedForTest(27_000L)
+        viewModel.recordEspressoShot()
+        ShadowLooper.idleMainLooper()
+
+        // Log shot #2 with Origin "Kenya Nyeri"
+        viewModel.updateStopwatchEspressoOrigin("Kenya Nyeri")
+        viewModel.updateStopwatchGrindSize("2.6")
+        viewModel.setStopwatchElapsedForTest(31_000L)
+        viewModel.recordEspressoShot()
+        ShadowLooper.idleMainLooper()
+
+        withTimeout(5000) {
+            while (viewModel.shotHistoryRepository.getRecentShots().size < 2) {
+                ShadowLooper.idleMainLooper()
+                delay(20)
+            }
+        }
+        val storedShots = viewModel.shotHistoryRepository.getRecentShots()
+        assertEquals(listOf("Kenya Nyeri", "Ethiopia Guji"), storedShots.map { it.coffeeOrigin })
+
+        val exportText = buildEspressoShotSessionExportText(viewModel.stopwatchState.value)
+        assertTrue(exportText.contains("Ethiopia Guji"))
+        assertTrue(exportText.contains("Kenya Nyeri"))
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                val st by viewModel.stopwatchState.collectAsState()
+                val coffees by viewModel.allCoffees.collectAsState()
+                BrewStopwatchDialog(
+                    state = st,
+                    allCoffees = coffees,
+                    onToggleRunning = {},
+                    onReset = {},
+                    onSelectMode = { viewModel.setStopwatchMode(it) },
+                    onSelectBrewType = {},
+                    onSetPourCount = {},
+                    onUpdateStageWaterMl = { _, _ -> },
+                    onSelectActiveStage = {},
+                    onAdvancePourStage = {},
+                    onRemovePourSplit = {},
+                    onMarkFirstDrip = {},
+                    onRecordEspressoShot = { viewModel.recordEspressoShot() },
+                    onResetEspressoShots = { viewModel.resetEspressoShots() },
+                    onUpdateDose = { viewModel.updateStopwatchDose(it) },
+                    onUpdateYieldGrams = { viewModel.updateStopwatchYieldGrams(it) },
+                    onUpdateTargetTimeSec = { viewModel.updateStopwatchTargetTimeSec(it) },
+                    onUpdateGrindSize = { viewModel.updateStopwatchGrindSize(it) },
+                    onUpdateActualYieldGrams = { viewModel.updateStopwatchActualYieldGrams(it) },
+                    onUpdateEspressoOrigin = { viewModel.updateStopwatchEspressoOrigin(it) },
+                    onApplyToRecipe = { _, _ -> },
+                    onSaveAsNewRecipe = { _, _, _, _ -> },
+                    onSaveAsNewCoffeeWithRecipe = { _, _, _, _, _, _, _, _, _ -> },
+                    onLoadShotFromHistory = { viewModel.loadStopwatchFromShotHistory(it) },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Session Shot Log badges display each shot's Origin
+        composeRule.onNodeWithTag("espresso_shot_origin_1").performScrollTo().assertTextContains("Ethiopia Guji")
+        composeRule.onNodeWithTag("espresso_shot_origin_2").performScrollTo().assertTextContains("Kenya Nyeri")
+
+        // Open Add from history picker -> shows Origin badges & Origin filter chips
+        composeRule.onNodeWithTag("btn_add_from_history").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_shot_history_picker").assertIsDisplayed()
+        composeRule.onNodeWithTag("shot_history_origin_0").assertTextContains("Kenya Nyeri")
+        composeRule.onNodeWithTag("shot_history_origin_1").assertTextContains("Ethiopia Guji")
+
+        // Filter to Ethiopia Guji and pick it -> KPI Origin field reloads "Ethiopia Guji"
+        composeRule.onNodeWithTag("chip_history_coffee_1").assertTextContains("Ethiopia Guji", substring = true).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shot_history_item_0").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_stopwatch_espresso_origin").performScrollTo().assertTextContains("Ethiopia Guji")
+
+        viewModel.clearEspressoShotHistory()
+        withTimeout(5000) {
+            while (db.espressoShotHistoryDao().getRecentShotsList().isNotEmpty()) {
+                ShadowLooper.idleMainLooper()
+                delay(20)
+            }
+        }
+        ShadowLooper.idleMainLooper()
+    }
 }
+

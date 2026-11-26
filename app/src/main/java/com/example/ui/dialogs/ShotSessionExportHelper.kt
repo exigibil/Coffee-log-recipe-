@@ -75,7 +75,12 @@ fun buildEspressoShotSessionExportText(
     ordered.forEach { shot ->
         val totalSec = shot.totalMs.coerceAtLeast(0L) / 1000.0
         val lineParts = mutableListOf<String>()
-        lineParts.add("Shot #${shot.shotNumber} (${shotClockFmt.format(Date(shot.timestamp))})")
+        val idLabel = listOf(shot.coffeeOrigin.trim(), shot.coffeeName.trim())
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(" · ")
+        val coffeeTag = if (idLabel.isNotBlank()) " [$idLabel]" else ""
+        lineParts.add("Shot #${shot.shotNumber}$coffeeTag (${shotClockFmt.format(Date(shot.timestamp))})")
         val timeText = String.format(Locale.US, "%.1fs", totalSec)
         val preText = shot.firstDripMs?.let { String.format(Locale.US, "Pre-infusion %.1fs", it / 1000.0) }
         lineParts.add(if (preText != null) "$timeText · $preText" else timeText)

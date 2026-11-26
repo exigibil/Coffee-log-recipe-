@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -37,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -117,7 +120,8 @@ fun WaterPpmInputSection(
     modifier: Modifier = Modifier,
     fieldTestTag: String = "input_water_ppm",
     hintTestTag: String = "hint_water_ppm",
-    infoTestTag: String = "info_water_ppm"
+    infoTestTag: String = "info_water_ppm",
+    compact: Boolean = false
 ) {
     val hint = remember(waterPpm, isEspresso) {
         WaterPpmHelper.evaluateHint(waterPpm, isEspresso = isEspresso)
@@ -128,6 +132,118 @@ fun WaterPpmInputSection(
         WaterPpmStatus.ACCEPTABLE -> CoffeePrimary
         WaterPpmStatus.HARD -> CoffeeDanger
         null -> CoffeeTextMuted
+    }
+
+    if (compact) {
+        var showCompactGuide by remember { mutableStateOf(false) }
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.weight(0.95f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.WaterDrop,
+                        contentDescription = null,
+                        tint = CoffeePrimary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = "Water TDS",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CoffeeTextSecondary,
+                        maxLines = 1
+                    )
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = "Water TDS guide",
+                        tint = CoffeeTextMuted,
+                        modifier = Modifier
+                            .size(15.dp)
+                            .clickable { showCompactGuide = !showCompactGuide }
+                            .testTag(infoTestTag)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1.05f)
+                        .heightIn(min = 38.dp)
+                        .background(CoffeeSurfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                        .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (waterPpm.isEmpty()) {
+                                Text(
+                                    text = if (isEspresso) "e.g. 120" else "e.g. 60",
+                                    fontSize = 12.sp,
+                                    color = CoffeeTextMuted,
+                                    maxLines = 1
+                                )
+                            }
+                            BasicTextField(
+                                value = waterPpm,
+                                onValueChange = { raw -> onValueChange(WaterPpmHelper.sanitizeInput(raw)) },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    fontSize = 12.5.sp,
+                                    color = CoffeeText,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                cursorBrush = SolidColor(CoffeePrimary),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag(fieldTestTag)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "ppm",
+                            fontSize = 10.sp,
+                            color = CoffeeTextMuted,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            if (hint != null) {
+                Text(
+                    text = hint.label,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = hintColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(hintTestTag)
+                )
+            } else if (showCompactGuide) {
+                Text(
+                    text = WaterPpmGuide.INFO_TEXT,
+                    fontSize = 10.sp,
+                    color = CoffeeTextMuted,
+                    lineHeight = 13.sp,
+                    modifier = Modifier.testTag(hintTestTag)
+                )
+            }
+        }
+        return
     }
 
     Column(

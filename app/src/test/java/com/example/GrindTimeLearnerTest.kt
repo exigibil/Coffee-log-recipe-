@@ -440,7 +440,7 @@ class GrindTimeLearnerTest {
         v15Helper.close()
 
         val migratedDb = androidx.room.Room.databaseBuilder(context, CoffeeDatabase::class.java, dbName)
-            .addMigrations(CoffeeDatabase.MIGRATION_15_16)
+            .addMigrations(*CoffeeDatabase.ALL_MIGRATIONS)
             .allowMainThreadQueries()
             .build()
 

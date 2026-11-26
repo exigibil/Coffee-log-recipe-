@@ -16,93 +16,176 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.data.repository.EspressoShotHistoryRepository
 import com.example.ui.BrewStopwatchState
+import com.example.ui.components.EquipmentCombinedQuickChipsRow
 import com.example.ui.components.EquipmentDropdownBadge
-import com.example.ui.components.EquipmentQuickChipsRow
 import com.example.ui.theme.CoffeeBorder
+import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
+import com.example.ui.theme.CoffeeSuccess
+import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
+import com.example.ui.theme.CoffeeWarning
+import com.example.util.WaterPpmGuide
+import com.example.util.WaterPpmHelper
+import com.example.util.WaterPpmStatus
 
-internal enum class StopwatchSaveMode(val label: String) {
-    UPDATE_EXISTING("Update Recipe"),
-    ADD_RECIPE_TO_COFFEE("+ Recipe on Coffee"),
-    ADD_NEW_COFFEE("+ New Coffee")
+internal enum class StopwatchSaveMode(val label: String, val subtitle: String) {
+    UPDATE_EXISTING("Update Recipe", "Overwrite timing & grind on a recipe"),
+    ADD_RECIPE_TO_COFFEE("+ Recipe on Coffee", "Add a new recipe to an existing coffee"),
+    ADD_NEW_COFFEE("+ New Coffee", "Create a new coffee and recipe")
 }
 
 internal data class StopwatchUpdateTarget(
     val coffeeId: String,
     val recipeId: String,
     val label: String,
+    val coffeeTitle: String,
+    val detailLabel: String,
     val hasMatchingTypeRecipe: Boolean
 )
 
 @Composable
-internal fun StopwatchDestinationModeRow(
+internal fun StopwatchSaveModeDropdown(
     selectedSaveMode: StopwatchSaveMode,
-    onSelectMode: (StopwatchSaveMode) -> Unit
+    onSelectMode: (StopwatchSaveMode) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        StopwatchSaveMode.entries.forEach { dest ->
-            val chosen = selectedSaveMode == dest
-            val tag = when (dest) {
-                StopwatchSaveMode.UPDATE_EXISTING -> "btn_save_mode_update_recipe"
-                StopwatchSaveMode.ADD_RECIPE_TO_COFFEE -> "btn_save_mode_new_recipe"
-                StopwatchSaveMode.ADD_NEW_COFFEE -> "btn_save_mode_new_coffee"
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 38.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (chosen) CoffeePrimary.copy(alpha = 0.18f) else CoffeeSurfaceVariant)
-                    .border(1.dp, if (chosen) CoffeePrimary else CoffeeBorder, RoundedCornerShape(8.dp))
-                    .clickable { onSelectMode(dest) }
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
-                    .testTag(tag),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = dest.label,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (chosen) CoffeePrimary else CoffeeTextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+    var expanded by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 38.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(CoffeePrimary.copy(alpha = 0.14f))
+                .border(1.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                .clickable { expanded = true }
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .testTag("dropdown_save_mode"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = selectedSaveMode.label,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = CoffeePrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(
+                imageVector = Icons.Default.ArrowDropDown,
+                contentDescription = "Choose save action",
+                tint = CoffeePrimary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier
+                .widthIn(min = 210.dp, max = 260.dp)
+                .background(CoffeeSurfaceVariant)
+        ) {
+            StopwatchSaveMode.entries.forEachIndexed { idx, dest ->
+                val chosen = selectedSaveMode == dest
+                val tag = when (dest) {
+                    StopwatchSaveMode.UPDATE_EXISTING -> "btn_save_mode_update_recipe"
+                    StopwatchSaveMode.ADD_RECIPE_TO_COFFEE -> "btn_save_mode_new_recipe"
+                    StopwatchSaveMode.ADD_NEW_COFFEE -> "btn_save_mode_new_coffee"
+                }
+                if (idx > 0) {
+                    HorizontalDivider(color = CoffeeBorder.copy(alpha = 0.45f))
+                }
+                DropdownMenuItem(
+                    text = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = dest.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (chosen) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (chosen) CoffeePrimary else CoffeeText,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = dest.subtitle,
+                                    fontSize = 10.sp,
+                                    color = CoffeeTextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (chosen) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = CoffeePrimary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelectMode(dest)
+                    },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.testTag(tag)
                 )
             }
         }
@@ -119,7 +202,7 @@ internal fun StopwatchAlreadyInLogHint(
             .fillMaxWidth()
             .background(CoffeePrimary.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
             .border(1.dp, CoffeePrimary.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp)
+            .padding(horizontal = 8.dp, vertical = 5.dp)
             .testTag("hint_coffee_already_in_log"),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -127,15 +210,72 @@ internal fun StopwatchAlreadyInLogHint(
             imageVector = Icons.Default.Info,
             contentDescription = null,
             tint = CoffeePrimary,
-            modifier = Modifier.size(14.dp)
+            modifier = Modifier.size(13.dp)
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = "Already in your log, saving adds a recipe ($coffeeName)",
-            fontSize = 11.sp,
+            fontSize = 10.5.sp,
             fontWeight = FontWeight.Medium,
             color = CoffeePrimary
         )
+    }
+}
+
+@Composable
+private fun CompactPickerSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .heightIn(min = 32.dp)
+            .background(CoffeeSurface, RoundedCornerShape(6.dp))
+            .border(1.dp, CoffeeBorder, RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Default.Search,
+            contentDescription = null,
+            tint = CoffeeTextMuted,
+            modifier = Modifier.size(13.dp)
+        )
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    fontSize = 11.sp,
+                    color = CoffeeTextMuted,
+                    maxLines = 1
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 11.sp, color = CoffeeText),
+                cursorBrush = SolidColor(CoffeePrimary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(testTag)
+            )
+        }
+        if (query.isNotEmpty()) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Clear filter",
+                tint = CoffeeTextMuted,
+                modifier = Modifier
+                    .size(14.dp)
+                    .clickable { onQueryChange("") }
+            )
+        }
     }
 }
 
@@ -156,63 +296,158 @@ internal fun StopwatchUpdateRecipeForm(
         )
         return
     }
+    var filterQuery by remember(expanded) { mutableStateOf("") }
+    val filteredChoices = remember(recipeChoices, filterQuery) {
+        val q = filterQuery.trim()
+        if (q.isBlank()) recipeChoices
+        else recipeChoices.filter {
+            it.coffeeTitle.contains(q, ignoreCase = true) ||
+                it.detailLabel.contains(q, ignoreCase = true)
+        }
+    }
+
     Box {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(8.dp))
+                .background(CoffeeSurfaceVariant)
                 .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
                 .clickable { onExpandedChange(true) }
-                .padding(horizontal = 10.dp, vertical = 10.dp)
+                .padding(horizontal = 10.dp, vertical = 7.dp)
                 .testTag("dropdown_stopwatch_update_target"),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = selectedRecipeChoice?.label ?: "Select coffee / recipe…",
-                fontSize = 12.sp,
-                color = CoffeeText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = selectedRecipeChoice?.coffeeTitle ?: "Select coffee…",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CoffeeText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (selectedRecipeChoice != null) {
+                    Text(
+                        text = selectedRecipeChoice.detailLabel,
+                        fontSize = 10.sp,
+                        color = if (selectedRecipeChoice.hasMatchingTypeRecipe) CoffeePrimary else CoffeeTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             Icon(
                 imageVector = Icons.Default.ArrowDropDown,
                 contentDescription = "Choose recipe",
-                tint = CoffeeTextSecondary
+                tint = CoffeeTextSecondary,
+                modifier = Modifier.size(18.dp)
             )
         }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
-            modifier = Modifier.background(CoffeeSurfaceVariant)
+            modifier = Modifier
+                .widthIn(min = 240.dp, max = 300.dp)
+                .heightIn(max = 215.dp)
+                .background(CoffeeSurfaceVariant)
+                .testTag("menu_stopwatch_update_target")
         ) {
-            recipeChoices.take(30).forEach { choice ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = choice.label,
-                            fontSize = 12.sp,
-                            color = CoffeeText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    onClick = {
-                        onSelectChoice(choice)
-                        onExpandedChange(false)
-                    }
+            if (recipeChoices.size > 5) {
+                CompactPickerSearchBar(
+                    query = filterQuery,
+                    onQueryChange = { filterQuery = it },
+                    placeholder = "Filter coffee or grinder…",
+                    testTag = "input_filter_update_target"
                 )
+                HorizontalDivider(color = CoffeeBorder.copy(alpha = 0.5f))
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 165.dp)
+                    .verticalScroll(rememberScrollState())
+                    .testTag("list_stopwatch_update_target")
+            ) {
+                if (filteredChoices.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = "No matching coffee/recipe",
+                            fontSize = 11.sp,
+                            color = CoffeeTextMuted
+                        )
+                    }
+                } else {
+                    filteredChoices.forEachIndexed { idx, choice ->
+                        val isSelected = selectedRecipeChoice?.coffeeId == choice.coffeeId &&
+                            selectedRecipeChoice.recipeId == choice.recipeId
+                        if (idx > 0) {
+                            HorizontalDivider(color = CoffeeBorder.copy(alpha = 0.4f))
+                        }
+                        DropdownMenuItem(
+                            text = {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = choice.coffeeTitle,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                            color = if (isSelected) CoffeePrimary else CoffeeText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = choice.detailLabel,
+                                            fontSize = 10.sp,
+                                            color = if (choice.hasMatchingTypeRecipe) CoffeeTextSecondary else CoffeeTextMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (isSelected) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            tint = CoffeePrimary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            },
+                            onClick = {
+                                onSelectChoice(choice)
+                                onExpandedChange(false)
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .background(
+                                    if (isSelected) CoffeePrimary.copy(alpha = 0.1f)
+                                    else CoffeeSurfaceVariant
+                                )
+                                .heightIn(min = 40.dp)
+                        )
+                    }
+                }
             }
         }
     }
     if (selectedRecipeChoice?.hasMatchingTypeRecipe == false) {
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = if (isEspressoMode) {
-                "No espresso recipe on this coffee yet — applying will add a new Espresso recipe."
+                "No espresso recipe yet — applying adds a new Espresso recipe."
             } else {
-                "No brew recipe on this coffee yet — applying will add a new Brew recipe."
+                "No brew recipe yet — applying adds a new Brew recipe."
             },
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
@@ -232,12 +467,10 @@ internal fun StopwatchExistingCoffeeForm(
     brewDisplayName: String,
     grinderInput: String,
     machineInput: String,
-    waterTempInput: String,
     onExpandedChange: (Boolean) -> Unit,
     onSelectCoffee: (CoffeeWithRecipes) -> Unit,
     onGrinderChange: (String) -> Unit,
     onMachineChange: (String) -> Unit,
-    onWaterTempChange: (String) -> Unit,
     rememberedGrinders: List<String> = emptyList(),
     rememberedMachines: List<String> = emptyList(),
     preferredGrinder: String = "",
@@ -253,55 +486,159 @@ internal fun StopwatchExistingCoffeeForm(
         )
         return
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    var filterQuery by remember(expanded) { mutableStateOf("") }
+    val filteredCoffees = remember(allCoffees, filterQuery) {
+        val q = filterQuery.trim()
+        if (q.isBlank()) allCoffees
+        else allCoffees.filter {
+            it.coffee.roaster.contains(q, ignoreCase = true) ||
+                it.coffee.name.contains(q, ignoreCase = true)
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(CoffeeSurfaceVariant)
                     .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
                     .clickable { onExpandedChange(true) }
-                    .padding(horizontal = 10.dp, vertical = 10.dp)
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
                     .testTag("dropdown_stopwatch_existing_coffee"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val c = selectedCoffee?.coffee
-                Text(
-                    text = if (c != null) "${c.roaster} – ${c.name}" else "Choose existing coffee…",
-                    fontSize = 12.sp,
-                    color = CoffeeText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (c != null) formatStopwatchCoffeeDisplayName(c.roaster, c.name) else "Choose existing coffee…",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CoffeeText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (c != null) {
+                        val sub = listOfNotNull(
+                            c.origin.takeIf { it.isNotBlank() },
+                            c.process.takeIf { it.isNotBlank() },
+                            "${selectedCoffee.recipes.size} recipe${if (selectedCoffee.recipes.size == 1) "" else "s"}"
+                        ).joinToString(" · ")
+                        Text(
+                            text = sub,
+                            fontSize = 10.sp,
+                            color = CoffeeTextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
                 Icon(
                     imageVector = Icons.Default.ArrowDropDown,
                     contentDescription = "Select coffee",
-                    tint = CoffeeTextSecondary
+                    tint = CoffeeTextSecondary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { onExpandedChange(false) },
-                modifier = Modifier.background(CoffeeSurfaceVariant)
+                modifier = Modifier
+                    .widthIn(min = 240.dp, max = 300.dp)
+                    .heightIn(max = 215.dp)
+                    .background(CoffeeSurfaceVariant)
+                    .testTag("menu_stopwatch_existing_coffee")
             ) {
-                allCoffees.take(30).forEach { cwr ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "${cwr.coffee.roaster} – ${cwr.coffee.name}",
-                                fontSize = 12.sp,
-                                color = CoffeeText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        onClick = {
-                            onSelectCoffee(cwr)
-                            onExpandedChange(false)
-                        }
+                if (allCoffees.size > 5) {
+                    CompactPickerSearchBar(
+                        query = filterQuery,
+                        onQueryChange = { filterQuery = it },
+                        placeholder = "Filter coffee…",
+                        testTag = "input_filter_existing_coffee"
                     )
+                    HorizontalDivider(color = CoffeeBorder.copy(alpha = 0.5f))
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 165.dp)
+                        .verticalScroll(rememberScrollState())
+                        .testTag("list_stopwatch_existing_coffee")
+                ) {
+                    if (filteredCoffees.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = "No matching coffee",
+                                fontSize = 11.sp,
+                                color = CoffeeTextMuted
+                            )
+                        }
+                    } else {
+                        filteredCoffees.forEachIndexed { idx, cwr ->
+                            val isSelected = selectedCoffee?.coffee?.id == cwr.coffee.id
+                            if (idx > 0) {
+                                HorizontalDivider(color = CoffeeBorder.copy(alpha = 0.4f))
+                            }
+                            val sub = listOfNotNull(
+                                cwr.coffee.origin.takeIf { it.isNotBlank() },
+                                cwr.coffee.process.takeIf { it.isNotBlank() },
+                                "${cwr.recipes.size} recipe${if (cwr.recipes.size == 1) "" else "s"}"
+                            ).joinToString(" · ")
+                            DropdownMenuItem(
+                                text = {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = formatStopwatchCoffeeDisplayName(cwr.coffee.roaster, cwr.coffee.name),
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                                color = if (isSelected) CoffeePrimary else CoffeeText,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = sub,
+                                                fontSize = 10.sp,
+                                                color = CoffeeTextMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        if (isSelected) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = CoffeePrimary,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    onSelectCoffee(cwr)
+                                    onExpandedChange(false)
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .background(
+                                        if (isSelected) CoffeePrimary.copy(alpha = 0.1f)
+                                        else CoffeeSurfaceVariant
+                                    )
+                                    .heightIn(min = 40.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -326,15 +663,6 @@ internal fun StopwatchExistingCoffeeForm(
             grinderFieldTag = "input_stopwatch_recipe_grinder",
             machineFieldTag = "input_stopwatch_recipe_machine",
             tagPrefix = "stopwatch_recipe"
-        )
-
-        StopwatchCompactTextField(
-            value = waterTempInput,
-            onValueChange = onWaterTempChange,
-            label = "Temp (°C)",
-            placeholder = "93",
-            modifier = Modifier.fillMaxWidth(0.5f),
-            fieldTestTag = "input_stopwatch_recipe_temp"
         )
     }
 }
@@ -363,10 +691,10 @@ internal fun StopwatchNewCoffeeForm(
     onRemoveRememberedGrinder: (String) -> Unit = {},
     onRemoveRememberedMachine: (String) -> Unit = {}
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             StopwatchCompactTextField(
                 value = roaster,
@@ -390,7 +718,7 @@ internal fun StopwatchNewCoffeeForm(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             StopwatchCompactTextField(
                 value = originCountry,
@@ -460,14 +788,17 @@ private fun StopwatchEquipmentPairRow(
         onRemoveMachine(removed)
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -489,28 +820,19 @@ private fun StopwatchEquipmentPairRow(
                         contentDescription = "Select saved grinder"
                     )
                 }
-                Spacer(modifier = Modifier.height(3.dp))
-                OutlinedTextField(
+                StopwatchCompactInputBox(
                     value = grinder,
                     onValueChange = onGrinderChange,
-                    singleLine = true,
-                    placeholder = { Text("e.g. Comandante", fontSize = 12.sp, color = CoffeeTextMuted) },
-                    textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText, fontWeight = FontWeight.Medium),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CoffeePrimary,
-                        unfocusedBorderColor = CoffeeBorder,
-                        focusedTextColor = CoffeeText,
-                        unfocusedTextColor = CoffeeText,
-                        cursorColor = CoffeePrimary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(grinderFieldTag)
+                    placeholder = "e.g. Comandante",
+                    fieldTestTag = grinderFieldTag
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -532,42 +854,163 @@ private fun StopwatchEquipmentPairRow(
                         contentDescription = "Select saved machine"
                     )
                 }
-                Spacer(modifier = Modifier.height(3.dp))
-                OutlinedTextField(
+                StopwatchCompactInputBox(
                     value = machine,
                     onValueChange = onMachineChange,
-                    singleLine = true,
-                    placeholder = { Text(brewDisplayName, fontSize = 12.sp, color = CoffeeTextMuted) },
-                    textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText, fontWeight = FontWeight.Medium),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CoffeePrimary,
-                        unfocusedBorderColor = CoffeeBorder,
-                        focusedTextColor = CoffeeText,
-                        unfocusedTextColor = CoffeeText,
-                        cursorColor = CoffeePrimary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(machineFieldTag)
+                    placeholder = brewDisplayName,
+                    fieldTestTag = machineFieldTag
                 )
             }
         }
-        EquipmentQuickChipsRow(
-            options = rememberedGrinders.take(4),
-            selectedValue = grinder,
-            onSelect = onGrinderChange,
-            onRemove = handleRemoveGrinder,
-            chipTagPrefix = "chip_${tagPrefix}_grinder",
-            label = if (rememberedGrinders.isNotEmpty()) "Quick pick grinder" else null
+        EquipmentCombinedQuickChipsRow(
+            grinderOptions = rememberedGrinders.take(4),
+            selectedGrinder = grinder,
+            onSelectGrinder = onGrinderChange,
+            grinderChipTagPrefix = "chip_${tagPrefix}_grinder",
+            machineOptions = rememberedMachines.take(4),
+            selectedMachine = machine,
+            onSelectMachine = onMachineChange,
+            machineChipTagPrefix = "chip_${tagPrefix}_machine",
+            onRemoveGrinder = handleRemoveGrinder,
+            onRemoveMachine = handleRemoveMachine
         )
-        EquipmentQuickChipsRow(
-            options = rememberedMachines.take(4),
-            selectedValue = machine,
-            onSelect = onMachineChange,
-            onRemove = handleRemoveMachine,
-            chipTagPrefix = "chip_${tagPrefix}_machine",
-            label = if (rememberedMachines.isNotEmpty()) "Quick pick machine" else null
-        )
+    }
+}
+
+@Composable
+internal fun StopwatchTempAndWaterRow(
+    waterTemp: String,
+    onWaterTempChange: (String) -> Unit,
+    waterPpm: String,
+    isEspresso: Boolean,
+    onWaterPpmChange: (String) -> Unit
+) {
+    val hint = remember(waterPpm, isEspresso) {
+        WaterPpmHelper.evaluateHint(waterPpm, isEspresso = isEspresso)
+    }
+    val hintColor: Color = when (hint?.status) {
+        WaterPpmStatus.SOFT -> CoffeeWarning
+        WaterPpmStatus.GOOD -> CoffeeSuccess
+        WaterPpmStatus.ACCEPTABLE -> CoffeePrimary
+        WaterPpmStatus.HARD -> CoffeeDanger
+        null -> CoffeeTextMuted
+    }
+    var showGuide by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            StopwatchCompactTextField(
+                value = waterTemp,
+                onValueChange = onWaterTempChange,
+                label = "Temp (°C)",
+                placeholder = "93",
+                modifier = Modifier.weight(0.75f),
+                fieldTestTag = "input_stopwatch_recipe_temp"
+            )
+            Column(modifier = Modifier.weight(1.25f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.WaterDrop,
+                        contentDescription = null,
+                        tint = CoffeePrimary,
+                        modifier = Modifier.size(11.dp)
+                    )
+                    Text(
+                        text = "Water TDS",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CoffeeTextMuted,
+                        maxLines = 1
+                    )
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = "Water TDS guide",
+                        tint = CoffeeTextMuted,
+                        modifier = Modifier
+                            .size(13.dp)
+                            .clickable { showGuide = !showGuide }
+                            .testTag("info_stopwatch_water_ppm")
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 36.dp)
+                        .background(CoffeeSurfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                        .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (waterPpm.isEmpty()) {
+                                Text(
+                                    text = if (isEspresso) "e.g. 120" else "e.g. 60",
+                                    fontSize = 12.sp,
+                                    color = CoffeeTextMuted,
+                                    maxLines = 1
+                                )
+                            }
+                            BasicTextField(
+                                value = waterPpm,
+                                onValueChange = { raw -> onWaterPpmChange(WaterPpmHelper.sanitizeInput(raw)) },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    fontSize = 12.sp,
+                                    color = CoffeeText,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                cursorBrush = SolidColor(CoffeePrimary),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("input_stopwatch_water_ppm")
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "ppm",
+                            fontSize = 10.sp,
+                            color = CoffeeTextMuted,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+        if (hint != null) {
+            Text(
+                text = hint.label,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = hintColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("hint_stopwatch_water_ppm")
+            )
+        } else if (showGuide) {
+            Text(
+                text = WaterPpmGuide.INFO_TEXT,
+                fontSize = 10.sp,
+                color = CoffeeTextMuted,
+                lineHeight = 13.sp,
+                modifier = Modifier.testTag("hint_stopwatch_water_ppm")
+            )
+        }
     }
 }
 
@@ -586,29 +1029,29 @@ internal fun StopwatchSaveActionsArea(
     onPrimaryAddRecipeOnCoffee: () -> Unit,
     onPrimaryAddNewCoffee: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             OutlinedButton(
                 onClick = onOpenShotHistoryPicker,
                 enabled = !isSaving,
                 modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
+                    .weight(1.1f)
+                    .heightIn(min = 44.dp)
                     .testTag("btn_add_from_history"),
                 shape = RoundedCornerShape(8.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 border = BorderStroke(1.dp, CoffeeBorder)
             ) {
                 Icon(
                     imageVector = Icons.Default.History,
                     contentDescription = null,
                     tint = CoffeePrimary,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(14.dp)
                 )
-                Spacer(modifier = Modifier.width(5.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = "Add from history",
                     color = CoffeeText,
@@ -617,26 +1060,35 @@ internal fun StopwatchSaveActionsArea(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (state.shotHistory.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "${state.shotHistory.size}/${EspressoShotHistoryRepository.MAX_SHOT_HISTORY_COUNT}",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeePrimary
+                    )
+                }
             }
 
             OutlinedButton(
                 onClick = onCopyLog,
                 enabled = state.elapsedMs > 0L || state.pourSplits.isNotEmpty() || state.espressoShots.isNotEmpty(),
                 modifier = Modifier
-                    .weight(0.85f)
-                    .heightIn(min = 48.dp)
+                    .weight(0.8f)
+                    .heightIn(min = 44.dp)
                     .testTag("btn_stopwatch_copy"),
                 shape = RoundedCornerShape(8.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 border = BorderStroke(1.dp, CoffeeBorder)
             ) {
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = null,
                     tint = CoffeePrimary,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(14.dp)
                 )
-                Spacer(modifier = Modifier.width(5.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = "Copy Log",
                     color = CoffeeText,
@@ -665,7 +1117,7 @@ internal fun StopwatchSaveActionsArea(
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 46.dp)
                             .testTag("btn_stopwatch_apply_recipe")
                     ) {
                         Icon(
@@ -693,7 +1145,7 @@ internal fun StopwatchSaveActionsArea(
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = 46.dp)
                         .testTag("btn_stopwatch_save_new_recipe")
                 ) {
                     Icon(
@@ -720,7 +1172,7 @@ internal fun StopwatchSaveActionsArea(
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = 46.dp)
                         .testTag("btn_stopwatch_save_new_coffee")
                 ) {
                     Icon(
@@ -760,20 +1212,52 @@ internal fun StopwatchCompactTextField(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(modifier = Modifier.height(3.dp))
-        OutlinedTextField(
+        Spacer(modifier = Modifier.height(2.dp))
+        StopwatchCompactInputBox(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = placeholder,
+            fieldTestTag = fieldTestTag
+        )
+    }
+}
+
+@Composable
+internal fun StopwatchCompactInputBox(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    fieldTestTag: String? = null,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 36.dp)
+            .background(CoffeeSurfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+            .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                fontSize = 12.sp,
+                color = CoffeeTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        BasicTextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            placeholder = { Text(placeholder, fontSize = 12.sp, color = CoffeeTextMuted) },
-            textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText, fontWeight = FontWeight.Medium),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = CoffeePrimary,
-                unfocusedBorderColor = CoffeeBorder,
-                focusedTextColor = CoffeeText,
-                unfocusedTextColor = CoffeeText,
-                cursorColor = CoffeePrimary
+            textStyle = TextStyle(
+                fontSize = 12.sp,
+                color = CoffeeText,
+                fontWeight = FontWeight.Medium
             ),
+            cursorBrush = SolidColor(CoffeePrimary),
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (fieldTestTag != null) Modifier.testTag(fieldTestTag) else Modifier)

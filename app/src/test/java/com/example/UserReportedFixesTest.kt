@@ -392,6 +392,8 @@ class UserReportedFixesTest {
         assertTrue(html.contains(".tr .tr>li:not(:last-child)::after"))
         assertTrue(html.contains(".tr .tr>li:not(:last-child)::before"))
         assertTrue(html.contains(".tr .tr>li:last-child::after"))
+        assertTrue(html.contains("var(--pbr,var(--br))"))
+        assertTrue(html.contains(";--pbr:"))
         assertTrue(html.contains("border-bottom-left-radius:6px"))
         assertFalse(html.contains(".tr .tr{position:relative;margin-left:14px;padding-left:18px;border-left:"))
         // Scrolled/visual-viewport modal centering & close controls
@@ -787,7 +789,9 @@ class UserReportedFixesTest {
         // 3. Save brew result as a NEW RECIPE on an existing coffee
         val targetCoffee = viewModel.allCoffees.value.first { it.recipes.isNotEmpty() }
         val initialRecipeCount = targetCoffee.recipes.size
-        composeRule.onNodeWithTag("btn_save_mode_new_recipe").performScrollTo().performClick()
+        composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_save_mode_new_recipe").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_stopwatch_save_new_recipe").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -819,12 +823,14 @@ class UserReportedFixesTest {
         }
         val espressoOnlyInitialCount = espressoOnlyCoffee.recipes.size
         val espressoOnlyExistingId = espressoOnlyCoffee.recipes.first().id
-        composeRule.onNodeWithTag("btn_save_mode_update_recipe").performScrollTo().performClick()
+        composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
         composeRule.waitForIdle()
-        // Pick espressoOnlyCoffee in dropdown
+        composeRule.onNodeWithTag("btn_save_mode_update_recipe").performClick()
+        composeRule.waitForIdle()
+        // Pick espressoOnlyCoffee in compact dropdown
         composeRule.onNodeWithTag("dropdown_stopwatch_update_target").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("${espressoOnlyCoffee.coffee.roaster} – ${espressoOnlyCoffee.coffee.name} (No brew recipe · Adds new)").performClick()
+        composeRule.onNodeWithText("${espressoOnlyCoffee.coffee.roaster} – ${espressoOnlyCoffee.coffee.name}").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("text_update_fallback_notice").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("btn_stopwatch_apply_recipe").performScrollTo().performClick()
@@ -888,7 +894,9 @@ class UserReportedFixesTest {
 
         // Apply to existing Espresso recipe updates time & grindSetting
         val targetRecipe = targetCoffee.recipes.first { it.recipeType != RECIPE_TYPE_BREW }
-        composeRule.onNodeWithTag("btn_save_mode_update_recipe").performScrollTo().performClick()
+        composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_save_mode_update_recipe").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_stopwatch_apply_recipe").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -901,7 +909,9 @@ class UserReportedFixesTest {
 
         // 5. Add a brand NEW COFFEE with this stopwatch recipe
         val countBeforeNewCoffee = viewModel.allCoffees.value.size
-        composeRule.onNodeWithTag("btn_save_mode_new_coffee").performScrollTo().performClick()
+        composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_save_mode_new_coffee").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("input_stopwatch_new_coffee_roaster").performScrollTo().performTextReplacement("Stopwatch Roasters")
         composeRule.onNodeWithTag("input_stopwatch_new_coffee_name").performScrollTo().performTextReplacement("Stopwatch Dial Lot")
@@ -1613,5 +1623,36 @@ class UserReportedFixesTest {
         authViewModel.signOut(fromSettings = true)
         assertTrue(authViewModel.returnToSettingsOnBack.value)
         assertEquals(StorageLocation.LOCAL, authViewModel.returnToPreviousStorage())
+    }
+
+    @Test
+    fun testExportImportBackButtonReturnsToSettingsMenu() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = CoffeeViewModel(app)
+        viewModel.setStorageLocation(StorageLocation.LOCAL)
+
+        composeRule.setContent {
+            CoffeeLogTheme {
+                CoffeeApp(viewModel = viewModel)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("btn_settings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("row_settings_header").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("btn_settings_export_import").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_export_import").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("row_settings_header").assertCountEquals(0)
+
+        composeRule.onNodeWithTag("btn_back_export_import_to_settings").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onAllNodesWithTag("dialog_export_import").assertCountEquals(0)
+        composeRule.onNodeWithTag("row_settings_header").assertIsDisplayed()
+        assertTrue(viewModel.isSettingsOpen.value)
+        assertFalse(viewModel.isShareSyncOpen.value)
     }
 }

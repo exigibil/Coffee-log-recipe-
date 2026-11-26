@@ -1,9 +1,9 @@
 package com.example.ui.dialogs
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -28,19 +29,26 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.repository.CoffeeMatchingUtils
+import com.example.data.repository.EspressoShotHistoryRepository
 import com.example.ui.EspressoShotRecord
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
+import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSuccess
 import com.example.ui.theme.CoffeeSurface
@@ -52,6 +60,24 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private data class ShotCoffeeFilterOption(
+    val filterKey: String,
+    val label: String,
+    val count: Int
+)
+
+private fun shotCoffeeGroupKey(shot: EspressoShotRecord): String {
+    val origin = shot.coffeeOrigin.trim()
+    val cKey = shot.coffeeKey.trim()
+    val cName = shot.coffeeName.trim()
+    return when {
+        origin.isNotBlank() && cKey.isNotBlank() -> "$cKey|origin:${origin.lowercase(Locale.ROOT)}"
+        origin.isNotBlank() -> "origin:${origin.lowercase(Locale.ROOT)}"
+        cKey.isNotBlank() -> cKey
+        else -> cName.lowercase(Locale.ROOT)
+    }
+}
+
 @Composable
 fun ShotHistoryPickerDialog(
     shots: List<EspressoShotRecord>,
@@ -61,6 +87,37 @@ fun ShotHistoryPickerDialog(
     onDismiss: () -> Unit
 ) {
     val timeFormat = remember { SimpleDateFormat("MMM d · HH:mm", Locale.getDefault()) }
+    var selectedCoffeeFilterKey by remember { mutableStateOf<String?>(null) }
+
+    val distinctCoffeeFilters = remember(shots) {
+        shots
+            .filter { it.coffeeOrigin.isNotBlank() || it.coffeeName.isNotBlank() || it.coffeeKey.isNotBlank() }
+            .groupBy { shotCoffeeGroupKey(it) }
+            .entries
+            .map { (key, group) ->
+                val sampleOrigin = group.firstOrNull { it.coffeeOrigin.isNotBlank() }?.coffeeOrigin?.trim().orEmpty()
+                val sampleName = group.firstOrNull { it.coffeeName.isNotBlank() }?.coffeeName?.trim().orEmpty()
+                val chipLabel = when {
+                    sampleOrigin.isNotBlank() && sampleName.isNotBlank() -> "$sampleOrigin · $sampleName"
+                    sampleOrigin.isNotBlank() -> sampleOrigin
+                    sampleName.isNotBlank() -> sampleName
+                    else -> "Coffee"
+                }
+                ShotCoffeeFilterOption(
+                    filterKey = key,
+                    label = chipLabel,
+                    count = group.size
+                )
+            }
+    }
+
+    val activeFilterKey = selectedCoffeeFilterKey?.takeIf { key ->
+        distinctCoffeeFilters.any { it.filterKey == key }
+    }
+    val visibleShots = remember(shots, activeFilterKey) {
+        if (activeFilterKey == null) shots
+        else shots.filter { shotCoffeeGroupKey(it) == activeFilterKey }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -72,7 +129,10 @@ fun ShotHistoryPickerDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Icon(
                         imageVector = Icons.Default.History,
                         contentDescription = null,
@@ -80,12 +140,22 @@ fun ShotHistoryPickerDialog(
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Add from Shot History",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeeText
-                    )
+                    Column {
+                        Text(
+                            text = "Add from Shot History",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeText
+                        )
+                        val coffeeCountSuffix = if (distinctCoffeeFilters.size > 1) {
+                            " · ${distinctCoffeeFilters.size} coffees"
+                        } else ""
+                        Text(
+                            text = "Saved ${shots.size}/${EspressoShotHistoryRepository.MAX_SHOT_HISTORY_COUNT} shots$coffeeCountSuffix",
+                            fontSize = 11.sp,
+                            color = CoffeeTextMuted
+                        )
+                    }
                 }
                 if (shots.isNotEmpty()) {
                     TextButton(
@@ -120,23 +190,50 @@ fun ShotHistoryPickerDialog(
                     )
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    itemsIndexed(shots, key = { idx, s -> "${s.id}_${s.shotNumber}_$idx" }) { index, shot ->
-                        ShotHistoryPickerRow(
-                            index = index,
-                            shot = shot,
-                            formattedTimestamp = timeFormat.format(Date(shot.timestamp)),
-                            onSelect = {
-                                onSelectShot(shot)
-                                onDismiss()
-                            },
-                            onDelete = { onDeleteShot(shot) }
-                        )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (distinctCoffeeFilters.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ShotHistoryFilterChip(
+                                label = "All (${shots.size})",
+                                selected = activeFilterKey == null,
+                                onClick = { selectedCoffeeFilterKey = null },
+                                testTag = "chip_history_coffee_all"
+                            )
+                            distinctCoffeeFilters.forEachIndexed { idx, opt ->
+                                ShotHistoryFilterChip(
+                                    label = "${opt.label} (${opt.count})",
+                                    selected = activeFilterKey == opt.filterKey,
+                                    onClick = { selectedCoffeeFilterKey = opt.filterKey },
+                                    testTag = "chip_history_coffee_$idx"
+                                )
+                            }
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        itemsIndexed(visibleShots, key = { idx, s -> "${s.id}_${s.shotNumber}_$idx" }) { index, shot ->
+                            ShotHistoryPickerRow(
+                                index = index,
+                                shot = shot,
+                                formattedTimestamp = timeFormat.format(Date(shot.timestamp)),
+                                onSelect = {
+                                    onSelectShot(shot)
+                                    onDismiss()
+                                },
+                                onDelete = { onDeleteShot(shot) }
+                            )
+                        }
                     }
                 }
             }
@@ -150,6 +247,39 @@ fun ShotHistoryPickerDialog(
             }
         }
     )
+}
+
+@Composable
+private fun ShotHistoryFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = 34.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) CoffeePrimary else CoffeeSurfaceVariant)
+            .border(
+                1.dp,
+                if (selected) CoffeePrimary else CoffeeBorder,
+                RoundedCornerShape(8.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) CoffeeOnPrimary else CoffeeTextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 @Composable
@@ -204,6 +334,59 @@ private fun ShotHistoryPickerRow(
                     fontSize = 10.sp,
                     color = CoffeeTextMuted
                 )
+            }
+            if (shot.coffeeOrigin.isNotBlank() || shot.coffeeName.isNotBlank() || shot.grinder.isNotBlank()) {
+                Spacer(modifier = Modifier.height(3.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (shot.coffeeOrigin.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .background(CoffeePrimary.copy(alpha = 0.18f), RoundedCornerShape(5.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .semantics(mergeDescendants = true) {}
+                                .testTag("shot_history_origin_$index")
+                        ) {
+                            Text(
+                                text = shot.coffeeOrigin,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CoffeePrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (shot.coffeeName.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .background(CoffeePrimary.copy(alpha = 0.12f), RoundedCornerShape(5.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = shot.coffeeName,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CoffeeText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (shot.grinder.isNotBlank()) {
+                        Text(
+                            text = shot.grinder,
+                            fontSize = 10.sp,
+                            color = CoffeeTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
             Spacer(modifier = Modifier.height(3.dp))
             Text(

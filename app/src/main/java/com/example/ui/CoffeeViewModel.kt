@@ -51,6 +51,7 @@ import com.example.data.repository.AutoNoteCleanupCandidate
 import com.example.data.repository.CoffeeMatchingUtils
 import com.example.data.repository.CoffeeRepository
 import com.example.data.repository.DuplicateCoffeeGroup
+import com.example.data.repository.EspressoShotHistoryRepository
 import com.example.data.repository.FirestoreCoffeeRepository
 import com.example.data.repository.MergeStats
 import com.example.data.variety.CoffeeVarietyManager
@@ -196,6 +197,7 @@ data class EspressoShotRecord(
     val grinder: String = "",
     val coffeeKey: String = "",
     val coffeeName: String = "",
+    val coffeeOrigin: String = "",
     val timestamp: Long = System.currentTimeMillis(),
     val id: Long = 0L
 )
@@ -334,6 +336,7 @@ data class BrewStopwatchState(
     val pourSplits: List<PourOverSplit> = emptyList(),
     val espressoFirstDripMs: Long? = null,
     val espressoShots: List<EspressoShotRecord> = emptyList(),
+    val shotHistory: List<EspressoShotRecord> = espressoShots,
     val doseGrams: String = "15",
     val targetWaterGrams: String = "250",
     val nextPourGrams: String = "50",
@@ -345,7 +348,8 @@ data class BrewStopwatchState(
     val waterPpm: String = "",
     val activeGrinder: String = "",
     val activeCoffeeKey: String = "",
-    val activeCoffeeName: String = ""
+    val activeCoffeeName: String = "",
+    val espressoOrigin: String = ""
 ) {
     val targetWaterSumMl: Int
         get() = preparedPours.sumOf {
@@ -499,6 +503,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     private val _equipmentState = MutableStateFlow(EquipmentPrefs.loadState(prefs, emptyList()))
     val equipmentState: StateFlow<EquipmentMemoryState> = _equipmentState.asStateFlow()
 
+    val shotHistoryRepository = EspressoShotHistoryRepository(database.espressoShotHistoryDao())
+
     val learnedGrinderProfiles: StateFlow<Map<String, LearnedGrinderProfile>> =
         database.grinderLearningDao().observeAll()
             .map { entities -> entities.associate { it.grinderKey to it.toDomain() } }
@@ -511,27 +517,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch {
             try {
-                database.espressoShotHistoryDao().observeRecentShots().collect { entities ->
-                    val mapped = entities.map { e ->
-                        EspressoShotRecord(
-                            shotNumber = e.shotNumber,
-                            totalMs = e.totalMs,
-                            firstDripMs = e.firstDripMs,
-                            doseGrams = e.doseGrams,
-                            yieldGrams = e.actualYieldGrams.ifBlank { e.targetYieldGrams },
-                            grindSize = e.grindSize,
-                            targetYieldGrams = e.targetYieldGrams,
-                            ratio = e.ratio,
-                            targetTimeSec = e.targetTimeSec,
-                            waterPpm = e.waterPpm,
-                            grinder = e.grinder,
-                            coffeeKey = e.coffeeKey,
-                            coffeeName = e.coffeeName,
-                            timestamp = e.timestamp,
-                            id = e.id
-                        )
-                    }
-                    _stopwatchState.update { st -> st.copy(espressoShots = mapped) }
+                shotHistoryRepository.observeRecentShots().collect { mapped ->
+                    _stopwatchState.update { st -> st.copy(shotHistory = mapped) }
                 }
             } catch (ce: CancellationException) {
                 throw ce
@@ -1808,7 +1795,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             prefs.edit().putBoolean(KEY_FRESH_EMPTY_DATABASE, true).commit()
             repository.clearLocalDatabase()
             database.coffeeBeanDao().deleteAllCoffeeBeans()
-            database.espressoShotHistoryDao().clearHistory()
+            shotHistoryRepository.clearHistory()
             _selectedRoasterFilter.value = "All"
             _searchQuery.value = ""
             _syncCheckState.value = SyncCheckState.Idle
@@ -3093,6 +3080,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         val resolvedGrinder = GrindTimeLearner.resolveGrinderName(stateSnapshot.activeGrinder, defaultGrinder)
         val shotCoffeeKey = stateSnapshot.activeCoffeeKey.trim()
         val shotCoffeeName = stateSnapshot.activeCoffeeName.trim()
+        val shotCoffeeOrigin = stateSnapshot.espressoOrigin.trim()
 
         val immediateRecord = EspressoShotRecord(
             shotNumber = nextNumber,
@@ -3108,10 +3096,12 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             grinder = resolvedGrinder,
             coffeeKey = shotCoffeeKey,
             coffeeName = shotCoffeeName,
+            coffeeOrigin = shotCoffeeOrigin,
             timestamp = now
         )
         _stopwatchState.update { state ->
-            val updatedList = (listOf(immediateRecord) + state.espressoShots).take(30)
+            val updatedList = (listOf(immediateRecord) + state.espressoShots)
+                .take(EspressoShotHistoryRepository.MAX_SHOT_HISTORY_COUNT)
             state.copy(elapsedMs = elapsed, espressoShots = updatedList)
         }
 
@@ -3120,7 +3110,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch(Dispatchers.IO) {
             shotHistoryMutex.withLock {
                 if (shotHistoryResetGen.get() != genAtCapture) return@withLock
-                database.espressoShotHistoryDao().recordShotKeepingLatest(
+                shotHistoryRepository.recordShot(
                     EspressoShotHistoryEntity(
                         shotNumber = nextNumber,
                         totalMs = elapsed,
@@ -3135,18 +3125,19 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                         grinder = resolvedGrinder,
                         coffeeKey = shotCoffeeKey,
                         coffeeName = shotCoffeeName,
+                        coffeeOrigin = shotCoffeeOrigin,
                         timestamp = now
                     ),
-                    maxCount = 30
+                    maxCount = EspressoShotHistoryRepository.MAX_SHOT_HISTORY_COUNT
                 )
 
-                val recentEntities = database.espressoShotHistoryDao().getRecentShotsList().reversed()
+                val recentEntities = shotHistoryRepository.getRecentShots().reversed()
                 val learnerShots = recentEntities.map { ent ->
                     LearnerShot(
                         grindSetting = GrindTimeLearner.parseNumber(ent.grindSize),
                         timeSec = ent.totalMs / 1000.0,
                         doseGrams = GrindTimeLearner.parseNumber(ent.doseGrams),
-                        yieldGrams = GrindTimeLearner.parseNumber(ent.actualYieldGrams.ifBlank { ent.targetYieldGrams }),
+                        yieldGrams = GrindTimeLearner.parseNumber(ent.yieldGrams.ifBlank { ent.targetYieldGrams }),
                         targetTimeSec = GrindTimeLearner.parseNumber(ent.targetTimeSec),
                         timestamp = ent.timestamp,
                         coffeeKey = ent.coffeeKey,
@@ -3182,30 +3173,35 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 }
             )
         }
+    }
+
+    fun resetEspressoShots() {
+        _stopwatchState.update { it.copy(espressoShots = emptyList()) }
+    }
+
+    fun deleteEspressoShotFromHistory(shotId: Long, fallbackShotNumber: Int = -1) {
+        _stopwatchState.update { st ->
+            st.copy(
+                shotHistory = st.shotHistory.filterNot {
+                    (shotId > 0L && it.id == shotId) || (shotId <= 0L && it.shotNumber == fallbackShotNumber)
+                }
+            )
+        }
         val genAtCapture = shotHistoryResetGen.get()
         viewModelScope.launch(Dispatchers.IO) {
             shotHistoryMutex.withLock {
                 if (shotHistoryResetGen.get() != genAtCapture) return@withLock
-                if (shotId > 0L) {
-                    database.espressoShotHistoryDao().deleteShotById(shotId)
-                } else if (fallbackShotNumber > 0) {
-                    val match = database.espressoShotHistoryDao()
-                        .getRecentShotsList()
-                        .firstOrNull { it.shotNumber == fallbackShotNumber }
-                    if (match != null) {
-                        database.espressoShotHistoryDao().deleteShotById(match.id)
-                    }
-                }
+                shotHistoryRepository.deleteShot(shotId, fallbackShotNumber)
             }
         }
     }
 
-    fun resetEspressoShots() {
+    fun clearEspressoShotHistory() {
         shotHistoryResetGen.incrementAndGet()
-        _stopwatchState.update { it.copy(espressoShots = emptyList()) }
+        _stopwatchState.update { it.copy(shotHistory = emptyList()) }
         viewModelScope.launch(Dispatchers.IO) {
             shotHistoryMutex.withLock {
-                database.espressoShotHistoryDao().clearHistory()
+                shotHistoryRepository.clearHistory()
                 // Deleting history must NOT erase learned grinder slopes; promote current learned values as base.
                 val profiles = database.grinderLearningDao().getAllList()
                 if (profiles.isNotEmpty()) {
@@ -3241,9 +3237,14 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 waterPpm = shot.waterPpm.trim(),
                 activeGrinder = shot.grinder.ifBlank { st.activeGrinder },
                 activeCoffeeKey = shot.coffeeKey.ifBlank { st.activeCoffeeKey },
-                activeCoffeeName = shot.coffeeName.ifBlank { st.activeCoffeeName }
+                activeCoffeeName = shot.coffeeName.ifBlank { st.activeCoffeeName },
+                espressoOrigin = shot.coffeeOrigin.trim()
             )
         }
+    }
+
+    fun updateStopwatchEspressoOrigin(value: String) {
+        _stopwatchState.update { it.copy(espressoOrigin = value) }
     }
 
     fun updateStopwatchWaterPpm(value: String) {
