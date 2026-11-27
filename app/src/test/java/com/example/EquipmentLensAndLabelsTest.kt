@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -285,7 +286,7 @@ class EquipmentLensAndLabelsTest {
     }
 
     @Test
-    fun brewStopwatchPrefillsPreferredEquipmentAndAllowsOneTapChipSwitch() {
+    fun brewStopwatchPrefillsPreferredEquipmentAndAllowsSavedDropdownWithDefaultAndNone() {
         val state = BrewStopwatchState(
             mode = BrewStopwatchMode.ESPRESSO,
             brewType = StopwatchBrewType.ESPRESSO,
@@ -332,6 +333,12 @@ class EquipmentLensAndLabelsTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_save_mode_new_coffee").performClick()
         composeRule.waitForIdle()
+
+        // Chip row with delete buttons is spared from Timer Save Brew
+        composeRule.onAllNodesWithTag("chip_stopwatch_new_coffee_grinder_0").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("btn_remove_chip_stopwatch_new_coffee_grinder_0").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("chip_stopwatch_new_coffee_machine_0").assertCountEquals(0)
+
         composeRule.onNodeWithTag("input_stopwatch_new_coffee_grinder")
             .performScrollTo()
             .assertTextContains("Niche Zero")
@@ -339,20 +346,67 @@ class EquipmentLensAndLabelsTest {
             .performScrollTo()
             .assertTextContains("Linea Micra")
 
-        // Ensure combined quick chips strip is vertically scrolled cleanly into Dialog viewport
-        composeRule.onNodeWithTag("input_stopwatch_water_ppm").performScrollTo()
-        composeRule.onNodeWithTag("chip_stopwatch_new_coffee_grinder_1").performScrollTo().performClick()
+        // Saved button sits inside the input box row next to the grinder/machine text & placeholder
+        val grinderFieldBounds = composeRule.onNodeWithTag("input_stopwatch_new_coffee_grinder").getUnclippedBoundsInRoot()
+        val grinderSavedBounds = composeRule.onNodeWithTag("btn_pick_stopwatch_new_coffee_grinder").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Grinder Saved button (${grinderSavedBounds.top}) must align vertically inside Grinder input row (${grinderFieldBounds.top})",
+            abs(grinderSavedBounds.top.value - grinderFieldBounds.top.value) < 12f
+        )
+        assertTrue(
+            "Grinder Saved button (${grinderSavedBounds.left}) must sit to the right of Grinder text (${grinderFieldBounds.right})",
+            grinderSavedBounds.left >= grinderFieldBounds.right - 2.dp
+        )
+
+        // Open Saved grinder dropdown -> no delete button, can pick other grinder, None, and re-pick default
+        composeRule.onNodeWithTag("btn_pick_stopwatch_new_coffee_grinder").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("btn_remove_option_stopwatch_new_coffee_grinder_0").assertCountEquals(0)
+        composeRule.onNodeWithTag("option_stopwatch_new_coffee_grinder_1").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("input_stopwatch_new_coffee_grinder")
             .performScrollTo()
             .assertTextContains("Comandante C40")
 
-        composeRule.onNodeWithTag("input_stopwatch_water_ppm").performScrollTo()
-        composeRule.onNodeWithTag("chip_stopwatch_new_coffee_machine_1").performScrollTo().performClick()
+        // Pick None -> clears field without deleting saved defaults
+        composeRule.onNodeWithTag("btn_pick_stopwatch_new_coffee_grinder").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("option_stopwatch_new_coffee_grinder_none").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_stopwatch_new_coffee_grinder")
+            .performScrollTo()
+            .assertTextEquals("")
+        composeRule.onNodeWithText("e.g. Comandante").assertIsDisplayed()
+
+        // Re-open Saved -> default grinder is still available to select again
+        composeRule.onNodeWithTag("btn_pick_stopwatch_new_coffee_grinder").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("option_stopwatch_new_coffee_grinder_0").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_stopwatch_new_coffee_grinder")
+            .performScrollTo()
+            .assertTextContains("Niche Zero")
+
+        // Same for Machine: switch -> pick None -> re-select default
+        composeRule.onNodeWithTag("btn_pick_stopwatch_new_coffee_machine").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("option_stopwatch_new_coffee_machine_1").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("input_stopwatch_new_coffee_machine")
             .performScrollTo()
             .assertTextContains("Flair 58")
+
+        composeRule.onNodeWithTag("btn_pick_stopwatch_new_coffee_machine").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("option_stopwatch_new_coffee_machine_none").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_pick_stopwatch_new_coffee_machine").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("option_stopwatch_new_coffee_machine_0").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_stopwatch_new_coffee_machine")
+            .performScrollTo()
+            .assertTextContains("Linea Micra")
     }
 
     @Test
@@ -435,23 +489,32 @@ class EquipmentLensAndLabelsTest {
     }
 
     @Test
-    fun stopwatchAndLensCanRemoveWrongSuggestedEquipmentChipsAndClearPrefill() {
+    fun brewModeAddRecipeToCoffeePreservesDefaultEquipmentAfterDeletingTypedValue() {
         val state = BrewStopwatchState(
-            mode = BrewStopwatchMode.ESPRESSO,
-            brewType = StopwatchBrewType.ESPRESSO,
-            elapsedMs = 28_000L,
-            doseGrams = "18.2",
-            espressoActualYieldGrams = "40",
-            espressoGrindSize = "1.4"
+            mode = BrewStopwatchMode.POUR_OVER,
+            brewType = StopwatchBrewType.V60,
+            elapsedMs = 150_000L,
+            doseGrams = "15",
+            brewActualYieldMl = "250"
         )
+        val sampleCoffee = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c-brew",
+                roaster = "Guido",
+                name = "Ethiopia",
+                process = "Washed",
+                variety = "Heirloom",
+                notes = ""
+            ),
+            recipes = emptyList()
+        )
+        var removedCalled = false
 
         composeRule.setContent {
             CoffeeLogTheme(darkTheme = true) {
-                var grinders by remember { mutableStateOf(listOf("Bad Grinder", "Niche Zero")) }
-                var machines by remember { mutableStateOf(listOf("Bad Machine", "Linea Micra")) }
                 BrewStopwatchDialog(
                     state = state,
-                    allCoffees = emptyList(),
+                    allCoffees = listOf(sampleCoffee),
                     onToggleRunning = {},
                     onReset = {},
                     onSelectMode = {},
@@ -471,16 +534,12 @@ class EquipmentLensAndLabelsTest {
                     onApplyToRecipe = { _, _ -> },
                     onSaveAsNewRecipe = { _, _, _, _ -> },
                     onSaveAsNewCoffeeWithRecipe = { _, _, _, _, _, _, _, _, _ -> },
-                    preferredGrinder = grinders.firstOrNull().orEmpty(),
-                    preferredMachine = machines.firstOrNull().orEmpty(),
-                    rememberedGrinders = grinders,
-                    rememberedMachines = machines,
-                    onRemoveRememberedGrinder = { rem ->
-                        grinders = grinders.filterNot { it.equals(rem, ignoreCase = true) }
-                    },
-                    onRemoveRememberedMachine = { rem ->
-                        machines = machines.filterNot { it.equals(rem, ignoreCase = true) }
-                    },
+                    preferredGrinder = "Comandante C40",
+                    preferredMachine = "V60 Ceramic",
+                    rememberedGrinders = listOf("Comandante C40", "Niche Zero"),
+                    rememberedMachines = listOf("V60 Ceramic", "Origami"),
+                    onRemoveRememberedGrinder = { removedCalled = true },
+                    onRemoveRememberedMachine = { removedCalled = true },
                     onDismiss = {}
                 )
             }
@@ -488,21 +547,34 @@ class EquipmentLensAndLabelsTest {
 
         composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("btn_save_mode_new_coffee").performClick()
+        composeRule.onNodeWithTag("btn_save_mode_new_recipe").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("input_stopwatch_new_coffee_grinder")
-            .performScrollTo()
-            .assertTextContains("Bad Grinder")
 
-        composeRule.onNodeWithTag("input_stopwatch_water_ppm").performScrollTo()
-        composeRule.onNodeWithTag("btn_remove_chip_stopwatch_new_coffee_grinder_0").performScrollTo().performClick()
+        // Delete typed default grinder & machine manually -> Saved button stays visible inside input box
+        composeRule.onNodeWithTag("input_stopwatch_recipe_grinder").performScrollTo().performTextReplacement("")
+        composeRule.onNodeWithTag("input_stopwatch_recipe_machine").performScrollTo().performTextReplacement("")
         composeRule.waitForIdle()
-        composeRule.onAllNodesWithText("Bad Grinder").assertCountEquals(0)
 
-        composeRule.onNodeWithTag("input_stopwatch_water_ppm").performScrollTo()
-        composeRule.onNodeWithTag("btn_remove_chip_stopwatch_new_coffee_machine_0").performScrollTo().performClick()
+        // Re-select default grinder & machine via Saved button, then verify None still works
+        composeRule.onNodeWithTag("btn_pick_stopwatch_recipe_grinder").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onAllNodesWithText("Bad Machine").assertCountEquals(0)
+        composeRule.onNodeWithTag("option_stopwatch_recipe_grinder_0").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_stopwatch_recipe_grinder").assertTextContains("Comandante C40")
+
+        composeRule.onNodeWithTag("btn_pick_stopwatch_recipe_machine").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("option_stopwatch_recipe_machine_0").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_stopwatch_recipe_machine").assertTextContains("V60 Ceramic")
+
+        // Select None on machine -> clears back to empty without removing defaults
+        composeRule.onNodeWithTag("btn_pick_stopwatch_recipe_machine").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("option_stopwatch_recipe_machine_none").performClick()
+        composeRule.waitForIdle()
+        assertFalse(removedCalled)
+        composeRule.onAllNodesWithTag("btn_remove_chip_stopwatch_recipe_grinder_0").assertCountEquals(0)
     }
 
     @Test

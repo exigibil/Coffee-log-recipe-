@@ -57,24 +57,26 @@ fun EquipmentDropdownBadge(
     buttonTestTag: String,
     optionTestTagPrefix: String,
     contentDescription: String = "Select saved equipment",
-    onRemove: ((String) -> Unit)? = null
+    onRemove: ((String) -> Unit)? = null,
+    includeNoneOption: Boolean = false
 ) {
-    if (options.isEmpty()) return
+    if (options.isEmpty() && !(includeNoneOption && currentValue.isNotBlank())) return
     var expanded by remember { mutableStateOf(false) }
 
     Box {
         Row(
             modifier = Modifier
-                .background(CoffeeSurfaceVariant, RoundedCornerShape(4.dp))
-                .border(0.5.dp, CoffeeBorder, RoundedCornerShape(4.dp))
+                .clip(RoundedCornerShape(5.dp))
+                .background(CoffeeSurfaceVariant, RoundedCornerShape(5.dp))
+                .border(0.5.dp, CoffeeBorder, RoundedCornerShape(5.dp))
                 .clickable { expanded = true }
-                .padding(horizontal = 4.dp, vertical = 1.dp)
+                .padding(horizontal = 5.dp, vertical = 2.dp)
                 .testTag(buttonTestTag),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "Saved",
-                fontSize = 8.sp,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = CoffeePrimary,
                 maxLines = 1
@@ -122,8 +124,17 @@ fun EquipmentDropdownBadge(
                                 fontWeight = if (isSelected || isDefault) FontWeight.Bold else FontWeight.Normal,
                                 fontSize = 12.sp,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
+                            if (isDefault) {
+                                Text(
+                                    text = "Default",
+                                    color = CoffeePrimary.copy(alpha = 0.8f),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     },
                     trailingIcon = if (onRemove != null) {
@@ -151,6 +162,38 @@ fun EquipmentDropdownBadge(
                         onSelect(option)
                     },
                     modifier = Modifier.testTag("${optionTestTagPrefix}_$idx")
+                )
+            }
+            if (includeNoneOption) {
+                val isNoneSelected = currentValue.trim().isEmpty()
+                DropdownMenuItem(
+                    text = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (isNoneSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = CoffeePrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Text(
+                                text = "None",
+                                color = if (isNoneSelected) CoffeePrimary else CoffeeTextSecondary,
+                                fontWeight = if (isNoneSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 12.sp,
+                                maxLines = 1
+                            )
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect("")
+                    },
+                    modifier = Modifier.testTag("${optionTestTagPrefix}_none")
                 )
             }
         }

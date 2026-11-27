@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.EspressoShotHistoryRepository
 import com.example.ui.BrewStopwatchState
-import com.example.ui.components.EquipmentCombinedQuickChipsRow
 import com.example.ui.components.EquipmentDropdownBadge
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
@@ -772,108 +771,106 @@ private fun StopwatchEquipmentPairRow(
     grinderFieldTag: String,
     machineFieldTag: String,
     tagPrefix: String,
-    onRemoveGrinder: (String) -> Unit = {},
-    onRemoveMachine: (String) -> Unit = {}
+    @Suppress("UNUSED_PARAMETER") onRemoveGrinder: (String) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onRemoveMachine: (String) -> Unit = {}
 ) {
-    val handleRemoveGrinder: (String) -> Unit = { removed ->
-        if (grinder.trim().equals(removed, ignoreCase = true)) {
-            onGrinderChange("")
+    val grinderOptions = remember(preferredGrinder, rememberedGrinders) {
+        buildList {
+            val pref = preferredGrinder.trim()
+            if (pref.isNotBlank()) add(pref)
+            rememberedGrinders.forEach { item ->
+                val clean = item.trim()
+                if (clean.isNotBlank() && none { it.equals(clean, ignoreCase = true) }) {
+                    add(clean)
+                }
+            }
         }
-        onRemoveGrinder(removed)
     }
-    val handleRemoveMachine: (String) -> Unit = { removed ->
-        if (machine.trim().equals(removed, ignoreCase = true)) {
-            onMachineChange("")
+    val machineOptions = remember(preferredMachine, rememberedMachines) {
+        buildList {
+            val pref = preferredMachine.trim()
+            if (pref.isNotBlank()) add(pref)
+            rememberedMachines.forEach { item ->
+                val clean = item.trim()
+                if (clean.isNotBlank() && none { it.equals(clean, ignoreCase = true) }) {
+                    add(clean)
+                }
+            }
         }
-        onRemoveMachine(removed)
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Grinder",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = CoffeeTextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    EquipmentDropdownBadge(
-                        options = rememberedGrinders,
-                        currentValue = grinder,
-                        preferredValue = preferredGrinder,
-                        onSelect = onGrinderChange,
-                        onRemove = handleRemoveGrinder,
-                        buttonTestTag = "btn_pick_${tagPrefix}_grinder",
-                        optionTestTagPrefix = "option_${tagPrefix}_grinder",
-                        contentDescription = "Select saved grinder"
-                    )
-                }
-                StopwatchCompactInputBox(
-                    value = grinder,
-                    onValueChange = onGrinderChange,
-                    placeholder = "e.g. Comandante",
-                    fieldTestTag = grinderFieldTag
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (isEspressoMode) "Machine" else "Brewer / Water",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = CoffeeTextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    EquipmentDropdownBadge(
-                        options = rememberedMachines,
-                        currentValue = machine,
-                        preferredValue = preferredMachine,
-                        onSelect = onMachineChange,
-                        onRemove = handleRemoveMachine,
-                        buttonTestTag = "btn_pick_${tagPrefix}_machine",
-                        optionTestTagPrefix = "option_${tagPrefix}_machine",
-                        contentDescription = "Select saved machine"
-                    )
-                }
-                StopwatchCompactInputBox(
-                    value = machine,
-                    onValueChange = onMachineChange,
-                    placeholder = brewDisplayName,
-                    fieldTestTag = machineFieldTag
-                )
-            }
+            Text(
+                text = "Grinder",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CoffeeTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            StopwatchCompactInputBox(
+                value = grinder,
+                onValueChange = onGrinderChange,
+                placeholder = "e.g. Comandante",
+                fieldTestTag = grinderFieldTag,
+                trailingContent = if (grinderOptions.isNotEmpty() || grinder.isNotBlank()) {
+                    {
+                        EquipmentDropdownBadge(
+                            options = grinderOptions,
+                            currentValue = grinder,
+                            preferredValue = preferredGrinder,
+                            onSelect = onGrinderChange,
+                            buttonTestTag = "btn_pick_${tagPrefix}_grinder",
+                            optionTestTagPrefix = "option_${tagPrefix}_grinder",
+                            contentDescription = "Select saved grinder or none",
+                            onRemove = null,
+                            includeNoneOption = true
+                        )
+                    }
+                } else null
+            )
         }
-        EquipmentCombinedQuickChipsRow(
-            grinderOptions = rememberedGrinders.take(4),
-            selectedGrinder = grinder,
-            onSelectGrinder = onGrinderChange,
-            grinderChipTagPrefix = "chip_${tagPrefix}_grinder",
-            machineOptions = rememberedMachines.take(4),
-            selectedMachine = machine,
-            onSelectMachine = onMachineChange,
-            machineChipTagPrefix = "chip_${tagPrefix}_machine",
-            onRemoveGrinder = handleRemoveGrinder,
-            onRemoveMachine = handleRemoveMachine
-        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = if (isEspressoMode) "Machine" else "Brewer / Water",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CoffeeTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            StopwatchCompactInputBox(
+                value = machine,
+                onValueChange = onMachineChange,
+                placeholder = brewDisplayName,
+                fieldTestTag = machineFieldTag,
+                trailingContent = if (machineOptions.isNotEmpty() || machine.isNotBlank()) {
+                    {
+                        EquipmentDropdownBadge(
+                            options = machineOptions,
+                            currentValue = machine,
+                            preferredValue = preferredMachine,
+                            onSelect = onMachineChange,
+                            buttonTestTag = "btn_pick_${tagPrefix}_machine",
+                            optionTestTagPrefix = "option_${tagPrefix}_machine",
+                            contentDescription = "Select saved machine or none",
+                            onRemove = null,
+                            includeNoneOption = true
+                        )
+                    }
+                } else null
+            )
+        }
     }
 }
 
@@ -1228,7 +1225,8 @@ internal fun StopwatchCompactInputBox(
     onValueChange: (String) -> Unit,
     placeholder: String,
     fieldTestTag: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    trailingContent: (@Composable () -> Unit)? = null
 ) {
     Box(
         modifier = modifier
@@ -1236,31 +1234,45 @@ internal fun StopwatchCompactInputBox(
             .heightIn(min = 36.dp)
             .background(CoffeeSurfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
             .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         contentAlignment = Alignment.CenterStart
     ) {
-        if (value.isEmpty()) {
-            Text(
-                text = placeholder,
-                fontSize = 12.sp,
-                color = CoffeeTextMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        fontSize = 11.5.sp,
+                        color = CoffeeTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        fontSize = 12.sp,
+                        color = CoffeeText,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    cursorBrush = SolidColor(CoffeePrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (fieldTestTag != null) Modifier.testTag(fieldTestTag) else Modifier)
+                )
+            }
+            if (trailingContent != null) {
+                trailingContent()
+            }
         }
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = TextStyle(
-                fontSize = 12.sp,
-                color = CoffeeText,
-                fontWeight = FontWeight.Medium
-            ),
-            cursorBrush = SolidColor(CoffeePrimary),
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (fieldTestTag != null) Modifier.testTag(fieldTestTag) else Modifier)
-        )
     }
 }
