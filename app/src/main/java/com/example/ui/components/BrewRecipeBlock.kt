@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -146,7 +147,7 @@ fun BrewRecipeBlock(
                         .border(width = 1.dp, color = CoffeePrimary.copy(alpha = 0.45f), shape = RoundedCornerShape(10.dp))
                 }
             )
-            .padding(horizontal = 7.dp, vertical = 6.dp)
+            .padding(horizontal = 7.dp, vertical = 5.dp)
             .testTag("recipe_block_${recipe.id}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -320,7 +321,7 @@ fun BrewRecipeBlock(
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
 
             // Grinder row: GRINDER label + compact Original/Upgrade button + Grinder field on same row
             Row(
@@ -435,7 +436,7 @@ fun BrewRecipeBlock(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             // Brew KPI Row: Dose, Target Water (ml), Yield (ml), Total Time (composed sum of pours)
             Row(
@@ -491,15 +492,15 @@ fun BrewRecipeBlock(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
-            // Dedicated Pour-Overs Section (sum of pour times composes total brew time)
+            // Compact Table-Aligned Pour-Overs Section (1 row per pour: Stage | Snap | ML | Time | Wait)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(CoffeeSurfaceVariant.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
                     .border(0.5.dp, CoffeeBorder, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 7.dp, vertical = 5.dp)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
                     .testTag("brew_pour_stages_${recipe.id}")
             ) {
                 Row(
@@ -551,32 +552,95 @@ fun BrewRecipeBlock(
                 }
 
                 val isSnapRecipe = recipe.brewMethod.equals("Snap", ignoreCase = true)
+                val showWaitColumn = stages.size > 1
 
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(3.dp))
+
+                // Compact column header strip
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "STAGE",
+                        fontSize = 7.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        letterSpacing = 0.3.sp,
+                        maxLines = 1,
+                        modifier = Modifier.weight(if (isSnapRecipe) 1.35f else 1.55f)
+                    )
+                    if (isSnapRecipe) {
+                        Text(
+                            text = "SNAP",
+                            fontSize = 7.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeTextMuted,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.weight(0.62f)
+                        )
+                    }
+                    Text(
+                        text = "ML",
+                        fontSize = 7.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        modifier = Modifier.weight(0.76f)
+                    )
+                    Text(
+                        text = "TIME(S)",
+                        fontSize = 7.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        modifier = Modifier.weight(0.68f)
+                    )
+                    if (showWaitColumn) {
+                        Text(
+                            text = "WAIT(S)",
+                            fontSize = 7.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeWarning.copy(alpha = 0.85f),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.weight(0.70f)
+                        )
+                        Spacer(modifier = Modifier.width(20.dp))
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(1.dp))
 
                 stages.forEachIndexed { idx, stage ->
+                    val nextLabel = stages.getOrNull(idx + 1)?.label
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 1.dp)
                             .testTag("brew_pour_stage_${recipe.id}_${stage.stepNumber}"),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = "#${stage.stepNumber} ${stage.label}",
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = CoffeeText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(if (isSnapRecipe) 1.35f else 1.55f)
                         )
                         if (isSnapRecipe) {
                             RecipeStageSnapDropdown(
                                 recipeId = recipe.id,
                                 stepNumber = stage.stepNumber,
                                 snapCount = (stage.snaps ?: 0).coerceIn(0, 6),
+                                modifier = Modifier.weight(0.62f),
                                 onSelectSnapCount = { newSnaps ->
                                     val updated = stages.mapIndexed { i, item ->
                                         if (i == idx) item.copy(snaps = newSnaps.takeIf { it > 0 }) else item
@@ -585,67 +649,133 @@ fun BrewRecipeBlock(
                                 }
                             )
                         }
-                        Row(
-                            modifier = Modifier.weight(0.9f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            EditableTextCell(
-                                value = stage.waterMl,
-                                label = "Pour ${stage.stepNumber} Water (ml)",
-                                placeholder = "ml",
-                                onValueChange = { newMl ->
-                                    val updated = stages.mapIndexed { i, item ->
-                                        if (i == idx) item.copy(waterMl = newMl.trim()) else item
-                                    }
-                                    onUpdateBrewPourStages(coffeeId, recipe.id, updated)
-                                },
-                                modifier = Modifier.weight(1f),
-                                textStyle = TextStyle(fontSize = 11.sp, color = CoffeeText, fontWeight = FontWeight.Medium)
+                        EditableTextCell(
+                            value = stage.waterMl,
+                            label = "Pour ${stage.stepNumber} Water (ml)",
+                            placeholder = "0",
+                            onValueChange = { newMl ->
+                                val updated = stages.mapIndexed { i, item ->
+                                    if (i == idx) item.copy(waterMl = newMl.trim()) else item
+                                }
+                                onUpdateBrewPourStages(coffeeId, recipe.id, updated)
+                            },
+                            modifier = Modifier.weight(0.76f),
+                            textStyle = TextStyle(
+                                fontSize = 10.5.sp,
+                                color = CoffeeText,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center
                             )
-                            Text("ml", fontSize = 9.sp, color = CoffeeTextMuted)
-                        }
-                        Row(
-                            modifier = Modifier.weight(0.8f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            EditableTextCell(
-                                value = stage.timeSec.toString(),
-                                label = "Pour ${stage.stepNumber} Time (s)",
-                                placeholder = "s",
-                                onValueChange = { rawSec ->
-                                    val parsedSec = rawSec.filter { it.isDigit() }.toIntOrNull()?.coerceAtLeast(0) ?: 0
-                                    val updated = stages.mapIndexed { i, item ->
-                                        if (i == idx) item.copy(timeSec = parsedSec) else item
+                        )
+                        EditableTextCell(
+                            value = stage.timeSec.toString(),
+                            label = "Pour ${stage.stepNumber} Time (s)",
+                            placeholder = "0",
+                            onValueChange = { rawSec ->
+                                val parsedSec = rawSec.filter { it.isDigit() }.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                                val updated = stages.mapIndexed { i, item ->
+                                    if (i == idx) item.copy(timeSec = parsedSec) else item
+                                }
+                                onUpdateBrewPourStages(coffeeId, recipe.id, updated)
+                            },
+                            modifier = Modifier.weight(0.68f),
+                            textStyle = TextStyle(
+                                fontSize = 10.5.sp,
+                                color = CoffeePrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                textAlign = TextAlign.Center
+                            )
+                        )
+                        if (showWaitColumn) {
+                            if (nextLabel != null) {
+                                EditableTextCell(
+                                    value = stage.waitSec.toString(),
+                                    label = "Wait Before $nextLabel (s)",
+                                    placeholder = "0",
+                                    onValueChange = { rawWait ->
+                                        val parsedWait = rawWait.filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, 600) ?: 0
+                                        val updated = stages.mapIndexed { i, item ->
+                                            if (i == idx) item.copy(waitSec = parsedWait) else item
+                                        }
+                                        onUpdateBrewPourStages(coffeeId, recipe.id, updated)
+                                    },
+                                    modifier = Modifier
+                                        .weight(0.70f)
+                                        .testTag("brew_pour_wait_${recipe.id}_${stage.stepNumber}"),
+                                    textStyle = TextStyle(
+                                        fontSize = 10.5.sp,
+                                        color = if (stage.waitSec > 0) CoffeeWarning else CoffeeTextMuted,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        textAlign = TextAlign.Center
+                                    ),
+                                    dialogExtraContent = { draft, onDraftChange ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                text = "Quick presets (seconds)",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = CoffeeTextMuted
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                listOf(0, 10, 15, 20, 30, 45).forEach { presetSec ->
+                                                    val chosen = draft.trim() == presetSec.toString()
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .background(
+                                                                if (chosen) CoffeePrimary.copy(alpha = 0.2f) else CoffeeSurfaceVariant,
+                                                                RoundedCornerShape(6.dp)
+                                                            )
+                                                            .border(
+                                                                0.75.dp,
+                                                                if (chosen) CoffeePrimary else CoffeeBorder,
+                                                                RoundedCornerShape(6.dp)
+                                                            )
+                                                            .clickable { onDraftChange(presetSec.toString()) }
+                                                            .padding(vertical = 5.dp),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Text(
+                                                            text = "${presetSec}s",
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = if (chosen) CoffeePrimary else CoffeeText
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
-                                    onUpdateBrewPourStages(coffeeId, recipe.id, updated)
-                                },
-                                modifier = Modifier.weight(1f),
-                                textStyle = TextStyle(
-                                    fontSize = 11.sp,
-                                    color = CoffeePrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
                                 )
-                            )
-                            Text("s", fontSize = 9.sp, color = CoffeeTextMuted)
-                        }
-                        if (stages.size > 1) {
-                            IconButton(
-                                onClick = {
-                                    val remaining = stages.filterIndexed { i, _ -> i != idx }.mapIndexed { newIdx, item ->
-                                        val step = newIdx + 1
-                                        val label = if (stages.size - 1 >= 2 && step == 1) "Bloom"
-                                        else if (item.label.startsWith("Pour ")) "Pour $step"
-                                        else item.label
-                                        item.copy(stepNumber = step, label = label)
-                                    }
-                                    onUpdateBrewPourStages(coffeeId, recipe.id, remaining)
-                                },
+                            } else {
+                                Box(
+                                    modifier = Modifier.weight(0.70f),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("—", fontSize = 10.sp, color = CoffeeTextMuted)
+                                }
+                            }
+                            Box(
                                 modifier = Modifier
-                                    .size(22.dp)
-                                    .testTag("btn_remove_brew_pour_${recipe.id}_${stage.stepNumber}")
+                                    .size(20.dp)
+                                    .background(Color.Transparent, RoundedCornerShape(4.dp))
+                                    .clickable {
+                                        val remaining = stages.filterIndexed { i, _ -> i != idx }.mapIndexed { newIdx, item ->
+                                            val step = newIdx + 1
+                                            val label = if (stages.size - 1 >= 2 && step == 1) "Bloom"
+                                            else if (item.label.startsWith("Pour ")) "Pour $step"
+                                            else item.label
+                                            item.copy(stepNumber = step, label = label)
+                                        }
+                                        onUpdateBrewPourStages(coffeeId, recipe.id, remaining)
+                                    }
+                                    .testTag("btn_remove_brew_pour_${recipe.id}_${stage.stepNumber}"),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DeleteOutline,
@@ -656,100 +786,10 @@ fun BrewRecipeBlock(
                             }
                         }
                     }
-
-                    if (idx < stages.lastIndex) {
-                        val nextLabel = stages[idx + 1].label
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 10.dp, end = 4.dp, top = 0.dp, bottom = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Timer,
-                                contentDescription = null,
-                                tint = if (stage.waitSec > 0) CoffeeWarning else CoffeeTextMuted,
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Text(
-                                text = "Wait before $nextLabel",
-                                fontSize = 10.sp,
-                                fontWeight = if (stage.waitSec > 0) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (stage.waitSec > 0) CoffeeWarning else CoffeeTextMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            EditableTextCell(
-                                value = stage.waitSec.toString(),
-                                label = "Wait Before $nextLabel (s)",
-                                placeholder = "0",
-                                onValueChange = { rawWait ->
-                                    val parsedWait = rawWait.filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, 600) ?: 0
-                                    val updated = stages.mapIndexed { i, item ->
-                                        if (i == idx) item.copy(waitSec = parsedWait) else item
-                                    }
-                                    onUpdateBrewPourStages(coffeeId, recipe.id, updated)
-                                },
-                                modifier = Modifier
-                                    .width(44.dp)
-                                    .testTag("brew_pour_wait_${recipe.id}_${stage.stepNumber}"),
-                                textStyle = TextStyle(
-                                    fontSize = 10.5.sp,
-                                    color = if (stage.waitSec > 0) CoffeeWarning else CoffeeTextMuted,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
-                                ),
-                                dialogExtraContent = { draft, onDraftChange ->
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(
-                                            text = "Quick presets (seconds)",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = CoffeeTextMuted
-                                        )
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            listOf(0, 10, 15, 20, 30, 45).forEach { presetSec ->
-                                                val chosen = draft.trim() == presetSec.toString()
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .background(
-                                                            if (chosen) CoffeePrimary.copy(alpha = 0.2f) else CoffeeSurfaceVariant,
-                                                            RoundedCornerShape(6.dp)
-                                                        )
-                                                        .border(
-                                                            0.75.dp,
-                                                            if (chosen) CoffeePrimary else CoffeeBorder,
-                                                            RoundedCornerShape(6.dp)
-                                                        )
-                                                        .clickable { onDraftChange(presetSec.toString()) }
-                                                        .padding(vertical = 5.dp),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Text(
-                                                        text = "${presetSec}s",
-                                                        fontSize = 10.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = if (chosen) CoffeePrimary else CoffeeText
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            )
-                            Text("s", fontSize = 9.sp, color = CoffeeTextMuted)
-                        }
-                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(5.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             // Water Temp Row ([°C | K] toggle)
             val displayedWaterTemp = TempUnitHelper.formatForDisplay(recipe.waterTemp, tempUnit)
@@ -819,7 +859,7 @@ fun BrewRecipeBlock(
                 )
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             // Personal Memo (strictly user personal notes — never auto-populated with brew recipe breakdown)
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -877,67 +917,63 @@ private fun RecipeStageSnapDropdown(
     recipeId: String,
     stepNumber: Int,
     snapCount: Int,
+    modifier: Modifier = Modifier,
     onSelectSnapCount: (Int) -> Unit
 ) {
     var expanded by remember(recipeId, stepNumber) { mutableStateOf(false) }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = "Snap",
-            fontSize = 8.sp,
-            fontWeight = FontWeight.Bold,
-            color = CoffeeTextMuted,
-            maxLines = 1
-        )
-        Box {
-            Row(
-                modifier = Modifier
-                    .background(CoffeeBackground, RoundedCornerShape(5.dp))
-                    .border(
-                        width = 0.75.dp,
-                        color = if (snapCount > 0) CoffeePrimary else CoffeeBorder,
-                        shape = RoundedCornerShape(5.dp)
-                    )
-                    .clickable { expanded = true }
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
-                    .testTag("dropdown_recipe_pour_snap_${recipeId}_$stepNumber"),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "$snapCount",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (snapCount > 0) CoffeePrimary else CoffeeText
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(CoffeeBackground, RoundedCornerShape(5.dp))
+                .border(
+                    width = 0.75.dp,
+                    color = if (snapCount > 0) CoffeePrimary else CoffeeBorder,
+                    shape = RoundedCornerShape(5.dp)
                 )
-                Icon(
-                    imageVector = Icons.Default.ArrowDropDown,
-                    contentDescription = "Select Snap count for pour $stepNumber",
-                    tint = CoffeeTextSecondary,
-                    modifier = Modifier.size(13.dp)
+                .clickable { expanded = true }
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .testTag("dropdown_recipe_pour_snap_${recipeId}_$stepNumber"),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "$snapCount",
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (snapCount > 0) CoffeePrimary else CoffeeText,
+                maxLines = 1,
+                softWrap = false
+            )
+            Icon(
+                imageVector = Icons.Default.ArrowDropDown,
+                contentDescription = "Select Snap count for pour $stepNumber",
+                tint = CoffeeTextSecondary,
+                modifier = Modifier.size(12.dp)
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(CoffeeSurfaceVariant)
+        ) {
+            (0..6).forEach { count ->
+                val isSelected = snapCount == count
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = "$count",
+                            color = if (isSelected) CoffeePrimary else CoffeeText,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            fontSize = 12.sp
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelectSnapCount(count)
+                    },
+                    modifier = Modifier.testTag("option_recipe_pour_snap_${recipeId}_${stepNumber}_$count")
                 )
-            }
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                modifier = Modifier.background(CoffeeSurfaceVariant)
-            ) {
-                (0..6).forEach { count ->
-                    val isSelected = snapCount == count
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "$count",
-                                color = if (isSelected) CoffeePrimary else CoffeeText,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                fontSize = 12.sp
-                            )
-                        },
-                        onClick = {
-                            expanded = false
-                            onSelectSnapCount(count)
-                        },
-                        modifier = Modifier.testTag("option_recipe_pour_snap_${recipeId}_${stepNumber}_$count")
-                    )
-                }
             }
         }
     }

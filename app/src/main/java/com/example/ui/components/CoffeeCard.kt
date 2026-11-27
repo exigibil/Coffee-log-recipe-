@@ -30,12 +30,13 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
@@ -57,9 +58,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -131,14 +140,16 @@ fun CoffeeCard(
             .testTag("coffee_card_${coffee.id}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Card Top: Roaster selector + action icons
+            // Card Top: Roaster + Coffee Name + Coffee-Bean Info + Copy + Delete on one row
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("coffee_card_header_${coffee.id}"),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Roaster Select dropdown
-                Box {
+                Box(modifier = Modifier.widthIn(max = 108.dp)) {
                     Row(
                         modifier = Modifier
                             .clickable { roasterDropdownExpanded = true }
@@ -147,13 +158,16 @@ fun CoffeeCard(
                     ) {
                         RoasterChip(
                             roasterName = coffee.roaster,
-                            roaster = roasterEntity
+                            roaster = roasterEntity,
+                            modifier = Modifier.weight(1f, fill = false),
+                            maxLines = 1,
+                            compact = true
                         )
                         Icon(
                             imageVector = Icons.Default.ArrowDropDown,
                             contentDescription = "Select Roaster",
                             tint = CoffeeTextSecondary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
 
@@ -185,37 +199,67 @@ fun CoffeeCard(
                     }
                 }
 
-                // Card Actions: Copy all recipes, Delete coffee (with padding to the right away from scroll field)
+                // Coffee Name
+                EditableTextCell(
+                    value = coffee.name,
+                    label = "Coffee Name",
+                    onValueChange = { onUpdateCoffeeField(coffee.id, "name", it) },
+                    modifier = Modifier.weight(1f),
+                    textStyle = TextStyle(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeText,
+                        lineHeight = 16.sp
+                    ),
+                    singleLine = true,
+                    displayMaxLines = 2
+                )
+
+                // Card Actions: Bean Info (between coffee name and copy), Copy all recipes, Delete coffee
                 Row(
-                    modifier = Modifier.padding(end = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(end = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (onOpenKnowledge != null) {
+                        IconButton(
+                            onClick = { onOpenKnowledge(coffeeWithRecipes) },
+                            modifier = Modifier
+                                .size(28.dp)
+                                .testTag("btn_coffee_knowledge_${coffee.id}")
+                        ) {
+                            CoffeeBeanInfoIcon(
+                                contentDescription = "Coffee knowledge for ${coffee.name}",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
                     IconButton(
                         onClick = { onCopyCoffee(coffeeWithRecipes, null) },
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(26.dp)
                             .testTag("btn_copy_all_${coffee.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = "Copy all recipes",
                             tint = CoffeeTextSecondary,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
 
                     IconButton(
                         onClick = { showDeleteConfirm = true },
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(26.dp)
                             .testTag("btn_delete_${coffee.id}")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Delete coffee",
                             tint = CoffeeDanger.copy(alpha = 0.85f),
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                 }
@@ -261,38 +305,7 @@ fun CoffeeCard(
                 Spacer(modifier = Modifier.height(4.dp))
             }
 
-            Spacer(modifier = Modifier.height(3.dp))
-
-            // Coffee Name + Knowledge Info button on the same row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                EditableTextCell(
-                    value = coffee.name,
-                    label = "Coffee Name",
-                    onValueChange = { onUpdateCoffeeField(coffee.id, "name", it) },
-                    modifier = Modifier.weight(1f),
-                    textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CoffeeText)
-                )
-
-                if (onOpenKnowledge != null) {
-                    IconButton(
-                        onClick = { onOpenKnowledge(coffeeWithRecipes) },
-                        modifier = Modifier.testTag("btn_coffee_knowledge_${coffee.id}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = "Coffee knowledge for ${coffee.name}",
-                            tint = CoffeePrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             // Origin: Country and Zone/County
             Row(
@@ -1336,3 +1349,77 @@ fun RoastProfileSelectorCell(
         }
     }
 }
+
+@Composable
+fun CoffeeBeanInfoIcon(
+    contentDescription: String,
+    modifier: Modifier = Modifier
+) {
+    Canvas(
+        modifier = modifier.semantics {
+            this.contentDescription = contentDescription
+        }
+    ) {
+        val w = size.width
+        val h = size.height
+        val beanLeft = w * 0.14f
+        val beanTop = h * 0.06f
+        val beanWidth = w * 0.72f
+        val beanHeight = h * 0.88f
+
+        rotate(degrees = -14f, pivot = Offset(w * 0.5f, h * 0.5f)) {
+            // Roasted amber-gold coffee bean body
+            drawOval(
+                brush = Brush.linearGradient(
+                    colors = listOf(Color(0xFFE7B874), Color(0xFFA96E32)),
+                    start = Offset(beanLeft, beanTop),
+                    end = Offset(beanLeft + beanWidth, beanTop + beanHeight)
+                ),
+                topLeft = Offset(beanLeft, beanTop),
+                size = Size(beanWidth, beanHeight)
+            )
+
+            // Crisp warm inner highlight + subtle roast outline for both dark & light themes
+            drawOval(
+                color = Color(0xFFF6D9A6).copy(alpha = 0.65f),
+                topLeft = Offset(beanLeft + w * 0.03f, beanTop + h * 0.03f),
+                size = Size(beanWidth - w * 0.06f, beanHeight - h * 0.06f),
+                style = Stroke(width = w * 0.045f)
+            )
+            drawOval(
+                color = Color(0xFF4A2A12).copy(alpha = 0.75f),
+                topLeft = Offset(beanLeft, beanTop),
+                size = Size(beanWidth, beanHeight),
+                style = Stroke(width = w * 0.045f)
+            )
+
+            val creaseColor = Color(0xFF1A110C)
+
+            // Dot of the "i" along the upper bean crease
+            drawCircle(
+                color = creaseColor,
+                radius = w * 0.075f,
+                center = Offset(w * 0.50f, h * 0.285f)
+            )
+
+            // S-curved coffee bean crack forming the stem of the "i"
+            val crackStem = Path().apply {
+                moveTo(w * 0.495f, h * 0.485f)
+                cubicTo(
+                    w * 0.445f, h * 0.575f,
+                    w * 0.555f, h * 0.665f,
+                    w * 0.505f, h * 0.765f
+                )
+            }
+            drawPath(
+                path = crackStem,
+                color = creaseColor,
+                style = Stroke(
+                    width = w * 0.115f,
+                    cap = StrokeCap.Round
+                )
+            )
+        }
+    }
+}
+

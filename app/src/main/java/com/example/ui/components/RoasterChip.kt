@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.RoasterEntity
@@ -20,6 +21,8 @@ fun RoasterChip(
     roasterName: String,
     roaster: RoasterEntity?,
     modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+    compact: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
     val chipColor = parseHexColor(roaster?.chipHex, default = Color(0xFF6B5C3C))
@@ -29,13 +32,18 @@ fun RoasterChip(
         modifier = modifier
             .background(color = chipColor, shape = RoundedCornerShape(999.dp))
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .padding(
+                horizontal = if (compact) 8.dp else 10.dp,
+                vertical = if (compact) 3.dp else 4.dp
+            )
     ) {
         Text(
             text = roasterName,
             color = textColor,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold
+            fontSize = if (compact) 11.5.sp else 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

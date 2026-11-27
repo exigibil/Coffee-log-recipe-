@@ -2,8 +2,10 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.collectAsState
@@ -1654,5 +1656,120 @@ class UserReportedFixesTest {
         composeRule.onNodeWithTag("row_settings_header").assertIsDisplayed()
         assertTrue(viewModel.isSettingsOpen.value)
         assertFalse(viewModel.isShareSyncOpen.value)
+    }
+
+    @Test
+    fun testCoffeeCardHeaderSingleRowWithBeanInfoBetweenNameAndCopy() {
+        val coffee = CoffeeEntity(
+            id = "c-header-test",
+            roaster = "Gardelli",
+            name = "Ethiopia Worka",
+            originCountry = "Ethiopia",
+            originZone = "Gedeb",
+            process = "Washed",
+            variety = "Heirloom",
+            notes = "Jasmine"
+        )
+        var knowledgeOpened = false
+        composeRule.setContent {
+            CoffeeLogTheme {
+                Box(modifier = Modifier.width(androidx.compose.ui.unit.Dp(360f))) {
+                    com.example.ui.components.CoffeeCard(
+                        coffeeWithRecipes = CoffeeWithRecipes(coffee, emptyList()),
+                        roasterEntity = null,
+                        allRoasters = emptyList(),
+                        onUpdateCoffeeField = { _, _, _ -> },
+                        onUpdateRecipeField = { _, _, _, _ -> },
+                        onAddRecipe = {},
+                        onDeleteRecipe = { _, _ -> },
+                        onDeleteCoffee = {},
+                        onCopyCoffee = { _, _ -> },
+                        onOpenKnowledge = { knowledgeOpened = true }
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val roasterBounds = composeRule.onNodeWithTag("roaster_select_c-header-test").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val nameBounds = composeRule.onNodeWithTag("cell_Coffee Name").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val infoBounds = composeRule.onNodeWithTag("btn_coffee_knowledge_c-header-test").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val copyBounds = composeRule.onNodeWithTag("btn_copy_all_c-header-test").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val deleteBounds = composeRule.onNodeWithTag("btn_delete_c-header-test").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        val centerY = { b: androidx.compose.ui.unit.DpRect -> (b.top.value + b.bottom.value) / 2f }
+        val refY = centerY(roasterBounds)
+        assertTrue("Coffee name must be on the same row as roaster", kotlin.math.abs(centerY(nameBounds) - refY) < 12f)
+        assertTrue("Info button must be on the same row as roaster", kotlin.math.abs(centerY(infoBounds) - refY) < 12f)
+        assertTrue("Copy button must be on the same row as roaster", kotlin.math.abs(centerY(copyBounds) - refY) < 12f)
+        assertTrue("Delete button must be on the same row as roaster", kotlin.math.abs(centerY(deleteBounds) - refY) < 12f)
+
+        assertTrue("Roaster must be left of Coffee Name", roasterBounds.right <= nameBounds.left + androidx.compose.ui.unit.Dp(2f))
+        assertTrue("Coffee Name must be left of Info button", nameBounds.right <= infoBounds.left + androidx.compose.ui.unit.Dp(2f))
+        assertTrue("Info button must be between Coffee Name and Copy button", infoBounds.right <= copyBounds.left + androidx.compose.ui.unit.Dp(2f))
+        assertTrue("Copy button must be left of Delete button", copyBounds.right <= deleteBounds.left + androidx.compose.ui.unit.Dp(2f))
+
+        composeRule.onNodeWithTag("btn_coffee_knowledge_c-header-test").performClick()
+        assertTrue("Clicking coffee-bean info icon must open knowledge dialog", knowledgeOpened)
+    }
+
+    @Test
+    fun testBrewRecipeSnapAndV60SingleCompactRowPerPourWithInlineWait() {
+        val snapStages = listOf(
+            BrewPourStageRecord(stepNumber = 1, label = "Bloom", waterMl = "50", timeSec = 35, snaps = 2, waitSec = 15),
+            BrewPourStageRecord(stepNumber = 2, label = "Pour 2", waterMl = "100", timeSec = 30, snaps = 3, waitSec = 10),
+            BrewPourStageRecord(stepNumber = 3, label = "Pour 3", waterMl = "100", timeSec = 35, snaps = 1, waitSec = 0)
+        )
+        val snapRecipe = RecipeEntity(
+            id = "r-snap-compact",
+            coffeeId = "c-compact",
+            grinder = "Comandante C40",
+            dose = "15",
+            targetWaterMl = "250",
+            yieldMl = "225",
+            time = "125",
+            waterTemp = "93°C",
+            roast = "Filter",
+            notes = "",
+            recipeType = RECIPE_TYPE_BREW,
+            brewMethod = "Snap",
+            pourStagesJson = BrewRecipeCodec.encodePourStages(snapStages)
+        )
+        composeRule.setContent {
+            CoffeeLogTheme {
+                Box(modifier = Modifier.width(androidx.compose.ui.unit.Dp(360f))) {
+                    com.example.ui.components.BrewRecipeBlock(
+                        coffeeId = "c-compact",
+                        recipe = snapRecipe,
+                        onUpdateRecipeField = { _, _, _, _ -> },
+                        onUpdateBrewPourStages = { _, _, _ -> },
+                        onCopyRecipe = {},
+                        onDeleteRecipe = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val stage1RowBounds = composeRule.onNodeWithTag("brew_pour_stage_r-snap-compact_1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val snap1Bounds = composeRule.onNodeWithTag("dropdown_recipe_pour_snap_r-snap-compact_1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val wait1Bounds = composeRule.onNodeWithTag("brew_pour_wait_r-snap-compact_1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val stage2RowBounds = composeRule.onNodeWithTag("brew_pour_stage_r-snap-compact_2").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        val centerY = { b: androidx.compose.ui.unit.DpRect -> (b.top.value + b.bottom.value) / 2f }
+        assertTrue(
+            "Snap dropdown must sit on the exact same row as Stage 1",
+            kotlin.math.abs(centerY(snap1Bounds) - centerY(stage1RowBounds)) < 4f
+        )
+        assertTrue(
+            "Wait field must sit inline on the same row as Stage 1 instead of adding an extra row",
+            kotlin.math.abs(centerY(wait1Bounds) - centerY(stage1RowBounds)) < 4f &&
+                wait1Bounds.bottom <= stage2RowBounds.top + androidx.compose.ui.unit.Dp(2f)
+        )
+        val rowHeight = stage1RowBounds.bottom.value - stage1RowBounds.top.value
+        assertTrue(
+            "Compact single-row pour height should stay compact (<= 44dp in Robolectric), was ${rowHeight}dp (snap=${snap1Bounds.bottom.value - snap1Bounds.top.value}, wait=${wait1Bounds.bottom.value - wait1Bounds.top.value})",
+            rowHeight <= 44f
+        )
     }
 }
