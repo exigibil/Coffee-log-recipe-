@@ -16,13 +16,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -30,13 +34,14 @@ import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.ModelTraining
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,8 +53,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,6 +66,7 @@ import com.example.data.lens.CustomLabelTarget
 import com.example.data.lens.CustomModelStats
 import com.example.data.lens.ParsedLensResult
 import com.example.data.lens.TrainedLabelExample
+import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
@@ -83,9 +91,16 @@ internal fun LensCustomModelTrainerCard(
 ) {
     val context = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
+    var showLearnedRulesModal by remember { mutableStateOf(false) }
     var trainingSampleLine by remember { mutableStateOf("") }
     var correctedValue by remember { mutableStateOf("") }
     var selectedTarget by remember { mutableStateOf(CustomLabelTarget.ORIGIN_COUNTRY) }
+
+    LaunchedEffect(trainedExamples.isEmpty()) {
+        if (trainedExamples.isEmpty()) {
+            showLearnedRulesModal = false
+        }
+    }
 
     val beanTargets = remember {
         CustomLabelTarget.entries.filter { it.isUiTrainable && it.category == CustomLabelCategory.BEAN }
@@ -124,7 +139,7 @@ internal fun LensCustomModelTrainerCard(
 
     val statsSubtitle = remember(modelStats) {
         if (modelStats.totalTrainedExamples == 0) {
-            "Trained samples: 0 (Tap a line or word below to train)"
+            "Trained samples: 0 (Tap to teach custom bag rules)"
         } else {
             val activeParts = CustomLabelTarget.entries
                 .filter { it.isUiTrainable }
@@ -169,12 +184,12 @@ internal fun LensCustomModelTrainerCard(
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, CoffeeBorder)
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { expanded = !expanded }
-                    .padding(vertical = 2.dp)
+                    .padding(vertical = 1.dp)
                     .testTag("btn_toggle_model_trainer"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -187,19 +202,19 @@ internal fun LensCustomModelTrainerCard(
                         imageVector = Icons.Default.ModelTraining,
                         contentDescription = null,
                         tint = CoffeePrimary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Column {
                         Text(
                             text = "ML Kit Bag Label Trainer",
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = CoffeeText
                         )
                         Text(
                             text = statsSubtitle,
-                            fontSize = 10.sp,
+                            fontSize = 9.5.sp,
                             color = CoffeeTextMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -210,7 +225,7 @@ internal fun LensCustomModelTrainerCard(
                     imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = if (expanded) "Collapse trainer" else "Expand trainer",
                     tint = CoffeeTextSecondary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
@@ -218,20 +233,20 @@ internal fun LensCustomModelTrainerCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(top = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
-                        text = "How it works: tap a scanned line/word (or type a typo like BKENYA), optionally type the corrected value, pick any Bean or Recipe field below, then tap Train.",
-                        fontSize = 11.sp,
+                        text = "Tap an OCR token or type a typo (e.g. BKENYA), optionally enter the fix, pick a target field, and tap Train.",
+                        fontSize = 10.sp,
                         color = CoffeeTextSecondary,
-                        lineHeight = 15.sp
+                        lineHeight = 13.sp
                     )
 
                     if (ocrLines.isNotEmpty()) {
                         Text(
-                            text = "TAP AN OCR LINE TO TRAIN:",
-                            fontSize = 9.sp,
+                            text = "OCR LINES:",
+                            fontSize = 8.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = CoffeeTextMuted
                         )
@@ -239,22 +254,22 @@ internal fun LensCustomModelTrainerCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             ocrLines.forEachIndexed { idx, line ->
                                 val selected = trainingSampleLine == line
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(6.dp))
                                         .background(if (selected) CoffeePrimary.copy(alpha = 0.16f) else CoffeeSurface)
-                                        .border(1.dp, if (selected) CoffeePrimary else CoffeeBorder, RoundedCornerShape(8.dp))
+                                        .border(1.dp, if (selected) CoffeePrimary else CoffeeBorder, RoundedCornerShape(6.dp))
                                         .clickable { trainingSampleLine = line }
-                                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                                        .padding(horizontal = 7.dp, vertical = 3.dp)
                                         .testTag("chip_trainer_ocr_line_$idx")
                                 ) {
                                     Text(
                                         text = line,
-                                        fontSize = 11.sp,
+                                        fontSize = 10.sp,
                                         color = if (selected) CoffeePrimary else CoffeeText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -266,8 +281,8 @@ internal fun LensCustomModelTrainerCard(
 
                     if (ocrWords.isNotEmpty()) {
                         Text(
-                            text = "OR TAP A SINGLE WORD:",
-                            fontSize = 9.sp,
+                            text = "OCR WORDS:",
+                            fontSize = 8.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = CoffeeTextMuted
                         )
@@ -275,22 +290,22 @@ internal fun LensCustomModelTrainerCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             ocrWords.forEachIndexed { idx, word ->
                                 val selected = trainingSampleLine == word
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(6.dp))
                                         .background(if (selected) CoffeePrimary.copy(alpha = 0.16f) else CoffeeSurface)
-                                        .border(1.dp, if (selected) CoffeePrimary else CoffeeBorder, RoundedCornerShape(8.dp))
+                                        .border(1.dp, if (selected) CoffeePrimary else CoffeeBorder, RoundedCornerShape(6.dp))
                                         .clickable { trainingSampleLine = word }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .padding(horizontal = 7.dp, vertical = 3.dp)
                                         .testTag("chip_trainer_ocr_word_$idx")
                                 ) {
                                     Text(
                                         text = word,
-                                        fontSize = 11.sp,
+                                        fontSize = 10.sp,
                                         color = if (selected) CoffeePrimary else CoffeeText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -300,33 +315,31 @@ internal fun LensCustomModelTrainerCard(
                         }
                     }
 
-                    OutlinedTextField(
-                        value = trainingSampleLine,
-                        onValueChange = { trainingSampleLine = it },
-                        label = { Text("Scanned OCR text / word", fontSize = 11.sp) },
-                        placeholder = { Text("e.g. SL28, BKENYA, 38ml, or 12.5", color = CoffeeTextMuted, fontSize = 11.sp) },
-                        singleLine = true,
-                        colors = coffeeTextFieldColors(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("input_trainer_sample_line")
-                    )
-
-                    OutlinedTextField(
-                        value = correctedValue,
-                        onValueChange = { correctedValue = it },
-                        label = { Text("Save as / fix typo (optional)", fontSize = 11.sp) },
-                        placeholder = { Text("e.g. Kenia, SL28 & SL34, or 38", color = CoffeeTextMuted, fontSize = 11.sp) },
-                        singleLine = true,
-                        colors = coffeeTextFieldColors(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("input_trainer_corrected_value")
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        TrainerCompactField(
+                            label = "OCR TEXT / WORD",
+                            value = trainingSampleLine,
+                            onValueChange = { trainingSampleLine = it },
+                            placeholder = "e.g. SL28, BKENYA",
+                            fieldTestTag = "input_trainer_sample_line",
+                            modifier = Modifier.weight(1f)
+                        )
+                        TrainerCompactField(
+                            label = "SAVE AS (OPTIONAL)",
+                            value = correctedValue,
+                            onValueChange = { correctedValue = it },
+                            placeholder = "e.g. Kenia, 38",
+                            fieldTestTag = "input_trainer_corrected_value",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
 
                     Text(
-                        text = "ASSIGN TO FIELD (BEAN & ORIGIN):",
-                        fontSize = 9.sp,
+                        text = "BEAN & ORIGIN TARGET:",
+                        fontSize = 8.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = CoffeeTextMuted
                     )
@@ -338,8 +351,8 @@ internal fun LensCustomModelTrainerCard(
                     )
 
                     Text(
-                        text = "ASSIGN TO FIELD (RECIPE & BREW):",
-                        fontSize = 9.sp,
+                        text = "RECIPE & BREW TARGET:",
+                        fontSize = 8.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = CoffeeTextMuted
                     )
@@ -361,11 +374,11 @@ internal fun LensCustomModelTrainerCard(
                         },
                         enabled = canTrainSelected,
                         colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 38.dp)
                             .testTag("btn_train_selected_field")
                     ) {
                         Icon(
@@ -376,12 +389,12 @@ internal fun LensCustomModelTrainerCard(
                             },
                             contentDescription = null,
                             tint = CoffeeOnPrimary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = "Train ${selectedTarget.displayName}",
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = CoffeeOnPrimary,
                             maxLines = 1,
@@ -389,83 +402,209 @@ internal fun LensCustomModelTrainerCard(
                         )
                     }
 
-                    if (trainedExamples.isNotEmpty()) {
-                        Text(
-                            text = "LEARNED RULES (${trainedExamples.size}):",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CoffeeTextMuted
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            trainedExamples.forEachIndexed { idx, ex ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(CoffeeSurface, RoundedCornerShape(6.dp))
-                                        .border(0.5.dp, CoffeeBorder, RoundedCornerShape(6.dp))
-                                        .padding(start = 8.dp, end = 2.dp, top = 3.dp, bottom = 3.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    val ruleLabel = buildString {
-                                        append("${ex.target.displayName}: \"${ex.rawLine}\"")
-                                        if (ex.correctedValue.isNotBlank()) {
-                                            append(" → \"${ex.correctedValue}\"")
-                                        }
-                                    }
-                                    Text(
-                                        text = ruleLabel,
-                                        fontSize = 10.sp,
-                                        color = CoffeeText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("trained_rule_item_$idx")
-                                    )
-                                    IconButton(
-                                        onClick = { onRemoveExample(ex) },
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .testTag("btn_remove_trained_rule_$idx")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "Remove trained rule",
-                                            tint = CoffeeTextMuted,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (modelStats.totalTrainedExamples > 0) {
+                    if (trainedExamples.isNotEmpty() || modelStats.totalTrainedExamples > 0) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            TextButton(
-                                onClick = {
-                                    onResetModel()
-                                    Toast.makeText(context, "Custom label model reset to baseline", Toast.LENGTH_SHORT).show()
-                                },
-                                modifier = Modifier.testTag("btn_reset_custom_model")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.RestartAlt,
-                                    contentDescription = "Reset custom model",
-                                    tint = CoffeeTextMuted,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Reset Trained Weights", fontSize = 11.sp, color = CoffeeTextMuted)
+                            if (trainedExamples.isNotEmpty()) {
+                                OutlinedButton(
+                                    onClick = { showLearnedRulesModal = true },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, CoffeePrimary.copy(alpha = 0.6f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 34.dp)
+                                        .testTag("btn_open_learned_rules")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ListAlt,
+                                        contentDescription = null,
+                                        tint = CoffeePrimary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "Learned Rules (${trainedExamples.size})",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = CoffeePrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (modelStats.totalTrainedExamples > 0) {
+                                TextButton(
+                                    onClick = {
+                                        onResetModel()
+                                        Toast.makeText(context, "Custom label model reset to baseline", Toast.LENGTH_SHORT).show()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 34.dp)
+                                        .testTag("btn_reset_custom_model")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.RestartAlt,
+                                        contentDescription = "Reset custom model",
+                                        tint = CoffeeTextMuted,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("Reset", fontSize = 10.5.sp, color = CoffeeTextMuted)
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+
+    if (showLearnedRulesModal && trainedExamples.isNotEmpty()) {
+        LearnedRulesModalDialog(
+            trainedExamples = trainedExamples,
+            onRemoveExample = onRemoveExample,
+            onDismiss = { showLearnedRulesModal = false }
+        )
+    }
+}
+
+@Composable
+private fun LearnedRulesModalDialog(
+    trainedExamples: List<TrainedLabelExample>,
+    onRemoveExample: (TrainedLabelExample) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CoffeeSurface,
+        modifier = Modifier.testTag("dialog_learned_rules"),
+        title = {
+            Text(
+                text = "Learned Rules (${trainedExamples.size})",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = CoffeeText
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 300.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                trainedExamples.forEachIndexed { idx, ex ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(CoffeeSurfaceVariant.copy(alpha = 0.55f), RoundedCornerShape(7.dp))
+                            .border(0.5.dp, CoffeeBorder, RoundedCornerShape(7.dp))
+                            .padding(start = 8.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val ruleLabel = buildString {
+                            append("${ex.target.displayName}: \"${ex.rawLine}\"")
+                            if (ex.correctedValue.isNotBlank()) {
+                                append(" → \"${ex.correctedValue}\"")
+                            }
+                        }
+                        Text(
+                            text = ruleLabel,
+                            fontSize = 11.sp,
+                            color = CoffeeText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("trained_rule_item_$idx")
+                        )
+                        IconButton(
+                            onClick = { onRemoveExample(ex) },
+                            modifier = Modifier
+                                .size(32.dp)
+                                .testTag("btn_remove_trained_rule_$idx")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Remove trained rule",
+                                tint = CoffeeTextMuted,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                modifier = Modifier.testTag("btn_close_learned_rules")
+            ) {
+                Text("Done", color = CoffeeBackground, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        }
+    )
+}
+
+@Composable
+private fun TrainerCompactField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    fieldTestTag: String,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            fontSize = 8.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CoffeeTextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 34.dp)
+                .background(CoffeeSurface, RoundedCornerShape(7.dp))
+                .border(1.dp, CoffeeBorder, RoundedCornerShape(7.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    fontSize = 10.5.sp,
+                    color = CoffeeTextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(
+                    fontSize = 11.5.sp,
+                    color = CoffeeText,
+                    fontWeight = FontWeight.Medium
+                ),
+                cursorBrush = SolidColor(CoffeePrimary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(fieldTestTag)
+            )
         }
     }
 }
@@ -480,8 +619,8 @@ private fun TrainerTargetChipRow(
 ) {
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         targets.forEach { target ->
             val isSelected = selectedTarget == target
@@ -489,22 +628,22 @@ private fun TrainerTargetChipRow(
             val label = if (count > 0) "${target.displayName} ($count)" else target.displayName
             Box(
                 modifier = Modifier
-                    .heightIn(min = 36.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .heightIn(min = 26.dp)
+                    .clip(RoundedCornerShape(6.dp))
                     .background(if (isSelected) CoffeePrimary else CoffeeSurface)
                     .border(
                         width = 1.dp,
                         color = if (isSelected) CoffeePrimary else CoffeeBorder,
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(6.dp)
                     )
                     .clickable { onSelectTarget(target) }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
                     .testTag("chip_train_target_${target.name.lowercase()}"),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = label,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     color = if (isSelected) CoffeeOnPrimary else CoffeeText,
                     maxLines = 1,

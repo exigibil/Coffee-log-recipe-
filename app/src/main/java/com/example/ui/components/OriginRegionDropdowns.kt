@@ -59,7 +59,8 @@ fun CountryDropdownField(
     onCountrySelected: (String) -> Unit,
     modifier: Modifier = Modifier,
     testTag: String = "dropdown_origin_country",
-    placeholder: String = "Select country"
+    placeholder: String = "Select country",
+    compact: Boolean = false
 ) {
     var expanded by remember { mutableStateOf(false) }
     var showCustomCountryDialog by remember { mutableStateOf(false) }
@@ -71,11 +72,11 @@ fun CountryDropdownField(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = if (compact) 34.dp else 48.dp)
                 .background(CoffeeBackground, RoundedCornerShape(8.dp))
                 .border(1.dp, if (selectedCountry.isNotBlank()) CoffeePrimary.copy(alpha = 0.6f) else CoffeeBorder, RoundedCornerShape(8.dp))
                 .clickable { expanded = true }
-                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 6.dp else 8.dp)
                 .testTag(testTag),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -83,7 +84,7 @@ fun CountryDropdownField(
             Text(
                 text = selectedCountry.ifBlank { placeholder },
                 color = if (selectedCountry.isNotBlank()) CoffeeText else CoffeeTextMuted,
-                fontSize = 12.sp,
+                fontSize = if (compact) 11.5.sp else 12.sp,
                 fontWeight = if (selectedCountry.isNotBlank()) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -93,7 +94,7 @@ fun CountryDropdownField(
                 imageVector = Icons.Default.ArrowDropDown,
                 contentDescription = "Select country",
                 tint = CoffeeTextSecondary,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(if (compact) 16.dp else 18.dp)
             )
         }
 
@@ -207,7 +208,8 @@ fun RegionDropdownField(
     testTag: String = "dropdown_origin_zone",
     placeholder: String = "Select region",
     onRequireCountryFirst: (() -> Unit)? = null,
-    onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null
+    onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null,
+    compact: Boolean = false
 ) {
     var expanded by remember { mutableStateOf(false) }
     var showCustomRegionDialog by remember { mutableStateOf(false) }
@@ -223,7 +225,7 @@ fun RegionDropdownField(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = if (compact) 34.dp else 48.dp)
                 .background(
                     if (hasCountry) CoffeeBackground else CoffeeBackground.copy(alpha = 0.5f),
                     RoundedCornerShape(8.dp)
@@ -241,7 +243,7 @@ fun RegionDropdownField(
                         expanded = true
                     }
                 }
-                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 6.dp else 8.dp)
                 .testTag(testTag),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -257,7 +259,7 @@ fun RegionDropdownField(
                     !hasCountry -> CoffeeTextMuted.copy(alpha = 0.8f)
                     else -> CoffeeTextMuted
                 },
-                fontSize = 12.sp,
+                fontSize = if (compact) 11.5.sp else 12.sp,
                 fontWeight = if (selectedRegion.isNotBlank()) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -267,7 +269,7 @@ fun RegionDropdownField(
                 imageVector = Icons.Default.ArrowDropDown,
                 contentDescription = "Select region",
                 tint = if (hasCountry) CoffeeTextSecondary else CoffeeTextMuted,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(if (compact) 16.dp else 18.dp)
             )
         }
 

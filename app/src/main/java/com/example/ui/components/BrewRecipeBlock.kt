@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -64,6 +65,7 @@ import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
+import com.example.ui.theme.CoffeeWarning
 import com.example.util.TempDisplayUnit
 import com.example.util.TempUnitHelper
 
@@ -550,13 +552,13 @@ fun BrewRecipeBlock(
 
                 val isSnapRecipe = recipe.brewMethod.equals("Snap", ignoreCase = true)
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
 
                 stages.forEachIndexed { idx, stage ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 2.dp)
+                            .padding(vertical = 1.dp)
                             .testTag("brew_pour_stage_${recipe.id}_${stage.stepNumber}"),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -652,6 +654,96 @@ fun BrewRecipeBlock(
                                     modifier = Modifier.size(13.dp)
                                 )
                             }
+                        }
+                    }
+
+                    if (idx < stages.lastIndex) {
+                        val nextLabel = stages[idx + 1].label
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 10.dp, end = 4.dp, top = 0.dp, bottom = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Timer,
+                                contentDescription = null,
+                                tint = if (stage.waitSec > 0) CoffeeWarning else CoffeeTextMuted,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Text(
+                                text = "Wait before $nextLabel",
+                                fontSize = 10.sp,
+                                fontWeight = if (stage.waitSec > 0) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (stage.waitSec > 0) CoffeeWarning else CoffeeTextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            EditableTextCell(
+                                value = stage.waitSec.toString(),
+                                label = "Wait Before $nextLabel (s)",
+                                placeholder = "0",
+                                onValueChange = { rawWait ->
+                                    val parsedWait = rawWait.filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, 600) ?: 0
+                                    val updated = stages.mapIndexed { i, item ->
+                                        if (i == idx) item.copy(waitSec = parsedWait) else item
+                                    }
+                                    onUpdateBrewPourStages(coffeeId, recipe.id, updated)
+                                },
+                                modifier = Modifier
+                                    .width(44.dp)
+                                    .testTag("brew_pour_wait_${recipe.id}_${stage.stepNumber}"),
+                                textStyle = TextStyle(
+                                    fontSize = 10.5.sp,
+                                    color = if (stage.waitSec > 0) CoffeeWarning else CoffeeTextMuted,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                ),
+                                dialogExtraContent = { draft, onDraftChange ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = "Quick presets (seconds)",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = CoffeeTextMuted
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            listOf(0, 10, 15, 20, 30, 45).forEach { presetSec ->
+                                                val chosen = draft.trim() == presetSec.toString()
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .background(
+                                                            if (chosen) CoffeePrimary.copy(alpha = 0.2f) else CoffeeSurfaceVariant,
+                                                            RoundedCornerShape(6.dp)
+                                                        )
+                                                        .border(
+                                                            0.75.dp,
+                                                            if (chosen) CoffeePrimary else CoffeeBorder,
+                                                            RoundedCornerShape(6.dp)
+                                                        )
+                                                        .clickable { onDraftChange(presetSec.toString()) }
+                                                        .padding(vertical = 5.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = "${presetSec}s",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (chosen) CoffeePrimary else CoffeeText
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            )
+                            Text("s", fontSize = 9.sp, color = CoffeeTextMuted)
                         }
                     }
                 }

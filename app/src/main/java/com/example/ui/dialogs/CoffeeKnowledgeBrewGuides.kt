@@ -1136,10 +1136,10 @@ private fun ExtractionScienceOverviewCard() {
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "A roasted coffee bean is ~70% insoluble cellulose fiber and ~30% water-soluble compounds (fruit acids, caffeine, sugars, plant lipids, and bitter melanoidins).",
+                text = "Only ~30% of a coffee bean can dissolve in water (the other ~70% is woody fiber). Extraction % is how much of the grounds dissolved into your cup — aim for 18%–22% for sweetness before harsh bitterness comes out.",
                 fontSize = 11.sp,
                 color = CoffeeTextSecondary,
-                lineHeight = 16.sp
+                lineHeight = 15.sp
             )
             Spacer(modifier = Modifier.height(6.dp))
 
@@ -1149,19 +1149,19 @@ private fun ExtractionScienceOverviewCard() {
             ) {
                 ExtractionPill(
                     title = "<18% Under-extracted",
-                    desc = "Sour, salty, sharp, lacking sweetness",
+                    desc = "Pulled too little flavor — sour, salty, thin.\nFix: Grind finer or brew longer.",
                     color = Color(0xFFEF5350),
                     modifier = Modifier.weight(1f)
                 )
                 ExtractionPill(
                     title = "18%–22% Sweet Spot",
-                    desc = "Sweet, ripe fruit, balanced acidity, clean finish",
+                    desc = "Balanced extraction — sweet fruit, smooth body.\nTarget: Keep grind & time here.",
                     color = CoffeePrimary,
                     modifier = Modifier.weight(1f)
                 )
                 ExtractionPill(
                     title = ">22% Over-extracted",
-                    desc = "Bitter, astringent, dry woody aftertaste",
+                    desc = "Pulled too much — bitter, dry, woody finish.\nFix: Grind coarser or brew shorter.",
                     color = Color(0xFFAB47BC),
                     modifier = Modifier.weight(1f)
                 )
@@ -1169,10 +1169,10 @@ private fun ExtractionScienceOverviewCard() {
 
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "💧 Water Chemistry: Ideal brewing water has 120–150 mg/L TDS with 50–70 ppm calcium/magnesium hardness (which bind with flavor volatiles) and 40–50 ppm bicarbonate alkalinity (which buffers acidity).",
-                fontSize = 11.sp,
+                text = "💧 Water Guide: Aim for 120–150 ppm total minerals (TDS) — 50–70 ppm hardness (minerals that pull out flavor & sweetness) and 40–50 ppm alkalinity (buffers sharp sourness).",
+                fontSize = 10.5.sp,
                 color = CoffeeTextMuted,
-                lineHeight = 15.sp
+                lineHeight = 14.5.sp
             )
         }
     }

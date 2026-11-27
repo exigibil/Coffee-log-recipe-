@@ -842,7 +842,7 @@ private fun StopwatchEquipmentPairRow(
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text(
-                text = if (isEspressoMode) "Machine" else "Brewer / Water",
+                text = if (isEspressoMode) "Machine" else "Brewer",
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = CoffeeTextMuted,
@@ -852,7 +852,7 @@ private fun StopwatchEquipmentPairRow(
             StopwatchCompactInputBox(
                 value = machine,
                 onValueChange = onMachineChange,
-                placeholder = brewDisplayName,
+                placeholder = if (isEspressoMode) "e.g. Linea Micra" else brewDisplayName,
                 fieldTestTag = machineFieldTag,
                 trailingContent = if (machineOptions.isNotEmpty() || machine.isNotBlank()) {
                     {
@@ -863,7 +863,7 @@ private fun StopwatchEquipmentPairRow(
                             onSelect = onMachineChange,
                             buttonTestTag = "btn_pick_${tagPrefix}_machine",
                             optionTestTagPrefix = "option_${tagPrefix}_machine",
-                            contentDescription = "Select saved machine or none",
+                            contentDescription = if (isEspressoMode) "Select saved machine or none" else "Select saved brewer or none",
                             onRemove = null,
                             includeNoneOption = true
                         )

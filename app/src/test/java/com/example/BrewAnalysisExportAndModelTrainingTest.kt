@@ -788,14 +788,13 @@ class BrewAnalysisExportAndModelTrainingTest {
         composeRule.onNodeWithTag("btn_train_selected_field").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        // Country field immediately updates to Kenya and rule appears in trainer
+        // Country field immediately updates to Kenya and Learned Rules button appears
         composeRule.onNodeWithTag("input_lens_origin_country")
             .performScrollTo()
             .assertTextContains("Kenya", substring = true)
-        composeRule.onNodeWithTag("trained_rule_item_0")
+        composeRule.onNodeWithTag("btn_open_learned_rules")
             .performScrollTo()
-            .assertTextContains("BKENYA", substring = true)
-            .assertTextContains("Kenia", substring = true)
+            .assertTextContains("Learned Rules (1)", substring = true)
 
         // Teach K1R1NYAGA -> Kirinyaga as Region
         composeRule.onNodeWithTag("input_trainer_sample_line")
@@ -812,10 +811,24 @@ class BrewAnalysisExportAndModelTrainingTest {
             .performScrollTo()
             .assertTextContains("Kirinyaga", substring = true)
 
-        // Remove first trained rule cleanly
-        composeRule.onNodeWithTag("btn_remove_trained_rule_0").performScrollTo().performClick()
+        // Open Learned Rules modal and remove first trained rule cleanly
+        composeRule.onNodeWithTag("btn_open_learned_rules")
+            .performScrollTo()
+            .assertTextContains("Learned Rules (2)", substring = true)
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("dialog_learned_rules").assertIsDisplayed()
+        composeRule.onNodeWithTag("trained_rule_item_0")
+            .assertTextContains("BKENYA", substring = true)
+            .assertTextContains("Kenia", substring = true)
+
+        composeRule.onNodeWithTag("btn_remove_trained_rule_0").performClick()
         composeRule.waitForIdle()
         assertEquals(1, CoffeeLabelCustomModel.getInstance(ctx).getStats().totalTrainedExamples)
+
+        composeRule.onNodeWithTag("btn_close_learned_rules").performClick()
+        composeRule.waitForIdle()
     }
 
     @Test

@@ -764,7 +764,8 @@ class CoffeeRepository(
                 stepNumber = index + 1,
                 label = stage.label.ifBlank { if (stages.size >= 2 && index == 0) "Bloom" else "Pour ${index + 1}" },
                 timeSec = stage.timeSec.coerceAtLeast(0),
-                snaps = if (isSnapRecipe) stage.snaps?.coerceIn(0, 6)?.takeIf { it > 0 } else null
+                snaps = if (isSnapRecipe) stage.snaps?.coerceIn(0, 6)?.takeIf { it > 0 } else null,
+                waitSec = if (index < stages.lastIndex) stage.waitSec.coerceIn(0, 600) else 0
             )
         }
         val sumSec = BrewRecipeCodec.sumPourTimeSeconds(normalized)
@@ -1688,9 +1689,14 @@ class CoffeeRepository(
             lines.add("Dose: ${doseStr}g · Target Water: ${targetStr}ml → Yield: ${yieldStr}ml$timeStr")
             val stages = BrewRecipeCodec.decodePourStages(recipe.pourStagesJson)
             if (stages.isNotEmpty()) {
+                val isSnap = recipe.brewMethod.equals("Snap", ignoreCase = true)
                 lines.add("Pour-overs:")
-                stages.forEach { st ->
-                    lines.add("  #${st.stepNumber} ${st.label}: ${st.waterMl.ifBlank { "0" }}ml · ${st.timeSec}s")
+                stages.forEachIndexed { idx, st ->
+                    val snapPart = if (isSnap && (st.snaps ?: 0) > 0) " · Snap ${st.snaps}" else ""
+                    lines.add("  #${st.stepNumber} ${st.label}: ${st.waterMl.ifBlank { "0" }}ml · ${st.timeSec}s$snapPart")
+                    if (idx < stages.lastIndex && st.waitSec > 0) {
+                        lines.add("    ↳ Wait ${st.waitSec}s before ${stages[idx + 1].label}")
+                    }
                 }
             }
             if (recipe.waterPpm.isNotBlank()) lines.add("Water: ${recipe.waterPpm.trim()} ppm")

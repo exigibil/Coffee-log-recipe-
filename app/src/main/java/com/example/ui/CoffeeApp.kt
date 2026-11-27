@@ -1783,6 +1783,7 @@ fun CoffeeApp(
             onSelectBrewType = { viewModel.setStopwatchBrewType(it) },
             onSetPourCount = { viewModel.setPourCount(it) },
             onUpdateStageSnapCount = { step, snaps -> viewModel.updatePreparedPourSnapCount(step, snaps) },
+            onUpdateStageWaitSec = { step, sec -> viewModel.updatePreparedPourWaitSec(step, sec) },
             onUpdateStageWaterMl = { step, ml -> viewModel.updatePreparedPourWaterMl(step, ml) },
             onSelectActiveStage = { viewModel.selectActivePourStage(it) },
             onAdvancePourStage = { viewModel.advancePourStage() },

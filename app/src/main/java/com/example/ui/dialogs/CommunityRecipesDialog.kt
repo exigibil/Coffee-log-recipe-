@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.data.local.entity.BrewRecipeCodec
 import com.example.data.model.PublicRecipe
 import com.example.ui.components.WaterPpmCardBadge
 import com.example.ui.theme.CoffeeBackground
@@ -590,6 +591,45 @@ fun CommunityRecipeCard(
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+                    }
+
+                    val communityStages = remember(recipe.pourStagesJson) {
+                        BrewRecipeCodec.decodePourStages(recipe.pourStagesJson)
+                    }
+                    if (communityStages.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val isSnap = recipe.brewMethod.equals("Snap", ignoreCase = true)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(CoffeeSurfaceVariant.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .testTag("community_pour_stages_${recipe.id}"),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "${recipe.brewMethod.ifBlank { "Brew" }} Pours (${communityStages.size})${if (recipe.targetWaterMl.isNotBlank()) " · ${recipe.targetWaterMl}ml" else ""}",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CoffeePrimary
+                            )
+                            communityStages.forEachIndexed { idx, st ->
+                                val snapTag = if (isSnap && (st.snaps ?: 0) > 0) " · Snap ${st.snaps}" else ""
+                                Text(
+                                    text = "#${st.stepNumber} ${st.label}: ${st.waterMl.ifBlank { "0" }}ml · ${st.timeSec}s$snapTag",
+                                    fontSize = 10.sp,
+                                    color = CoffeeTextSecondary
+                                )
+                                if (idx < communityStages.lastIndex && st.waitSec > 0) {
+                                    Text(
+                                        text = "  ↳ Wait ${st.waitSec}s before ${communityStages[idx + 1].label}",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = CoffeePrimary
+                                    )
+                                }
+                            }
                         }
                     }
 

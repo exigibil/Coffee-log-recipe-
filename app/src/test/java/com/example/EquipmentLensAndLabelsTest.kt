@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -578,13 +579,13 @@ class EquipmentLensAndLabelsTest {
     }
 
     @Test
-    fun lensDialogRemovesWrongSuggestedEquipmentChipsAndSettingsRemovesDefaultChips() {
+    fun lensDialogAddNewUsesInlineSavedPickerWithDefaultListAndNoneAndNoDeleteChips() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = CoffeeViewModel(app)
+        vm.setPreferredGrinder("Comandante C40")
         vm.setPreferredGrinder("Niche Zero")
-        vm.setPreferredGrinder("Wrong Typo Grinder")
+        vm.setPreferredMachine("Flair 58")
         vm.setPreferredMachine("Linea Micra")
-        vm.setPreferredMachine("Wrong Typo Machine")
 
         composeRule.setContent {
             CoffeeLogTheme(darkTheme = true) {
@@ -596,18 +597,167 @@ class EquipmentLensAndLabelsTest {
             }
         }
 
-        composeRule.onNodeWithTag("input_lens_grinder").performScrollTo().assertTextContains("Wrong Typo Grinder")
-        composeRule.onNodeWithText("MY MACHINES").performScrollTo()
-        composeRule.onNodeWithTag("btn_remove_chip_lens_grinder_0").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        assertFalse(vm.equipmentState.value.rememberedGrinders.contains("Wrong Typo Grinder"))
-        assertEquals("Niche Zero", vm.equipmentState.value.preferredGrinder)
+        // Default Grinder & Machine prefilled in ADD_NEW mode, no quick-delete chip rows
+        composeRule.onNodeWithTag("input_lens_grinder").performScrollTo().assertTextContains("Niche Zero")
+        composeRule.onNodeWithTag("input_lens_machine").performScrollTo().assertTextContains("Linea Micra")
+        composeRule.onAllNodesWithTag("btn_remove_chip_lens_grinder_0").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("btn_remove_chip_lens_machine_0").assertCountEquals(0)
 
-        composeRule.onNodeWithText("ROAST PROFILE").performScrollTo()
-        composeRule.onNodeWithTag("btn_remove_chip_lens_machine_0").performScrollTo().performClick()
+        // Saved badge sits inside the Grinder input box row
+        val grinderBounds = composeRule.onNodeWithTag("input_lens_grinder").getUnclippedBoundsInRoot()
+        val grinderSavedBounds = composeRule.onNodeWithTag("btn_pick_lens_grinder").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Lens Grinder Saved button (${grinderSavedBounds.top}) must align inside input row (${grinderBounds.top})",
+            abs(grinderSavedBounds.top.value - grinderBounds.top.value) < 12f
+        )
+
+        // Open Grinder Saved -> pick secondary grinder -> pick None -> re-pick default
+        composeRule.onNodeWithTag("btn_pick_lens_grinder").performClick()
         composeRule.waitForIdle()
-        assertFalse(vm.equipmentState.value.rememberedMachines.contains("Wrong Typo Machine"))
-        assertEquals("Linea Micra", vm.equipmentState.value.preferredMachine)
+        composeRule.onAllNodesWithTag("btn_remove_option_lens_grinder_0").assertCountEquals(0)
+        composeRule.onNodeWithTag("option_lens_grinder_1").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_lens_grinder").performScrollTo().assertTextContains("Comandante C40")
+
+        composeRule.onNodeWithTag("btn_pick_lens_grinder").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("option_lens_grinder_none").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_lens_grinder").performScrollTo().assertTextEquals("")
+        composeRule.onNodeWithText("e.g. DF64 Gen 2").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("btn_pick_lens_grinder").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("option_lens_grinder_0").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_lens_grinder").performScrollTo().assertTextContains("Niche Zero")
+
+        // Machine: pick None -> re-pick default
+        composeRule.onNodeWithTag("btn_pick_lens_machine").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("option_lens_machine_none").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_lens_machine").performScrollTo().assertTextEquals("")
+
+        composeRule.onNodeWithTag("btn_pick_lens_machine").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("option_lens_machine_0").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_lens_machine").performScrollTo().assertTextContains("Linea Micra")
+    }
+
+    @Test
+    fun brewModeUsesBrewerLabelAutofillsActiveTabMethodAndKeepsSavedPicker() {
+        val sampleCoffee = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c-tab-brewer",
+                roaster = "Mabo",
+                name = "Kenya AA",
+                process = "Washed",
+                variety = "SL28",
+                notes = ""
+            ),
+            recipes = emptyList()
+        )
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                var state by remember {
+                    mutableStateOf(
+                        BrewStopwatchState(
+                            mode = BrewStopwatchMode.POUR_OVER,
+                            brewType = StopwatchBrewType.V60,
+                            elapsedMs = 150_000L,
+                            doseGrams = "15",
+                            brewActualYieldMl = "250"
+                        )
+                    )
+                }
+                BrewStopwatchDialog(
+                    state = state,
+                    allCoffees = listOf(sampleCoffee),
+                    onToggleRunning = {},
+                    onReset = {},
+                    onSelectMode = { nextMode ->
+                        state = state.copy(
+                            mode = nextMode,
+                            brewType = if (nextMode == BrewStopwatchMode.ESPRESSO) StopwatchBrewType.ESPRESSO else StopwatchBrewType.V60
+                        )
+                    },
+                    onSelectBrewType = { nextType -> state = state.copy(brewType = nextType) },
+                    onSetPourCount = {},
+                    onUpdateStageWaterMl = { _, _ -> },
+                    onSelectActiveStage = {},
+                    onAdvancePourStage = {},
+                    onRemovePourSplit = {},
+                    onMarkFirstDrip = {},
+                    onRecordEspressoShot = {},
+                    onUpdateDose = {},
+                    onUpdateYieldGrams = {},
+                    onUpdateTargetTimeSec = {},
+                    onUpdateGrindSize = {},
+                    onUpdateActualYieldGrams = {},
+                    onApplyToRecipe = { _, _ -> },
+                    onSaveAsNewRecipe = { _, _, _, _ -> },
+                    onSaveAsNewCoffeeWithRecipe = { _, _, _, _, _, _, _, _, _ -> },
+                    preferredGrinder = "Comandante C40",
+                    preferredMachine = "Linea Micra",
+                    rememberedGrinders = listOf("Comandante C40"),
+                    rememberedMachines = listOf("Linea Micra", "Fellow Aiden"),
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_save_mode_new_recipe").performClick()
+        composeRule.waitForIdle()
+
+        // Label must be "Brewer" (not "Brewer / Water") and prefilled with active V60 tab name
+        composeRule.onNodeWithText("Brewer").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Brewer / Water").assertCountEquals(0)
+        composeRule.onNodeWithTag("input_stopwatch_recipe_machine").assertTextContains("V60")
+
+        // Switch Brew tab to Snap -> Brewer field updates to "Snap"
+        composeRule.onNodeWithTag("chip_brew_type_snap").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_stopwatch_recipe_machine").performScrollTo().assertTextContains("Snap")
+
+        // Saved button on Brewer remains available for automated brewers (e.g. Fellow Aiden)
+        composeRule.onNodeWithTag("btn_pick_stopwatch_recipe_machine").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("option_stopwatch_recipe_machine_1").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_stopwatch_recipe_machine").performScrollTo().assertTextContains("Fellow Aiden")
+
+        // Switch to Espresso tab -> label becomes Machine and uses preferredMachine ("Linea Micra")
+        composeRule.onNodeWithTag("tab_stopwatch_espresso").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Machine").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("input_stopwatch_recipe_machine").assertTextContains("Linea Micra")
+    }
+
+    @Test
+    fun extractionScienceOverviewCardExplainsPercentagesFixesAndWaterGuideInPlainTerms() {
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                com.example.ui.dialogs.BrewScienceGuidesContent(onUsePreset = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("knowledge_brew_guides_list")
+            .performScrollToIndex(2)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("🔬 The Science of Coffee Extraction").assertIsDisplayed()
+        composeRule.onNodeWithText("Extraction % is how much of the grounds dissolved", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("<18% Under-extracted").assertIsDisplayed()
+        composeRule.onNodeWithText("Fix: Grind finer or brew longer.", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("18%–22% Sweet Spot").assertIsDisplayed()
+        composeRule.onNodeWithText(">22% Over-extracted").assertIsDisplayed()
+        composeRule.onNodeWithText("Fix: Grind coarser or brew shorter.", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Water Guide:", substring = true).assertIsDisplayed()
     }
 
     @Test

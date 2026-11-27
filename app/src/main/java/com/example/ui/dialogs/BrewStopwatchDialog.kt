@@ -123,6 +123,7 @@ fun BrewStopwatchDialog(
     onSelectBrewType: (StopwatchBrewType) -> Unit,
     onSetPourCount: (Int) -> Unit,
     onUpdateStageSnapCount: (stepNumber: Int, snapCount: Int) -> Unit = { _, _ -> },
+    onUpdateStageWaitSec: (stepNumber: Int, waitSec: Int) -> Unit = { _, _ -> },
     onUpdateStageWaterMl: (stepNumber: Int, waterMl: String) -> Unit,
     onSelectActiveStage: (index: Int) -> Unit,
     onAdvancePourStage: () -> Unit,
@@ -184,6 +185,7 @@ fun BrewStopwatchDialog(
     var shotSessionExportPreview by remember { mutableStateOf<String?>(null) }
     var showShotHistoryPicker by remember { mutableStateOf(false) }
     var pendingSyncCoffeeKey by remember { mutableStateOf<String?>(null) }
+    var customWaitTarget by remember { mutableStateOf<Triple<Int, String, Int>?>(null) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -241,6 +243,10 @@ fun BrewStopwatchDialog(
                                 state = state,
                                 onSetPourCount = onSetPourCount,
                                 onUpdateStageSnapCount = onUpdateStageSnapCount,
+                                onUpdateStageWaitSec = onUpdateStageWaitSec,
+                                onOpenCustomWait = { step, nextLabel, sec ->
+                                    customWaitTarget = Triple(step, nextLabel, sec)
+                                },
                                 onUpdateDose = onUpdateDose,
                                 onUpdateBrewYieldMl = onUpdateBrewYieldMl,
                                 onUpdateStageWaterMl = onUpdateStageWaterMl,
@@ -386,6 +392,19 @@ fun BrewStopwatchDialog(
                     },
                     onClearHistory = onClearShotHistory ?: onResetEspressoShots,
                     onDismiss = { showShotHistoryPicker = false }
+                )
+            }
+
+            customWaitTarget?.let { (stepNumber, nextStageLabel, initialWaitSec) ->
+                CustomWaitSecondsOverlay(
+                    stepNumber = stepNumber,
+                    nextStageLabel = nextStageLabel,
+                    initialWaitSec = initialWaitSec,
+                    onConfirm = { newSec ->
+                        onUpdateStageWaitSec(stepNumber, newSec)
+                        customWaitTarget = null
+                    },
+                    onDismiss = { customWaitTarget = null }
                 )
             }
         }
@@ -584,40 +603,76 @@ private fun StopwatchDigitalReadoutCard(
             ) {
                 if (!state.brewType.isEspresso) {
                     val activeStage = state.preparedPours.getOrNull(state.activePourIndex)
+                    val nextPourStage = state.waitNextPourIndex?.let { state.preparedPours.getOrNull(it) }
                     val completedMl = state.preparedPours.filter { it.isCompleted }.sumOf {
                         it.targetWaterMl.trim().replace(',', '.').toDoubleOrNull()?.toInt() ?: 0
                     }
-                    Text(
-                        text = "TOTAL BREW TIME (SUM OF POURS)",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeeTextMuted,
-                        letterSpacing = 0.7.sp,
-                        modifier = Modifier.padding(horizontal = 40.dp)
-                    )
-                    Text(
-                        text = formatStopwatchTenths(state.elapsedMs),
-                        fontSize = 42.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        color = if (state.isRunning) CoffeePrimary else CoffeeText,
-                        modifier = Modifier.testTag("text_stopwatch_time")
-                    )
-                    if (activeStage != null) {
+                    if (state.isWaitingBetweenPours) {
+                        val nextLabel = nextPourStage?.label ?: "Next Pour"
+                        Text(
+                            text = "WAITING BEFORE ${nextLabel.uppercase(Locale.US)}",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeWarning,
+                            letterSpacing = 0.7.sp,
+                            modifier = Modifier.padding(horizontal = 40.dp)
+                        )
+                        Text(
+                            text = formatStopwatchTenths(state.waitRemainingMs),
+                            fontSize = 42.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            color = CoffeeWarning,
+                            modifier = Modifier.testTag("text_wait_countdown_readout")
+                        )
                         Spacer(modifier = Modifier.height(4.dp))
                         Box(
                             modifier = Modifier
-                                .background(CoffeePrimary.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
-                                .border(1.dp, CoffeePrimary.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                                .background(CoffeeWarning.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                                .border(1.dp, CoffeeWarning.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "Active ${activeStage.label} (${activeStage.targetWaterMl.ifBlank { "0" }}ml): ${formatStopwatchTenths(activeStage.elapsedMs)} · Target ${state.targetWaterSumMl}ml (Done ${completedMl}ml)",
+                                text = "Total Brew ${formatStopwatchTenths(state.elapsedMs)} · Wait ${formatStopwatchWholeSeconds(state.waitTargetMs)} → $nextLabel",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = CoffeePrimary,
-                                modifier = Modifier.testTag("text_active_stage_readout")
+                                color = CoffeeWarning,
+                                modifier = Modifier.testTag("text_stopwatch_time")
                             )
+                        }
+                    } else {
+                        Text(
+                            text = "TOTAL BREW TIME (SUM OF POURS)",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeTextMuted,
+                            letterSpacing = 0.7.sp,
+                            modifier = Modifier.padding(horizontal = 40.dp)
+                        )
+                        Text(
+                            text = formatStopwatchTenths(state.elapsedMs),
+                            fontSize = 42.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            color = if (state.isRunning) CoffeePrimary else CoffeeText,
+                            modifier = Modifier.testTag("text_stopwatch_time")
+                        )
+                        if (activeStage != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .background(CoffeePrimary.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                                    .border(1.dp, CoffeePrimary.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "Active ${activeStage.label} (${activeStage.targetWaterMl.ifBlank { "0" }}ml): ${formatStopwatchTenths(activeStage.elapsedMs)} · Target ${state.targetWaterSumMl}ml (Done ${completedMl}ml)",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = CoffeePrimary,
+                                    modifier = Modifier.testTag("text_active_stage_readout")
+                                )
+                            }
                         }
                     }
                 } else {
@@ -683,14 +738,22 @@ private fun StopwatchDigitalReadoutCard(
                     }
 
                     if (!state.brewType.isEspresso) {
-                        val isLastStage = state.activePourIndex >= state.preparedPours.lastIndex
+                        val isLastStage = !state.isWaitingBetweenPours && state.activePourIndex >= state.preparedPours.lastIndex
                         val currentLabel = state.preparedPours.getOrNull(state.activePourIndex)?.label ?: "Pour"
-                        val nextLabel = state.preparedPours.getOrNull(state.activePourIndex + 1)?.label
-                        val btnLabel = if (isLastStage) "Finish $currentLabel" else "Next: $nextLabel"
+                        val nextLabel = if (state.isWaitingBetweenPours) {
+                            state.waitNextPourIndex?.let { state.preparedPours.getOrNull(it)?.label }
+                        } else {
+                            state.preparedPours.getOrNull(state.activePourIndex + 1)?.label
+                        }
+                        val btnLabel = when {
+                            state.isWaitingBetweenPours -> "Skip Wait → ${nextLabel ?: "Next"}"
+                            isLastStage -> "Finish $currentLabel"
+                            else -> "Next: $nextLabel"
+                        }
                         Button(
                             onClick = onAdvancePourStage,
                             colors = ButtonDefaults.buttonColors(containerColor = CoffeeSurfaceVariant),
-                            border = BorderStroke(1.dp, CoffeePrimary),
+                            border = BorderStroke(1.dp, if (state.isWaitingBetweenPours) CoffeeWarning else CoffeePrimary),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                             modifier = Modifier
@@ -701,7 +764,7 @@ private fun StopwatchDigitalReadoutCard(
                             Icon(
                                 imageVector = if (isLastStage) Icons.Default.Check else Icons.AutoMirrored.Filled.ArrowForward,
                                 contentDescription = null,
-                                tint = CoffeePrimary,
+                                tint = if (state.isWaitingBetweenPours) CoffeeWarning else CoffeePrimary,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
@@ -754,6 +817,8 @@ private fun StopwatchPourOverSection(
     state: BrewStopwatchState,
     onSetPourCount: (Int) -> Unit,
     onUpdateStageSnapCount: (Int, Int) -> Unit,
+    onUpdateStageWaitSec: (Int, Int) -> Unit,
+    onOpenCustomWait: (stepNumber: Int, nextStageLabel: String, currentWaitSec: Int) -> Unit,
     onUpdateDose: (String) -> Unit,
     onUpdateBrewYieldMl: (String) -> Unit,
     onUpdateStageWaterMl: (Int, String) -> Unit,
@@ -886,9 +951,9 @@ private fun StopwatchPourOverSection(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = CoffeeBorder.copy(alpha = 0.6f))
             Spacer(modifier = Modifier.height(8.dp))
+            HorizontalDivider(color = CoffeeBorder.copy(alpha = 0.6f))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Text(
                 text = "PREPARED POUR STAGES (${state.preparedPours.size})",
@@ -897,15 +962,26 @@ private fun StopwatchPourOverSection(
                 color = CoffeeTextMuted,
                 letterSpacing = 0.5.sp
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             state.preparedPours.forEachIndexed { idx, stage ->
+                val nextStage = state.preparedPours.getOrNull(idx + 1)
+                val isWaitingAfterThis = state.isWaitingBetweenPours && state.waitFromPourIndex == idx
                 PreparedPourStageRow(
                     stage = stage,
-                    isActive = idx == state.activePourIndex,
+                    isActive = !state.isWaitingBetweenPours && idx == state.activePourIndex,
+                    isWaitingAfter = isWaitingAfterThis,
+                    waitRemainingMs = if (isWaitingAfterThis) state.waitRemainingMs else 0L,
                     showSnapSelector = state.brewType == StopwatchBrewType.SNAP,
+                    nextStageLabel = nextStage?.label,
                     onSelectStage = { onSelectActiveStage(idx) },
                     onUpdateSnapCount = { snaps -> onUpdateStageSnapCount(stage.stepNumber, snaps) },
+                    onUpdateWaitSec = { sec -> onUpdateStageWaitSec(stage.stepNumber, sec) },
+                    onOpenCustomWait = {
+                        nextStage?.let { next ->
+                            onOpenCustomWait(stage.stepNumber, next.label, stage.waitSec)
+                        }
+                    },
                     onUpdateWaterMl = { ml -> onUpdateStageWaterMl(stage.stepNumber, ml) },
                     onResetStage = { onRemovePourSplit(stage.stepNumber) }
                 )
@@ -921,67 +997,263 @@ private fun PourStageSnapDropdown(
     onSelectSnapCount: (Int) -> Unit
 ) {
     var expanded by remember(stepNumber) { mutableStateOf(false) }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = "Snap",
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            color = CoffeeTextMuted,
-            maxLines = 1
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Box {
-            Row(
-                modifier = Modifier
-                    .heightIn(min = 38.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(CoffeeSurface)
-                    .border(
-                        1.dp,
-                        if (snapCount > 0) CoffeePrimary else CoffeeBorder,
-                        RoundedCornerShape(8.dp)
-                    )
-                    .clickable { expanded = true }
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-                    .testTag("dropdown_pour_snap_$stepNumber"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = "$snapCount",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (snapCount > 0) CoffeePrimary else CoffeeText
+    Box {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 28.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(CoffeeSurface)
+                .border(
+                    1.dp,
+                    if (snapCount > 0) CoffeePrimary else CoffeeBorder,
+                    RoundedCornerShape(6.dp)
                 )
-                Icon(
-                    imageVector = Icons.Default.ArrowDropDown,
-                    contentDescription = "Select Snap count for stage $stepNumber",
-                    tint = CoffeeTextSecondary,
-                    modifier = Modifier.size(16.dp)
+                .clickable { expanded = true }
+                .padding(horizontal = 7.dp, vertical = 3.dp)
+                .testTag("dropdown_pour_snap_$stepNumber"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = "Snap",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CoffeeTextMuted,
+                maxLines = 1
+            )
+            Text(
+                text = "$snapCount",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (snapCount > 0) CoffeePrimary else CoffeeText,
+                maxLines = 1
+            )
+            Icon(
+                imageVector = Icons.Default.ArrowDropDown,
+                contentDescription = "Select Snap count for stage $stepNumber",
+                tint = CoffeeTextSecondary,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(CoffeeSurfaceVariant)
+        ) {
+            (0..6).forEach { count ->
+                val isSelected = snapCount == count
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = "$count",
+                            color = if (isSelected) CoffeePrimary else CoffeeText,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            fontSize = 13.sp
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelectSnapCount(count)
+                    },
+                    modifier = Modifier.testTag("option_pour_snap_${stepNumber}_$count")
                 )
             }
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                modifier = Modifier.background(CoffeeSurfaceVariant)
-            ) {
-                (0..6).forEach { count ->
-                    val isSelected = snapCount == count
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "$count",
-                                color = if (isSelected) CoffeePrimary else CoffeeText,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                fontSize = 13.sp
-                            )
-                        },
-                        onClick = {
-                            expanded = false
-                            onSelectSnapCount(count)
-                        },
-                        modifier = Modifier.testTag("option_pour_snap_${stepNumber}_$count")
+        }
+    }
+}
+
+private val WAIT_SECOND_PRESETS = listOf(0, 5, 10, 15, 20, 30, 45, 60)
+
+@Composable
+private fun PourStageWaitDropdown(
+    stepNumber: Int,
+    nextStageLabel: String,
+    waitSec: Int,
+    isWaitingActive: Boolean = false,
+    waitRemainingMs: Long = 0L,
+    onSelectWaitSec: (Int) -> Unit,
+    onOpenCustomWait: () -> Unit
+) {
+    var expanded by remember(stepNumber) { mutableStateOf(false) }
+
+    Box {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 28.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(if (isWaitingActive) CoffeeWarning.copy(alpha = 0.16f) else CoffeeSurface)
+                .border(
+                    1.dp,
+                    when {
+                        isWaitingActive -> CoffeeWarning
+                        waitSec > 0 -> CoffeePrimary
+                        else -> CoffeeBorder
+                    },
+                    RoundedCornerShape(6.dp)
+                )
+                .clickable { expanded = true }
+                .padding(horizontal = 7.dp, vertical = 3.dp)
+                .testTag("dropdown_pour_wait_$stepNumber"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Timer,
+                contentDescription = null,
+                tint = when {
+                    isWaitingActive -> CoffeeWarning
+                    waitSec > 0 -> CoffeePrimary
+                    else -> CoffeeTextMuted
+                },
+                modifier = Modifier.size(12.dp)
+            )
+            Text(
+                text = "Wait→$nextStageLabel",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isWaitingActive) CoffeeWarning else CoffeeTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = if (isWaitingActive) {
+                    val remSec = ((waitRemainingMs + 999L) / 1000L).toInt().coerceAtLeast(0)
+                    "${remSec}s/${waitSec}s"
+                } else {
+                    "${waitSec}s"
+                },
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = when {
+                    isWaitingActive -> CoffeeWarning
+                    waitSec > 0 -> CoffeePrimary
+                    else -> CoffeeText
+                },
+                maxLines = 1,
+                softWrap = false
+            )
+            Icon(
+                imageVector = Icons.Default.ArrowDropDown,
+                contentDescription = "Select wait seconds after pour $stepNumber",
+                tint = CoffeeTextSecondary,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.background(CoffeeSurfaceVariant)
+        ) {
+            WAIT_SECOND_PRESETS.forEach { sec ->
+                val isSelected = waitSec == sec
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = if (sec == 0) "0s (No wait)" else "${sec}s",
+                            color = if (isSelected) CoffeePrimary else CoffeeText,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            fontSize = 13.sp
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelectWaitSec(sec)
+                    },
+                    modifier = Modifier.testTag("option_pour_wait_${stepNumber}_$sec")
+                )
+            }
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = "Custom seconds…",
+                        color = CoffeePrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
                     )
+                },
+                onClick = {
+                    expanded = false
+                    onOpenCustomWait()
+                },
+                modifier = Modifier.testTag("option_pour_wait_${stepNumber}_custom")
+            )
+        }
+    }
+}
+
+@Composable
+private fun CustomWaitSecondsOverlay(
+    stepNumber: Int,
+    nextStageLabel: String,
+    initialWaitSec: Int,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var customInput by remember(stepNumber, initialWaitSec) {
+        mutableStateOf(initialWaitSec.takeIf { it > 0 }?.toString() ?: "")
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight()
+            .background(Color.Black.copy(alpha = 0.65f))
+            .clickable { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.86f)
+                .clickable(enabled = false) {},
+            shape = RoundedCornerShape(14.dp),
+            color = CoffeeSurface,
+            border = BorderStroke(1.dp, CoffeeBorder)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Wait before $nextStageLabel",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeeText
+                )
+                OutlinedTextField(
+                    value = customInput,
+                    onValueChange = { raw -> customInput = raw.filter { it.isDigit() }.take(3) },
+                    singleLine = true,
+                    label = { Text("Seconds (0–600)", fontSize = 12.sp) },
+                    suffix = { Text("s", fontSize = 12.sp, color = CoffeeTextMuted) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = CoffeePrimary,
+                        unfocusedBorderColor = CoffeeBorder,
+                        focusedTextColor = CoffeeText,
+                        unfocusedTextColor = CoffeeText,
+                        cursorColor = CoffeePrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_custom_wait_$stepNumber")
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancel", color = CoffeeTextSecondary)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val parsed = customInput.toIntOrNull()?.coerceIn(0, 600) ?: 0
+                            onConfirm(parsed)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                        modifier = Modifier.testTag("btn_confirm_custom_wait_$stepNumber")
+                    ) {
+                        Text("Set", color = CoffeeOnPrimary, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -992,19 +1264,25 @@ private fun PourStageSnapDropdown(
 private fun PreparedPourStageRow(
     stage: PreparedPourStage,
     isActive: Boolean,
+    isWaitingAfter: Boolean = false,
+    waitRemainingMs: Long = 0L,
     showSnapSelector: Boolean,
+    nextStageLabel: String? = null,
     onSelectStage: () -> Unit,
     onUpdateSnapCount: (Int) -> Unit,
+    onUpdateWaitSec: (Int) -> Unit,
+    onOpenCustomWait: () -> Unit,
     onUpdateWaterMl: (String) -> Unit,
     onResetStage: () -> Unit
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp)
+            .padding(vertical = 2.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(
                 when {
+                    isWaitingAfter -> CoffeeWarning.copy(alpha = 0.14f)
                     isActive -> CoffeePrimary.copy(alpha = 0.14f)
                     stage.isCompleted -> CoffeeSuccess.copy(alpha = 0.10f)
                     else -> CoffeeSurfaceVariant
@@ -1013,6 +1291,7 @@ private fun PreparedPourStageRow(
             .border(
                 1.dp,
                 when {
+                    isWaitingAfter -> CoffeeWarning
                     isActive -> CoffeePrimary
                     stage.isCompleted -> CoffeeSuccess.copy(alpha = 0.5f)
                     else -> CoffeeBorder
@@ -1020,85 +1299,132 @@ private fun PreparedPourStageRow(
                 RoundedCornerShape(8.dp)
             )
             .clickable { onSelectStage() }
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .padding(horizontal = 8.dp, vertical = 5.dp)
             .testTag("prepared_pour_row_${stage.stepNumber}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
                 Text(
                     text = "#${stage.stepNumber} ${stage.label}",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = CoffeeText,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
-                if (isActive) {
+                Text(
+                    text = formatStopwatchWholeSeconds(stage.elapsedMs),
+                    fontSize = 11.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isActive) CoffeePrimary else CoffeeTextSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.testTag("text_pour_time_${stage.stepNumber}")
+                )
+                if (isWaitingAfter) {
+                    Text(
+                        text = "WAIT",
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeWarning,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                } else if (isActive) {
                     Text(
                         text = "ACTIVE",
-                        fontSize = 9.sp,
+                        fontSize = 8.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = CoffeePrimary
+                        color = CoffeePrimary,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 } else if (stage.isCompleted) {
                     Text(
                         text = "DONE",
-                        fontSize = 9.sp,
+                        fontSize = 8.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = CoffeeSuccess
+                        color = CoffeeSuccess,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
-            Text(
-                text = formatStopwatchWholeSeconds(stage.elapsedMs),
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isActive) CoffeePrimary else CoffeeTextSecondary,
-                modifier = Modifier.testTag("text_pour_time_${stage.stepNumber}")
-            )
-        }
 
-        if (showSnapSelector) {
-            PourStageSnapDropdown(
-                stepNumber = stage.stepNumber,
-                snapCount = stage.snapCount,
-                onSelectSnapCount = onUpdateSnapCount
-            )
-        }
-
-        OutlinedTextField(
-            value = stage.targetWaterMl,
-            onValueChange = onUpdateWaterMl,
-            singleLine = true,
-            suffix = { Text("ml", fontSize = 10.sp, color = CoffeeTextMuted) },
-            textStyle = TextStyle(fontSize = 13.sp, color = CoffeeText, fontWeight = FontWeight.SemiBold),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = CoffeePrimary,
-                unfocusedBorderColor = CoffeeBorder,
-                focusedTextColor = CoffeeText,
-                unfocusedTextColor = CoffeeText,
-                cursorColor = CoffeePrimary
-            ),
-            modifier = Modifier
-                .width(if (showSnapSelector) 84.dp else 96.dp)
-                .testTag("input_pour_ml_${stage.stepNumber}")
-        )
-
-        if (stage.isCompleted || stage.elapsedMs > 0L) {
-            IconButton(
-                onClick = onResetStage,
-                modifier = Modifier.size(32.dp)
+            Row(
+                modifier = Modifier
+                    .width(68.dp)
+                    .heightIn(min = 28.dp)
+                    .background(CoffeeSurface, RoundedCornerShape(6.dp))
+                    .border(1.dp, CoffeeBorder, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.DeleteOutline,
-                    contentDescription = "Clear stage ${stage.stepNumber} time",
-                    tint = CoffeeTextMuted,
-                    modifier = Modifier.size(16.dp)
+                BasicTextField(
+                    value = stage.targetWaterMl,
+                    onValueChange = onUpdateWaterMl,
+                    singleLine = true,
+                    textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText, fontWeight = FontWeight.SemiBold),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    cursorBrush = SolidColor(CoffeePrimary),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("input_pour_ml_${stage.stepNumber}")
                 )
+                Text("ml", fontSize = 9.5.sp, color = CoffeeTextMuted, maxLines = 1)
+            }
+
+            if (stage.isCompleted || stage.elapsedMs > 0L || stage.waitElapsedMs > 0L) {
+                IconButton(
+                    onClick = onResetStage,
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = "Clear stage ${stage.stepNumber} time",
+                        tint = CoffeeTextMuted,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+        }
+
+        if (showSnapSelector || nextStageLabel != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (showSnapSelector) {
+                    PourStageSnapDropdown(
+                        stepNumber = stage.stepNumber,
+                        snapCount = stage.snapCount,
+                        onSelectSnapCount = onUpdateSnapCount
+                    )
+                }
+                if (nextStageLabel != null) {
+                    PourStageWaitDropdown(
+                        stepNumber = stage.stepNumber,
+                        nextStageLabel = nextStageLabel,
+                        waitSec = stage.waitSec,
+                        isWaitingActive = isWaitingAfter,
+                        waitRemainingMs = waitRemainingMs,
+                        onSelectWaitSec = onUpdateWaitSec,
+                        onOpenCustomWait = onOpenCustomWait
+                    )
+                }
             }
         }
     }
@@ -1392,8 +1718,9 @@ private fun StopwatchSaveSection(
         }
     }
 
+    val defaultMachineForMode = if (isEspressoMode) preferredMachine else state.brewType.displayName
     var grinderInput by remember { mutableStateOf(preferredGrinder) }
-    var machineInput by remember { mutableStateOf(preferredMachine) }
+    var machineInput by remember { mutableStateOf(defaultMachineForMode) }
     var grinderTouched by remember { mutableStateOf(false) }
     var machineTouched by remember { mutableStateOf(false) }
     LaunchedEffect(preferredGrinder) {
@@ -1401,9 +1728,13 @@ private fun StopwatchSaveSection(
             grinderInput = preferredGrinder
         }
     }
-    LaunchedEffect(preferredMachine) {
-        if (!machineTouched && machineInput.isBlank() && preferredMachine.isNotBlank()) {
-            machineInput = preferredMachine
+    LaunchedEffect(isEspressoMode) {
+        machineTouched = false
+        machineInput = if (isEspressoMode) preferredMachine else state.brewType.displayName
+    }
+    LaunchedEffect(defaultMachineForMode) {
+        if (!machineTouched) {
+            machineInput = defaultMachineForMode
         }
     }
     var waterTempInput by remember { mutableStateOf("") }
@@ -1824,11 +2155,17 @@ fun buildStopwatchSummaryText(
             }
         }
         val ppmLine = state.waterPpm.trim().takeIf { it.isNotBlank() }?.let { listOf("Water: $it ppm") } ?: emptyList()
-        val stageLines = state.preparedPours.map { stage ->
+        val stageLines = state.preparedPours.flatMapIndexed { idx, stage ->
             val snapTag = if (state.brewType == StopwatchBrewType.SNAP && stage.snapCount > 0) {
                 " · Snap ${stage.snapCount}"
             } else ""
-            "- #${stage.stepNumber} ${stage.label}: ${formatStopwatchWholeSeconds(stage.elapsedMs)} · ${stage.targetWaterMl.ifBlank { "0" }}ml$snapTag"
+            val mainLine = "- #${stage.stepNumber} ${stage.label}: ${formatStopwatchWholeSeconds(stage.elapsedMs)} · ${stage.targetWaterMl.ifBlank { "0" }}ml$snapTag"
+            val nextStage = state.preparedPours.getOrNull(idx + 1)
+            if (nextStage != null && stage.waitSec > 0) {
+                listOf(mainLine, "  ↳ Wait ${stage.waitSec}s before ${nextStage.label}")
+            } else {
+                listOf(mainLine)
+            }
         }
         (listOf(header) + ppmLine + stageLines).joinToString("\n")
     } else {

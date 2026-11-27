@@ -16,11 +16,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -28,7 +30,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,10 +39,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.lens.CoffeeLensParser
@@ -53,7 +56,6 @@ import com.example.data.origin.CoffeeCountries
 import com.example.data.variety.CoffeeVarietyManager
 import com.example.ui.components.CountryDropdownField
 import com.example.ui.components.EquipmentDropdownBadge
-import com.example.ui.components.EquipmentQuickChipsRow
 import com.example.ui.components.ROAST_PROFILE_OPTIONS
 import com.example.ui.components.RegionDropdownField
 import com.example.ui.theme.CoffeeBackground
@@ -93,7 +95,7 @@ internal fun LensDetectedFieldsSection(
         showClear = rawText.isNotBlank() || parsedResult.hasAnyDetectedData(),
         onClearAllFields = onClearAllFields
     )
-    Spacer(modifier = Modifier.height(6.dp))
+    Spacer(modifier = Modifier.height(5.dp))
 
     LensRoasterAndNameRow(
         rawText = rawText,
@@ -102,21 +104,21 @@ internal fun LensDetectedFieldsSection(
         knownRoasterNames = knownRoasterNames,
         onUpdateParsed = onUpdateParsed
     )
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(5.dp))
 
     LensOriginAndAltitudeRow(
         parsedResult = parsedResult,
         onUpdateParsed = onUpdateParsed,
         onCustomRegionAdded = onCustomRegionAdded
     )
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(5.dp))
 
     LensBeanDetailsSection(
         context = context,
         parsedResult = parsedResult,
         onUpdateParsed = onUpdateParsed
     )
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(6.dp))
 
     LensCustomModelTrainerCard(
         rawText = rawText,
@@ -130,14 +132,14 @@ internal fun LensDetectedFieldsSection(
         onRemoveExample = onRemoveCustomLabelExample,
         onResetModel = onResetCustomLabelModel
     )
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(6.dp))
 
     if (parsedResult.passportUrl.isNotBlank()) {
         LensDigitalPassportBanner(
             context = context,
             passportUrl = parsedResult.passportUrl
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
     }
 
     LensRecipeNumbersSection(
@@ -195,40 +197,34 @@ private fun LensRoasterAndNameRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text("ROASTER", fontSize = 9.sp, color = CoffeeTextMuted)
-            OutlinedTextField(
-                value = parsedResult.roaster,
-                onValueChange = { v -> onUpdateParsed { it.copy(roaster = v) } },
-                placeholder = { Text("e.g. Guido", color = CoffeeTextMuted) },
-                singleLine = true,
-                colors = coffeeTextFieldColors(),
-                modifier = Modifier.testTag("input_lens_roaster")
-            )
-        }
-        Column(modifier = Modifier.weight(1.5f)) {
-            Text("NAME", fontSize = 9.sp, color = CoffeeTextMuted)
-            OutlinedTextField(
-                value = parsedResult.name,
-                onValueChange = { v -> onUpdateParsed { it.copy(name = v) } },
-                placeholder = { Text("e.g. Coffee name", color = CoffeeTextMuted) },
-                singleLine = true,
-                colors = coffeeTextFieldColors(),
-                modifier = Modifier.testTag("input_lens_name")
-            )
-        }
+        LensCompactField(
+            label = "ROASTER",
+            value = parsedResult.roaster,
+            onValueChange = { v -> onUpdateParsed { it.copy(roaster = v) } },
+            placeholder = "e.g. Guido",
+            fieldTestTag = "input_lens_roaster",
+            modifier = Modifier.weight(1f)
+        )
+        LensCompactField(
+            label = "NAME",
+            value = parsedResult.name,
+            onValueChange = { v -> onUpdateParsed { it.copy(name = v) } },
+            placeholder = "e.g. Coffee name",
+            fieldTestTag = "input_lens_name",
+            modifier = Modifier.weight(1.45f)
+        )
     }
 
     if (parsedResult.roaster.isBlank() && (rawText.isNotBlank() || isAnySideLoaded || parsedResult.hasAnyDetectedData())) {
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(5.dp))
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(CoffeePrimary.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
                 .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
-                .padding(8.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
                 .testTag("hint_roaster_not_found")
         ) {
             Text(
@@ -296,8 +292,8 @@ private fun LensOriginAndAltitudeRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text("COUNTRY", fontSize = 9.sp, color = CoffeeTextMuted)
-            Spacer(modifier = Modifier.height(4.dp))
+            Text("COUNTRY", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = CoffeeTextMuted)
+            Spacer(modifier = Modifier.height(2.dp))
             CountryDropdownField(
                 selectedCountry = parsedResult.originCountry,
                 onCountrySelected = { newCountry ->
@@ -323,12 +319,13 @@ private fun LensOriginAndAltitudeRow(
                 },
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "input_lens_origin_country",
-                placeholder = "Country"
+                placeholder = "Country",
+                compact = true
             )
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text("REGION", fontSize = 9.sp, color = CoffeeTextMuted)
-            Spacer(modifier = Modifier.height(4.dp))
+            Text("REGION", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = CoffeeTextMuted)
+            Spacer(modifier = Modifier.height(2.dp))
             RegionDropdownField(
                 selectedCountry = parsedResult.originCountry,
                 selectedRegion = parsedResult.originZone,
@@ -363,22 +360,18 @@ private fun LensOriginAndAltitudeRow(
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "input_lens_origin_zone",
                 placeholder = "Region",
-                onCustomRegionAdded = onCustomRegionAdded
+                onCustomRegionAdded = onCustomRegionAdded,
+                compact = true
             )
         }
-        Column(modifier = Modifier.weight(0.95f)) {
-            Text("ELEVATION", fontSize = 9.sp, color = CoffeeTextMuted)
-            Spacer(modifier = Modifier.height(4.dp))
-            OutlinedTextField(
-                value = parsedResult.altitude,
-                onValueChange = { v -> onUpdateParsed { it.copy(altitude = v) } },
-                placeholder = { Text("1800m", color = CoffeeTextMuted, fontSize = 11.sp) },
-                singleLine = true,
-                textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
-                colors = coffeeTextFieldColors(),
-                modifier = Modifier.testTag("input_lens_altitude")
-            )
-        }
+        LensCompactField(
+            label = "ELEVATION",
+            value = parsedResult.altitude,
+            onValueChange = { v -> onUpdateParsed { it.copy(altitude = v) } },
+            placeholder = "1800m",
+            fieldTestTag = "input_lens_altitude",
+            modifier = Modifier.weight(0.9f)
+        )
     }
 }
 
@@ -388,65 +381,49 @@ private fun LensBeanDetailsSection(
     parsedResult: ParsedLensResult,
     onUpdateParsed: ((ParsedLensResult) -> ParsedLensResult) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text("FARM / ESTATE / PRODUCER", fontSize = 9.sp, color = CoffeeTextMuted)
-        OutlinedTextField(
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        LensCompactField(
+            label = "FARM / ESTATE",
             value = parsedResult.farm,
             onValueChange = { v -> onUpdateParsed { it.copy(farm = v) } },
-            placeholder = { Text("e.g. Finca El Paraiso, Hacienda La Esmeralda", color = CoffeeTextMuted) },
-            singleLine = true,
-            colors = coffeeTextFieldColors(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("input_lens_farm")
+            placeholder = "e.g. Finca El Paraiso",
+            fieldTestTag = "input_lens_farm",
+            modifier = Modifier.weight(1.3f)
+        )
+        LensCompactField(
+            label = "ROAST LEVEL",
+            value = parsedResult.roastLevel,
+            onValueChange = { v -> onUpdateParsed { it.copy(roastLevel = v) } },
+            placeholder = "Light / Med",
+            fieldTestTag = "input_lens_roast_level",
+            modifier = Modifier.weight(0.9f)
         )
     }
 
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(5.dp))
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text("PROCESS", fontSize = 9.sp, color = CoffeeTextMuted)
-            OutlinedTextField(
-                value = parsedResult.process,
-                onValueChange = { v -> onUpdateParsed { it.copy(process = v) } },
-                singleLine = true,
-                colors = coffeeTextFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("input_lens_process")
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text("VARIETY", fontSize = 9.sp, color = CoffeeTextMuted)
-            OutlinedTextField(
-                value = parsedResult.variety,
-                onValueChange = { v -> onUpdateParsed { it.copy(variety = v) } },
-                singleLine = true,
-                colors = coffeeTextFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("input_lens_variety")
-            )
-        }
-    }
-
-    Spacer(modifier = Modifier.height(8.dp))
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text("ROAST LEVEL", fontSize = 9.sp, color = CoffeeTextMuted)
-        OutlinedTextField(
-            value = parsedResult.roastLevel,
-            onValueChange = { v -> onUpdateParsed { it.copy(roastLevel = v) } },
-            placeholder = { Text("Light / Medium / Dark", color = CoffeeTextMuted, fontSize = 11.sp) },
-            singleLine = true,
-            colors = coffeeTextFieldColors(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("input_lens_roast_level")
+        LensCompactField(
+            label = "PROCESS",
+            value = parsedResult.process,
+            onValueChange = { v -> onUpdateParsed { it.copy(process = v) } },
+            placeholder = "Washed / Natural",
+            fieldTestTag = "input_lens_process",
+            modifier = Modifier.weight(1f)
+        )
+        LensCompactField(
+            label = "VARIETY",
+            value = parsedResult.variety,
+            onValueChange = { v -> onUpdateParsed { it.copy(variety = v) } },
+            placeholder = "e.g. Geisha, SL28",
+            fieldTestTag = "input_lens_variety",
+            modifier = Modifier.weight(1f)
         )
     }
 
@@ -500,7 +477,7 @@ private fun LensDigitalPassportBanner(
             .fillMaxWidth()
             .background(CoffeePrimary.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
             .border(1.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
             .testTag("card_bean_passport")
     ) {
         Row(
@@ -516,7 +493,7 @@ private fun LensDigitalPassportBanner(
                     imageVector = Icons.Default.QrCodeScanner,
                     contentDescription = null,
                     tint = CoffeePrimary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
@@ -569,8 +546,8 @@ private fun LensRecipeNumbersSection(
     rememberedMachines: List<String> = emptyList(),
     preferredGrinder: String = "",
     preferredMachine: String = "",
-    onRemoveRememberedGrinder: (String) -> Unit = {},
-    onRemoveRememberedMachine: (String) -> Unit = {}
+    @Suppress("UNUSED_PARAMETER") onRemoveRememberedGrinder: (String) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onRemoveRememberedMachine: (String) -> Unit = {}
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -599,7 +576,7 @@ private fun LensRecipeNumbersSection(
                 .fillMaxWidth()
                 .background(Color(0xFFE5A93C).copy(alpha = 0.14f), RoundedCornerShape(8.dp))
                 .border(1.dp, Color(0xFFE5A93C).copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .padding(horizontal = 8.dp, vertical = 5.dp)
                 .testTag("badge_recipe_check"),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -617,7 +594,7 @@ private fun LensRecipeNumbersSection(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "check: ambiguous 4-number order",
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color(0xFFE5A93C)
                 )
@@ -627,7 +604,7 @@ private fun LensRecipeNumbersSection(
                     modifier = Modifier
                         .background(CoffeePrimary, RoundedCornerShape(6.dp))
                         .clickable { onSwapAmbiguousRecipeOrder() }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
                         .testTag("btn_swap_recipe_order"),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -654,76 +631,63 @@ private fun LensRecipeNumbersSection(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text("DOSE (17–20g)", fontSize = 9.sp, color = CoffeeTextMuted)
-            OutlinedTextField(
-                value = parsedResult.dose,
-                onValueChange = { v -> onUpdateParsed { it.copy(dose = v) } },
-                singleLine = true,
-                colors = coffeeTextFieldColors(),
-                modifier = Modifier.testTag("input_lens_dose")
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text("YIELD (35–40ml)", fontSize = 9.sp, color = CoffeeTextMuted)
-            OutlinedTextField(
-                value = parsedResult.yieldMl,
-                onValueChange = { v -> onUpdateParsed { it.copy(yieldMl = v) } },
-                singleLine = true,
-                colors = coffeeTextFieldColors(),
-                modifier = Modifier.testTag("input_lens_yield")
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text("TIME (22–40s)", fontSize = 9.sp, color = CoffeeTextMuted)
-            OutlinedTextField(
-                value = parsedResult.time,
-                onValueChange = { v -> onUpdateParsed { it.copy(time = v) } },
-                singleLine = true,
-                colors = coffeeTextFieldColors(),
-                modifier = Modifier.testTag("input_lens_time")
-            )
-        }
+        LensCompactField(
+            label = "DOSE (17–20g)",
+            value = parsedResult.dose,
+            onValueChange = { v -> onUpdateParsed { it.copy(dose = v) } },
+            placeholder = "18",
+            fieldTestTag = "input_lens_dose",
+            modifier = Modifier.weight(1f)
+        )
+        LensCompactField(
+            label = "YIELD (35–40ml)",
+            value = parsedResult.yieldMl,
+            onValueChange = { v -> onUpdateParsed { it.copy(yieldMl = v) } },
+            placeholder = "36",
+            fieldTestTag = "input_lens_yield",
+            modifier = Modifier.weight(1f)
+        )
+        LensCompactField(
+            label = "TIME (22–40s)",
+            value = parsedResult.time,
+            onValueChange = { v -> onUpdateParsed { it.copy(time = v) } },
+            placeholder = "28",
+            fieldTestTag = "input_lens_time",
+            modifier = Modifier.weight(1f)
+        )
     }
 
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(5.dp))
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text("GRIND (0.1–30.0)", fontSize = 9.sp, color = CoffeeTextMuted)
-            OutlinedTextField(
-                value = parsedResult.grindSetting,
-                onValueChange = { v -> onUpdateParsed { it.copy(grindSetting = v) } },
-                singleLine = true,
-                colors = coffeeTextFieldColors(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("input_lens_grind")
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text("GRINDER TYPE", fontSize = 9.sp, color = CoffeeTextMuted)
-            OutlinedTextField(
-                value = parsedResult.grinderType,
-                onValueChange = { v -> onUpdateParsed { it.copy(grinderType = v) } },
-                singleLine = true,
-                colors = coffeeTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
+        LensCompactField(
+            label = "GRIND (0.1–30.0)",
+            value = parsedResult.grindSetting,
+            onValueChange = { v -> onUpdateParsed { it.copy(grindSetting = v) } },
+            placeholder = "e.g. 12",
+            fieldTestTag = "input_lens_grind",
+            modifier = Modifier.weight(1f)
+        )
+        LensCompactField(
+            label = "GRINDER TYPE",
+            value = parsedResult.grinderType,
+            onValueChange = { v -> onUpdateParsed { it.copy(grinderType = v) } },
+            placeholder = "Original",
+            modifier = Modifier.weight(1f)
+        )
     }
 
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(5.dp))
 
     LensWaterTempRow(
         waterTempCelsius = parsedResult.waterTemp,
         onWaterTempCelsiusChanged = { stored -> onUpdateParsed { it.copy(waterTemp = stored) } }
     )
 
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(5.dp))
 
     LensEquipmentSection(
         grinder = parsedResult.grinder,
@@ -733,36 +697,29 @@ private fun LensRecipeNumbersSection(
         preferredGrinder = preferredGrinder,
         preferredMachine = preferredMachine,
         onGrinderChange = { v -> onUpdateParsed { it.copy(grinder = v) } },
-        onMachineChange = { v -> onUpdateParsed { it.copy(machine = v) } },
-        onRemoveGrinder = onRemoveRememberedGrinder,
-        onRemoveMachine = onRemoveRememberedMachine
+        onMachineChange = { v -> onUpdateParsed { it.copy(machine = v) } }
     )
 
     if (parsedResult.grinderType == "Upgrade") {
-        Spacer(modifier = Modifier.height(6.dp))
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text("UPGRADE DETAIL", fontSize = 9.sp, color = CoffeeTextMuted)
-            OutlinedTextField(
-                value = parsedResult.grinderUpgrade,
-                onValueChange = { v -> onUpdateParsed { it.copy(grinderUpgrade = v) } },
-                placeholder = { Text("e.g. SSP Burrs", color = CoffeeTextMuted) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                colors = coffeeTextFieldColors()
-            )
-        }
+        Spacer(modifier = Modifier.height(5.dp))
+        LensCompactField(
+            label = "UPGRADE DETAIL",
+            value = parsedResult.grinderUpgrade,
+            onValueChange = { v -> onUpdateParsed { it.copy(grinderUpgrade = v) } },
+            placeholder = "e.g. SSP Burrs"
+        )
     }
 
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(5.dp))
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text("ROAST PROFILE", fontSize = 9.sp, color = CoffeeTextMuted)
-        Spacer(modifier = Modifier.height(4.dp))
+        Text("ROAST PROFILE", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = CoffeeTextMuted)
+        Spacer(modifier = Modifier.height(3.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ROAST_PROFILE_OPTIONS.forEach { option ->
@@ -786,13 +743,13 @@ private fun LensRecipeNumbersSection(
                         .clickable {
                             onUpdateParsed { it.copy(roast = if (isSelected) "" else option) }
                         }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
                         .testTag("chip_roast_$sanitizedTag")
                 ) {
                     Text(
                         text = option,
                         color = if (isSelected) CoffeeBackground else CoffeeTextSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -800,19 +757,19 @@ private fun LensRecipeNumbersSection(
         }
     }
 
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(5.dp))
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text("TASTING NOTES", fontSize = 9.sp, color = CoffeeTextMuted)
-        OutlinedTextField(
+        Text("TASTING NOTES", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = CoffeeTextMuted)
+        Spacer(modifier = Modifier.height(2.dp))
+        LensCompactInputBox(
             value = parsedResult.notes,
             onValueChange = { v -> onUpdateParsed { it.copy(notes = v) } },
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("input_lens_notes"),
-            minLines = 2,
+            placeholder = "e.g. Jasmine, bergamot, honey",
+            fieldTestTag = "input_lens_notes",
+            singleLine = false,
             maxLines = 3,
-            colors = coffeeTextFieldColors()
+            minHeight = 42.dp
         )
     }
 }
@@ -829,7 +786,7 @@ private fun LensWaterTempRow(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
@@ -874,28 +831,24 @@ private fun LensWaterTempRow(
             maxLines = 1,
             softWrap = false
         )
-        OutlinedTextField(
+        LensCompactInputBox(
             value = waterTempDraft,
             onValueChange = { input ->
                 waterTempDraft = input
                 val celsiusStorage = TempUnitHelper.parseUserInputToCelsiusStorage(input, lensTempUnit)
                 onWaterTempCelsiusChanged(celsiusStorage)
             },
-            placeholder = {
+            placeholder = if (lensTempUnit == TempDisplayUnit.KELVIN) "e.g. 366.15 K" else "e.g. 93°C",
+            fieldTestTag = "input_lens_water_temp",
+            modifier = Modifier.weight(1f),
+            trailingContent = {
                 Text(
-                    text = if (lensTempUnit == TempDisplayUnit.KELVIN) "e.g. 366.15 K" else "e.g. 93°C",
+                    text = lensTempUnit.label,
+                    fontSize = 10.sp,
                     color = CoffeeTextMuted,
-                    fontSize = 11.sp
+                    fontWeight = FontWeight.Medium
                 )
-            },
-            suffix = {
-                Text(lensTempUnit.label, fontSize = 10.sp, color = CoffeeTextMuted)
-            },
-            singleLine = true,
-            colors = coffeeTextFieldColors(),
-            modifier = Modifier
-                .weight(1f)
-                .testTag("input_lens_water_temp")
+            }
         )
     }
 }
@@ -909,108 +862,194 @@ private fun LensEquipmentSection(
     preferredGrinder: String,
     preferredMachine: String,
     onGrinderChange: (String) -> Unit,
-    onMachineChange: (String) -> Unit,
-    onRemoveGrinder: (String) -> Unit = {},
-    onRemoveMachine: (String) -> Unit = {}
+    onMachineChange: (String) -> Unit
 ) {
-    val handleRemoveGrinder: (String) -> Unit = { removed ->
-        if (grinder.trim().equals(removed, ignoreCase = true)) {
-            onGrinderChange("")
+    val grinderOptions = remember(preferredGrinder, rememberedGrinders) {
+        buildList {
+            val pref = preferredGrinder.trim()
+            if (pref.isNotBlank()) add(pref)
+            rememberedGrinders.forEach { item ->
+                val clean = item.trim()
+                if (clean.isNotBlank() && none { it.equals(clean, ignoreCase = true) }) {
+                    add(clean)
+                }
+            }
         }
-        onRemoveGrinder(removed)
     }
-    val handleRemoveMachine: (String) -> Unit = { removed ->
-        if (machine.trim().equals(removed, ignoreCase = true)) {
-            onMachineChange("")
+    val machineOptions = remember(preferredMachine, rememberedMachines) {
+        buildList {
+            val pref = preferredMachine.trim()
+            if (pref.isNotBlank()) add(pref)
+            rememberedMachines.forEach { item ->
+                val clean = item.trim()
+                if (clean.isNotBlank() && none { it.equals(clean, ignoreCase = true) }) {
+                    add(clean)
+                }
+            }
         }
-        onRemoveMachine(removed)
     }
 
-    Column(
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("GRINDER", fontSize = 9.sp, color = CoffeeTextMuted)
-                    EquipmentDropdownBadge(
-                        options = rememberedGrinders,
-                        currentValue = grinder,
-                        preferredValue = preferredGrinder,
-                        onSelect = onGrinderChange,
-                        onRemove = handleRemoveGrinder,
-                        buttonTestTag = "btn_pick_lens_grinder",
-                        optionTestTagPrefix = "option_lens_grinder",
-                        contentDescription = "Select saved grinder"
-                    )
-                }
-                OutlinedTextField(
-                    value = grinder,
-                    onValueChange = onGrinderChange,
-                    placeholder = { Text("e.g. DF64 Gen 2", color = CoffeeTextMuted, fontSize = 11.sp) },
-                    singleLine = true,
-                    colors = coffeeTextFieldColors(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_lens_grinder")
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("MACHINE", fontSize = 9.sp, color = CoffeeTextMuted)
-                    EquipmentDropdownBadge(
-                        options = rememberedMachines,
-                        currentValue = machine,
-                        preferredValue = preferredMachine,
-                        onSelect = onMachineChange,
-                        onRemove = handleRemoveMachine,
-                        buttonTestTag = "btn_pick_lens_machine",
-                        optionTestTagPrefix = "option_lens_machine",
-                        contentDescription = "Select saved machine"
-                    )
-                }
-                OutlinedTextField(
-                    value = machine,
-                    onValueChange = onMachineChange,
-                    placeholder = { Text("e.g. Bianca V3", color = CoffeeTextMuted, fontSize = 11.sp) },
-                    singleLine = true,
-                    colors = coffeeTextFieldColors(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_lens_machine")
-                )
-            }
-        }
-        if (rememberedGrinders.isNotEmpty()) {
-            EquipmentQuickChipsRow(
-                options = rememberedGrinders,
-                selectedValue = grinder,
-                onSelect = onGrinderChange,
-                onRemove = handleRemoveGrinder,
-                chipTagPrefix = "chip_lens_grinder",
-                label = "MY GRINDERS"
+            Text(
+                text = "GRINDER",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CoffeeTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            LensCompactInputBox(
+                value = grinder,
+                onValueChange = onGrinderChange,
+                placeholder = "e.g. DF64 Gen 2",
+                fieldTestTag = "input_lens_grinder",
+                trailingContent = if (grinderOptions.isNotEmpty() || grinder.isNotBlank()) {
+                    {
+                        EquipmentDropdownBadge(
+                            options = grinderOptions,
+                            currentValue = grinder,
+                            preferredValue = preferredGrinder,
+                            onSelect = onGrinderChange,
+                            buttonTestTag = "btn_pick_lens_grinder",
+                            optionTestTagPrefix = "option_lens_grinder",
+                            contentDescription = "Select saved grinder or none",
+                            onRemove = null,
+                            includeNoneOption = true
+                        )
+                    }
+                } else null
             )
         }
-        if (rememberedMachines.isNotEmpty()) {
-            EquipmentQuickChipsRow(
-                options = rememberedMachines,
-                selectedValue = machine,
-                onSelect = onMachineChange,
-                onRemove = handleRemoveMachine,
-                chipTagPrefix = "chip_lens_machine",
-                label = "MY MACHINES"
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = "MACHINE",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CoffeeTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            LensCompactInputBox(
+                value = machine,
+                onValueChange = onMachineChange,
+                placeholder = "e.g. Bianca V3",
+                fieldTestTag = "input_lens_machine",
+                trailingContent = if (machineOptions.isNotEmpty() || machine.isNotBlank()) {
+                    {
+                        EquipmentDropdownBadge(
+                            options = machineOptions,
+                            currentValue = machine,
+                            preferredValue = preferredMachine,
+                            onSelect = onMachineChange,
+                            buttonTestTag = "btn_pick_lens_machine",
+                            optionTestTagPrefix = "option_lens_machine",
+                            contentDescription = "Select saved machine or none",
+                            onRemove = null,
+                            includeNoneOption = true
+                        )
+                    }
+                } else null
             )
         }
     }
 }
 
+@Composable
+internal fun LensCompactField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    fieldTestTag: String? = null
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CoffeeTextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        LensCompactInputBox(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = placeholder,
+            fieldTestTag = fieldTestTag
+        )
+    }
+}
+
+@Composable
+internal fun LensCompactInputBox(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    fieldTestTag: String? = null,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    maxLines: Int = if (singleLine) 1 else 3,
+    minHeight: Dp = 34.dp,
+    trailingContent: (@Composable () -> Unit)? = null
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = minHeight)
+            .background(CoffeeBackground, RoundedCornerShape(8.dp))
+            .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart
+            ) {
+                if (value.isEmpty() && placeholder.isNotEmpty()) {
+                    Text(
+                        text = placeholder,
+                        fontSize = 11.sp,
+                        color = CoffeeTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = singleLine,
+                    maxLines = maxLines,
+                    textStyle = TextStyle(
+                        fontSize = 11.5.sp,
+                        color = CoffeeText,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    cursorBrush = SolidColor(CoffeePrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (fieldTestTag != null) Modifier.testTag(fieldTestTag) else Modifier)
+                )
+            }
+            if (trailingContent != null) {
+                trailingContent()
+            }
+        }
+    }
+}

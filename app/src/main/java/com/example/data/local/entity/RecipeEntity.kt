@@ -15,7 +15,8 @@ data class BrewPourStageRecord(
     val label: String,
     val waterMl: String = "",
     val timeSec: Int = 0,
-    val snaps: Int? = null
+    val snaps: Int? = null,
+    val waitSec: Int = 0
 )
 
 object BrewRecipeCodec {
@@ -30,6 +31,10 @@ object BrewRecipeCodec {
             obj.put("timeSec", s.timeSec.coerceAtLeast(0))
             if (s.snaps != null && s.snaps in 1..6) {
                 obj.put("snaps", s.snaps)
+            }
+            val safeWait = s.waitSec.coerceIn(0, 600)
+            if (safeWait > 0) {
+                obj.put("waitSec", safeWait)
             }
             arr.put(obj)
         }
@@ -49,13 +54,15 @@ object BrewRecipeCodec {
                     val waterMl = obj.optString("waterMl", "")
                     val timeSec = obj.optInt("timeSec", 0).coerceAtLeast(0)
                     val snaps = if (obj.has("snaps")) obj.optInt("snaps", 0).coerceIn(0, 6).takeIf { it > 0 } else null
+                    val waitSec = obj.optInt("waitSec", 0).coerceIn(0, 600)
                     add(
                         BrewPourStageRecord(
                             stepNumber = step,
                             label = label,
                             waterMl = waterMl,
                             timeSec = timeSec,
-                            snaps = snaps
+                            snaps = snaps,
+                            waitSec = waitSec
                         )
                     )
                 }
@@ -66,7 +73,11 @@ object BrewRecipeCodec {
     }
 
     fun sumPourTimeSeconds(stages: List<BrewPourStageRecord>): Int =
-        stages.sumOf { it.timeSec.coerceAtLeast(0) }
+        stages.mapIndexed { idx, stage ->
+            val pourTime = stage.timeSec.coerceAtLeast(0)
+            val betweenWait = if (idx < stages.lastIndex) stage.waitSec.coerceIn(0, 600) else 0
+            pourTime + betweenWait
+        }.sum()
 
     fun sumPourWaterMl(stages: List<BrewPourStageRecord>): Int =
         stages.sumOf {

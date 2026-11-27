@@ -147,7 +147,9 @@ data class PreparedPourStage(
     val targetWaterMl: String,
     val elapsedMs: Long = 0L,
     val isCompleted: Boolean = false,
-    val snapCount: Int = 0
+    val snapCount: Int = 0,
+    val waitSec: Int = 0,
+    val waitElapsedMs: Long = 0L
 )
 
 fun defaultPreparedPourStages(
@@ -171,7 +173,9 @@ fun defaultPreparedPourStages(
             targetWaterMl = prev?.targetWaterMl ?: defaultMl,
             elapsedMs = prev?.elapsedMs ?: 0L,
             isCompleted = prev?.isCompleted ?: false,
-            snapCount = (prev?.snapCount ?: 0).coerceIn(0, 6)
+            snapCount = (prev?.snapCount ?: 0).coerceIn(0, 6),
+            waitSec = (prev?.waitSec ?: 0).coerceIn(0, 600),
+            waitElapsedMs = prev?.waitElapsedMs ?: 0L
         )
     }
 }
@@ -333,6 +337,11 @@ data class BrewStopwatchState(
     val pourCount: Int = 3,
     val preparedPours: List<PreparedPourStage> = defaultPreparedPourStages(3),
     val activePourIndex: Int = 0,
+    val isWaitingBetweenPours: Boolean = false,
+    val waitRemainingMs: Long = 0L,
+    val waitTargetMs: Long = 0L,
+    val waitFromPourIndex: Int? = null,
+    val waitNextPourIndex: Int? = null,
     val pourSplits: List<PourOverSplit> = emptyList(),
     val espressoFirstDripMs: Long? = null,
     val espressoShots: List<EspressoShotRecord> = emptyList(),
@@ -640,6 +649,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     private var stopwatchAccumulatedMs: Long = 0L
     private var stageAnchorNano: Long = 0L
     private var stageAccumulatedMs: Long = 0L
+    private var waitAnchorNano: Long = 0L
+    private var waitAccumulatedMs: Long = 0L
     private val shotHistoryMutex = Mutex()
     private val shotHistoryResetGen = AtomicLong(0L)
 
@@ -2704,7 +2715,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     // --- Dedicated Brew & Extraction Stopwatch ---
 
     private fun currentStageStopwatchMs(state: BrewStopwatchState = _stopwatchState.value): Long {
-        return if (state.isRunning && stageAnchorNano > 0L) {
+        return if (state.isRunning && !state.isWaitingBetweenPours && stageAnchorNano > 0L) {
             stageAccumulatedMs + ((System.nanoTime() - stageAnchorNano) / 1_000_000L).coerceAtLeast(0L)
         } else {
             val idx = state.activePourIndex.coerceIn(0, (state.preparedPours.size - 1).coerceAtLeast(0))
@@ -2712,18 +2723,104 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun currentWaitElapsedMs(state: BrewStopwatchState = _stopwatchState.value, nowNano: Long = System.nanoTime()): Long {
+        if (!state.isWaitingBetweenPours) return 0L
+        return if (state.isRunning && waitAnchorNano > 0L) {
+            waitAccumulatedMs + ((nowNano - waitAnchorNano) / 1_000_000L).coerceAtLeast(0L)
+        } else {
+            waitAccumulatedMs
+        }
+    }
+
     private fun currentElapsedStopwatchMs(): Long {
         val current = _stopwatchState.value
+        val nowNano = System.nanoTime()
         return if (!current.brewType.isEspresso) {
-            val idx = current.activePourIndex.coerceIn(0, (current.preparedPours.size - 1).coerceAtLeast(0))
-            val stageMs = currentStageStopwatchMs(current)
-            current.preparedPours.mapIndexed { i, stage ->
-                if (i == idx) stageMs else stage.elapsedMs
-            }.sum()
+            if (current.isWaitingBetweenPours) {
+                val fromIdx = (current.waitFromPourIndex ?: current.activePourIndex)
+                    .coerceIn(0, (current.preparedPours.size - 1).coerceAtLeast(0))
+                val waitMs = currentWaitElapsedMs(current, nowNano)
+                    .coerceAtMost(current.waitTargetMs.coerceAtLeast(0L))
+                current.preparedPours.mapIndexed { i, stage ->
+                    val w = if (i == fromIdx) waitMs else stage.waitElapsedMs
+                    stage.elapsedMs + w
+                }.sum()
+            } else {
+                val idx = current.activePourIndex.coerceIn(0, (current.preparedPours.size - 1).coerceAtLeast(0))
+                val stageMs = currentStageStopwatchMs(current)
+                current.preparedPours.mapIndexed { i, stage ->
+                    val p = if (i == idx) stageMs else stage.elapsedMs
+                    p + stage.waitElapsedMs
+                }.sum()
+            }
         } else if (current.isRunning && stopwatchAnchorNano > 0L) {
-            stopwatchAccumulatedMs + ((System.nanoTime() - stopwatchAnchorNano) / 1_000_000L).coerceAtLeast(0L)
+            stopwatchAccumulatedMs + ((nowNano - stopwatchAnchorNano) / 1_000_000L).coerceAtLeast(0L)
         } else {
             stopwatchAccumulatedMs.coerceAtLeast(current.elapsedMs)
+        }
+    }
+
+    private fun stepStopwatchTick(nowNano: Long) {
+        _stopwatchState.update { st ->
+            if (!st.isRunning) return@update st
+            if (!st.brewType.isEspresso) {
+                if (st.isWaitingBetweenPours) {
+                    val waitElapsed = waitAccumulatedMs + ((nowNano - waitAnchorNano) / 1_000_000L).coerceAtLeast(0L)
+                    val fromIdx = (st.waitFromPourIndex ?: st.activePourIndex)
+                        .coerceIn(0, (st.preparedPours.size - 1).coerceAtLeast(0))
+                    val nextIdx = (st.waitNextPourIndex ?: (fromIdx + 1))
+                        .coerceIn(0, (st.preparedPours.size - 1).coerceAtLeast(0))
+                    val targetMs = st.waitTargetMs.coerceAtLeast(0L)
+                    if (waitElapsed < targetMs) {
+                        val remaining = (targetMs - waitElapsed).coerceAtLeast(0L)
+                        val updatedPours = st.preparedPours.mapIndexed { i, stage ->
+                            if (i == fromIdx) stage.copy(waitElapsedMs = waitElapsed) else stage
+                        }
+                        val totalMs = updatedPours.sumOf { it.elapsedMs + it.waitElapsedMs }
+                        st.copy(
+                            preparedPours = updatedPours,
+                            waitRemainingMs = remaining,
+                            elapsedMs = totalMs
+                        )
+                    } else {
+                        val overshoot = (waitElapsed - targetMs).coerceAtLeast(0L)
+                        val baseNextMs = st.preparedPours.getOrNull(nextIdx)?.elapsedMs ?: 0L
+                        stageAccumulatedMs = baseNextMs + overshoot
+                        stageAnchorNano = nowNano
+                        waitAccumulatedMs = 0L
+                        waitAnchorNano = 0L
+                        val updatedPours = st.preparedPours.mapIndexed { i, stage ->
+                            when (i) {
+                                fromIdx -> stage.copy(waitElapsedMs = targetMs)
+                                nextIdx -> stage.copy(elapsedMs = stageAccumulatedMs)
+                                else -> stage
+                            }
+                        }
+                        val totalMs = updatedPours.sumOf { it.elapsedMs + it.waitElapsedMs }
+                        st.copy(
+                            preparedPours = updatedPours,
+                            activePourIndex = nextIdx,
+                            isWaitingBetweenPours = false,
+                            waitRemainingMs = 0L,
+                            waitTargetMs = 0L,
+                            waitFromPourIndex = null,
+                            waitNextPourIndex = null,
+                            elapsedMs = totalMs
+                        )
+                    }
+                } else {
+                    val idx = st.activePourIndex.coerceIn(0, (st.preparedPours.size - 1).coerceAtLeast(0))
+                    val stageMs = stageAccumulatedMs + ((nowNano - stageAnchorNano) / 1_000_000L).coerceAtLeast(0L)
+                    val updatedPours = st.preparedPours.mapIndexed { i, stage ->
+                        if (i == idx) stage.copy(elapsedMs = stageMs) else stage
+                    }
+                    val totalMs = updatedPours.sumOf { it.elapsedMs + it.waitElapsedMs }
+                    st.copy(preparedPours = updatedPours, elapsedMs = totalMs)
+                }
+            } else {
+                val live = stopwatchAccumulatedMs + ((nowNano - stopwatchAnchorNano) / 1_000_000L).coerceAtLeast(0L)
+                st.copy(elapsedMs = live)
+            }
         }
     }
 
@@ -2732,21 +2829,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         stopwatchTickerJob = viewModelScope.launch {
             while (true) {
                 val nowNano = System.nanoTime()
-                _stopwatchState.update { st ->
-                    if (!st.isRunning) return@launch
-                    if (!st.brewType.isEspresso) {
-                        val idx = st.activePourIndex.coerceIn(0, (st.preparedPours.size - 1).coerceAtLeast(0))
-                        val stageMs = stageAccumulatedMs + ((nowNano - stageAnchorNano) / 1_000_000L).coerceAtLeast(0L)
-                        val updatedPours = st.preparedPours.mapIndexed { i, stage ->
-                            if (i == idx) stage.copy(elapsedMs = stageMs) else stage
-                        }
-                        val totalMs = updatedPours.sumOf { it.elapsedMs }
-                        st.copy(preparedPours = updatedPours, elapsedMs = totalMs)
-                    } else {
-                        val live = stopwatchAccumulatedMs + ((nowNano - stopwatchAnchorNano) / 1_000_000L).coerceAtLeast(0L)
-                        st.copy(elapsedMs = live)
-                    }
-                }
+                if (!_stopwatchState.value.isRunning) return@launch
+                stepStopwatchTick(nowNano)
                 kotlinx.coroutines.delay(50L)
             }
         }
@@ -2766,7 +2850,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     !brewType.isEspresso && state.doseGrams == "18" -> "15"
                     else -> state.doseGrams
                 }
-                val hasElapsed = state.elapsedMs > 0L || state.preparedPours.any { it.elapsedMs > 0L || it.isCompleted }
+                val hasElapsed = state.elapsedMs > 0L || state.preparedPours.any { it.elapsedMs > 0L || it.waitElapsedMs > 0L || it.isCompleted }
                 val updatedPourCount = if (!brewType.isEspresso && !hasElapsed && state.pourCount == state.brewType.defaultPourCount) {
                     brewType.defaultPourCount
                 } else state.pourCount
@@ -2807,12 +2891,24 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             val newSum = updatedPours.sumOf {
                 it.targetWaterMl.trim().replace(',', '.').toDoubleOrNull()?.toInt()?.coerceAtLeast(0) ?: 0
             }
-            val totalMs = if (!state.brewType.isEspresso) updatedPours.sumOf { it.elapsedMs } else state.elapsedMs
-            stageAccumulatedMs = updatedPours.getOrNull(newIdx)?.elapsedMs ?: 0L
+            val totalMs = if (!state.brewType.isEspresso) updatedPours.sumOf { it.elapsedMs + it.waitElapsedMs } else state.elapsedMs
+            val cancelWait = state.isWaitingBetweenPours && (state.waitNextPourIndex ?: Int.MAX_VALUE) >= updatedPours.size
+            if (cancelWait) {
+                waitAccumulatedMs = 0L
+                waitAnchorNano = 0L
+            }
+            if (!state.isWaitingBetweenPours || cancelWait) {
+                stageAccumulatedMs = updatedPours.getOrNull(newIdx)?.elapsedMs ?: 0L
+            }
             state.copy(
                 pourCount = clamped,
                 preparedPours = updatedPours,
                 activePourIndex = newIdx,
+                isWaitingBetweenPours = if (cancelWait) false else state.isWaitingBetweenPours,
+                waitRemainingMs = if (cancelWait) 0L else state.waitRemainingMs,
+                waitTargetMs = if (cancelWait) 0L else state.waitTargetMs,
+                waitFromPourIndex = if (cancelWait) null else state.waitFromPourIndex,
+                waitNextPourIndex = if (cancelWait) null else state.waitNextPourIndex,
                 targetWaterGrams = newSum.toString(),
                 elapsedMs = totalMs
             )
@@ -2824,6 +2920,16 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         _stopwatchState.update { state ->
             val updatedPours = state.preparedPours.map { stage ->
                 if (stage.stepNumber == stepNumber) stage.copy(snapCount = clamped) else stage
+            }
+            state.copy(preparedPours = updatedPours)
+        }
+    }
+
+    fun updatePreparedPourWaitSec(stepNumber: Int, waitSec: Int) {
+        val clamped = waitSec.coerceIn(0, 600)
+        _stopwatchState.update { state ->
+            val updatedPours = state.preparedPours.map { stage ->
+                if (stage.stepNumber == stepNumber) stage.copy(waitSec = clamped) else stage
             }
             state.copy(preparedPours = updatedPours)
         }
@@ -2846,20 +2952,42 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleStopwatchRunning() {
         val state = _stopwatchState.value
+        val now = System.nanoTime()
         if (state.isRunning) {
             stopwatchTickerJob?.cancel()
             stopwatchTickerJob = null
             if (!state.brewType.isEspresso) {
-                val capturedStage = currentStageStopwatchMs(state)
-                stageAccumulatedMs = capturedStage
-                stageAnchorNano = 0L
-                _stopwatchState.update { st ->
-                    val idx = st.activePourIndex.coerceIn(0, (st.preparedPours.size - 1).coerceAtLeast(0))
-                    val updatedPours = st.preparedPours.mapIndexed { i, stage ->
-                        if (i == idx) stage.copy(elapsedMs = capturedStage) else stage
+                if (state.isWaitingBetweenPours) {
+                    val capturedWait = currentWaitElapsedMs(state, now).coerceAtMost(state.waitTargetMs.coerceAtLeast(0L))
+                    waitAccumulatedMs = capturedWait
+                    waitAnchorNano = 0L
+                    _stopwatchState.update { st ->
+                        val fromIdx = (st.waitFromPourIndex ?: st.activePourIndex)
+                            .coerceIn(0, (st.preparedPours.size - 1).coerceAtLeast(0))
+                        val updatedPours = st.preparedPours.mapIndexed { i, stage ->
+                            if (i == fromIdx) stage.copy(waitElapsedMs = capturedWait) else stage
+                        }
+                        val remaining = (st.waitTargetMs - capturedWait).coerceAtLeast(0L)
+                        val total = updatedPours.sumOf { it.elapsedMs + it.waitElapsedMs }
+                        st.copy(
+                            isRunning = false,
+                            preparedPours = updatedPours,
+                            waitRemainingMs = remaining,
+                            elapsedMs = total
+                        )
                     }
-                    val total = updatedPours.sumOf { it.elapsedMs }
-                    st.copy(isRunning = false, preparedPours = updatedPours, elapsedMs = total)
+                } else {
+                    val capturedStage = currentStageStopwatchMs(state)
+                    stageAccumulatedMs = capturedStage
+                    stageAnchorNano = 0L
+                    _stopwatchState.update { st ->
+                        val idx = st.activePourIndex.coerceIn(0, (st.preparedPours.size - 1).coerceAtLeast(0))
+                        val updatedPours = st.preparedPours.mapIndexed { i, stage ->
+                            if (i == idx) stage.copy(elapsedMs = capturedStage) else stage
+                        }
+                        val total = updatedPours.sumOf { it.elapsedMs + it.waitElapsedMs }
+                        st.copy(isRunning = false, preparedPours = updatedPours, elapsedMs = total)
+                    }
                 }
             } else {
                 val captured = currentElapsedStopwatchMs()
@@ -2868,11 +2996,14 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 _stopwatchState.update { it.copy(isRunning = false, elapsedMs = captured) }
             }
         } else {
-            val now = System.nanoTime()
             if (!state.brewType.isEspresso) {
-                val idx = state.activePourIndex.coerceIn(0, (state.preparedPours.size - 1).coerceAtLeast(0))
-                stageAccumulatedMs = state.preparedPours.getOrNull(idx)?.elapsedMs ?: 0L
-                stageAnchorNano = now
+                if (state.isWaitingBetweenPours) {
+                    waitAnchorNano = now
+                } else {
+                    val idx = state.activePourIndex.coerceIn(0, (state.preparedPours.size - 1).coerceAtLeast(0))
+                    stageAccumulatedMs = state.preparedPours.getOrNull(idx)?.elapsedMs ?: 0L
+                    stageAnchorNano = now
+                }
             } else {
                 stopwatchAccumulatedMs = state.elapsedMs.coerceAtLeast(stopwatchAccumulatedMs)
                 stopwatchAnchorNano = now
@@ -2889,13 +3020,22 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         stopwatchAnchorNano = 0L
         stageAccumulatedMs = 0L
         stageAnchorNano = 0L
+        waitAccumulatedMs = 0L
+        waitAnchorNano = 0L
         _stopwatchState.update { state ->
-            val clearedPours = state.preparedPours.map { it.copy(elapsedMs = 0L, isCompleted = false) }
+            val clearedPours = state.preparedPours.map {
+                it.copy(elapsedMs = 0L, isCompleted = false, waitElapsedMs = 0L)
+            }
             state.copy(
                 isRunning = false,
                 elapsedMs = 0L,
                 preparedPours = clearedPours,
                 activePourIndex = 0,
+                isWaitingBetweenPours = false,
+                waitRemainingMs = 0L,
+                waitTargetMs = 0L,
+                waitFromPourIndex = null,
+                waitNextPourIndex = null,
                 pourSplits = emptyList(),
                 espressoFirstDripMs = null,
                 espressoActualYieldGrams = "",
@@ -2908,10 +3048,41 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         val state = _stopwatchState.value
         if (state.brewType.isEspresso || state.preparedPours.isEmpty()) return
 
+        val nowNano = System.nanoTime()
+
+        // If currently counting down a wait between pours, clicking Skip/Next starts the next pour immediately
+        if (state.isWaitingBetweenPours) {
+            val fromIdx = (state.waitFromPourIndex ?: state.activePourIndex).coerceIn(0, state.preparedPours.size - 1)
+            val nextIdx = (state.waitNextPourIndex ?: (fromIdx + 1)).coerceIn(0, state.preparedPours.size - 1)
+            val capturedWait = currentWaitElapsedMs(state, nowNano).coerceAtMost(state.waitTargetMs.coerceAtLeast(0L))
+            waitAccumulatedMs = 0L
+            waitAnchorNano = 0L
+            _stopwatchState.update { st ->
+                val updatedPours = st.preparedPours.mapIndexed { i, stage ->
+                    if (i == fromIdx) stage.copy(waitElapsedMs = capturedWait) else stage
+                }
+                stageAccumulatedMs = updatedPours[nextIdx].elapsedMs
+                stageAnchorNano = nowNano
+                st.copy(
+                    isRunning = true,
+                    preparedPours = updatedPours,
+                    activePourIndex = nextIdx,
+                    isWaitingBetweenPours = false,
+                    waitRemainingMs = 0L,
+                    waitTargetMs = 0L,
+                    waitFromPourIndex = null,
+                    waitNextPourIndex = null,
+                    elapsedMs = updatedPours.sumOf { it.elapsedMs + it.waitElapsedMs }
+                )
+            }
+            launchStopwatchTicker()
+            return
+        }
+
         val currentIdx = state.activePourIndex.coerceIn(0, state.preparedPours.size - 1)
         val capturedStageMs = currentStageStopwatchMs(state)
         val hasNextStage = currentIdx + 1 < state.preparedPours.size
-        val nowNano = System.nanoTime()
+        val configuredWaitSec = if (hasNextStage) state.preparedPours[currentIdx].waitSec.coerceIn(0, 600) else 0
 
         _stopwatchState.update { st ->
             val updatedPours = st.preparedPours.mapIndexed { i, stage ->
@@ -2931,16 +3102,41 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     pourGrams = stage.targetWaterMl.trim().replace(',', '.').toDoubleOrNull()?.toInt()
                 )
             }
-            val totalMs = updatedPours.sumOf { it.elapsedMs }
+            val totalMs = updatedPours.sumOf { it.elapsedMs + it.waitElapsedMs }
 
-            if (hasNextStage) {
+            if (hasNextStage && configuredWaitSec > 0) {
+                val nextIdx = currentIdx + 1
+                val waitTarget = configuredWaitSec * 1000L
+                stageAccumulatedMs = 0L
+                stageAnchorNano = 0L
+                waitAccumulatedMs = 0L
+                waitAnchorNano = nowNano
+                st.copy(
+                    isRunning = true,
+                    preparedPours = updatedPours,
+                    isWaitingBetweenPours = true,
+                    waitRemainingMs = waitTarget,
+                    waitTargetMs = waitTarget,
+                    waitFromPourIndex = currentIdx,
+                    waitNextPourIndex = nextIdx,
+                    pourSplits = rebuiltSplits,
+                    elapsedMs = totalMs
+                )
+            } else if (hasNextStage) {
                 val nextIdx = currentIdx + 1
                 stageAccumulatedMs = updatedPours[nextIdx].elapsedMs
                 stageAnchorNano = nowNano
+                waitAccumulatedMs = 0L
+                waitAnchorNano = 0L
                 st.copy(
                     isRunning = true,
                     preparedPours = updatedPours,
                     activePourIndex = nextIdx,
+                    isWaitingBetweenPours = false,
+                    waitRemainingMs = 0L,
+                    waitTargetMs = 0L,
+                    waitFromPourIndex = null,
+                    waitNextPourIndex = null,
                     pourSplits = rebuiltSplits,
                     elapsedMs = totalMs
                 )
@@ -2949,10 +3145,17 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 stopwatchTickerJob = null
                 stageAccumulatedMs = capturedStageMs
                 stageAnchorNano = 0L
+                waitAccumulatedMs = 0L
+                waitAnchorNano = 0L
                 st.copy(
                     isRunning = false,
                     preparedPours = updatedPours,
                     activePourIndex = currentIdx,
+                    isWaitingBetweenPours = false,
+                    waitRemainingMs = 0L,
+                    waitTargetMs = 0L,
+                    waitFromPourIndex = null,
+                    waitNextPourIndex = null,
                     pourSplits = rebuiltSplits,
                     elapsedMs = totalMs
                 )
@@ -2966,19 +3169,34 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun selectActivePourStage(index: Int) {
         val state = _stopwatchState.value
-        if (state.brewType.isEspresso || index !in state.preparedPours.indices || index == state.activePourIndex) return
-        val captured = currentStageStopwatchMs(state)
+        if (state.brewType.isEspresso || index !in state.preparedPours.indices) return
+        if (!state.isWaitingBetweenPours && index == state.activePourIndex) return
         val nowNano = System.nanoTime()
+        val capturedStage = currentStageStopwatchMs(state)
+        val capturedWait = currentWaitElapsedMs(state, nowNano).coerceAtMost(state.waitTargetMs.coerceAtLeast(0L))
+        waitAccumulatedMs = 0L
+        waitAnchorNano = 0L
         _stopwatchState.update { st ->
             val updatedPours = st.preparedPours.mapIndexed { i, stage ->
-                if (i == st.activePourIndex) stage.copy(elapsedMs = captured) else stage
+                when {
+                    st.isWaitingBetweenPours && i == (st.waitFromPourIndex ?: st.activePourIndex) ->
+                        stage.copy(waitElapsedMs = capturedWait)
+                    !st.isWaitingBetweenPours && i == st.activePourIndex ->
+                        stage.copy(elapsedMs = capturedStage)
+                    else -> stage
+                }
             }
             stageAccumulatedMs = updatedPours[index].elapsedMs
             stageAnchorNano = if (st.isRunning) nowNano else 0L
             st.copy(
                 preparedPours = updatedPours,
                 activePourIndex = index,
-                elapsedMs = updatedPours.sumOf { it.elapsedMs }
+                isWaitingBetweenPours = false,
+                waitRemainingMs = 0L,
+                waitTargetMs = 0L,
+                waitFromPourIndex = null,
+                waitNextPourIndex = null,
+                elapsedMs = updatedPours.sumOf { it.elapsedMs + it.waitElapsedMs }
             )
         }
     }
@@ -2990,7 +3208,11 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun removePourSplit(stepNumber: Int) {
         _stopwatchState.update { state ->
             val updatedPours = state.preparedPours.map { stage ->
-                if (stage.stepNumber == stepNumber) stage.copy(elapsedMs = 0L, isCompleted = false) else stage
+                if (stage.stepNumber == stepNumber) {
+                    stage.copy(elapsedMs = 0L, isCompleted = false, waitElapsedMs = 0L)
+                } else {
+                    stage
+                }
             }
             var cumulativeMs = 0L
             val rebuiltSplits = updatedPours.filter { it.isCompleted }.map { stage ->
@@ -3002,7 +3224,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     pourGrams = stage.targetWaterMl.trim().replace(',', '.').toDoubleOrNull()?.toInt()
                 )
             }
-            val totalMs = updatedPours.sumOf { it.elapsedMs }
+            val totalMs = updatedPours.sumOf { it.elapsedMs + it.waitElapsedMs }
             if (state.activePourIndex == stepNumber - 1) {
                 stageAccumulatedMs = 0L
             }
@@ -3307,7 +3529,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                 val updatedPours = st.preparedPours.mapIndexed { i, stage ->
                     if (i == idx) stage.copy(elapsedMs = safe) else stage
                 }
-                st.copy(preparedPours = updatedPours, elapsedMs = updatedPours.sumOf { it.elapsedMs })
+                st.copy(
+                    preparedPours = updatedPours,
+                    elapsedMs = updatedPours.sumOf { it.elapsedMs + it.waitElapsedMs }
+                )
             }
         } else {
             stopwatchAccumulatedMs = safe
@@ -3316,16 +3541,38 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    internal fun advanceStopwatchTimeForTest(deltaMs: Long) {
+        val safeDelta = deltaMs.coerceAtLeast(0L)
+        val nowNano = System.nanoTime()
+        val st = _stopwatchState.value
+        if (!st.isRunning) return
+        if (!st.brewType.isEspresso && st.isWaitingBetweenPours) {
+            waitAccumulatedMs += safeDelta
+            waitAnchorNano = nowNano
+        } else if (!st.brewType.isEspresso) {
+            stageAccumulatedMs += safeDelta
+            stageAnchorNano = nowNano
+        } else {
+            stopwatchAccumulatedMs += safeDelta
+            stopwatchAnchorNano = nowNano
+        }
+        stepStopwatchTick(nowNano)
+    }
+
     private fun toBrewPourStageRecords(state: BrewStopwatchState): List<BrewPourStageRecord> {
         val isSnap = state.brewType == StopwatchBrewType.SNAP
-        return state.preparedPours.map { stage ->
+        return state.preparedPours.mapIndexed { idx, stage ->
             val sec = ((stage.elapsedMs + 500L) / 1000L).toInt().coerceAtLeast(0)
+            val betweenWaitSec = if (idx < state.preparedPours.lastIndex) {
+                stage.waitSec.coerceIn(0, 600)
+            } else 0
             BrewPourStageRecord(
                 stepNumber = stage.stepNumber,
                 label = stage.label,
                 waterMl = stage.targetWaterMl.trim(),
                 timeSec = sec,
-                snaps = if (isSnap && stage.snapCount > 0) stage.snapCount.coerceIn(0, 6) else null
+                snaps = if (isSnap && stage.snapCount > 0) stage.snapCount.coerceIn(0, 6) else null,
+                waitSec = betweenWaitSec
             )
         }
     }

@@ -402,7 +402,10 @@ fun CoffeeTableView(
                                     )
                                     if (stages.isNotEmpty()) {
                                         Text(
-                                            text = stages.joinToString(" · ") { "${it.waterMl.ifBlank { "0" }}ml/${it.timeSec}s" },
+                                            text = stages.mapIndexed { sIdx, st ->
+                                                val base = "${st.waterMl.ifBlank { "0" }}ml/${st.timeSec}s"
+                                                if (sIdx < stages.lastIndex && st.waitSec > 0) "$base+${st.waitSec}sw" else base
+                                            }.joinToString(" · "),
                                             fontSize = 9.sp,
                                             color = CoffeeTextMuted,
                                             maxLines = 1
