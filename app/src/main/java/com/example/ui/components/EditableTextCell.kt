@@ -67,7 +67,9 @@ fun EditableTextCell(
         if (value.isBlank()) {
             Text(
                 text = placeholder ?: "—",
-                style = textStyle.copy(color = CoffeeTextMuted)
+                style = textStyle.copy(color = CoffeeTextMuted),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
         } else {
             Text(

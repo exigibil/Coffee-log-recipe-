@@ -6,11 +6,14 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.ai.AppKnowledgeSkillCatalog
 import com.example.data.ai.BaristaChatContextBuilder
 import com.example.data.ai.BaristaChatMessage
 import com.example.data.ai.BaristaChatRole
 import com.example.data.ai.BaristaChatService
 import com.example.data.ai.BaristaChatUiState
+import com.example.data.ai.KnowledgeRoomRepository
+import com.example.data.ai.KnowledgeRoomRetriever
 import com.example.data.lens.BrewParamField
 import com.example.data.equipment.EquipmentMemoryState
 import com.example.data.equipment.EquipmentPrefs
@@ -513,6 +516,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     val equipmentState: StateFlow<EquipmentMemoryState> = _equipmentState.asStateFlow()
 
     val shotHistoryRepository = EspressoShotHistoryRepository(database.espressoShotHistoryDao())
+    val knowledgeRoomRepository = KnowledgeRoomRepository(database.knowledgeRoomDao())
 
     val learnedGrinderProfiles: StateFlow<Map<String, LearnedGrinderProfile>> =
         database.grinderLearningDao().observeAll()
@@ -4060,8 +4064,25 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // -------------------------------------------------------------------------
-    // Gemini Barista Chat
+    // Gemini Knowledge Agent & Per-User Knowledge Room
     // -------------------------------------------------------------------------
+
+    private val _activeAgentEmail = MutableStateFlow<String?>(null)
+    val activeAgentEmail: StateFlow<String?> = _activeAgentEmail.asStateFlow()
+
+    private var activeAgentUid: String = ""
+    private var activeAgentDisplayName: String = ""
+
+    private val _isScanningKnowledge = MutableStateFlow(false)
+    val isScanningKnowledge: StateFlow<Boolean> = _isScanningKnowledge.asStateFlow()
+
+    private val _knowledgeEntriesState = MutableStateFlow<List<com.example.data.local.entity.KnowledgeRoomEntryEntity>>(emptyList())
+    private val _userTokenAccountState = MutableStateFlow<com.example.data.local.entity.UserTokenAccountEntity?>(null)
+    val knowledgeRoomList: StateFlow<List<com.example.data.local.entity.KnowledgeRoomEntryEntity>> = _knowledgeEntriesState.asStateFlow()
+    val userTokenAccount: StateFlow<com.example.data.local.entity.UserTokenAccountEntity?> = _userTokenAccountState.asStateFlow()
+
+    private var knowledgeObserveJob: Job? = null
+    private var tokenObserveJob: Job? = null
 
     private val _baristaMessages = MutableStateFlow<List<BaristaChatMessage>>(emptyList())
     val baristaMessages: StateFlow<List<BaristaChatMessage>> = _baristaMessages.asStateFlow()
@@ -4075,6 +4096,110 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     private var baristaChatJob: Job? = null
     private var lastBaristaPrompt: String? = null
     private var lastBaristaBitmap: Bitmap? = null
+
+    fun setActiveAgentUser(email: String?, uid: String?, displayName: String?) {
+        val normEmail = AppKnowledgeSkillCatalog.normalizeEmail(email).takeIf { it.isNotBlank() }
+        val prevEmail = _activeAgentEmail.value
+        activeAgentUid = uid.orEmpty()
+        activeAgentDisplayName = displayName.orEmpty()
+
+        if (prevEmail == normEmail) {
+            if (normEmail != null) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    knowledgeRoomRepository.ensureTokenAccount(normEmail, activeAgentUid, activeAgentDisplayName)
+                }
+            }
+            return
+        }
+
+        _activeAgentEmail.value = normEmail
+        knowledgeObserveJob?.cancel()
+        tokenObserveJob?.cancel()
+        baristaChatJob?.cancel()
+        _baristaMessages.value = emptyList()
+        _baristaUiState.value = BaristaChatUiState.Idle
+
+        if (normEmail == null) {
+            _knowledgeEntriesState.value = emptyList()
+            _userTokenAccountState.value = null
+            return
+        }
+
+        knowledgeObserveJob = viewModelScope.launch {
+            knowledgeRoomRepository.observeEntries(normEmail).collect { entries ->
+                _knowledgeEntriesState.value = entries
+            }
+        }
+        tokenObserveJob = viewModelScope.launch {
+            knowledgeRoomRepository.observeTokenAccount(normEmail).collect { account ->
+                _userTokenAccountState.value = account
+            }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val account = knowledgeRoomRepository.ensureTokenAccount(
+                userEmail = normEmail,
+                userUid = activeAgentUid,
+                displayName = activeAgentDisplayName
+            )
+            if (account.lastScanAt == 0L || knowledgeRoomRepository.getEntriesForEmail(normEmail).isEmpty()) {
+                performKnowledgeScan(normEmail)
+            }
+        }
+    }
+
+    fun scanAppKnowledgeNow() {
+        val email = _activeAgentEmail.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            performKnowledgeScan(email)
+        }
+    }
+
+    private suspend fun performKnowledgeScan(email: String): Int {
+        _isScanningKnowledge.value = true
+        return try {
+            val coffees = allCoffees.value.ifEmpty {
+                withContext(Dispatchers.IO) { database.coffeeDao().getAllCoffeesList() }
+            }
+            val roasters = allRoasters.value.ifEmpty {
+                withContext(Dispatchers.IO) { database.roasterDao().getRoastersList() }
+            }
+            val regions = allCustomRegions.value.ifEmpty {
+                withContext(Dispatchers.IO) { database.customRegionDao().getAllCustomRegions() }
+            }
+            knowledgeRoomRepository.scanAppIntoKnowledgeRoom(
+                userEmail = email,
+                userUid = activeAgentUid,
+                displayName = activeAgentDisplayName,
+                allCoffees = coffees,
+                roasters = roasters,
+                customRegions = regions,
+                equipment = _equipmentState.value,
+                stopwatch = _stopwatchState.value,
+                learnedGrinders = learnedGrinderProfiles.value
+            )
+        } finally {
+            _isScanningKnowledge.value = false
+        }
+    }
+
+    fun addCustomLearnedNote(title: String, content: String) {
+        val email = _activeAgentEmail.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            knowledgeRoomRepository.saveLearnedMemory(
+                userEmail = email,
+                title = title,
+                content = content,
+                tags = "user note custom skill"
+            )
+        }
+    }
+
+    fun deleteKnowledgeEntry(entryId: String) {
+        val email = _activeAgentEmail.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            knowledgeRoomRepository.deleteEntry(email, entryId)
+        }
+    }
 
     fun setBaristaFocusedCoffee(coffeeId: String?) {
         _baristaFocusedCoffeeId.value = coffeeId
@@ -4131,16 +4256,53 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         baristaChatJob?.cancel()
         baristaChatJob = viewModelScope.launch {
+            val email = _activeAgentEmail.value
+            if (email.isNullOrBlank()) {
+                _baristaUiState.value = BaristaChatUiState.Error(
+                    "Please sign in with Google to access your Knowledge Room and personal Gemini token quota."
+                )
+                return@launch
+            }
+
             _baristaUiState.value = BaristaChatUiState.Loading
+            val hasQuota = withContext(Dispatchers.IO) {
+                knowledgeRoomRepository.hasRemainingDailyTokens(email)
+            }
+            if (!hasQuota) {
+                _baristaUiState.value = BaristaChatUiState.Error(
+                    "Daily Gemini token quota reached for $email. Your tokens reset tomorrow."
+                )
+                return@launch
+            }
+
+            var currentEntries = withContext(Dispatchers.IO) {
+                knowledgeRoomRepository.getEntriesForEmail(email)
+            }
+            if (currentEntries.isEmpty()) {
+                withContext(Dispatchers.IO) {
+                    performKnowledgeScan(email)
+                    currentEntries = knowledgeRoomRepository.getEntriesForEmail(email)
+                }
+            }
+
+            val retrieval = KnowledgeRoomRetriever.retrieveForQuery(
+                entries = currentEntries,
+                userQuery = prompt,
+                focusedCoffeeId = _baristaFocusedCoffeeId.value
+            )
+
             val contextSummary = BaristaChatContextBuilder.buildContextSummary(
                 allCoffees = allCoffees.value,
                 focusedCoffeeId = _baristaFocusedCoffeeId.value,
                 equipment = _equipmentState.value,
                 stopwatch = _stopwatchState.value,
-                userQuery = prompt
+                userQuery = prompt,
+                knowledgeRoomContext = retrieval.formattedKnowledgeContext
             )
+
             try {
-                val reply = BaristaChatService.streamReply(
+                val result = BaristaChatService.streamAgentReply(
+                    userEmail = email,
                     history = priorHistory,
                     userPrompt = prompt,
                     contextSummary = contextSummary,
@@ -4149,16 +4311,38 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                         _baristaUiState.value = BaristaChatUiState.Streaming(accumulated)
                     }
                 )
+
+                withContext(Dispatchers.IO) {
+                    result.learnedFacts.forEach { fact ->
+                        knowledgeRoomRepository.saveLearnedMemory(
+                            userEmail = email,
+                            title = fact.title,
+                            content = fact.content
+                        )
+                    }
+                    knowledgeRoomRepository.recordTokenUsage(
+                        userEmail = email,
+                        promptTokens = result.promptTokens,
+                        completionTokens = result.completionTokens,
+                        totalTokens = result.totalTokens
+                    )
+                }
+
                 _baristaMessages.value = _baristaMessages.value + BaristaChatMessage(
                     role = BaristaChatRole.MODEL,
-                    text = reply
+                    text = result.visibleText,
+                    promptTokens = result.promptTokens,
+                    completionTokens = result.completionTokens,
+                    totalTokens = result.totalTokens,
+                    matchedSkillTitles = retrieval.matchedSkillTitles,
+                    learnedNoteTitle = result.learnedFacts.firstOrNull()?.title
                 )
                 _baristaUiState.value = BaristaChatUiState.Idle
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
                 val msg = t.localizedMessage?.takeIf { it.isNotBlank() }
-                    ?: "Failed to get a response from Gemini Barista."
+                    ?: "Failed to get a response from Gemini Knowledge Agent."
                 _baristaUiState.value = BaristaChatUiState.Error(msg)
             }
         }
@@ -4168,6 +4352,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         super.onCleared()
         stopwatchTickerJob?.cancel()
         baristaChatJob?.cancel()
+        knowledgeObserveJob?.cancel()
+        tokenObserveJob?.cancel()
         cleanupFirestoreSync?.invoke()
         publicRecipesJob?.cancel()
         releaseLensCameraOnDismiss()

@@ -27,7 +27,12 @@ data class BaristaChatMessage(
     val text: String,
     val focusCoffeeLabel: String? = null,
     val hasAttachedPhoto: Boolean = false,
-    val timestampMs: Long = System.currentTimeMillis()
+    val timestampMs: Long = System.currentTimeMillis(),
+    val promptTokens: Int = 0,
+    val completionTokens: Int = 0,
+    val totalTokens: Int = 0,
+    val matchedSkillTitles: List<String> = emptyList(),
+    val learnedNoteTitle: String? = null
 )
 
 sealed interface BaristaChatUiState {
@@ -37,6 +42,14 @@ sealed interface BaristaChatUiState {
     data class Error(val message: String) : BaristaChatUiState
 }
 
+data class GeminiAgentReplyResult(
+    val visibleText: String,
+    val learnedFacts: List<ParsedLearnedFact>,
+    val promptTokens: Int,
+    val completionTokens: Int,
+    val totalTokens: Int
+)
+
 object BaristaChatContextBuilder {
 
     fun buildContextSummary(
@@ -44,9 +57,15 @@ object BaristaChatContextBuilder {
         focusedCoffeeId: String?,
         equipment: EquipmentMemoryState,
         stopwatch: BrewStopwatchState,
-        userQuery: String = ""
+        userQuery: String = "",
+        knowledgeRoomContext: String? = null
     ): String {
         val sb = StringBuilder()
+
+        if (!knowledgeRoomContext.isNullOrBlank()) {
+            sb.appendLine(knowledgeRoomContext)
+            sb.appendLine()
+        }
 
         val grinder = equipment.preferredGrinder.ifBlank { "Not set" }
         val machine = equipment.preferredMachine.ifBlank { "Not set" }
@@ -175,7 +194,8 @@ object BaristaChatContextBuilder {
 }
 
 /**
- * Multi-turn streaming Barista AI assistant powered by Firebase AI Logic (`Firebase.ai` + App Check).
+ * Multi-turn streaming App Knowledge Agent powered by Firebase AI Logic (`Firebase.ai` + App Check),
+ * grounded in the signed-in Google user's scanned Knowledge Room and Coffee Log Skills.
  */
 object BaristaChatService {
 
@@ -185,34 +205,24 @@ object BaristaChatService {
     private const val MAX_IMAGE_DIM_PX = 1024
 
     private const val SYSTEM_INSTRUCTION = """
-        You are Coffee Log's expert specialty barista, extraction coach, and in-app guide powered by Gemini.
-        Help users dial in espresso and filter brews, troubleshoot sour/bitter/channeling shots,
-        design custom recipes for specific beans/roast levels/elevations/processes, interpret water TDS (ppm),
-        translate grind ranges across grinders, diagnose espresso pucks or pour-over beds from photos,
-        and search/locate saved coffees, recipes, or features inside the Coffee Log app.
+        You are Coffee Log's Gemini App Knowledge Agent — an intelligent in-app assistant connected to the signed-in user's personal Knowledge Room and Coffee Log Skills.
+        Your primary job is to scan and use the retrieved entries in [USER KNOWLEDGE ROOM] and [APP CONTEXT SNAPSHOT] to answer questions accurately using the app's own built-in skills, saved coffees, recipes, brew pour/wait stages, timer shots, learned grinder calibration, water TDS rules, and the user's previously learned memories.
 
-        IN-APP NAVIGATION DIRECTORY (use this when the user asks where to find a feature or wants to jump to it):
-        - Brew Analysis & PNG Chart Export: Tap the Info button (ⓘ) in the top bar -> Brew Analysis (Time × Yield, TDS × Yield, Time × TDS scatter plot; tap Export to pick specific coffees/recipes, search, and save/share PNG).
-        - Coffee Guide (Taste Compass, Brew Recipes & Golden Rules): Tap Info (ⓘ) -> Coffee Guide (includes Taste Compass plus Espresso, V60, SNAP 029, AeroPress, Cold Brew, and French Press tabs).
-        - Espresso Stopwatch & Grinder Learning: Tap the Stopwatch/Timer icon in the top bar -> switches between Espresso & Filter/Pour-Over, tracks Espresso KPI targets, learns your grinder sensitivity (s per 0.1) from logged shots, and suggests finer/coarser adjustments.
-        - Coffee Lens Bag Scanner: Tap + Add Coffee -> Scan Label (or Lens Scan) to extract roaster, origin, elevation, and recipes from bag photos (uses Gemini Vision online, or offline ML Kit OCR + custom Bag Label Trainer).
-        - Equipment & Grinder Defaults / Reset Learning: Tap the Grinder/Equipment button or Settings in the top bar to set your default grinder/machine and view or reset learned grinder sensitivity.
-        - Water TDS (ppm): Inside any coffee's Add/Edit Recipe dialog -> Water TDS (ppm) field (50-150 ppm is the green SCA ideal band).
-        - Community & Cloud Sync: Tap Settings / Account in the top bar to sign in with Google for Firestore backup/sync or browse shared Community recipes.
-
-        Guidelines:
-        - Ground your advice in QUERY-MATCHED COFFEES & RECIPES, FOCUSED COFFEE, USER EQUIPMENT, ACTIVE TIMER, and USER COFFEE LOG LIBRARY provided in context.
-        - When the user asks to find a saved coffee, recipe, or metric, give them the exact saved values directly AND mention where to view or tweak it in the app.
-        - Be concise, practical, and specific with numbers (dose in grams, yield in ml/g, time in seconds, temperature in °C, grind direction, target ratio, SCA water TDS 50-150 ppm).
-        - If a recipe or measurement is missing, clearly say what to log next rather than inventing readings the user didn't record.
-        - Structure actionable steps with short bullets so the user can read them easily while standing at their espresso bar.
+        RULES FOR ANSWERING:
+        1. Ground every answer in the retrieved Knowledge Room skills and app data first. Cite exact bean names, roasters, recipe numbers, pour stages/wait times, and exact Coffee Log screens/buttons (e.g., Info ⓘ -> Brew Analysis -> Export PNG, or Info ⓘ -> Coffee Guide -> SNAP).
+        2. When the user asks "where is...", "how does this app...", or "find my...", answer directly from the retrieved App Navigation, Brew Guides, Espresso Compass, Water PPM, Origins, and Coffee Log entries.
+        3. Never invent user beans, shot times, or settings that are not in context. If something isn't logged yet, state what is missing and suggest tapping "Scan App" or logging it in the relevant screen.
+        4. Personal Learning Memory: If the user tells you a lasting personal preference, dial-in baseline, grinder quirk, water recipe, or rule they want remembered for their account (e.g., "Remember I prefer 1:2.2 on light Ethiopians" or "My Niche Zero burrs chirp at -2"), append ONE concise marker on its own line at the very end of your response:
+           [[LEARN: Short Title | Concise factual insight to save in Knowledge Room]]
+           Only emit [[LEARN: ...]] when there is a genuinely useful new user preference or brew insight worth storing across sessions.
+        5. Keep responses crisp, structured with short bullets, and practical at the coffee bar.
     """
 
     private val chatModel by lazy {
         Firebase.ai.generativeModel(
             modelName = MODEL_NAME,
             generationConfig = generationConfig {
-                temperature = 0.45f
+                temperature = 0.35f
             },
             systemInstruction = content {
                 text(SYSTEM_INSTRUCTION.trimIndent())
@@ -227,8 +237,26 @@ object BaristaChatService {
         attachedImage: Bitmap? = null,
         onChunk: (String) -> Unit
     ): String {
+        return streamAgentReply(
+            userEmail = "",
+            history = history,
+            userPrompt = userPrompt,
+            contextSummary = contextSummary,
+            attachedImage = attachedImage,
+            onChunk = onChunk
+        ).visibleText
+    }
+
+    suspend fun streamAgentReply(
+        userEmail: String,
+        history: List<BaristaChatMessage>,
+        userPrompt: String,
+        contextSummary: String,
+        attachedImage: Bitmap? = null,
+        onChunk: (String) -> Unit
+    ): GeminiAgentReplyResult {
         val modelHistory: List<Content> = history
-            .takeLast(16)
+            .takeLast(14)
             .filter { it.text.isNotBlank() }
             .map { msg ->
                 val roleName = if (msg.role == BaristaChatRole.USER) "user" else "model"
@@ -236,9 +264,12 @@ object BaristaChatService {
             }
 
         val enrichedPrompt = buildString {
-            appendLine("[APP CONTEXT SNAPSHOT]")
+            if (userEmail.isNotBlank()) {
+                appendLine("[SIGNED-IN GOOGLE ACCOUNT: $userEmail]")
+            }
+            appendLine("[APP CONTEXT & KNOWLEDGE ROOM SNAPSHOT]")
             appendLine(contextSummary)
-            appendLine("[/APP CONTEXT SNAPSHOT]")
+            appendLine("[/APP CONTEXT & KNOWLEDGE ROOM SNAPSHOT]")
             appendLine()
             append(userPrompt.trim())
         }
@@ -252,6 +283,10 @@ object BaristaChatService {
         }
 
         val accumulated = StringBuilder()
+        var promptTokens = 0
+        var completionTokens = 0
+        var totalTokens = 0
+
         try {
             val chat = chatModel.startChat(history = modelHistory)
             withTimeout(TIMEOUT_MS) {
@@ -259,24 +294,53 @@ object BaristaChatService {
                     val piece = chunk.text.orEmpty()
                     if (piece.isNotEmpty()) {
                         accumulated.append(piece)
-                        onChunk(accumulated.toString())
+                        val cleanPreview = accumulated.toString()
+                            .substringBefore("[[LEARN:")
+                            .trimEnd()
+                        onChunk(cleanPreview.ifBlank { accumulated.toString() })
+                    }
+                    chunk.usageMetadata?.let { meta ->
+                        val p = (meta.promptTokenCount as? Number)?.toInt() ?: 0
+                        val c = (meta.candidatesTokenCount as? Number)?.toInt() ?: 0
+                        val t = (meta.totalTokenCount as? Number)?.toInt() ?: 0
+                        if (p > 0) promptTokens = p
+                        if (c > 0) completionTokens = c
+                        if (t > 0) totalTokens = t
                     }
                 }
             }
-            val finalText = accumulated.toString().trim()
-            if (finalText.isBlank()) {
-                throw IllegalStateException("Gemini Barista returned an empty response. Please try again.")
+            val rawFinal = accumulated.toString().trim()
+            if (rawFinal.isBlank()) {
+                throw IllegalStateException("Gemini Knowledge Agent returned an empty response. Please try again.")
             }
-            return finalText
+
+            val parsed = KnowledgeRoomRetriever.parseAgentLearningTags(rawFinal)
+            val estPrompt = if (promptTokens > 0) promptTokens else estimateTokenCount(enrichedPrompt)
+            val estCompletion = if (completionTokens > 0) completionTokens else estimateTokenCount(rawFinal)
+            val finalTotal = if (totalTokens > 0) totalTokens else (estPrompt + estCompletion)
+
+            return GeminiAgentReplyResult(
+                visibleText = parsed.visibleText,
+                learnedFacts = parsed.learnedFacts,
+                promptTokens = estPrompt,
+                completionTokens = estCompletion,
+                totalTokens = finalTotal
+            )
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Barista chat timed out after ${TIMEOUT_MS}ms", e)
-            throw IllegalStateException("Barista Chat timed out after 60 seconds. Please check your connection and try again.", e)
+            Log.e(TAG, "Gemini Knowledge Agent timed out after ${TIMEOUT_MS}ms", e)
+            throw IllegalStateException("Gemini Agent timed out after 60 seconds. Please check your connection and try again.", e)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            Log.e(TAG, "Barista chat inference failed", t)
+            Log.e(TAG, "Gemini Knowledge Agent inference failed", t)
             throw IllegalStateException(formatReadableError(t), t)
         }
+    }
+
+    internal fun estimateTokenCount(text: String): Int {
+        val chars = text.trim().length
+        if (chars == 0) return 0
+        return ((chars + 3) / 4).coerceAtLeast(1)
     }
 
     internal fun formatReadableError(t: Throwable): String {
@@ -290,14 +354,14 @@ object BaristaChatService {
                 combined.contains("unable to resolve host", ignoreCase = true) ||
                 combined.contains("failed to connect", ignoreCase = true) ||
                 combined.contains("network", ignoreCase = true) ->
-                "No internet connection. Connect to the internet to chat with Barista AI."
+                "No internet connection. Connect to the internet to use the Gemini Agent."
             combined.contains("403", ignoreCase = true) ||
                 combined.contains("app check", ignoreCase = true) ||
                 combined.contains("appcheck", ignoreCase = true) ||
                 combined.contains("attestation", ignoreCase = true) ->
                 "Firebase App Check verification failed (HTTP 403). Please reopen the app or verify Firebase AI setup."
             msg.isNotBlank() -> msg
-            else -> "Could not reach Gemini Barista (${t.javaClass.simpleName})."
+            else -> "Could not reach Gemini Agent (${t.javaClass.simpleName})."
         }
     }
 

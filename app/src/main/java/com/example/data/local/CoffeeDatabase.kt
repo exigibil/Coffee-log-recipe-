@@ -9,14 +9,17 @@ import com.example.data.local.dao.CoffeeDao
 import com.example.data.local.dao.CustomRegionDao
 import com.example.data.local.dao.EspressoShotHistoryDao
 import com.example.data.local.dao.GrinderLearningDao
+import com.example.data.local.dao.KnowledgeRoomDao
 import com.example.data.local.dao.RoasterDao
 import com.example.data.local.entity.CoffeeBean
 import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.CustomRegionEntity
 import com.example.data.local.entity.EspressoShotHistoryEntity
 import com.example.data.local.entity.GrinderLearningEntity
+import com.example.data.local.entity.KnowledgeRoomEntryEntity
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
+import com.example.data.local.entity.UserTokenAccountEntity
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -29,9 +32,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CustomRegionEntity::class,
         CoffeeBean::class,
         EspressoShotHistoryEntity::class,
-        GrinderLearningEntity::class
+        GrinderLearningEntity::class,
+        KnowledgeRoomEntryEntity::class,
+        UserTokenAccountEntity::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = false
 )
 abstract class CoffeeDatabase : RoomDatabase() {
@@ -41,6 +46,7 @@ abstract class CoffeeDatabase : RoomDatabase() {
     abstract fun customRegionDao(): CustomRegionDao
     abstract fun espressoShotHistoryDao(): EspressoShotHistoryDao
     abstract fun grinderLearningDao(): GrinderLearningDao
+    abstract fun knowledgeRoomDao(): KnowledgeRoomDao
 
     companion object {
         @Volatile
@@ -455,12 +461,62 @@ abstract class CoffeeDatabase : RoomDatabase() {
             }
         }
 
+        private fun ensureKnowledgeRoomTables(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `knowledge_room_entries` (
+                    `id` TEXT NOT NULL,
+                    `userEmail` TEXT NOT NULL,
+                    `entryKey` TEXT NOT NULL,
+                    `sourceType` TEXT NOT NULL,
+                    `skillCategory` TEXT NOT NULL,
+                    `title` TEXT NOT NULL,
+                    `content` TEXT NOT NULL,
+                    `tags` TEXT NOT NULL DEFAULT '',
+                    `updatedAt` INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_knowledge_room_entries_userEmail` ON `knowledge_room_entries` (`userEmail`)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_knowledge_room_entries_userEmail_entryKey` ON `knowledge_room_entries` (`userEmail`, `entryKey`)")
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `user_token_accounts` (
+                    `userEmail` TEXT NOT NULL,
+                    `userUid` TEXT NOT NULL DEFAULT '',
+                    `displayName` TEXT NOT NULL DEFAULT '',
+                    `dailyTokenQuota` INTEGER NOT NULL DEFAULT 25000,
+                    `todayDateKey` TEXT NOT NULL DEFAULT '',
+                    `todayPromptTokens` INTEGER NOT NULL DEFAULT 0,
+                    `todayCompletionTokens` INTEGER NOT NULL DEFAULT 0,
+                    `todayTotalTokens` INTEGER NOT NULL DEFAULT 0,
+                    `lifetimePromptTokens` INTEGER NOT NULL DEFAULT 0,
+                    `lifetimeCompletionTokens` INTEGER NOT NULL DEFAULT 0,
+                    `lifetimeTotalTokens` INTEGER NOT NULL DEFAULT 0,
+                    `requestsToday` INTEGER NOT NULL DEFAULT 0,
+                    `lifetimeRequests` INTEGER NOT NULL DEFAULT 0,
+                    `lastScanAt` INTEGER NOT NULL DEFAULT 0,
+                    `updatedAt` INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(`userEmail`)
+                )
+                """.trimIndent()
+            )
+        }
+
+        val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                ensureKnowledgeRoomTables(db)
+            }
+        }
+
         val ALL_MIGRATIONS: Array<Migration>
             get() = arrayOf(
                 MIGRATION_1_5, MIGRATION_2_5, MIGRATION_3_5, MIGRATION_4_5,
                 MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
                 MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
-                MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17
+                MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17,
+                MIGRATION_17_18
             )
 
         fun getDatabase(context: Context): CoffeeDatabase {

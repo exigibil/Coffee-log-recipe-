@@ -34,16 +34,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -67,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -85,6 +89,9 @@ import com.example.data.ai.BaristaChatMessage
 import com.example.data.ai.BaristaChatRole
 import com.example.data.ai.BaristaChatUiState
 import com.example.data.equipment.EquipmentMemoryState
+import com.example.data.local.entity.DEFAULT_DAILY_USER_TOKEN_QUOTA
+import com.example.data.local.entity.KnowledgeRoomEntryEntity
+import com.example.data.local.entity.UserTokenAccountEntity
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.BrewStopwatchState
 import com.example.ui.theme.CoffeeBackground
@@ -92,6 +99,7 @@ import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
+import com.example.ui.theme.CoffeeSuccess
 import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
@@ -100,12 +108,19 @@ import com.example.ui.theme.CoffeeTextSecondary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.NumberFormat
+import java.util.Locale
 
-private val DEFAULT_QUICK_PROMPTS = listOf(
+private enum class GeminiAgentTab {
+    CHAT,
+    KNOWLEDGE_ROOM
+}
+
+private val DEFAULT_AGENT_PROMPTS = listOf(
     "Dial in my last espresso shot",
-    "Shot tastes sour & fast — how do I fix it?",
-    "Suggest a recipe for my focused coffee",
-    "Analyze my water TDS & brew yields"
+    "Scan my beans & suggest a brew",
+    "Where is Brew Analysis & PNG chart export?",
+    "Explain the SNAP 029 pour & wait recipe"
 )
 
 @Composable
@@ -116,6 +131,16 @@ fun BaristaChatDialog(
     focusedCoffeeId: String?,
     equipment: EquipmentMemoryState,
     stopwatch: BrewStopwatchState,
+    signedInUserEmail: String? = null,
+    isSigningIn: Boolean = false,
+    authErrorMessage: String? = null,
+    knowledgeEntries: List<KnowledgeRoomEntryEntity> = emptyList(),
+    tokenAccount: UserTokenAccountEntity? = null,
+    isScanningKnowledge: Boolean = false,
+    onSignInWithGoogle: () -> Unit = {},
+    onScanAppKnowledge: () -> Unit = {},
+    onAddLearnedNote: (String, String) -> Unit = { _, _ -> },
+    onDeleteKnowledgeEntry: (String) -> Unit = {},
     onSelectFocusedCoffee: (String?) -> Unit,
     onSendMessage: (String, Bitmap?) -> Unit,
     onRetryLast: () -> Unit,
@@ -126,10 +151,12 @@ fun BaristaChatDialog(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var activeTab by remember { mutableStateOf(GeminiAgentTab.CHAT) }
     var inputText by remember { mutableStateOf("") }
     var attachedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val listState = rememberLazyListState()
 
+    val isSignedIn = !signedInUserEmail.isNullOrBlank()
     val isBusy = uiState is BaristaChatUiState.Loading || uiState is BaristaChatUiState.Streaming
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -171,8 +198,12 @@ fun BaristaChatDialog(
                     .fillMaxWidth()
                     .padding(14.dp)
             ) {
-                BaristaChatHeader(
+                AgentDialogHeader(
+                    signedInUserEmail = signedInUserEmail,
+                    tokenAccount = tokenAccount,
                     hasMessages = messages.isNotEmpty(),
+                    isScanning = isScanningKnowledge,
+                    onScanApp = onScanAppKnowledge,
                     onClearChat = onClearChat,
                     onDismiss = onDismiss
                 )
@@ -181,193 +212,141 @@ fun BaristaChatDialog(
                 HorizontalDivider(color = CoffeeBorder)
                 Spacer(modifier = Modifier.height(8.dp))
 
-                BaristaFocusCoffeeStrip(
-                    allCoffees = allCoffees,
-                    focusedCoffeeId = focusedCoffeeId,
-                    onSelectFocusedCoffee = onSelectFocusedCoffee
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                ) {
-                    if (messages.isEmpty() && uiState is BaristaChatUiState.Idle) {
-                        BaristaChatEmptyState(
-                            equipment = equipment,
-                            stopwatch = stopwatch,
-                            focusedCoffee = allCoffees.firstOrNull { it.coffee.id == focusedCoffeeId },
-                            onSelectQuickPrompt = { prompt ->
-                                onSendMessage(prompt, null)
-                            }
-                        )
-                    } else {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            contentPadding = PaddingValues(vertical = 4.dp)
-                        ) {
-                            items(messages, key = { it.id }) { msg ->
-                                BaristaMessageBubble(message = msg)
-                            }
-
-                            when (uiState) {
-                                is BaristaChatUiState.Loading -> {
-                                    item(key = "streaming_loading") {
-                                        BaristaStreamingBubble(
-                                            text = "Dialing in your answer…",
-                                            isWaitingForFirstToken = true
-                                        )
-                                    }
-                                }
-                                is BaristaChatUiState.Streaming -> {
-                                    item(key = "streaming_reply") {
-                                        BaristaStreamingBubble(
-                                            text = uiState.partialText.ifBlank { "Thinking…" },
-                                            isWaitingForFirstToken = false
-                                        )
-                                    }
-                                }
-                                is BaristaChatUiState.Error -> {
-                                    item(key = "error_banner") {
-                                        BaristaErrorCard(
-                                            errorMessage = uiState.message,
-                                            onRetry = onRetryLast
-                                        )
-                                    }
-                                }
-                                is BaristaChatUiState.Idle -> Unit
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                attachedBitmap?.let { bmp ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 6.dp)
-                            .background(CoffeeSurfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-                            .border(1.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Image(
-                                bitmap = bmp.asImageBitmap(),
-                                contentDescription = "Attached photo preview",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Photo attached (puck / brew / bag)",
-                                fontSize = 11.sp,
-                                color = CoffeeText,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                        IconButton(
-                            onClick = { attachedBitmap = null },
-                            modifier = Modifier
-                                .size(36.dp)
-                                .testTag("btn_barista_clear_photo")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Remove attached photo",
-                                tint = CoffeeTextSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        enabled = !isBusy,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .background(CoffeeSurface, RoundedCornerShape(12.dp))
-                            .border(1.dp, CoffeeBorder, RoundedCornerShape(12.dp))
-                            .testTag("btn_barista_attach_photo")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AddPhotoAlternate,
-                            contentDescription = "Attach puck or bag photo",
-                            tint = CoffeePrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    OutlinedTextField(
-                        value = inputText,
-                        onValueChange = { inputText = it },
-                        placeholder = {
-                            Text(
-                                text = "Ask about grind, ratio, TDS, puck…",
-                                fontSize = 12.sp,
-                                color = CoffeeTextMuted
-                            )
-                        },
-                        maxLines = 4,
-                        enabled = !isBusy,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CoffeePrimary,
-                            unfocusedBorderColor = CoffeeBorder,
-                            focusedContainerColor = CoffeeSurface,
-                            unfocusedContainerColor = CoffeeSurface,
-                            focusedTextColor = CoffeeText,
-                            unfocusedTextColor = CoffeeText
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("input_barista_chat_message")
+                if (!isSignedIn) {
+                    GoogleSignInAgentGate(
+                        isSigningIn = isSigningIn,
+                        authErrorMessage = authErrorMessage,
+                        onSignInWithGoogle = onSignInWithGoogle,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    AgentModeTabsBar(
+                        activeTab = activeTab,
+                        knowledgeCount = knowledgeEntries.size,
+                        onSelectTab = { activeTab = it }
                     )
 
-                    val canSend = !isBusy && (inputText.isNotBlank() || attachedBitmap != null)
-                    Button(
-                        onClick = {
-                            val prompt = inputText.trim().ifBlank { "Please diagnose this coffee/puck photo and give actionable tips." }
-                            val photo = attachedBitmap
-                            inputText = ""
-                            attachedBitmap = null
-                            onSendMessage(prompt, photo)
-                        },
-                        enabled = canSend,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = CoffeePrimary,
-                            disabledContainerColor = CoffeeSurfaceVariant
-                        ),
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_barista_send")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "Send message",
-                            tint = if (canSend) CoffeeOnPrimary else CoffeeTextMuted,
-                            modifier = Modifier.size(20.dp)
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    if (activeTab == GeminiAgentTab.KNOWLEDGE_ROOM) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        ) {
+                            KnowledgeRoomPanel(
+                                userEmail = signedInUserEmail.orEmpty(),
+                                entries = knowledgeEntries,
+                                tokenAccount = tokenAccount,
+                                isScanning = isScanningKnowledge,
+                                onScanApp = onScanAppKnowledge,
+                                onAddLearnedNote = onAddLearnedNote,
+                                onDeleteEntry = onDeleteKnowledgeEntry,
+                                onAskAboutEntry = { entry ->
+                                    activeTab = GeminiAgentTab.CHAT
+                                    onSendMessage(
+                                        "Using the Knowledge Room entry '${entry.title}', explain or apply this to my coffee setup.",
+                                        null
+                                    )
+                                }
+                            )
+                        }
+                    } else {
+                        BaristaFocusCoffeeStrip(
+                            allCoffees = allCoffees,
+                            focusedCoffeeId = focusedCoffeeId,
+                            onSelectFocusedCoffee = onSelectFocusedCoffee
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        ) {
+                            if (messages.isEmpty() && uiState is BaristaChatUiState.Idle) {
+                                BaristaChatEmptyState(
+                                    userEmail = signedInUserEmail.orEmpty(),
+                                    knowledgeCount = knowledgeEntries.size,
+                                    equipment = equipment,
+                                    stopwatch = stopwatch,
+                                    focusedCoffee = allCoffees.firstOrNull { it.coffee.id == focusedCoffeeId },
+                                    onOpenKnowledgeRoom = { activeTab = GeminiAgentTab.KNOWLEDGE_ROOM },
+                                    onSelectQuickPrompt = { prompt ->
+                                        onSendMessage(prompt, null)
+                                    }
+                                )
+                            } else {
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    contentPadding = PaddingValues(vertical = 4.dp)
+                                ) {
+                                    items(messages, key = { it.id }) { msg ->
+                                        BaristaMessageBubble(message = msg)
+                                    }
+
+                                    when (uiState) {
+                                        is BaristaChatUiState.Loading -> {
+                                            item(key = "streaming_loading") {
+                                                BaristaStreamingBubble(
+                                                    text = "Scanning Knowledge Room & Skills…",
+                                                    isWaitingForFirstToken = true
+                                                )
+                                            }
+                                        }
+                                        is BaristaChatUiState.Streaming -> {
+                                            item(key = "streaming_reply") {
+                                                BaristaStreamingBubble(
+                                                    text = uiState.partialText.ifBlank { "Thinking…" },
+                                                    isWaitingForFirstToken = false
+                                                )
+                                            }
+                                        }
+                                        is BaristaChatUiState.Error -> {
+                                            item(key = "error_banner") {
+                                                BaristaErrorCard(
+                                                    errorMessage = uiState.message,
+                                                    onRetry = onRetryLast
+                                                )
+                                            }
+                                        }
+                                        is BaristaChatUiState.Idle -> Unit
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        attachedBitmap?.let { bmp ->
+                            AttachedPhotoBanner(
+                                bitmap = bmp,
+                                onClear = { attachedBitmap = null }
+                            )
+                        }
+
+                        AgentChatInputRow(
+                            inputText = inputText,
+                            hasPhoto = attachedBitmap != null,
+                            isBusy = isBusy,
+                            onInputChange = { inputText = it },
+                            onPickPhoto = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            onSend = {
+                                val prompt = inputText.trim().ifBlank {
+                                    "Please diagnose this coffee/puck photo using my app skills and recipes."
+                                }
+                                val photo = attachedBitmap
+                                inputText = ""
+                                attachedBitmap = null
+                                onSendMessage(prompt, photo)
+                            }
                         )
                     }
                 }
@@ -377,79 +356,320 @@ fun BaristaChatDialog(
 }
 
 @Composable
-private fun BaristaChatHeader(
+private fun AgentDialogHeader(
+    signedInUserEmail: String?,
+    tokenAccount: UserTokenAccountEntity?,
     hasMessages: Boolean,
+    isScanning: Boolean,
+    onScanApp: () -> Unit,
     onClearChat: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    val numFormat = remember { NumberFormat.getIntegerInstance(Locale.US) }
+    val remaining = tokenAccount?.remainingTodayTokens() ?: DEFAULT_DAILY_USER_TOKEN_QUOTA
+    val quota = tokenAccount?.dailyTokenQuota ?: DEFAULT_DAILY_USER_TOKEN_QUOTA
+
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(CoffeePrimary.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_gemini_barista),
-                    contentDescription = null,
-                    tint = CoffeePrimary,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = stringResource(id = R.string.barista_chat_title),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeeText
-                )
-                Text(
-                    text = "Gemini Barista · Dial-in, recipes & puck diagnosis",
-                    fontSize = 11.sp,
-                    color = CoffeeTextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (hasMessages) {
-                IconButton(
-                    onClick = onClearChat,
+                Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .testTag("btn_clear_barista_chat")
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(CoffeePrimary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.DeleteSweep,
-                        contentDescription = "Clear conversation",
-                        tint = CoffeeTextSecondary,
-                        modifier = Modifier.size(20.dp)
+                        painter = painterResource(id = R.drawable.ic_gemini_barista),
+                        contentDescription = null,
+                        tint = CoffeePrimary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = stringResource(id = R.string.barista_chat_title),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeText
+                    )
+                    Text(
+                        text = signedInUserEmail?.takeIf { it.isNotBlank() }
+                            ?: "Google Sign-In required · Per-user tokens",
+                        fontSize = 11.sp,
+                        color = CoffeeTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("btn_close_barista_chat")
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!signedInUserEmail.isNullOrBlank()) {
+                    IconButton(
+                        onClick = onScanApp,
+                        enabled = !isScanning,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("btn_header_scan_app")
+                    ) {
+                        if (isScanning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = CoffeePrimary
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Sync,
+                                contentDescription = "Scan app into Knowledge Room",
+                                tint = CoffeePrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+                if (hasMessages) {
+                    IconButton(
+                        onClick = onClearChat,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("btn_clear_barista_chat")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteSweep,
+                            contentDescription = "Clear conversation",
+                            tint = CoffeeTextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("btn_close_barista_chat")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close Knowledge Agent",
+                        tint = CoffeeTextSecondary
+                    )
+                }
+            }
+        }
+
+        if (!signedInUserEmail.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Surface(
+                color = CoffeeSurface,
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, CoffeeBorder),
+                modifier = Modifier.testTag("pill_barista_tokens")
             ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Close Barista Chat",
-                    tint = CoffeeTextSecondary
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        tint = CoffeePrimary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = "${numFormat.format(remaining)} / ${numFormat.format(quota)} tokens left today",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CoffeeTextSecondary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoogleSignInAgentGate(
+    isSigningIn: Boolean,
+    authErrorMessage: String?,
+    onSignInWithGoogle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, CoffeePrimary.copy(alpha = 0.4f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("card_barista_google_signin_gate")
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(CoffeePrimary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_gemini_barista),
+                        contentDescription = null,
+                        tint = CoffeePrimary,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+
+                Text(
+                    text = "Sign in with Google for Gemini Agent",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeeText
                 )
+
+                Text(
+                    text = "Each Google account gets its own Knowledge Room (indexed from Coffee Log skills, brew guides, beans, recipes & shots), personal AI memory tied to your email, and its own daily token quota.",
+                    fontSize = 12.sp,
+                    color = CoffeeTextSecondary,
+                    lineHeight = 17.sp
+                )
+
+                if (!authErrorMessage.isNullOrBlank()) {
+                    Text(
+                        text = authErrorMessage,
+                        fontSize = 11.sp,
+                        color = CoffeeDanger
+                    )
+                }
+
+                Button(
+                    onClick = onSignInWithGoogle,
+                    enabled = !isSigningIn,
+                    colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_barista_google_signin")
+                ) {
+                    if (isSigningIn) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = CoffeeOnPrimary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Signing in…", color = CoffeeOnPrimary, fontWeight = FontWeight.Bold)
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Login,
+                            contentDescription = null,
+                            tint = CoffeeOnPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Sign in with Google",
+                            color = CoffeeOnPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgentModeTabsBar(
+    activeTab: GeminiAgentTab,
+    knowledgeCount: Int,
+    onSelectTab: (GeminiAgentTab) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = CoffeeSurface,
+        border = BorderStroke(1.dp, CoffeeBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            val chatSelected = activeTab == GeminiAgentTab.CHAT
+            val roomSelected = activeTab == GeminiAgentTab.KNOWLEDGE_ROOM
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 42.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (chatSelected) CoffeePrimary.copy(alpha = 0.16f) else Color.Transparent)
+                    .clickable { onSelectTab(GeminiAgentTab.CHAT) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .testTag("tab_barista_chat"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Agent Chat",
+                    fontSize = 12.sp,
+                    fontWeight = if (chatSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (chatSelected) CoffeePrimary else CoffeeTextMuted
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 42.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (roomSelected) CoffeePrimary.copy(alpha = 0.16f) else Color.Transparent)
+                    .clickable { onSelectTab(GeminiAgentTab.KNOWLEDGE_ROOM) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .testTag("tab_barista_knowledge_room"),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.MenuBook,
+                        contentDescription = null,
+                        tint = if (roomSelected) CoffeePrimary else CoffeeTextMuted,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "Knowledge Room ($knowledgeCount)",
+                        fontSize = 12.sp,
+                        fontWeight = if (roomSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (roomSelected) CoffeePrimary else CoffeeTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -481,7 +701,7 @@ private fun BaristaFocusCoffeeStrip(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "All Beans & Timer",
+                text = "All Beans & Skills",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = if (allSelected) CoffeeOnPrimary else CoffeeText
@@ -520,9 +740,12 @@ private fun BaristaFocusCoffeeStrip(
 
 @Composable
 private fun BaristaChatEmptyState(
+    userEmail: String,
+    knowledgeCount: Int,
     equipment: EquipmentMemoryState,
     stopwatch: BrewStopwatchState,
     focusedCoffee: CoffeeWithRecipes?,
+    onOpenKnowledgeRoom: () -> Unit,
     onSelectQuickPrompt: (String) -> Unit
 ) {
     Column(
@@ -542,24 +765,41 @@ private fun BaristaChatEmptyState(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_gemini_barista),
-                        contentDescription = null,
-                        tint = CoffeePrimary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Your Pocket Specialty Barista",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeeText
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_gemini_barista),
+                            contentDescription = null,
+                            tint = CoffeePrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "App Knowledge Agent",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeText
+                        )
+                    }
+                    TextButton(
+                        onClick = onOpenKnowledgeRoom,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) {
+                        Text(
+                            text = "Room ($knowledgeCount)",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeePrimary
+                        )
+                    }
                 }
                 Text(
                     text = buildString {
-                        append("Ask for dial-in tweaks, pour-over/espresso recipes, Water TDS advice, or attach a puck/extraction photo.")
+                        append("Signed in as $userEmail. Ask anything about Coffee Log screens, Espresso Compass, brew guides, water TDS, or your saved beans—plus tell me preferences to learn.")
                         if (focusedCoffee != null) {
                             append("\nFocused on: ${focusedCoffee.coffee.roaster} — ${focusedCoffee.coffee.name}")
                         }
@@ -571,7 +811,7 @@ private fun BaristaChatEmptyState(
                         }
                         if (stopwatch.espressoShots.isNotEmpty()) {
                             val last = stopwatch.espressoShots.first()
-                            append("\nLatest Timer Shot #${last.shotNumber}: ${last.doseGrams}g → ${last.yieldGrams}g in ${String.format(java.util.Locale.US, "%.1fs", last.totalMs / 1000.0)}")
+                            append("\nLatest Timer Shot #${last.shotNumber}: ${last.doseGrams}g → ${last.yieldGrams}g in ${String.format(Locale.US, "%.1fs", last.totalMs / 1000.0)}")
                         }
                     },
                     fontSize = 12.sp,
@@ -582,13 +822,13 @@ private fun BaristaChatEmptyState(
         }
 
         Text(
-            text = "QUICK BARISTA PROMPTS",
+            text = "TRY AN APP SKILL PROMPT",
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             color = CoffeeTextMuted
         )
 
-        DEFAULT_QUICK_PROMPTS.forEachIndexed { idx, prompt ->
+        DEFAULT_AGENT_PROMPTS.forEachIndexed { idx, prompt ->
             Surface(
                 onClick = { onSelectQuickPrompt(prompt) },
                 shape = RoundedCornerShape(10.dp),
@@ -658,22 +898,34 @@ private fun BaristaMessageBubble(message: BaristaChatMessage) {
         ) {
             if (!isUser) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(bottom = 4.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_gemini_barista),
-                        contentDescription = null,
-                        tint = CoffeePrimary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = "Barista AI",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeePrimary
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_gemini_barista),
+                            contentDescription = null,
+                            tint = CoffeePrimary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Gemini Agent",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeePrimary
+                        )
+                    }
+                    if (message.totalTokens > 0) {
+                        Text(
+                            text = "${message.totalTokens} tok",
+                            fontSize = 9.sp,
+                            color = CoffeeTextMuted
+                        )
+                    }
                 }
             }
             if (isUser && (message.focusCoffeeLabel != null || message.hasAttachedPhoto)) {
@@ -695,6 +947,26 @@ private fun BaristaMessageBubble(message: BaristaChatMessage) {
                 lineHeight = 18.sp,
                 color = if (isUser) CoffeeOnPrimary else CoffeeText
             )
+            if (!isUser && (message.matchedSkillTitles.isNotEmpty() || !message.learnedNoteTitle.isNullOrBlank())) {
+                Spacer(modifier = Modifier.height(6.dp))
+                if (!message.learnedNoteTitle.isNullOrBlank()) {
+                    Text(
+                        text = "Learned & saved: ${message.learnedNoteTitle}",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeSuccess
+                    )
+                }
+                if (message.matchedSkillTitles.isNotEmpty()) {
+                    Text(
+                        text = "Skills: ${message.matchedSkillTitles.joinToString(" · ")}",
+                        fontSize = 9.sp,
+                        color = CoffeeTextMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }
@@ -730,7 +1002,7 @@ private fun BaristaStreamingBubble(
                 )
                 Spacer(modifier = Modifier.width(5.dp))
                 Text(
-                    text = "Barista AI",
+                    text = "Gemini Agent",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     color = CoffeePrimary
@@ -797,6 +1069,135 @@ private fun BaristaErrorCard(
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("Retry", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CoffeePrimary)
             }
+        }
+    }
+}
+
+@Composable
+private fun AttachedPhotoBanner(
+    bitmap: Bitmap,
+    onClear: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 6.dp)
+            .background(CoffeeSurfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+            .border(1.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "Attached photo preview",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(6.dp))
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Photo attached (puck / brew / bag)",
+                fontSize = 11.sp,
+                color = CoffeeText,
+                fontWeight = FontWeight.Medium
+            )
+        }
+        IconButton(
+            onClick = onClear,
+            modifier = Modifier
+                .size(36.dp)
+                .testTag("btn_barista_clear_photo")
+        ) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Remove attached photo",
+                tint = CoffeeTextSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AgentChatInputRow(
+    inputText: String,
+    hasPhoto: Boolean,
+    isBusy: Boolean,
+    onInputChange: (String) -> Unit,
+    onPickPhoto: () -> Unit,
+    onSend: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        IconButton(
+            onClick = onPickPhoto,
+            enabled = !isBusy,
+            modifier = Modifier
+                .size(48.dp)
+                .background(CoffeeSurface, RoundedCornerShape(12.dp))
+                .border(1.dp, CoffeeBorder, RoundedCornerShape(12.dp))
+                .testTag("btn_barista_attach_photo")
+        ) {
+            Icon(
+                imageVector = Icons.Default.AddPhotoAlternate,
+                contentDescription = "Attach puck or bag photo",
+                tint = CoffeePrimary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        OutlinedTextField(
+            value = inputText,
+            onValueChange = onInputChange,
+            placeholder = {
+                Text(
+                    text = "Ask about app skills, recipes, TDS, or teach me…",
+                    fontSize = 12.sp,
+                    color = CoffeeTextMuted
+                )
+            },
+            maxLines = 4,
+            enabled = !isBusy,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = CoffeePrimary,
+                unfocusedBorderColor = CoffeeBorder,
+                focusedContainerColor = CoffeeSurface,
+                unfocusedContainerColor = CoffeeSurface,
+                focusedTextColor = CoffeeText,
+                unfocusedTextColor = CoffeeText
+            ),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .weight(1f)
+                .testTag("input_barista_chat_message")
+        )
+
+        val canSend = !isBusy && (inputText.isNotBlank() || hasPhoto)
+        Button(
+            onClick = onSend,
+            enabled = canSend,
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = CoffeePrimary,
+                disabledContainerColor = CoffeeSurfaceVariant
+            ),
+            contentPadding = PaddingValues(0.dp),
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("btn_barista_send")
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.Send,
+                contentDescription = "Send message",
+                tint = if (canSend) CoffeeOnPrimary else CoffeeTextMuted,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

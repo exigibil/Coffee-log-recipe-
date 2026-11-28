@@ -10,11 +10,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -51,7 +54,14 @@ import com.example.ui.dialogs.CommunityRecipesDialog
 import com.example.ui.dialogs.EspressoCompassDialog
 import com.example.ui.dialogs.InfoMenuDialog
 import com.example.ui.dialogs.SettingsDialog
+import com.example.ui.dialogs.BrewStopwatchDialog
+import com.example.ui.BrewStopwatchState
+import com.example.ui.components.CoffeeActionSnackbarVisuals
+import com.example.ui.components.CoffeeMultiActionSnackbarHost
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import com.example.data.origin.CoffeeCountries
 import com.example.ui.theme.CoffeeBackground
@@ -991,7 +1001,8 @@ class UserReportedFixesTest {
         composeRule.onNodeWithTag("brew_pour_stage_r-brew-card_1").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("#1 Bloom").assertIsDisplayed()
         composeRule.onNodeWithText("POUR-OVERS (3) · 120s · 250ml").assertIsDisplayed()
-        composeRule.onNodeWithText("0/200").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("recipe_notes_r-brew-card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("recipe_notes_r-brew-card").assertTextContains("Personal info")
         composeRule.onNodeWithTag("btn_add_brew_recipe_c-brew-card").performScrollTo().performClick()
         assertEquals(1, addedBrewCount)
     }
@@ -1770,6 +1781,270 @@ class UserReportedFixesTest {
         assertTrue(
             "Compact single-row pour height should stay compact (<= 44dp in Robolectric), was ${rowHeight}dp (snap=${snap1Bounds.bottom.value - snap1Bounds.top.value}, wait=${wait1Bounds.bottom.value - wait1Bounds.top.value})",
             rowHeight <= 44f
+        )
+    }
+
+    @Test
+    fun testCoffeeCardNotesAndRecipeWaterTempPersonalInfoSameRowAndTwoLineWrap() {
+        val coffeeShort = CoffeeEntity(
+            id = "c-row-short",
+            roaster = "Guido",
+            name = "Ethiopia Guji",
+            origin = "Ethiopia",
+            process = "Natural",
+            variety = "Heirloom",
+            notes = "Jasmine"
+        )
+        val espressoShort = RecipeEntity(
+            id = "r-row-short",
+            coffeeId = "c-row-short",
+            grinder = "DF64",
+            dose = "18",
+            yieldMl = "36",
+            time = "28s",
+            waterTemp = "93°C",
+            notes = "Sweet",
+            recipeType = RECIPE_TYPE_ESPRESSO
+        )
+        val brewLong = RecipeEntity(
+            id = "r-row-long",
+            coffeeId = "c-row-short",
+            grinder = "Comandante",
+            dose = "15",
+            targetWaterMl = "250",
+            yieldMl = "225",
+            time = "180",
+            waterTemp = "94°C",
+            notes = "Bright citrus aroma\nSilky honey finish\nGrind 1 click finer next brew",
+            recipeType = RECIPE_TYPE_BREW,
+            brewMethod = "V60",
+            pourStagesJson = BrewRecipeCodec.encodePourStages(
+                listOf(BrewPourStageRecord(1, "Bloom", "50", 30, waitSec = 15))
+            )
+        )
+
+        composeRule.setContent {
+            CoffeeLogTheme {
+                Box(
+                    modifier = Modifier
+                        .width(androidx.compose.ui.unit.Dp(412f))
+                        .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                ) {
+                    com.example.ui.components.CoffeeCard(
+                        coffeeWithRecipes = CoffeeWithRecipes(
+                            coffee = coffeeShort,
+                            recipes = listOf(espressoShort, brewLong)
+                        ),
+                        roasterEntity = null,
+                        allRoasters = emptyList(),
+                        onUpdateCoffeeField = { _, _, _ -> },
+                        onUpdateRecipeField = { _, _, _, _ -> },
+                        onUpdateBrewPourStages = { _, _, _ -> },
+                        onAddRecipe = {},
+                        onDeleteRecipe = { _, _ -> },
+                        onDeleteCoffee = {},
+                        onCopyCoffee = { _, _ -> }
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val centerY = { b: androidx.compose.ui.unit.DpRect -> (b.top.value + b.bottom.value) / 2f }
+
+        // 1. Coffee card NOTES label and coffee_notes field on the same row
+        val coffeeNotesLabelBounds = composeRule.onNodeWithText("NOTES").performScrollTo().getUnclippedBoundsInRoot()
+        val coffeeNotesFieldBounds = composeRule.onNodeWithTag("coffee_notes_c-row-short").performScrollTo().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Coffee NOTES label (${coffeeNotesLabelBounds.right}) must sit left of notes field (${coffeeNotesFieldBounds.left})",
+            coffeeNotesLabelBounds.right <= coffeeNotesFieldBounds.left + androidx.compose.ui.unit.Dp(2f)
+        )
+        assertTrue(
+            "Coffee NOTES label and field must share the same row",
+            kotlin.math.abs(centerY(coffeeNotesLabelBounds) - centerY(coffeeNotesFieldBounds)) <= 10f
+        )
+
+        // 2. Espresso recipe: Water Temp and short Personal Info ("Sweet") share the same row and stay 1 line tall
+        val espTempBounds = composeRule.onNodeWithTag("recipe_water_temp_r-row-short").performScrollTo().getUnclippedBoundsInRoot()
+        val espNotesBounds = composeRule.onNodeWithTag("recipe_notes_r-row-short").performScrollTo().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Water temp (${espTempBounds.right}) must sit left of Personal Info (${espNotesBounds.left}) on the same row",
+            espTempBounds.right <= espNotesBounds.left + androidx.compose.ui.unit.Dp(2f)
+        )
+        assertTrue(
+            "Water temp and short Personal Info must align on the same row",
+            kotlin.math.abs(centerY(espTempBounds) - centerY(espNotesBounds)) <= 10f
+        )
+
+        // 3. Brew recipe: Water Temp and long Personal Info share the same row, with long Personal Info wrapping to 2 rows (taller than 1-row short memo)
+        val brewTempBounds = composeRule.onNodeWithTag("recipe_water_temp_r-row-long").performScrollTo().getUnclippedBoundsInRoot()
+        val brewNotesBounds = composeRule.onNodeWithTag("recipe_notes_r-row-long").performScrollTo().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Brew Water temp (${brewTempBounds.right}) must sit left of Personal Info (${brewNotesBounds.left}) on the same row",
+            brewTempBounds.right <= brewNotesBounds.left + androidx.compose.ui.unit.Dp(2f)
+        )
+        composeRule.onAllNodesWithText("WATER TEMP").assertCountEquals(0)
+        val shortHeight = espNotesBounds.bottom.value - espNotesBounds.top.value
+        val longHeight = brewNotesBounds.bottom.value - brewNotesBounds.top.value
+        val espTempWidth = espTempBounds.right.value - espTempBounds.left.value
+        val espNotesWidth = espNotesBounds.right.value - espNotesBounds.left.value
+        assertTrue(
+            "Brew Water temp and 2-row Personal Info must stay on the same row",
+            kotlin.math.abs(centerY(brewTempBounds) - centerY(brewNotesBounds)) <= 16f
+        )
+        assertTrue(
+            "Water temp field must stay compact (<= 47dp), was ${espTempWidth}dp",
+            espTempWidth <= 47f
+        )
+        assertTrue(
+            "Personal info field must expand into freed space (>= 180dp and > 3x temp field ${espTempWidth}dp), was ${espNotesWidth}dp",
+            espNotesWidth >= 180f && espNotesWidth > espTempWidth * 3f
+        )
+        assertTrue(
+            "Short personal info ($shortHeight dp) must stay compact single-row height",
+            shortHeight <= 44f
+        )
+        assertTrue(
+            "Long personal info ($longHeight dp) must cap cleanly at 2 rows without expanding to 3+ rows",
+            longHeight <= 44f
+        )
+    }
+
+    @Test
+    fun testStopwatchAndAppSnackbarBottomPlacementAndOpenButtonVisible() {
+        val hostState = SnackbarHostState()
+        var opened = false
+        var undone = false
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                val scope = rememberCoroutineScope()
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    scope.launch {
+                        hostState.showSnackbar(
+                            CoffeeActionSnackbarVisuals(
+                                message = "Coffee already in your log: added a new recipe",
+                                undoLabel = "Undo",
+                                onUndo = { undone = true },
+                                openLabel = "Open",
+                                onOpen = { opened = true }
+                            )
+                        )
+                    }
+                }
+                BrewStopwatchDialog(
+                    state = BrewStopwatchState(),
+                    allCoffees = emptyList(),
+                    onToggleRunning = {},
+                    onReset = {},
+                    onSelectMode = {},
+                    onSelectBrewType = {},
+                    onSetPourCount = {},
+                    onUpdateStageWaterMl = { _, _ -> },
+                    onSelectActiveStage = {},
+                    onAdvancePourStage = {},
+                    onRemovePourSplit = {},
+                    onMarkFirstDrip = {},
+                    onRecordEspressoShot = {},
+                    onUpdateDose = {},
+                    onUpdateYieldGrams = {},
+                    onUpdateTargetTimeSec = {},
+                    onUpdateGrindSize = {},
+                    onUpdateActualYieldGrams = {},
+                    onApplyToRecipe = { _, _ -> },
+                    onSaveAsNewRecipe = { _, _, _, _ -> },
+                    onSaveAsNewCoffeeWithRecipe = { _, _, _, _, _, _, _, _, _ -> },
+                    onDismiss = {},
+                    snackbarHostState = hostState
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            composeRule.onAllNodesWithTag("coffee_action_snackbar").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithTag("coffee_action_snackbar").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_snackbar_undo").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_snackbar_open").assertIsDisplayed()
+
+        val dialogBounds = composeRule.onNodeWithTag("dialog_brew_stopwatch").getUnclippedBoundsInRoot()
+        val snackbarBounds = composeRule.onNodeWithTag("coffee_action_snackbar").getUnclippedBoundsInRoot()
+        val openBounds = composeRule.onNodeWithTag("btn_snackbar_open").getUnclippedBoundsInRoot()
+        val undoBounds = composeRule.onNodeWithTag("btn_snackbar_undo").getUnclippedBoundsInRoot()
+
+        val dialogMidY = (dialogBounds.top.value + dialogBounds.bottom.value) / 2f
+        assertTrue(
+            "Stopwatch snackbar top (${snackbarBounds.top}) must be in bottom half (> $dialogMidY), never overlapping top-left header/logo",
+            snackbarBounds.top.value > dialogMidY
+        )
+        assertTrue(
+            "Open button (${openBounds.left}..${openBounds.right}) must fit inside snackbar (${snackbarBounds.left}..${snackbarBounds.right})",
+            openBounds.left.value >= snackbarBounds.left.value && openBounds.right.value <= snackbarBounds.right.value
+        )
+        assertTrue(
+            "Undo (${undoBounds.right}) must sit cleanly left of Open (${openBounds.left})",
+            undoBounds.right.value <= openBounds.left.value + 1f
+        )
+        assertTrue(
+            "Open button must satisfy >= 48dp touch target, was ${(openBounds.bottom.value - openBounds.top.value)}dp",
+            (openBounds.bottom.value - openBounds.top.value) >= 47.5f
+        )
+
+        composeRule.onNodeWithTag("btn_snackbar_open").performClick()
+        composeRule.waitForIdle()
+        assertTrue("Clicking Open on snackbar must invoke onOpen", opened)
+        assertFalse("Clicking Open must not invoke onUndo", undone)
+    }
+
+    @Test
+    fun testCoffeeAppScaffoldSnackbarSitsAtBottomBelowHeaderLogo() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = CoffeeViewModel(app)
+        val hostState = SnackbarHostState()
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = CoffeeBackground,
+                    snackbarHost = {
+                        CoffeeMultiActionSnackbarHost(hostState = hostState)
+                    }
+                ) { _ ->
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        CoffeeApp(viewModel = viewModel)
+                    }
+                }
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    hostState.showSnackbar(
+                        CoffeeActionSnackbarVisuals(
+                            message = "Updated recipe (28s)",
+                            openLabel = "Open",
+                            onOpen = {}
+                        )
+                    )
+                }
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            composeRule.onAllNodesWithTag("coffee_action_snackbar").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val logoBounds = composeRule.onNodeWithContentDescription("Coffee Log Logo").getUnclippedBoundsInRoot()
+        val snackbarBounds = composeRule.onNodeWithTag("coffee_action_snackbar").getUnclippedBoundsInRoot()
+        val openBounds = composeRule.onNodeWithTag("btn_snackbar_open").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Snackbar top (${snackbarBounds.top}) must be far below Coffee Log logo bottom (${logoBounds.bottom})",
+            snackbarBounds.top.value > logoBounds.bottom.value + 150f
+        )
+        assertTrue(
+            "Open button (${openBounds.left}..${openBounds.right}) must fit cleanly inside snackbar",
+            openBounds.left.value >= snackbarBounds.left.value && openBounds.right.value <= snackbarBounds.right.value
         )
     }
 }

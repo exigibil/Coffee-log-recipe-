@@ -449,28 +449,23 @@ class CoffeeFixes12ItemsTest {
             }
         }
 
-        // Verify C/K toggle sits directly in front of "WATER TEMP" label, temp field sits next to label on the same row,
-        // and °C / K buttons are equal squarish sizes
+        // Verify C/K toggle sits directly in front of compact temp field on the same row and WATER TEMP label is removed
+        composeRule.onAllNodesWithText("WATER TEMP").assertCountEquals(0)
         val toggleBounds = composeRule.onNodeWithTag("toggle_temp_unit_r-temp").performScrollTo().getUnclippedBoundsInRoot()
-        val labelBounds = composeRule.onNodeWithText("WATER TEMP").performScrollTo().getUnclippedBoundsInRoot()
         val fieldBounds = composeRule.onNodeWithTag("recipe_water_temp_r-temp").performScrollTo().getUnclippedBoundsInRoot()
         val celsiusBounds = composeRule.onNodeWithTag("temp_unit_celsius_r-temp").getUnclippedBoundsInRoot()
         val kelvinBounds = composeRule.onNodeWithTag("temp_unit_kelvin_r-temp").getUnclippedBoundsInRoot()
 
         assertTrue(
-            "C/K toggle (${toggleBounds.right}) must sit in front of WATER TEMP (${labelBounds.left})",
-            toggleBounds.right <= labelBounds.left + 1.dp
+            "C/K toggle (${toggleBounds.right}) must sit directly in front of temp field (${fieldBounds.left})",
+            toggleBounds.right <= fieldBounds.left + 1.dp
         )
-        assertTrue((labelBounds.left - toggleBounds.right) <= 24.dp)
-        assertTrue(
-            "Water temp field (${fieldBounds.left}) must sit next to WATER TEMP (${labelBounds.right}) in the same row",
-            fieldBounds.left >= labelBounds.right - 1.dp
-        )
-        val labelCenterY = (labelBounds.top + labelBounds.bottom) / 2
+        assertTrue((fieldBounds.left - toggleBounds.right) <= 12.dp)
+        val toggleCenterY = (toggleBounds.top + toggleBounds.bottom) / 2
         val fieldCenterY = (fieldBounds.top + fieldBounds.bottom) / 2
         assertTrue(
-            "WATER TEMP and temp input must share the same row (deltaY=${kotlin.math.abs(labelCenterY.value - fieldCenterY.value)})",
-            kotlin.math.abs(labelCenterY.value - fieldCenterY.value) <= 10f
+            "C/K toggle and temp input must share the same row (deltaY=${kotlin.math.abs(toggleCenterY.value - fieldCenterY.value)})",
+            kotlin.math.abs(toggleCenterY.value - fieldCenterY.value) <= 10f
         )
         val cWidth = (celsiusBounds.right - celsiusBounds.left).value
         val kWidth = (kelvinBounds.right - kelvinBounds.left).value

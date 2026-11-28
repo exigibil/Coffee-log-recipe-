@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -791,109 +792,92 @@ fun BrewRecipeBlock(
 
             Spacer(modifier = Modifier.height(3.dp))
 
-            // Water Temp Row ([°C | K] toggle)
+            // Water Temp + Personal Info on the same row (Personal Info stays 1 row if short, wraps up to 2 rows if longer)
             val displayedWaterTemp = TempUnitHelper.formatForDisplay(recipe.waterTemp, tempUnit)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier
-                        .background(CoffeeSurfaceVariant, RoundedCornerShape(6.dp))
-                        .border(0.5.dp, CoffeeBorder, RoundedCornerShape(6.dp))
-                        .padding(2.dp)
-                        .testTag("toggle_temp_unit_${recipe.id}"),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TempDisplayUnit.entries.forEach { unitOption ->
-                        val isActive = tempUnit == unitOption
-                        Box(
-                            modifier = Modifier
-                                .size(width = 24.dp, height = 22.dp)
-                                .background(
-                                    color = if (isActive) CoffeePrimary else Color.Transparent,
-                                    shape = RoundedCornerShape(4.dp)
+                    Row(
+                        modifier = Modifier
+                            .background(CoffeeSurfaceVariant, RoundedCornerShape(6.dp))
+                            .border(0.5.dp, CoffeeBorder, RoundedCornerShape(6.dp))
+                            .padding(2.dp)
+                            .testTag("toggle_temp_unit_${recipe.id}"),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TempDisplayUnit.entries.forEach { unitOption ->
+                            val isActive = tempUnit == unitOption
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 24.dp, height = 22.dp)
+                                    .background(
+                                        color = if (isActive) CoffeePrimary else Color.Transparent,
+                                        shape = RoundedCornerShape(4.dp)
+                                    )
+                                    .clickable { tempUnit = unitOption }
+                                    .testTag("temp_unit_${unitOption.name.lowercase()}_${recipe.id}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = unitOption.label,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isActive) CoffeeBackground else CoffeeTextMuted,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
-                                .clickable { tempUnit = unitOption }
-                                .testTag("temp_unit_${unitOption.name.lowercase()}_${recipe.id}"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = unitOption.label,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isActive) CoffeeBackground else CoffeeTextMuted,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            }
                         }
                     }
-                }
-                Text(
-                    text = "WATER TEMP",
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeeTextMuted,
-                    letterSpacing = 0.5.sp,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                EditableTextCell(
-                    value = displayedWaterTemp,
-                    label = "Water Temp (${tempUnit.label})",
-                    placeholder = if (tempUnit == TempDisplayUnit.KELVIN) "e.g. 366.15 K" else "e.g. 93°C",
-                    onValueChange = { rawInput ->
-                        val stored = TempUnitHelper.parseUserInputToCelsiusStorage(rawInput, tempUnit)
-                        onUpdateRecipeField(coffeeId, recipe.id, "waterTemp", stored)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("recipe_water_temp_${recipe.id}")
-                )
-                WaterPpmCardBadge(
-                    waterPpm = recipe.waterPpm,
-                    onClick = { showWaterPpmDialog = true },
-                    testTag = "badge_water_ppm_${recipe.id}"
-                )
-            }
-
-            Spacer(modifier = Modifier.height(3.dp))
-
-            // Personal Memo (strictly user personal notes — never auto-populated with brew recipe breakdown)
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "PERSONAL MEMO",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeeTextMuted,
-                        letterSpacing = 0.5.sp
+                    val tempMaxWidth = if (tempUnit == TempDisplayUnit.KELVIN) 58.dp else 46.dp
+                    EditableTextCell(
+                        value = displayedWaterTemp,
+                        label = "Water Temp (${tempUnit.label})",
+                        placeholder = if (tempUnit == TempDisplayUnit.KELVIN) "366 K" else "93°C",
+                        onValueChange = { rawInput ->
+                            val stored = TempUnitHelper.parseUserInputToCelsiusStorage(rawInput, tempUnit)
+                            onUpdateRecipeField(coffeeId, recipe.id, "waterTemp", stored)
+                        },
+                        textStyle = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, color = CoffeeText),
+                        modifier = Modifier
+                            .widthIn(min = 34.dp, max = tempMaxWidth)
+                            .testTag("recipe_water_temp_${recipe.id}")
                     )
-                    Text(
-                        text = "${recipe.notes.length}/200",
-                        fontSize = 9.sp,
-                        color = if (recipe.notes.length >= 200) CoffeePrimary else CoffeeTextMuted
+                    WaterPpmCardBadge(
+                        waterPpm = recipe.waterPpm,
+                        onClick = { showWaterPpmDialog = true },
+                        testTag = "badge_water_ppm_${recipe.id}"
                     )
                 }
-                Spacer(modifier = Modifier.height(2.dp))
+
                 EditableTextCell(
                     value = recipe.notes,
-                    label = "Personal Memo (max 200 chars)",
+                    label = "Personal Info (max 200 chars)",
+                    placeholder = "Personal info",
                     onValueChange = { input ->
                         val clamped = if (input.length > 200) input.take(200) else input
                         onUpdateRecipeField(coffeeId, recipe.id, "notes", clamped)
                     },
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .testTag("recipe_notes_${recipe.id}"),
                     singleLine = false,
-                    textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText)
+                    displayMaxLines = 2,
+                    textStyle = TextStyle(fontSize = 11.5.sp, lineHeight = 14.sp, color = CoffeeText),
+                    dialogExtraContent = { draft, _ ->
+                        Text(
+                            text = "${draft.length}/200",
+                            fontSize = 11.sp,
+                            color = if (draft.length >= 200) CoffeePrimary else CoffeeTextMuted
+                        )
+                    }
                 )
             }
         }

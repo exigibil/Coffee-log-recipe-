@@ -1,22 +1,36 @@
 package com.example
 
+import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
-import android.app.Application
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.ai.AppKnowledgeScanner
 import com.example.data.ai.BaristaChatContextBuilder
 import com.example.data.ai.BaristaChatMessage
 import com.example.data.ai.BaristaChatRole
 import com.example.data.ai.BaristaChatUiState
+import com.example.data.ai.KnowledgeRoomRepository
+import com.example.data.ai.KnowledgeRoomRetriever
 import com.example.data.equipment.EquipmentMemoryState
+import com.example.data.local.CoffeeDatabase
+import com.example.data.local.entity.BrewPourStageRecord
+import com.example.data.local.entity.BrewRecipeCodec
 import com.example.data.local.entity.CoffeeEntity
+import com.example.data.local.entity.DEFAULT_DAILY_USER_TOKEN_QUOTA
+import com.example.data.local.entity.KnowledgeRoomEntryEntity
+import com.example.data.local.entity.KnowledgeSourceType
+import com.example.data.local.entity.RECIPE_TYPE_BREW
 import com.example.data.local.entity.RECIPE_TYPE_ESPRESSO
 import com.example.data.local.entity.RecipeEntity
+import com.example.data.local.entity.UserTokenAccountEntity
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.BrewStopwatchState
 import com.example.ui.CoffeeApp
@@ -24,7 +38,10 @@ import com.example.ui.CoffeeViewModel
 import com.example.ui.EspressoShotRecord
 import com.example.ui.dialogs.BaristaChatDialog
 import com.example.ui.theme.CoffeeLogTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -62,7 +79,29 @@ class BaristaChatTest {
             recipeType = RECIPE_TYPE_ESPRESSO,
             waterPpm = "112"
         )
-        return listOf(CoffeeWithRecipes(coffee = c1, recipes = listOf(r1)))
+        val r2 = RecipeEntity(
+            id = "r2",
+            coffeeId = "c1",
+            grinder = "Comandante",
+            machine = "SNAP",
+            dose = "15",
+            yieldMl = "250",
+            time = "180s",
+            grindSetting = "24",
+            waterTemp = "93°C",
+            recipeType = RECIPE_TYPE_BREW,
+            brewMethod = "SNAP",
+            targetWaterMl = "250",
+            pourStagesJson = BrewRecipeCodec.encodePourStages(
+                listOf(
+                    BrewPourStageRecord(stepNumber = 1, label = "Bloom", waterMl = "50", timeSec = 30, waitSec = 20),
+                    BrewPourStageRecord(stepNumber = 2, label = "Pour 2", waterMl = "100", timeSec = 45, snaps = 2, waitSec = 15),
+                    BrewPourStageRecord(stepNumber = 3, label = "Pour 3", waterMl = "100", timeSec = 55)
+                )
+            ),
+            waterPpm = "85"
+        )
+        return listOf(CoffeeWithRecipes(coffee = c1, recipes = listOf(r1, r2)))
     }
 
     @Test
@@ -153,6 +192,39 @@ class BaristaChatTest {
     }
 
     @Test
+    fun testBaristaChatDialogSignedOutShowsGoogleSignInGateAndHidesComposer() {
+        var signInClicked = false
+
+        composeRule.setContent {
+            CoffeeLogTheme {
+                BaristaChatDialog(
+                    messages = emptyList(),
+                    uiState = BaristaChatUiState.Idle,
+                    allCoffees = sampleCoffees(),
+                    focusedCoffeeId = null,
+                    equipment = EquipmentMemoryState(),
+                    stopwatch = BrewStopwatchState(),
+                    signedInUserEmail = null,
+                    onSignInWithGoogle = { signInClicked = true },
+                    onSelectFocusedCoffee = {},
+                    onSendMessage = { _, _ -> },
+                    onRetryLast = {},
+                    onClearChat = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("dialog_barista_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("card_barista_google_signin_gate").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_barista_google_signin").assertIsDisplayed().performClick()
+        assertTrue(signInClicked)
+
+        composeRule.onNodeWithTag("input_barista_chat_message").assertDoesNotExist()
+    }
+
+    @Test
     fun testBaristaChatDialogEmptyStateQuickPromptFocusAndComposeInput() {
         val coffees = sampleCoffees()
         var selectedFocus: String? = null
@@ -167,6 +239,12 @@ class BaristaChatTest {
                     focusedCoffeeId = null,
                     equipment = EquipmentMemoryState(preferredGrinder = "Niche Zero"),
                     stopwatch = BrewStopwatchState(),
+                    signedInUserEmail = "barista@example.com",
+                    tokenAccount = UserTokenAccountEntity(
+                        userEmail = "barista@example.com",
+                        dailyTokenQuota = 25_000L,
+                        todayTotalTokens = 1_250L
+                    ),
                     onSelectFocusedCoffee = { selectedFocus = it },
                     onSendMessage = { prompt, _ -> sentPrompt = prompt },
                     onRetryLast = {},
@@ -178,6 +256,7 @@ class BaristaChatTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("dialog_barista_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("pill_barista_tokens").assertIsDisplayed()
         composeRule.onNodeWithTag("chip_barista_focus_0").performClick()
         assertEquals("c1", selectedFocus)
 
@@ -205,7 +284,12 @@ class BaristaChatTest {
             BaristaChatMessage(
                 id = "m2",
                 role = BaristaChatRole.MODEL,
-                text = "Grind slightly finer on DF64 and extend yield to 40g in ~27s."
+                text = "Grind slightly finer on DF64 and extend yield to 40g in ~27s.",
+                promptTokens = 410,
+                completionTokens = 82,
+                totalTokens = 492,
+                matchedSkillTitles = listOf("Skill: Espresso Compass"),
+                learnedNoteTitle = "Guji Finer Grind"
             )
         )
 
@@ -218,6 +302,7 @@ class BaristaChatTest {
                     focusedCoffeeId = "c1",
                     equipment = EquipmentMemoryState(),
                     stopwatch = BrewStopwatchState(),
+                    signedInUserEmail = "barista@example.com",
                     onSelectFocusedCoffee = {},
                     onSendMessage = { _, _ -> },
                     onRetryLast = { retried = true },
@@ -239,6 +324,212 @@ class BaristaChatTest {
         assertTrue(cleared)
 
         composeRule.onNodeWithTag("bubble_barista_model").assertExists()
+    }
+
+    @Test
+    fun testBaristaChatDialogKnowledgeRoomTabScanTeachAndDelete() {
+        var scanCalled = false
+        var addedTitle: String? = null
+        var addedContent: String? = null
+        var deletedId: String? = null
+
+        val learnedEntry = KnowledgeRoomEntryEntity(
+            id = "barista@example.com::learned:niche_offset",
+            userEmail = "barista@example.com",
+            entryKey = "learned:niche_offset",
+            sourceType = KnowledgeSourceType.LEARNED_MEMORY,
+            skillCategory = "Learned Insight",
+            title = "Niche Offset",
+            content = "My Niche Zero sits +2 ticks coarser after cleaning.",
+            tags = "niche grinder learned",
+            updatedAt = 1700000000000L
+        )
+
+        composeRule.setContent {
+            CoffeeLogTheme {
+                BaristaChatDialog(
+                    messages = emptyList(),
+                    uiState = BaristaChatUiState.Idle,
+                    allCoffees = sampleCoffees(),
+                    focusedCoffeeId = null,
+                    equipment = EquipmentMemoryState(),
+                    stopwatch = BrewStopwatchState(),
+                    signedInUserEmail = "barista@example.com",
+                    knowledgeEntries = listOf(learnedEntry),
+                    tokenAccount = UserTokenAccountEntity(
+                        userEmail = "barista@example.com",
+                        dailyTokenQuota = DEFAULT_DAILY_USER_TOKEN_QUOTA,
+                        todayTotalTokens = 600L,
+                        todayPromptTokens = 450L,
+                        todayCompletionTokens = 150L,
+                        requestsToday = 2
+                    ),
+                    onScanAppKnowledge = { scanCalled = true },
+                    onAddLearnedNote = { title, content ->
+                        addedTitle = title
+                        addedContent = content
+                    },
+                    onDeleteKnowledgeEntry = { deletedId = it },
+                    onSelectFocusedCoffee = {},
+                    onSendMessage = { _, _ -> },
+                    onRetryLast = {},
+                    onClearChat = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("tab_barista_knowledge_room").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("card_knowledge_token_account").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_scan_app_knowledge").performClick()
+        assertTrue(scanCalled)
+
+        composeRule.onNodeWithTag("btn_add_knowledge_note").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("list_knowledge_room_entries")
+            .performScrollToNode(hasTestTag("input_knowledge_note_title"))
+        composeRule.onNodeWithTag("input_knowledge_note_title")
+            .performTextReplacement("Water Target")
+        composeRule.onNodeWithTag("list_knowledge_room_entries")
+            .performScrollToNode(hasTestTag("input_knowledge_note_content"))
+        composeRule.onNodeWithTag("input_knowledge_note_content")
+            .performTextReplacement("Use 85ppm remineralized water for washed Kenya")
+        composeRule.onNodeWithTag("list_knowledge_room_entries")
+            .performScrollToNode(hasTestTag("btn_save_knowledge_note"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_save_knowledge_note").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("Water Target", addedTitle)
+        assertEquals("Use 85ppm remineralized water for washed Kenya", addedContent)
+
+        composeRule.onNodeWithTag("list_knowledge_room_entries")
+            .performScrollToNode(hasTestTag("btn_delete_knowledge_0"))
+        composeRule.onNodeWithTag("btn_delete_knowledge_0").performClick()
+        assertEquals("barista@example.com::learned:niche_offset", deletedId)
+    }
+
+    @Test
+    fun testAppKnowledgeScannerAndRetrieverIndexesSkillsPourWaitAndLearnTags() {
+        val coffees = sampleCoffees()
+        val entries = AppKnowledgeScanner.buildScannedEntries(
+            userEmail = "Alice@Gmail.com",
+            allCoffees = coffees,
+            roasters = emptyList(),
+            customRegions = emptyList(),
+            equipment = EquipmentMemoryState(preferredGrinder = "DF64", preferredMachine = "Lelit Bianca"),
+            stopwatch = BrewStopwatchState(waterPpm = "110"),
+            learnedGrinders = emptyMap(),
+            nowMs = 1700000000000L
+        )
+
+        assertTrue(entries.all { it.userEmail == "alice@gmail.com" })
+        assertTrue(entries.any { it.sourceType == KnowledgeSourceType.APP_SKILL })
+        assertTrue(entries.any { it.sourceType == KnowledgeSourceType.BREW_GUIDE })
+        val gujiEntry = entries.firstOrNull { it.sourceType == KnowledgeSourceType.COFFEE_LOG }
+        assertNotNull(gujiEntry)
+        assertTrue(gujiEntry!!.content.contains("wait 20s"))
+
+        val retrieval = KnowledgeRoomRetriever.retrieveForQuery(
+            entries = entries,
+            userQuery = "How should I set my SNAP pour wait time for Ethiopia Guji?"
+        )
+        assertTrue(retrieval.matchedSkillTitles.isNotEmpty())
+        assertTrue(retrieval.formattedKnowledgeContext.contains("Ethiopia Guji"))
+
+        val parsed = KnowledgeRoomRetriever.parseAgentLearningTags(
+            "Try 92C water on your next SNAP brew.\n[[LEARN: Guji Temperature | Brew Ethiopia Guji at 92C with a 20s bloom wait]]"
+        )
+        assertFalse(parsed.visibleText.contains("[[LEARN:"))
+        assertEquals(1, parsed.learnedFacts.size)
+        assertEquals("Guji Temperature", parsed.learnedFacts.first().title)
+        assertTrue(parsed.learnedFacts.first().content.contains("20s bloom wait"))
+    }
+
+    @Test
+    fun testKnowledgeRoomRepositoryPerUserTokenQuotaRolloverAndEmailIsolation() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val db = Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            var currentDay = "2026-11-28"
+            val repo = KnowledgeRoomRepository(
+                dao = db.knowledgeRoomDao(),
+                todayProvider = { currentDay }
+            )
+
+            // Scan app and teach memory for Alice
+            val aliceScanned = repo.scanAppIntoKnowledgeRoom(
+                userEmail = "Alice@Example.com",
+                userUid = "uid_alice",
+                displayName = "Alice",
+                allCoffees = sampleCoffees(),
+                roasters = emptyList(),
+                customRegions = emptyList(),
+                equipment = EquipmentMemoryState(preferredGrinder = "DF64"),
+                stopwatch = BrewStopwatchState(),
+                learnedGrinders = emptyMap()
+            )
+            assertTrue(aliceScanned > 0)
+            repo.saveLearnedMemory(
+                userEmail = "alice@example.com",
+                title = "Alice Zero Point",
+                content = "Chirp at 0.2 on DF64"
+            )
+
+            // Bob has his own separate Room entries and learned memories
+            repo.saveLearnedMemory(
+                userEmail = "bob@example.com",
+                title = "Bob Zero Point",
+                content = "Comandante 22 clicks"
+            )
+
+            val aliceEntries = repo.getEntriesForEmail("alice@example.com")
+            val bobEntries = repo.getEntriesForEmail("bob@example.com")
+            assertTrue(aliceEntries.any { it.title == "Alice Zero Point" })
+            assertFalse(aliceEntries.any { it.title == "Bob Zero Point" })
+            assertEquals(1, bobEntries.size)
+            assertEquals("Bob Zero Point", bobEntries.first().title)
+
+            // Re-scanning Alice refreshes app skills while preserving her LEARNED_MEMORY
+            repo.scanAppIntoKnowledgeRoom(
+                userEmail = "alice@example.com",
+                allCoffees = sampleCoffees(),
+                roasters = emptyList(),
+                customRegions = emptyList(),
+                equipment = EquipmentMemoryState(preferredGrinder = "DF64"),
+                stopwatch = BrewStopwatchState(),
+                learnedGrinders = emptyMap()
+            )
+            assertTrue(repo.getEntriesForEmail("alice@example.com").any { it.title == "Alice Zero Point" })
+
+            // Record tokens up to Alice's daily quota and verify Bob is unaffected
+            assertTrue(repo.hasRemainingDailyTokens("alice@example.com"))
+            val afterSpend = repo.recordTokenUsage(
+                userEmail = "alice@example.com",
+                promptTokens = 20_000,
+                completionTokens = 5_000,
+                totalTokens = 25_000
+            )
+            assertEquals(25_000L, afterSpend.todayTotalTokens)
+            assertEquals(0L, afterSpend.remainingTodayTokens())
+            assertFalse(repo.hasRemainingDailyTokens("alice@example.com"))
+            assertTrue(repo.hasRemainingDailyTokens("bob@example.com"))
+
+            // Next calendar date resets Alice's daily quota while preserving lifetime totals
+            currentDay = "2026-11-29"
+            assertTrue(repo.hasRemainingDailyTokens("alice@example.com"))
+            val rolledOver = repo.ensureTokenAccount("alice@example.com")
+            assertEquals(0L, rolledOver.todayTotalTokens)
+            assertEquals(25_000L, rolledOver.lifetimeTotalTokens)
+            assertEquals(25_000L, rolledOver.remainingTodayTokens())
+        } finally {
+            db.close()
+        }
     }
 
     @Test

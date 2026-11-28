@@ -24,8 +24,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -98,6 +100,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -131,6 +134,7 @@ import com.example.ui.dialogs.CleanAutoNotesDialog
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
+import com.example.ui.auth.AuthUiState
 import com.example.ui.auth.AuthViewModel
 import com.example.ui.auth.StorageLocation
 import com.example.ui.dialogs.RoasterFilterDialog
@@ -218,6 +222,19 @@ fun CoffeeApp(
     val baristaMessages by viewModel.baristaMessages.collectAsStateWithLifecycle()
     val baristaUiState by viewModel.baristaUiState.collectAsStateWithLifecycle()
     val baristaFocusedCoffeeId by viewModel.baristaFocusedCoffeeId.collectAsStateWithLifecycle()
+    val knowledgeEntries by viewModel.knowledgeRoomList.collectAsStateWithLifecycle()
+    val userTokenAccount by viewModel.userTokenAccount.collectAsStateWithLifecycle()
+    val isScanningKnowledge by viewModel.isScanningKnowledge.collectAsStateWithLifecycle()
+    val authUiState = authViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val context = LocalContext.current
+
+    LaunchedEffect(currentUser?.email, currentUser?.uid, currentUser?.displayName) {
+        viewModel.setActiveAgentUser(
+            email = currentUser?.email,
+            uid = currentUser?.uid,
+            displayName = currentUser?.displayName
+        )
+    }
     var knowledgeInitialTab by remember { mutableStateOf(com.example.ui.dialogs.KnowledgeTab.ORIGINS) }
     var knowledgeTargetCoffee by remember { mutableStateOf<CoffeeWithRecipes?>(null) }
     var isInfoMenuOpen by remember { mutableStateOf(false) }
@@ -302,7 +319,12 @@ fun CoffeeApp(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = {
                 if (!isStopwatchOpen) {
-                    CoffeeMultiActionSnackbarHost(hostState = snackbarHostState)
+                    CoffeeMultiActionSnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .imePadding()
+                    )
                 }
             },
             floatingActionButtonPosition = androidx.compose.material3.FabPosition.End,
@@ -1856,6 +1878,16 @@ fun CoffeeApp(
             focusedCoffeeId = baristaFocusedCoffeeId,
             equipment = equipmentState,
             stopwatch = stopwatchState,
+            signedInUserEmail = currentUser?.email,
+            isSigningIn = authUiState is AuthUiState.Loading,
+            authErrorMessage = (authUiState as? AuthUiState.Error)?.message,
+            knowledgeEntries = knowledgeEntries,
+            tokenAccount = userTokenAccount,
+            isScanningKnowledge = isScanningKnowledge,
+            onSignInWithGoogle = { authViewModel?.signInWithGoogle(context) },
+            onScanAppKnowledge = { viewModel.scanAppKnowledgeNow() },
+            onAddLearnedNote = { title, content -> viewModel.addCustomLearnedNote(title, content) },
+            onDeleteKnowledgeEntry = { id -> viewModel.deleteKnowledgeEntry(id) },
             onSelectFocusedCoffee = { viewModel.setBaristaFocusedCoffee(it) },
             onSendMessage = { prompt, bitmap -> viewModel.sendBaristaMessage(prompt, bitmap) },
             onRetryLast = { viewModel.retryLastBaristaMessage() },

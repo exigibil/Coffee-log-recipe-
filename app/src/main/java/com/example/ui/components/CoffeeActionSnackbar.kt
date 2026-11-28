@@ -1,17 +1,26 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Snackbar
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarVisuals
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,12 +28,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
-import com.example.ui.theme.CoffeeSurface
+import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
+import com.example.ui.theme.CoffeeTextMuted
 
 data class CoffeeActionSnackbarVisuals(
     override val message: String,
@@ -44,66 +54,106 @@ fun CoffeeMultiActionSnackbarHost(
 ) {
     SnackbarHost(
         hostState = hostState,
-        modifier = modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        modifier = modifier.fillMaxWidth()
     ) { data ->
         val custom = data.visuals as? CoffeeActionSnackbarVisuals
-        Snackbar(
-            containerColor = CoffeeSurface,
+        Surface(
+            color = CoffeeSurfaceVariant,
             contentColor = CoffeeText,
-            shape = RoundedCornerShape(12.dp),
-            action = {
-                if (custom != null && (custom.onUndo != null || custom.onOpen != null)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        custom.onUndo?.let { undoAction ->
-                            TextButton(
-                                onClick = {
-                                    undoAction()
-                                    data.dismiss()
-                                },
-                                modifier = Modifier.testTag("btn_snackbar_undo")
-                            ) {
-                                Text(
-                                    text = custom.undoLabel ?: "Undo",
-                                    color = CoffeePrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                        custom.onOpen?.let { openAction ->
-                            TextButton(
-                                onClick = {
-                                    openAction()
-                                    data.dismiss()
-                                },
-                                modifier = Modifier.testTag("btn_snackbar_open")
-                            ) {
-                                Text(
-                                    text = custom.openLabel ?: "Open",
-                                    color = CoffeePrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                    }
-                }
-            },
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, CoffeePrimary.copy(alpha = 0.55f)),
+            shadowElevation = 8.dp,
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
                 .testTag("coffee_action_snackbar")
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Text(
                     text = data.visuals.message,
                     color = CoffeeText,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+
+                custom?.onUndo?.let { undoAction ->
+                    TextButton(
+                        onClick = {
+                            undoAction()
+                            data.dismiss()
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .heightIn(min = 48.dp)
+                            .widthIn(min = 48.dp)
+                            .testTag("btn_snackbar_undo")
+                    ) {
+                        Text(
+                            text = custom.undoLabel ?: "Undo",
+                            color = CoffeePrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+
+                custom?.onOpen?.let { openAction ->
+                    TextButton(
+                        onClick = {
+                            openAction()
+                            data.dismiss()
+                        },
+                        colors = ButtonDefaults.textButtonColors(
+                            containerColor = CoffeePrimary.copy(alpha = 0.16f),
+                            contentColor = CoffeePrimary
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .heightIn(min = 48.dp)
+                            .widthIn(min = 48.dp)
+                            .testTag("btn_snackbar_open")
+                    ) {
+                        Text(
+                            text = custom.openLabel ?: "Open",
+                            color = CoffeePrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+
+                if (custom?.onUndo == null) {
+                    IconButton(
+                        onClick = { data.dismiss() },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("btn_snackbar_dismiss")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Dismiss notification",
+                            tint = CoffeeTextMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
         }
     }

@@ -1,0 +1,298 @@
+package com.example.data.ai
+
+import com.example.data.equipment.EquipmentMemoryState
+import com.example.data.espresso.LearnedGrinderProfile
+import com.example.data.local.entity.BrewRecipeCodec
+import com.example.data.local.entity.CustomRegionEntity
+import com.example.data.local.entity.KnowledgeRoomEntryEntity
+import com.example.data.local.entity.KnowledgeSourceType
+import com.example.data.local.entity.RoasterEntity
+import com.example.data.local.entity.isBrewRecipe
+import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.ui.BrewStopwatchState
+import java.util.Locale
+
+object AppKnowledgeScanner {
+
+    fun buildScannedEntries(
+        userEmail: String,
+        allCoffees: List<CoffeeWithRecipes>,
+        roasters: List<RoasterEntity>,
+        customRegions: List<CustomRegionEntity>,
+        equipment: EquipmentMemoryState,
+        stopwatch: BrewStopwatchState,
+        learnedGrinders: Map<String, LearnedGrinderProfile>,
+        nowMs: Long = System.currentTimeMillis()
+    ): List<KnowledgeRoomEntryEntity> {
+        val normEmail = AppKnowledgeSkillCatalog.normalizeEmail(userEmail)
+        if (normEmail.isBlank()) return emptyList()
+
+        val entries = mutableListOf<KnowledgeRoomEntryEntity>()
+        entries += AppKnowledgeSkillCatalog.buildSkillEntries(normEmail, nowMs)
+
+        // 1. Saved Coffees & their Espresso/Brew Recipes (including pour stages + wait times)
+        allCoffees.forEach { cwr ->
+            val c = cwr.coffee
+            val originText = c.displayOrigin.ifBlank { c.origin }
+            val recipesText = if (cwr.recipes.isEmpty()) {
+                "No recipes logged yet."
+            } else {
+                cwr.recipes.joinToString("\n") { r ->
+                    val kind = if (r.isBrewRecipe()) "BREW(${r.brewMethod.ifBlank { "Filter" }})" else "ESPRESSO"
+                    val baseParts = listOfNotNull(
+                        kind,
+                        r.grinder.takeIf { it.isNotBlank() }?.let { "Grinder: $it" },
+                        r.machine.takeIf { it.isNotBlank() }?.let { "Brewer/Machine: $it" },
+                        r.dose.takeIf { it.isNotBlank() }?.let { "Dose: ${it}g" },
+                        r.targetWaterMl.takeIf { it.isNotBlank() }?.let { "TargetWater: ${it}ml" },
+                        r.yieldMl.takeIf { it.isNotBlank() }?.let { "Yield: ${it}ml" },
+                        r.time.takeIf { it.isNotBlank() }?.let { "Time: $it" },
+                        r.grindSetting.takeIf { it.isNotBlank() }?.let { "Grind: $it" },
+                        r.waterTemp.takeIf { it.isNotBlank() }?.let { "Temp: $it" },
+                        r.waterPpm.takeIf { it.isNotBlank() }?.let { "WaterTDS: ${it}ppm" },
+                        r.notes.takeIf { it.isNotBlank() }?.let { "Notes: $it" }
+                    ).joinToString(" | ")
+                    val stages = if (r.pourStagesJson.isNotBlank()) {
+                        BrewRecipeCodec.decodePourStages(r.pourStagesJson)
+                    } else emptyList()
+                    val stageText = if (stages.isNotEmpty()) {
+                        " | Pours: " + stages.joinToString(" -> ") { s ->
+                            val snapPart = s.snaps?.let { ", ${it}sn" } ?: ""
+                            val waitPart = if (s.waitSec > 0) ", wait ${s.waitSec}s" else ""
+                            "${s.label} ${s.waterMl}ml/${s.timeSec}s$snapPart$waitPart"
+                        }
+                    } else ""
+                    "• $baseParts$stageText"
+                }
+            }
+
+            val body = buildString {
+                appendLine("Coffee ID: ${c.id}")
+                appendLine("Roaster: ${c.roaster.ifBlank { "Unknown" }} | Name: ${c.name}")
+                val meta = listOfNotNull(
+                    originText.takeIf { it.isNotBlank() }?.let { "Origin: $it" },
+                    c.displayAltitude.takeIf { it.isNotBlank() }?.let { "Altitude: $it" },
+                    c.farm.takeIf { it.isNotBlank() }?.let { "Farm: $it" },
+                    c.process.takeIf { it.isNotBlank() }?.let { "Process: $it" },
+                    c.variety.takeIf { it.isNotBlank() }?.let { "Variety: $it" },
+                    c.roastLevel.takeIf { it.isNotBlank() }?.let { "Roast: $it" },
+                    c.notes.takeIf { it.isNotBlank() }?.let { "Tasting Notes: $it" }
+                )
+                if (meta.isNotEmpty()) appendLine(meta.joinToString(" | "))
+                appendLine("Recipes (${cwr.recipes.size}):")
+                append(recipesText)
+            }.trim()
+
+            val tags = buildString {
+                append("${c.roaster} ${c.name} $originText ${c.process} ${c.variety} ${c.roastLevel} ${c.notes} ")
+                cwr.recipes.forEach { r ->
+                    append("${r.recipeType} ${r.brewMethod} ${r.grinder} ${r.machine} ${r.grindSetting} ${r.waterPpm} ")
+                }
+            }.trim()
+
+            entries += AppKnowledgeSkillCatalog.skillEntry(
+                userEmail = normEmail,
+                entryKey = "coffee:${c.id}",
+                sourceType = KnowledgeSourceType.COFFEE_LOG,
+                category = "My Coffees",
+                title = "${c.roaster.ifBlank { "Roaster" }} — ${c.name}",
+                tags = tags,
+                content = body,
+                updatedAt = nowMs
+            )
+        }
+
+        // 2. Equipment, Roasters, Custom Regions & Learned Grinder Sensitivity
+        val grinderSummaries = learnedGrinders.values.joinToString("\n") { p ->
+            val slope = p.secondsPerGrindUnit?.let { String.format(Locale.US, "%.2fs per 1.0 unit", it) } ?: "calibrating"
+            "• ${p.grinderName}: slope $slope (${p.sampleCount} shots, step ${p.grindStep})"
+        }
+        val equipmentContent = buildString {
+            appendLine("Preferred Grinder: ${equipment.preferredGrinder.ifBlank { "Not set" }}")
+            appendLine("Preferred Machine/Brewer: ${equipment.preferredMachine.ifBlank { "Not set" }}")
+            if (equipment.rememberedGrinders.isNotEmpty()) {
+                appendLine("Remembered Grinders: ${equipment.rememberedGrinders.joinToString(", ")}")
+            }
+            if (equipment.rememberedMachines.isNotEmpty()) {
+                appendLine("Remembered Machines/Brewers: ${equipment.rememberedMachines.joinToString(", ")}")
+            }
+            if (roasters.isNotEmpty()) {
+                appendLine("Saved Roasters (${roasters.size}): ${roasters.take(30).joinToString(", ") { it.name }}")
+            }
+            if (customRegions.isNotEmpty()) {
+                appendLine("Custom Regions: ${customRegions.joinToString(", ") { "${it.countryCanonical} · ${it.regionCanonical}" }}")
+            }
+            if (grinderSummaries.isNotBlank()) {
+                appendLine("Learned Grinder Profiles:")
+                append(grinderSummaries)
+            }
+        }.trim()
+
+        entries += AppKnowledgeSkillCatalog.skillEntry(
+            userEmail = normEmail,
+            entryKey = "equipment:profile",
+            sourceType = KnowledgeSourceType.EQUIPMENT,
+            category = "Equipment & Grinders",
+            title = "Equipment, Roasters & Learned Grinder Calibration",
+            tags = "equipment grinder machine roaster calibration slope learning custom region",
+            content = equipmentContent,
+            updatedAt = nowMs
+        )
+
+        // 3. Stopwatch Draft & Espresso Shots
+        val shotLines = stopwatch.espressoShots.take(10).joinToString("\n") { s ->
+            val sec = String.format(Locale.US, "%.1fs", s.totalMs / 1000.0)
+            val pre = s.firstDripMs?.let { String.format(Locale.US, "%.1fs pre-infusion", it / 1000.0) } ?: "no pre-inf mark"
+            val beanTag = s.coffeeName.takeIf { it.isNotBlank() }?.let { " [$it]" } ?: ""
+            val ppmTag = s.waterPpm.takeIf { it.isNotBlank() }?.let { ", ${it}ppm" } ?: ""
+            "• Shot #${s.shotNumber}$beanTag: ${s.doseGrams}g -> ${s.yieldGrams}g in $sec ($pre), grind ${s.grindSize.ifBlank { "-" }}$ppmTag"
+        }
+        val timerContent = buildString {
+            appendLine("Active Timer Tab: ${stopwatch.brewType.displayName}")
+            appendLine("Draft Dose: ${stopwatch.doseGrams}g | Target Yield: ${stopwatch.espressoYieldGrams}g | Target Time: ${stopwatch.espressoTargetTimeSec}s | Grind: ${stopwatch.espressoGrindSize.ifBlank { "unset" }} | Water TDS: ${stopwatch.waterPpm.ifBlank { "unset" }} ppm")
+            if (!stopwatch.brewType.isEspresso && stopwatch.preparedPours.isNotEmpty()) {
+                val stagesDesc = stopwatch.preparedPours.joinToString(" -> ") { st ->
+                    val w = if (st.waitSec > 0) " (wait ${st.waitSec}s)" else ""
+                    "${st.label} ${st.targetWaterMl}ml$w"
+                }
+                appendLine("Active Pour Plan: $stagesDesc")
+            }
+            appendLine("Recent Recorded Espresso Shots (${stopwatch.espressoShots.size}):")
+            append(if (shotLines.isBlank()) "None recorded yet." else shotLines)
+        }.trim()
+
+        entries += AppKnowledgeSkillCatalog.skillEntry(
+            userEmail = normEmail,
+            entryKey = "timer:recent_shots",
+            sourceType = KnowledgeSourceType.TIMER_SHOT,
+            category = "Espresso Timer",
+            title = "Stopwatch Draft & Recent Shot Telemetry",
+            tags = "timer stopwatch shot pre-infusion yield dose pour wait ppm",
+            content = timerContent,
+            updatedAt = nowMs
+        )
+
+        return entries
+    }
+}
+
+data class KnowledgeRetrievalResult(
+    val selectedEntries: List<KnowledgeRoomEntryEntity>,
+    val matchedSkillTitles: List<String>,
+    val formattedKnowledgeContext: String
+)
+
+data class ParsedLearnedFact(
+    val title: String,
+    val content: String
+)
+
+data class ParsedAgentResponse(
+    val visibleText: String,
+    val learnedFacts: List<ParsedLearnedFact>
+)
+
+object KnowledgeRoomRetriever {
+
+    private val LEARN_TAG_REGEX = Regex("""\[\[LEARN\s*:\s*([^|\]]+?)\s*\|\s*([^\]]+?)\s*\]\]""", RegexOption.IGNORE_CASE)
+
+    private val STOP_WORDS = setOf(
+        "the", "and", "for", "with", "from", "that", "this", "what", "where", "when",
+        "find", "show", "give", "how", "can", "you", "have", "coffee", "my", "in",
+        "on", "to", "of", "is", "are", "me", "please", "app", "tell", "about", "what's"
+    )
+
+    fun retrieveForQuery(
+        entries: List<KnowledgeRoomEntryEntity>,
+        userQuery: String,
+        focusedCoffeeId: String? = null,
+        maxEntries: Int = 12
+    ): KnowledgeRetrievalResult {
+        if (entries.isEmpty()) {
+            return KnowledgeRetrievalResult(
+                selectedEntries = emptyList(),
+                matchedSkillTitles = emptyList(),
+                formattedKnowledgeContext = "KNOWLEDGE ROOM: Empty (tap Scan App to index app skills and coffees)."
+            )
+        }
+
+        val queryTokens = userQuery.trim()
+            .lowercase(Locale.US)
+            .split(Regex("[^\\p{L}\\p{N}.]+"))
+            .filter { it.length >= 2 && it !in STOP_WORDS }
+            .distinct()
+
+        val focusedEntryKey = focusedCoffeeId?.takeIf { it.isNotBlank() }?.let { "coffee:$it" }
+
+        val scored = entries.map { entry ->
+            var score = 0
+            if (focusedEntryKey != null && entry.entryKey == focusedEntryKey) {
+                score += 1000
+            }
+            when (entry.sourceType) {
+                KnowledgeSourceType.LEARNED_MEMORY -> score += 25
+                KnowledgeSourceType.EQUIPMENT -> score += 12
+                KnowledgeSourceType.TIMER_SHOT -> score += 12
+                KnowledgeSourceType.APP_SKILL -> score += 6
+                KnowledgeSourceType.BREW_GUIDE -> score += 5
+                KnowledgeSourceType.COFFEE_LOG -> score += 4
+            }
+
+            if (queryTokens.isNotEmpty()) {
+                val titleLower = entry.title.lowercase(Locale.US)
+                val tagsLower = entry.tags.lowercase(Locale.US)
+                val contentLower = entry.content.lowercase(Locale.US)
+                val categoryLower = entry.skillCategory.lowercase(Locale.US)
+
+                queryTokens.forEach { tok ->
+                    if (titleLower.contains(tok)) score += 30
+                    if (tagsLower.contains(tok)) score += 20
+                    if (categoryLower.contains(tok)) score += 15
+                    if (contentLower.contains(tok)) score += 10
+                }
+            }
+            entry to score
+        }
+            .sortedWith(compareByDescending<Pair<KnowledgeRoomEntryEntity, Int>> { it.second }.thenByDescending { it.first.updatedAt })
+
+        val chosen = scored.take(maxEntries).map { it.first }
+        val skillTitles = chosen
+            .filter { it.sourceType != KnowledgeSourceType.COFFEE_LOG }
+            .map { it.title }
+            .distinct()
+            .take(4)
+
+        val formatted = buildString {
+            appendLine("USER KNOWLEDGE ROOM (${entries.size} total indexed entries, showing top ${chosen.size}):")
+            chosen.forEach { e ->
+                appendLine("### [${e.sourceType} · ${e.skillCategory}] ${e.title}")
+                appendLine(e.content)
+                appendLine()
+            }
+        }.trim()
+
+        return KnowledgeRetrievalResult(
+            selectedEntries = chosen,
+            matchedSkillTitles = skillTitles,
+            formattedKnowledgeContext = formatted
+        )
+    }
+
+    fun parseAgentLearningTags(rawReply: String): ParsedAgentResponse {
+        val learned = mutableListOf<ParsedLearnedFact>()
+        LEARN_TAG_REGEX.findAll(rawReply).forEach { match ->
+            val title = match.groupValues.getOrNull(1)?.trim().orEmpty().take(80)
+            val insight = match.groupValues.getOrNull(2)?.trim().orEmpty().take(400)
+            if (title.isNotBlank() && insight.isNotBlank()) {
+                learned += ParsedLearnedFact(title = title, content = insight)
+            }
+        }
+        val cleanVisible = LEARN_TAG_REGEX.replace(rawReply, "")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
+        return ParsedAgentResponse(
+            visibleText = cleanVisible.ifBlank { rawReply.trim() },
+            learnedFacts = learned
+        )
+    }
+}
