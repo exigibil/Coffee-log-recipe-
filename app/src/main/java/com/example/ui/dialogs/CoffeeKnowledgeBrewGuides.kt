@@ -71,6 +71,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.CatalogResourceLoader
+import com.example.data.CatalogResourceLoader.mapObjects
+import com.example.data.CatalogResourceLoader.toStringList
 import com.example.data.local.entity.BrewPourStageRecord
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.components.WaterPpmInputSection
@@ -137,224 +140,64 @@ fun isAllowedManualHttpUrl(rawUrl: String): Boolean {
     return !uri.host.isNullOrBlank()
 }
 
-fun buildDefaultBrewGuides(): List<BrewRecipeGuide> = listOf(
-    BrewRecipeGuide(
-        method = "ESPRESSO",
-        badge = "PRESSURE EXTRACTION (9 BAR)",
-        iconEmoji = "☕",
-        ratio = "1 : 2.0 (Normale Standard)",
-        dose = "18.0g freshly ground coffee",
-        water = "Filtered soft water (~93.0°C / 200°F)",
-        time = "27 – 29 seconds",
-        temp = "93°C (92°C for dark, 94°C for light)",
-        grindSize = "Fine (clumps together lightly when pinched)",
-        targetYield = "36.0g liquid espresso in cup",
-        steps = listOf(
-            "Flush group head briefly and wipe portafilter basket dry with a clean cloth.",
-            "Grind 18.0g into basket. Use a WDT needle tool to break clumps and evenly fluff the grounds.",
-            "Level the surface gently. Tamp firmly and level with 15–20 kg pressure until grounds are fully compressed.",
-            "Insert and lock portafilter. Place preheated cup and scale under spouts, tare to 0.0g.",
-            "Start pump and timer immediately. If pre-infusion is available, soak grounds for 3–5 seconds at 3 bar.",
-            "Watch flow: First viscous drops should appear around 5–7 seconds, coalescing into a steady honey-like stream.",
-            "Stop extraction promptly when scale reads 36.0g (between 27–29 seconds).",
-            "Stir espresso with a small spoon before sipping to blend crema oils with sweet dense body."
-        ),
-        proTips = "Dial-in rules: If shot finishes in <25s (sour/thin), grind finer. If shot finishes in >32s (bitter/dry), grind coarser. Change only one variable at a time!",
-        ratioGuide = listOf(
-            BrewRatioItem("Ristretto", "1 : 1 — 1 : 1.5", "Rich, heavy body, reduced acidity"),
-            BrewRatioItem("Espresso Normale", "1 : 2 — 1 : 2.5", "Standard espresso, balanced sweet & sour"),
-            BrewRatioItem("Lungo", "1 : 3 — 1 : 4", "High extraction, lighter body, tea-like")
-        ),
-        goldenRules = listOf(
-            "Lock Dose First: Keep dry grounds consistent (e.g. 18.0g) while dialing in.",
-            "Taste Sour / Salty? Increase yield or grind slightly finer to extract more sweetness.",
-            "Taste Bitter / Dry / Astringent? Decrease yield or coarsen grind to extract less.",
-            "Water Temp: 92°C–94°C for dark/medium roasts, 94°C–96°C for light roasts."
-        )
-    ),
-    BrewRecipeGuide(
-        method = "V60",
-        badge = "PERCOLATION FILTER",
-        iconEmoji = "⏳",
-        ratio = "1 : 16.6 (60g coffee per 1 Liter)",
-        dose = "30.0g medium-fine coffee",
-        water = "500.0g filtered water at 94°C",
-        time = "3:00 – 3:30 minutes total drawdown",
-        temp = "94°C (201°F)",
-        grindSize = "Medium-Fine (like kosher sea salt)",
-        targetYield = "~430g liquid brew (grounds retain ~2x weight)",
-        steps = listOf(
-            "Fold cone paper filter along seam, place in Hario V60 dripper, rinse thoroughly with hot water to eliminate paper taste and preheat server. Discard rinse water.",
-            "Add 30.0g ground coffee into filter. Make a shallow central well with finger, tare scale to 0.0g.",
-            "Phase 1 - The Bloom (0:00 – 0:45): Pour 60g water (2x coffee weight) in spiral circles, ensuring all dry grounds are saturated. Give cone one gentle swirl. Wait 45s to allow CO2 degassing.",
-            "Phase 2 - First Pour (0:45 – 1:30): Pour in steady, slow concentric spirals from center outward (avoiding direct stream onto filter paper) up to 250g.",
-            "Phase 3 - Second Pour (1:30 – 2:15): Continue spiral pouring smoothly until reaching the final target of 500.0g.",
-            "Phase 4 - Drawdown (2:15 – 3:30): Give cone one gentle swirl to wash down clinging grounds and settle a flat coffee bed. Allow liquid to drain completely by 3:00–3:30.",
-            "Swirl carafe to aerate and equalize temperature before pouring into cup."
-        ),
-        proTips = "If drawdown stalls past 3:45 (muddy/bitter), coarsen grind or check grinder fines. If water drains too fast under 2:30 (sour/weak), grind finer.",
-        ratioGuide = listOf(
-            BrewRatioItem("Filter / V60 Standard", "1 : 16.6 (60g/L)", "Bright clarity, sparkling fruit acidity"),
-            BrewRatioItem("Balanced Daily", "1 : 16 (62.5g/L)", "Sweet, balanced body and clean finish"),
-            BrewRatioItem("Richer Cup", "1 : 15 (66g/L)", "Higher sweetness and fuller mouthfeel")
-        ),
-        goldenRules = listOf(
-            "Lock Dose & Pour Water First: Keep 30g coffee to 500g water steady while tuning grind.",
-            "Taste Sour / Thin (<2:30 drawdown)? Grind slightly finer or raise water temp to extract more.",
-            "Taste Bitter / Muddy (>3:45 drawdown)? Coarsen grind and pour gently near the center.",
-            "Water Temp: 92°C–94°C for medium roasts, 94°C–96°C for dense light roasts."
-        )
-    ),
-    BrewRecipeGuide(
-        method = "SNAP (Oddly Specific)",
-        badge = "ACTIVE POUR-OVER (ROMANIA)",
-        iconEmoji = "",
-        useSnapLogo = true,
-        intro = "An active pour-over brewer, patented and designed in Romania for extraction control.",
-        ratio = "1 : 17.2 – 17.6",
-        dose = "14.5g medium-fine coffee",
-        water = "250ml pour (up to 255ml target) at 93°C",
-        time = "2:10 – 2:40 total brew time",
-        temp = "93°C",
-        grindSize = "Medium-Fine",
-        targetYield = "1.2 – 1.5% TDS (~225ml)",
-        steps = listOf(
-            "Rinse a paper filter with hot water, preheat the brewer, discard the rinse water, and weigh in 14.5g of medium-fine coffee.",
-            "Bloom (60ml, 25 sec): Pour 60ml evenly to saturate the grounds. Once the 25-second bloom finishes, trigger 4 snaps, then pause for a 10-second wait.",
-            "Pour 2 (up to 120ml): Add 60ml in calm concentric circles to hit 120ml on the scale, then take a 10-second wait before the next pour.",
-            "Pour 3 (up to 200ml): Pour another 80ml steadily to bring total water to 200ml, followed by a 10-second wait.",
-            "Final Pour (250ml / 255ml target): Pour the remaining 50ml up to 250ml (max 255ml target), and fire 4 snaps at the end of the pour.",
-            "Drawdown (2:10 – 2:40): Let the coffee drain completely between 2:10 and 2:40 for 1.2–1.5% TDS (~225ml), swirl gently, and serve."
-        ),
-        proTips = "Hold a steady 10-second wait between pours so the 4 post-bloom snaps and 4 final snaps keep extraction balanced inside 1.2–1.5% TDS; adjust grind slightly to stay within 2:10–2:40.",
-        sourceName = "Oddly Specific",
-        manualUrl = SNAP_MANUAL_URL,
-        preset = BrewGuidePreset(
-            methodName = "SNAP (Oddly Specific)",
-            brewMethod = "Snap",
-            dose = "14.5",
-            targetWaterMl = "255",
-            yieldMl = "225",
-            timeSec = 150,
-            grindSetting = "Medium-Fine",
-            waterTemp = "93",
-            notes = "Target: 1.2-1.5% TDS (10s wait between pours). Manual: $SNAP_MANUAL_URL",
-            stages = listOf(
-                BrewPourStageRecord(stepNumber = 1, label = "Bloom", waterMl = "60", timeSec = 25, snaps = 4),
-                BrewPourStageRecord(stepNumber = 2, label = "Pour 2", waterMl = "60", timeSec = 35, snaps = null),
-                BrewPourStageRecord(stepNumber = 3, label = "Pour 3", waterMl = "80", timeSec = 40, snaps = null),
-                BrewPourStageRecord(stepNumber = 4, label = "Pour 4", waterMl = "50", timeSec = 50, snaps = 4)
+private val cachedBrewGuides: List<BrewRecipeGuide> by lazy {
+    CatalogResourceLoader.loadJsonArray("brew_guides.json").mapObjects { g ->
+        val pObj = g.optJSONObject("preset")
+        val preset = if (pObj != null) {
+            BrewGuidePreset(
+                methodName = pObj.optString("methodName"),
+                brewMethod = pObj.optString("brewMethod"),
+                dose = pObj.optString("dose"),
+                targetWaterMl = pObj.optString("targetWaterMl"),
+                yieldMl = pObj.optString("yieldMl"),
+                timeSec = pObj.optInt("timeSec"),
+                grindSetting = pObj.optString("grindSetting"),
+                waterTemp = pObj.optString("waterTemp"),
+                waterPpm = pObj.optString("waterPpm"),
+                notes = pObj.optString("notes"),
+                stages = pObj.optJSONArray("stages")?.mapObjects { st ->
+                    BrewPourStageRecord(
+                        stepNumber = st.optInt("stepNumber"),
+                        label = st.optString("label"),
+                        waterMl = st.optString("waterMl"),
+                        timeSec = st.optInt("timeSec"),
+                        snaps = if (st.isNull("snaps")) null else st.optInt("snaps")
+                    )
+                }.orEmpty()
             )
-        ),
-        ratioGuide = listOf(
-            BrewRatioItem("Snap Standard", "1 : 17.2 — 1 : 17.6", "Target 1.2–1.5% TDS (~225ml yield)"),
-            BrewRatioItem("Higher Strength", "1 : 16 (15.5g / 250ml)", "Richer body while keeping 4+4 snap cadence")
-        ),
-        goldenRules = listOf(
-            "Lock Dose & 10s Waits: Keep 14.5g dose and 10-second pauses fixed between pours.",
-            "Taste Sour / Fast (<2:10 drawdown)? Grind slightly finer or pour up to the full 255ml.",
-            "Taste Bitter / Slow (>2:40 drawdown)? Coarsen grind slightly so post-snap drawdown finishes on time.",
-            "Water Temp: 93°C baseline (94°C–95°C for high-altitude light roasts)."
+        } else null
+
+        BrewRecipeGuide(
+            method = g.optString("method"),
+            badge = g.optString("badge"),
+            iconEmoji = g.optString("iconEmoji"),
+            ratio = g.optString("ratio"),
+            dose = g.optString("dose"),
+            water = g.optString("water"),
+            time = g.optString("time"),
+            temp = g.optString("temp"),
+            grindSize = g.optString("grindSize"),
+            targetYield = g.optString("targetYield"),
+            steps = g.optJSONArray("steps")?.toStringList().orEmpty(),
+            proTips = g.optString("proTips"),
+            intro = g.optString("intro"),
+            sourceName = g.optString("sourceName"),
+            manualUrl = g.optString("manualUrl"),
+            preset = preset,
+            ratioGuide = g.optJSONArray("ratioGuide")?.mapObjects { r ->
+                BrewRatioItem(
+                    name = r.optString("name"),
+                    ratio = r.optString("ratio"),
+                    desc = r.optString("desc")
+                )
+            }.orEmpty(),
+            goldenRules = g.optJSONArray("goldenRules")?.toStringList().orEmpty(),
+            useSnapLogo = g.optBoolean("useSnapLogo", false)
         )
-    ),
-    BrewRecipeGuide(
-        method = "AEROPRESS",
-        badge = "GENTLE PRESSURE IMMERSION",
-        iconEmoji = "🧪",
-        ratio = "1 : 18.2 (55g coffee per 1 Liter)",
-        dose = "11.0g fine-medium coffee",
-        water = "200.0g filtered water at 93°C",
-        time = "2:30 minutes total brew time",
-        temp = "93°C (90°C for dark, 95°C for light)",
-        grindSize = "Medium-Fine (slightly finer than V60)",
-        targetYield = "~180g clean, sweet full-bodied cup",
-        steps = listOf(
-            "Place paper filter inside cap and screw onto AeroPress barrel (standard upright method — no pre-rinse needed).",
-            "Add 11.0g ground coffee into chamber, shake gently to level, and tare scale to 0.0g.",
-            "Pour 200.0g water at 93°C smoothly to wet all grounds evenly, then immediately insert plunger ~1cm to create a vacuum seal.",
-            "Steep undisturbed until 2:00 minutes.",
-            "At 2:00 minutes: Hold barrel and plunger together and give one gentle swirl to knock grounds off the walls.",
-            "Wait 30 seconds (until 2:30) so coffee grounds settle cleanly to the bottom.",
-            "Press steadily and gently for ~30 seconds until you hear a soft hiss, then stop pressing."
-        ),
-        proTips = "Stop pressing as soon as it hisses to keep harsh dry compounds out. If the cup tastes hollow or sour, grind slightly finer; if bitter, lower water temp to 90°C or coarsen grind.",
-        ratioGuide = listOf(
-            BrewRatioItem("Hoffmann Upright", "1 : 18.2 (55g/L)", "Clean clarity, sweet balanced cup"),
-            BrewRatioItem("Classic AeroPress", "1 : 15 — 1 : 16", "Full body, punchier sweetness")
-        ),
-        goldenRules = listOf(
-            "Lock Dose & Time First: Keep 11g / 200g and 2:30 total steep time steady.",
-            "Taste Hollow / Sour? Grind finer or raise water temperature toward 95°C.",
-            "Taste Bitter / Dry? Stop pressing right at the hiss, coarsen grind, or lower temp to 90°C.",
-            "Water Temp: 90°C–92°C for dark/medium roasts, 93°C–95°C for light roasts."
-        )
-    ),
-    BrewRecipeGuide(
-        method = "COLD BREW",
-        badge = "SLOW COLD IMMERSION",
-        iconEmoji = "🧊",
-        ratio = "1 : 8.0 (Rich Concentrate) or 1 : 12 (Ready to drink)",
-        dose = "100.0g coarsely ground coffee",
-        water = "800.0g cool filtered water",
-        time = "16 – 20 hrs (room temp) or 20 – 24 hrs (refrigerated)",
-        temp = "Room temp (20°C) or Chilled (4°C)",
-        grindSize = "Coarse (like coarse sea salt or breadcrumbs)",
-        targetYield = "~650g rich cold brew concentrate",
-        steps = listOf(
-            "Coarsely grind fresh coffee. Avoid fine dust to keep brew crystal-clear and sweet.",
-            "Place grounds in a large brewing jar or French press. Add 800g cool filtered water.",
-            "Stir gently for 30 seconds with a bamboo paddle or spoon to ensure all coffee grounds are fully wetted.",
-            "Seal with airtight lid. Place in refrigerator for 20–24 hours (or cool dark cupboard for 16–18 hours).",
-            "Primary Filtration: Decant liquid through a fine stainless steel mesh strainer to remove coarse grounds.",
-            "Secondary Clarification: Pass concentrate through a rinsed V60 paper filter or cloth to capture micro-fines and oils.",
-            "Transfer clean concentrate into an airtight glass bottle and store in refrigerator (fresh for 10–14 days)."
-        ),
-        proTips = "Serving: Dilute 1:1 with ice water, tonic water, whole milk, or oat milk. Cold extraction minimizes chlorogenic acid breakdown, yielding natural chocolate sweetness with zero bitterness.",
-        ratioGuide = listOf(
-            BrewRatioItem("Cold Concentrate", "1 : 8", "Rich base — dilute 1:1 with water or milk"),
-            BrewRatioItem("Ready to Drink", "1 : 12", "Smooth, sweet straight over ice")
-        ),
-        goldenRules = listOf(
-            "Lock Ratio First: Pick 1:8 for concentrate or 1:12 for ready-to-drink before adjusting time.",
-            "Taste Weak / Under-extracted? Steep up to 24 hours in the fridge or step grind slightly finer.",
-            "Taste Woody / Bitter / Silty? Use a coarser grind, shorten steep to 16–18h, and clarify through paper.",
-            "Water Temp: Cold or cool filtered water (4°C–20°C) keeps acidity low and sweetness smooth."
-        )
-    ),
-    BrewRecipeGuide(
-        method = "FRENCH PRESS",
-        badge = "FULL IMMERSION CLEAN METHOD",
-        iconEmoji = "🫖",
-        ratio = "1 : 13.3 (75g coffee per 1 Liter for robust body)",
-        dose = "30.0g coarsely ground coffee",
-        water = "400.0g water at 95°C",
-        time = "9:00 – 10:00 minutes (Hoffmann Cupping Method)",
-        temp = "95°C (directly off the boil)",
-        grindSize = "Medium-Coarse",
-        targetYield = "~340g silky, sweet, silt-free coffee",
-        steps = listOf(
-            "Preheat French press with hot water, then discard. Place 30.0g ground coffee inside, tare scale.",
-            "Pour 400g water rapidly and vigorously directly off the boil to agitate and wet all grounds.",
-            "Rest plunger lid on top of carafe to trap heat, but DO NOT press down. Leave untouched for 4:00 minutes.",
-            "At 4:00 minutes: Remove lid. Use a spoon to gently stir the top crust 2–3 times. The crust will break and grounds will sink.",
-            "Use two spoons to skim off the floating foam, white bubbles, and remaining surface grounds and discard. This eliminates bitter astringent fines.",
-            "Replace plunger lid with mesh screen resting just below the liquid surface. DO NOT PLUNGE TO BOTTOM.",
-            "Wait an additional 5:00 minutes (total 9:00–10:00). Micro-fines naturally settle to the bottom undisturbed.",
-            "Decant slowly into your cup without depressing the plunger. Enjoy rich, heavy body without powdery sludge!"
-        ),
-        proTips = "Why avoid plunging? Forcing the plunger through the coffee bed creates turbulence, kicking fine sediment back into suspension. Gravity settling yields a cup as clean as pour-over with the heavy sweetness of immersion.",
-        ratioGuide = listOf(
-            BrewRatioItem("Full Body Immersion", "1 : 13.3 (75g/L)", "Rich, velvety mouthfeel and sweetness"),
-            BrewRatioItem("Lighter Immersion", "1 : 15 — 1 : 16.6", "Cleaner aromatics, lighter texture")
-        ),
-        goldenRules = listOf(
-            "Lock Ratio & Never Plunge: Let gravity settle fines for 5 minutes after skimming at 4:00.",
-            "Taste Sour / Flat? Grind slightly finer (medium) or stir gently when breaking the crust.",
-            "Taste Bitter / Muddy? Do not press the plunger to the bottom and always skim surface foam.",
-            "Water Temp: 93°C–95°C directly off the boil for complete immersion extraction."
-        )
-    )
-)
+    }
+}
+
+fun buildDefaultBrewGuides(): List<BrewRecipeGuide> = cachedBrewGuides
 
 @Composable
 internal fun BrewGuideCard(

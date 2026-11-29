@@ -252,16 +252,7 @@ class CoffeeFixes12ItemsTest {
         FrameworkSQLiteOpenHelperFactory().create(helperConfig).writableDatabase.close()
 
         val roomDb = Room.databaseBuilder(context, CoffeeDatabase::class.java, dbFile.absolutePath)
-            .addMigrations(
-                CoffeeDatabase.MIGRATION_8_9,
-                CoffeeDatabase.MIGRATION_9_10,
-                CoffeeDatabase.MIGRATION_10_11,
-                CoffeeDatabase.MIGRATION_11_12,
-                CoffeeDatabase.MIGRATION_12_13,
-                CoffeeDatabase.MIGRATION_13_14,
-                CoffeeDatabase.MIGRATION_14_15,
-                CoffeeDatabase.MIGRATION_15_16
-            )
+            .addMigrations(*CoffeeDatabase.ALL_MIGRATIONS)
             .allowMainThreadQueries()
             .build()
 
@@ -798,23 +789,7 @@ class CoffeeFixes12ItemsTest {
         FrameworkSQLiteOpenHelperFactory().create(v1Helper).writableDatabase.close()
 
         val migratedV1Db = Room.databaseBuilder(context, CoffeeDatabase::class.java, v1File.absolutePath)
-            .addMigrations(
-                CoffeeDatabase.MIGRATION_1_5,
-                CoffeeDatabase.MIGRATION_2_5,
-                CoffeeDatabase.MIGRATION_3_5,
-                CoffeeDatabase.MIGRATION_4_5,
-                CoffeeDatabase.MIGRATION_5_6,
-                CoffeeDatabase.MIGRATION_6_7,
-                CoffeeDatabase.MIGRATION_7_8,
-                CoffeeDatabase.MIGRATION_8_9,
-                CoffeeDatabase.MIGRATION_9_10,
-                CoffeeDatabase.MIGRATION_10_11,
-                CoffeeDatabase.MIGRATION_11_12,
-                CoffeeDatabase.MIGRATION_12_13,
-                CoffeeDatabase.MIGRATION_13_14,
-                CoffeeDatabase.MIGRATION_14_15,
-                CoffeeDatabase.MIGRATION_15_16
-            )
+            .addMigrations(*CoffeeDatabase.ALL_MIGRATIONS)
             .allowMainThreadQueries()
             .build()
 
@@ -921,14 +896,7 @@ class CoffeeFixes12ItemsTest {
         FrameworkSQLiteOpenHelperFactory().create(v10Helper).writableDatabase.close()
 
         val migratedV10Db = Room.databaseBuilder(context, CoffeeDatabase::class.java, v10File.absolutePath)
-            .addMigrations(
-                CoffeeDatabase.MIGRATION_10_11,
-                CoffeeDatabase.MIGRATION_11_12,
-                CoffeeDatabase.MIGRATION_12_13,
-                CoffeeDatabase.MIGRATION_13_14,
-                CoffeeDatabase.MIGRATION_14_15,
-                CoffeeDatabase.MIGRATION_15_16
-            )
+            .addMigrations(*CoffeeDatabase.ALL_MIGRATIONS)
             .allowMainThreadQueries()
             .build()
 

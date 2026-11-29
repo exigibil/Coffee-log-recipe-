@@ -34,10 +34,13 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.UUID
 import android.util.Base64
 import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 enum class ImportMode {
@@ -2123,29 +2126,40 @@ class CoffeeRepository(
         return result
     }
 
-    // Secure Cloud Sync Payload Generation & Import (AES-GCM encrypted)
+    // Secure Cloud Sync Payload Generation & Import (AES-GCM encrypted, PBKDF2-HMAC-SHA256 v2)
     suspend fun generateEncryptedSyncPayload(passphrase: String, coffees: List<CoffeeWithRecipes>, roasters: List<RoasterEntity>): String = withContext(Dispatchers.Default) {
         val json = exportToJSON(coffees, roasters)
-        val key = deriveKey(passphrase)
+        val salt = ByteArray(SYNC_SALT_BYTES).also { SecureRandom().nextBytes(it) }
+        val key = derivePbkdf2Key(passphrase, salt)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key)
         val iv = cipher.iv
         val encrypted = cipher.doFinal(json.toByteArray(Charsets.UTF_8))
-        val combined = ByteArray(iv.size + encrypted.size)
-        System.arraycopy(iv, 0, combined, 0, iv.size)
-        System.arraycopy(encrypted, 0, combined, iv.size, encrypted.size)
-        Base64.encodeToString(combined, Base64.NO_WRAP)
+        val combined = ByteArray(salt.size + iv.size + encrypted.size)
+        System.arraycopy(salt, 0, combined, 0, salt.size)
+        System.arraycopy(iv, 0, combined, salt.size, iv.size)
+        System.arraycopy(encrypted, 0, combined, salt.size + iv.size, encrypted.size)
+        SYNC_V2_PREFIX + Base64.encodeToString(combined, Base64.NO_WRAP)
     }
 
     suspend fun importEncryptedSyncPayload(encryptedBase64: String, passphrase: String, mode: ImportMode): Result<Int> = withContext(Dispatchers.Default) {
         try {
-            val combined = Base64.decode(encryptedBase64.trim(), Base64.DEFAULT)
-            val iv = ByteArray(12)
-            System.arraycopy(combined, 0, iv, 0, 12)
-            val cipherText = ByteArray(combined.size - 12)
-            System.arraycopy(combined, 12, cipherText, 0, cipherText.size)
+            val trimmed = encryptedBase64.trim()
+            val (key, iv, cipherText) = if (trimmed.startsWith(SYNC_V2_PREFIX)) {
+                val combined = Base64.decode(trimmed.removePrefix(SYNC_V2_PREFIX), Base64.DEFAULT)
+                require(combined.size > SYNC_SALT_BYTES + SYNC_IV_BYTES) { "Invalid encrypted sync payload" }
+                val salt = combined.copyOfRange(0, SYNC_SALT_BYTES)
+                val parsedIv = combined.copyOfRange(SYNC_SALT_BYTES, SYNC_SALT_BYTES + SYNC_IV_BYTES)
+                val body = combined.copyOfRange(SYNC_SALT_BYTES + SYNC_IV_BYTES, combined.size)
+                Triple(derivePbkdf2Key(passphrase, salt), parsedIv, body)
+            } else {
+                val combined = Base64.decode(trimmed, Base64.DEFAULT)
+                require(combined.size > SYNC_IV_BYTES) { "Invalid encrypted sync payload" }
+                val parsedIv = combined.copyOfRange(0, SYNC_IV_BYTES)
+                val body = combined.copyOfRange(SYNC_IV_BYTES, combined.size)
+                Triple(deriveLegacySha256Key(passphrase), parsedIv, body)
+            }
 
-            val key = deriveKey(passphrase)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
             val decrypted = cipher.doFinal(cipherText)
@@ -2156,9 +2170,26 @@ class CoffeeRepository(
         }
     }
 
-    private fun deriveKey(passphrase: String): SecretKeySpec {
+    private fun derivePbkdf2Key(passphrase: String, salt: ByteArray): SecretKeySpec {
+        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        val spec = PBEKeySpec(passphrase.toCharArray(), salt, SYNC_PBKDF2_ITERATIONS, 256)
+        return try {
+            SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    private fun deriveLegacySha256Key(passphrase: String): SecretKeySpec {
         val md = MessageDigest.getInstance("SHA-256")
         val keyBytes = md.digest(passphrase.toByteArray(Charsets.UTF_8))
         return SecretKeySpec(keyBytes, "AES")
+    }
+
+    private companion object {
+        const val SYNC_V2_PREFIX = "v2:"
+        const val SYNC_SALT_BYTES = 16
+        const val SYNC_IV_BYTES = 12
+        const val SYNC_PBKDF2_ITERATIONS = 120_000
     }
 }
