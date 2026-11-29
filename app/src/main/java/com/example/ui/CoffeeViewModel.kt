@@ -4093,6 +4093,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     private val _baristaFocusedCoffeeId = MutableStateFlow<String?>(null)
     val baristaFocusedCoffeeId: StateFlow<String?> = _baristaFocusedCoffeeId.asStateFlow()
 
+    private val _baristaUseGoogleSearch = MutableStateFlow(false)
+    val baristaUseGoogleSearch: StateFlow<Boolean> = _baristaUseGoogleSearch.asStateFlow()
+
     private var baristaChatJob: Job? = null
     private var lastBaristaPrompt: String? = null
     private var lastBaristaBitmap: Bitmap? = null
@@ -4205,6 +4208,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         _baristaFocusedCoffeeId.value = coffeeId
     }
 
+    fun setBaristaUseGoogleSearch(enabled: Boolean) {
+        _baristaUseGoogleSearch.value = enabled
+    }
+
     fun clearBaristaChat() {
         baristaChatJob?.cancel()
         baristaChatJob = null
@@ -4301,12 +4308,14 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             )
 
             try {
+                val useGoogle = _baristaUseGoogleSearch.value
                 val result = BaristaChatService.streamAgentReply(
                     userEmail = email,
                     history = priorHistory,
                     userPrompt = prompt,
                     contextSummary = contextSummary,
                     attachedImage = attachedImage,
+                    useGoogleSearch = useGoogle,
                     onChunk = { accumulated ->
                         _baristaUiState.value = BaristaChatUiState.Streaming(accumulated)
                     }
@@ -4335,7 +4344,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
                     completionTokens = result.completionTokens,
                     totalTokens = result.totalTokens,
                     matchedSkillTitles = retrieval.matchedSkillTitles,
-                    learnedNoteTitle = result.learnedFacts.firstOrNull()?.title
+                    learnedNoteTitle = result.learnedFacts.firstOrNull()?.title,
+                    groundingSources = result.groundingSources,
+                    modelUsed = result.modelUsed
                 )
                 _baristaUiState.value = BaristaChatUiState.Idle
             } catch (ce: CancellationException) {

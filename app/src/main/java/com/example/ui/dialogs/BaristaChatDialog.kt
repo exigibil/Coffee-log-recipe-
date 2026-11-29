@@ -1,6 +1,7 @@
 package com.example.ui.dialogs
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
@@ -118,8 +120,8 @@ private enum class GeminiAgentTab {
 
 private val DEFAULT_AGENT_PROMPTS = listOf(
     "Dial in my last espresso shot",
+    "Suggest missing Espresso/Brew grind sizes (same grinder)",
     "Scan my beans & suggest a brew",
-    "Where is Brew Analysis & PNG chart export?",
     "Explain the SNAP 029 pour & wait recipe"
 )
 
@@ -137,6 +139,8 @@ fun BaristaChatDialog(
     knowledgeEntries: List<KnowledgeRoomEntryEntity> = emptyList(),
     tokenAccount: UserTokenAccountEntity? = null,
     isScanningKnowledge: Boolean = false,
+    useGoogleSearch: Boolean = false,
+    onToggleGoogleSearch: (Boolean) -> Unit = {},
     onSignInWithGoogle: () -> Unit = {},
     onScanAppKnowledge: () -> Unit = {},
     onAddLearnedNote: (String, String) -> Unit = { _, _ -> },
@@ -187,7 +191,7 @@ fun BaristaChatDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.92f)
+                .fillMaxHeight(0.95f)
                 .testTag("dialog_barista_chat"),
             shape = RoundedCornerShape(16.dp),
             color = CoffeeBackground,
@@ -196,21 +200,23 @@ fun BaristaChatDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp)
+                    .padding(12.dp)
             ) {
                 AgentDialogHeader(
                     signedInUserEmail = signedInUserEmail,
                     tokenAccount = tokenAccount,
                     hasMessages = messages.isNotEmpty(),
                     isScanning = isScanningKnowledge,
+                    useGoogleSearch = useGoogleSearch,
+                    onToggleGoogleSearch = onToggleGoogleSearch,
                     onScanApp = onScanAppKnowledge,
                     onClearChat = onClearChat,
                     onDismiss = onDismiss
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 HorizontalDivider(color = CoffeeBorder)
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 if (!isSignedIn) {
                     GoogleSignInAgentGate(
@@ -280,7 +286,9 @@ fun BaristaChatDialog(
                             } else {
                                 LazyColumn(
                                     state = listState,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("list_barista_messages"),
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                     contentPadding = PaddingValues(vertical = 4.dp)
                                 ) {
@@ -361,6 +369,8 @@ private fun AgentDialogHeader(
     tokenAccount: UserTokenAccountEntity?,
     hasMessages: Boolean,
     isScanning: Boolean,
+    useGoogleSearch: Boolean,
+    onToggleGoogleSearch: (Boolean) -> Unit,
     onScanApp: () -> Unit,
     onClearChat: () -> Unit,
     onDismiss: () -> Unit
@@ -468,30 +478,65 @@ private fun AgentDialogHeader(
         }
 
         if (!signedInUserEmail.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Surface(
-                color = CoffeeSurface,
-                shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, CoffeeBorder),
-                modifier = Modifier.testTag("pill_barista_tokens")
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Surface(
+                    color = CoffeeSurface,
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, CoffeeBorder),
+                    modifier = Modifier.testTag("pill_barista_tokens")
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        tint = CoffeePrimary,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = "${numFormat.format(remaining)} / ${numFormat.format(quota)} tokens left today",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = CoffeeTextSecondary
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = CoffeePrimary,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = "${numFormat.format(remaining)} / ${numFormat.format(quota)} tokens left today",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CoffeeTextSecondary
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = { onToggleGoogleSearch(!useGoogleSearch) },
+                    color = if (useGoogleSearch) CoffeePrimary.copy(alpha = 0.16f) else CoffeeSurface,
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, if (useGoogleSearch) CoffeePrimary else CoffeeBorder),
+                    modifier = Modifier.testTag("chip_barista_google_search")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Public,
+                            contentDescription = "Toggle Google Search grounding",
+                            tint = if (useGoogleSearch) CoffeePrimary else CoffeeTextMuted,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = if (useGoogleSearch) "Google Web: ON" else "Fast · Local",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (useGoogleSearch) CoffeePrimary else CoffeeTextSecondary
+                        )
+                    }
                 }
             }
         }
@@ -867,6 +912,7 @@ private fun BaristaChatEmptyState(
 @Composable
 private fun BaristaMessageBubble(message: BaristaChatMessage) {
     val isUser = message.role == BaristaChatRole.USER
+    val context = LocalContext.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
@@ -947,6 +993,53 @@ private fun BaristaMessageBubble(message: BaristaChatMessage) {
                 lineHeight = 18.sp,
                 color = if (isUser) CoffeeOnPrimary else CoffeeText
             )
+            if (!isUser && message.groundingSources.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("bubble_grounding_sources"),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Google Search Sources",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        message.groundingSources.take(5).forEach { src ->
+                            Surface(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(src.uri))
+                                        )
+                                    }
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                color = CoffeeSurfaceVariant,
+                                border = BorderStroke(1.dp, CoffeeBorder)
+                            ) {
+                                Text(
+                                    text = src.title,
+                                    fontSize = 10.sp,
+                                    color = CoffeePrimary,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             if (!isUser && (message.matchedSkillTitles.isNotEmpty() || !message.learnedNoteTitle.isNullOrBlank())) {
                 Spacer(modifier = Modifier.height(6.dp))
                 if (!message.learnedNoteTitle.isNullOrBlank()) {

@@ -852,7 +852,11 @@ class EquipmentLensAndLabelsTest {
             coffee = com.example.data.local.entity.CoffeeEntity(
                 id = "c-lens-1",
                 roaster = "Guido",
-                name = "Acalem"
+                name = "Acalem",
+                origin = "Ethiopia",
+                process = "Washed",
+                variety = "Heirloom",
+                notes = ""
             ),
             recipes = emptyList()
         )

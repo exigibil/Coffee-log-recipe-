@@ -2047,4 +2047,78 @@ class UserReportedFixesTest {
             openBounds.left.value >= snackbarBounds.left.value && openBounds.right.value <= snackbarBounds.right.value
         )
     }
+
+    @Test
+    fun testCoffeeCardRoasterDropdownIsCompactWithFixedSearchBarOnTop() {
+        val coffee = CoffeeEntity(
+            id = "c-roaster-search",
+            roaster = "Guido",
+            name = "Sidama Bensa",
+            origin = "Ethiopia · Sidama",
+            process = "Washed",
+            variety = "Heirloom",
+            notes = ""
+        )
+        val roasters = (listOf("Guido", "Dropshot", "Nomad", "Manhattan") + (1..12).map { "Roaster $it" })
+            .map {
+                com.example.data.local.entity.RoasterEntity(
+                    name = it,
+                    bgHex = "#2A2A2A",
+                    textHex = "#FFFFFF",
+                    chipHex = "#3A3A3A"
+                )
+            }
+        var updatedRoaster: String? = null
+
+        composeRule.setContent {
+            CoffeeLogTheme {
+                Box(modifier = Modifier.width(androidx.compose.ui.unit.Dp(360f))) {
+                    com.example.ui.components.CoffeeCard(
+                        coffeeWithRecipes = CoffeeWithRecipes(coffee, emptyList()),
+                        roasterEntity = roasters.first(),
+                        allRoasters = roasters,
+                        onUpdateCoffeeField = { _, field, value ->
+                            if (field == "roaster") updatedRoaster = value
+                        },
+                        onUpdateRecipeField = { _, _, _, _ -> },
+                        onAddRecipe = {},
+                        onDeleteRecipe = { _, _ -> },
+                        onDeleteCoffee = {},
+                        onCopyCoffee = { _, _ -> }
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("roaster_select_c-roaster-search").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("roaster_search_bar_c-roaster-search").assertIsDisplayed()
+        composeRule.onNodeWithTag("input_roaster_search_c-roaster-search").assertIsDisplayed()
+        composeRule.onNodeWithTag("roaster_dropdown_list_c-roaster-search").assertIsDisplayed()
+
+        val searchBounds = composeRule.onNodeWithTag("roaster_search_bar_c-roaster-search").getUnclippedBoundsInRoot()
+        val listBounds = composeRule.onNodeWithTag("roaster_dropdown_list_c-roaster-search").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Fixed search bar bottom (${searchBounds.bottom}) must sit above scrollable roasters list top (${listBounds.top})",
+            searchBounds.bottom <= listBounds.top + androidx.compose.ui.unit.Dp(2f)
+        )
+        val listHeight = listBounds.bottom.value - listBounds.top.value
+        assertTrue(
+            "Roaster list height (${listHeight}dp) must be compact (<= 175dp)",
+            listHeight <= 175f
+        )
+
+        composeRule.onNodeWithTag("input_roaster_search_c-roaster-search").performTextReplacement("Drop")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("roaster_option_c-roaster-search_Dropshot").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("roaster_option_c-roaster-search_Guido").assertCountEquals(0)
+
+        composeRule.onNodeWithTag("roaster_option_c-roaster-search_Dropshot").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("Dropshot", updatedRoaster)
+    }
 }

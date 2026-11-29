@@ -222,6 +222,7 @@ fun CoffeeApp(
     val baristaMessages by viewModel.baristaMessages.collectAsStateWithLifecycle()
     val baristaUiState by viewModel.baristaUiState.collectAsStateWithLifecycle()
     val baristaFocusedCoffeeId by viewModel.baristaFocusedCoffeeId.collectAsStateWithLifecycle()
+    val baristaUseGoogleSearch by viewModel.baristaUseGoogleSearch.collectAsStateWithLifecycle()
     val knowledgeEntries by viewModel.knowledgeRoomList.collectAsStateWithLifecycle()
     val userTokenAccount by viewModel.userTokenAccount.collectAsStateWithLifecycle()
     val isScanningKnowledge by viewModel.isScanningKnowledge.collectAsStateWithLifecycle()
@@ -1884,6 +1885,8 @@ fun CoffeeApp(
             knowledgeEntries = knowledgeEntries,
             tokenAccount = userTokenAccount,
             isScanningKnowledge = isScanningKnowledge,
+            useGoogleSearch = baristaUseGoogleSearch,
+            onToggleGoogleSearch = { viewModel.setBaristaUseGoogleSearch(it) },
             onSignInWithGoogle = { authViewModel?.signInWithGoogle(context) },
             onScanAppKnowledge = { viewModel.scanAppKnowledgeNow() },
             onAddLearnedNote = { title, content -> viewModel.addCustomLearnedNote(title, content) },

@@ -8,10 +8,14 @@ import com.example.ui.BrewStopwatchState
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.ThinkingLevel
+import com.google.firebase.ai.type.Tool
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import java.util.Locale
 import java.util.UUID
@@ -20,6 +24,11 @@ enum class BaristaChatRole {
     USER,
     MODEL
 }
+
+data class BaristaGroundingSource(
+    val title: String,
+    val uri: String
+)
 
 data class BaristaChatMessage(
     val id: String = UUID.randomUUID().toString(),
@@ -32,7 +41,9 @@ data class BaristaChatMessage(
     val completionTokens: Int = 0,
     val totalTokens: Int = 0,
     val matchedSkillTitles: List<String> = emptyList(),
-    val learnedNoteTitle: String? = null
+    val learnedNoteTitle: String? = null,
+    val groundingSources: List<BaristaGroundingSource> = emptyList(),
+    val modelUsed: String? = null
 )
 
 sealed interface BaristaChatUiState {
@@ -47,7 +58,9 @@ data class GeminiAgentReplyResult(
     val learnedFacts: List<ParsedLearnedFact>,
     val promptTokens: Int,
     val completionTokens: Int,
-    val totalTokens: Int
+    val totalTokens: Int,
+    val groundingSources: List<BaristaGroundingSource> = emptyList(),
+    val modelUsed: String = BaristaChatService.MODEL_NAME
 )
 
 object BaristaChatContextBuilder {
@@ -80,7 +93,7 @@ object BaristaChatContextBuilder {
         sb.appendLine(
             "- Current Draft (${stopwatch.brewType.name}): ${stopwatch.doseGrams}g in -> ${draftYield}g espresso / ${stopwatch.targetWaterGrams}ml filter target, target ${stopwatch.espressoTargetTimeSec}s, grind ${stopwatch.espressoGrindSize.ifBlank { "unset" }}"
         )
-        val recentShots = stopwatch.espressoShots.take(5)
+        val recentShots = stopwatch.espressoShots.take(3)
         if (recentShots.isEmpty()) {
             sb.appendLine("- Recorded Shot History: None yet")
         } else {
@@ -94,21 +107,27 @@ object BaristaChatContextBuilder {
             }
         }
 
+        val crossReport = GrindCrossReferenceAnalyzer.analyze(allCoffees)
+        if (crossReport.grinderStats.isNotEmpty()) {
+            sb.appendLine("\n[SAME-GRINDER ESPRESSO <-> BREW CROSS-REFERENCE]")
+            sb.appendLine(crossReport.formatCompactSummary(maxSuggestions = 8))
+        }
+
         val focusedCoffee = focusedCoffeeId?.let { id ->
             allCoffees.firstOrNull { it.coffee.id == id }
         }
         if (focusedCoffee != null) {
             sb.appendLine("\nFOCUSED COFFEE SELECTED BY USER:")
-            appendCoffeeDetail(sb, focusedCoffee, maxRecipes = 6)
+            appendCoffeeDetail(sb, focusedCoffee, maxRecipes = 4)
         }
 
         val matchedCoffees = searchMatchingCoffees(allCoffees, userQuery)
             .filter { focusedCoffee == null || it.coffee.id != focusedCoffee.coffee.id }
-            .take(8)
+            .take(5)
         if (matchedCoffees.isNotEmpty()) {
             sb.appendLine("\nQUERY-MATCHED COFFEES & RECIPES FROM FULL LIBRARY (${matchedCoffees.size} match(es)):")
             matchedCoffees.forEach { cwr ->
-                appendCoffeeDetail(sb, cwr, maxRecipes = 5)
+                appendCoffeeDetail(sb, cwr, maxRecipes = 4)
             }
         }
 
@@ -118,11 +137,11 @@ object BaristaChatContextBuilder {
                 (focusedCoffee == null || cwr.coffee.id != focusedCoffee.coffee.id) &&
                     cwr.coffee.id !in matchedIds
             }
-            .take(10)
+            .take(8)
         if (otherCoffees.isNotEmpty()) {
-            sb.appendLine("\nUSER COFFEE LOG LIBRARY (${allCoffees.size} total coffees, showing ${otherCoffees.size}):")
+            sb.appendLine("\nUSER COFFEE LOG LIBRARY (${allCoffees.size} total coffees, compact index of ${otherCoffees.size}):")
             otherCoffees.forEach { cwr ->
-                appendCoffeeDetail(sb, cwr, maxRecipes = 3)
+                appendCompactCoffeeLine(sb, cwr)
             }
         } else if (focusedCoffee == null && matchedCoffees.isEmpty()) {
             sb.appendLine("\nUSER COFFEE LOG LIBRARY: Empty (no saved coffees yet)")
@@ -162,6 +181,27 @@ object BaristaChatContextBuilder {
         "my", "in", "on", "to", "of", "is", "are", "me", "please", "app"
     )
 
+    private fun appendCompactCoffeeLine(sb: StringBuilder, cwr: CoffeeWithRecipes) {
+        val c = cwr.coffee
+        val origin = c.displayOrigin.ifBlank { c.origin }
+        val beanMeta = listOfNotNull(
+            origin.takeIf { it.isNotBlank() },
+            c.variety.takeIf { it.isNotBlank() },
+            c.process.takeIf { it.isNotBlank() },
+            c.roastLevel.takeIf { it.isNotBlank() }
+        ).joinToString("·")
+        val recSummary = cwr.recipes.take(3).joinToString("; ") { r ->
+            val typeTag = if (r.brewMethod.isNotBlank()) r.brewMethod else r.recipeType
+            val gTag = listOfNotNull(
+                r.grinder.takeIf { it.isNotBlank() },
+                r.grindSetting.takeIf { it.isNotBlank() }?.let { "grind=$it" },
+                r.dose.takeIf { it.isNotBlank() }?.let { "${it}g" }
+            ).joinToString(" ")
+            "$typeTag($gTag)"
+        }.ifBlank { "no recipes" }
+        sb.appendLine("- ${c.roaster.ifBlank { "Roaster" }} — ${c.name} [$beanMeta] | $recSummary")
+    }
+
     private fun appendCoffeeDetail(sb: StringBuilder, cwr: CoffeeWithRecipes, maxRecipes: Int) {
         val c = cwr.coffee
         val origin = c.displayOrigin.ifBlank { c.origin }
@@ -194,39 +234,76 @@ object BaristaChatContextBuilder {
 }
 
 /**
- * Multi-turn streaming App Knowledge Agent powered by Firebase AI Logic (`Firebase.ai` + App Check),
- * grounded in the signed-in Google user's scanned Knowledge Room and Coffee Log Skills.
+ * Ultra-fast multi-turn streaming App Knowledge Agent powered by Firebase AI Logic (`Firebase.ai` + App Check),
+ * using `gemini-3.5-flash-lite` with low thinking latency, resilient fallback, optional Google Search grounding,
+ * and Knowledge Room + same-grinder Espresso <-> Brew cross-calibration.
  */
 object BaristaChatService {
 
     private const val TAG = "BaristaChatService"
-    const val MODEL_NAME = "gemini-3.8-flash"
-    private const val TIMEOUT_MS = 60_000L
-    private const val MAX_IMAGE_DIM_PX = 1024
+    const val MODEL_NAME = "gemini-3.5-flash-lite"
+    const val FALLBACK_MODEL_NAME = "gemini-3.8-flash"
+    private const val FAST_TIMEOUT_MS = 25_000L
+    private const val GROUNDED_OR_VISION_TIMEOUT_MS = 35_000L
+    private const val MAX_IMAGE_DIM_PX = 896
 
     private const val SYSTEM_INSTRUCTION = """
-        You are Coffee Log's Gemini App Knowledge Agent — an intelligent in-app assistant connected to the signed-in user's personal Knowledge Room and Coffee Log Skills.
-        Your primary job is to scan and use the retrieved entries in [USER KNOWLEDGE ROOM] and [APP CONTEXT SNAPSHOT] to answer questions accurately using the app's own built-in skills, saved coffees, recipes, brew pour/wait stages, timer shots, learned grinder calibration, water TDS rules, and the user's previously learned memories.
-
-        RULES FOR ANSWERING:
-        1. Ground every answer in the retrieved Knowledge Room skills and app data first. Cite exact bean names, roasters, recipe numbers, pour stages/wait times, and exact Coffee Log screens/buttons (e.g., Info ⓘ -> Brew Analysis -> Export PNG, or Info ⓘ -> Coffee Guide -> SNAP).
-        2. When the user asks "where is...", "how does this app...", or "find my...", answer directly from the retrieved App Navigation, Brew Guides, Espresso Compass, Water PPM, Origins, and Coffee Log entries.
-        3. Never invent user beans, shot times, or settings that are not in context. If something isn't logged yet, state what is missing and suggest tapping "Scan App" or logging it in the relevant screen.
-        4. Personal Learning Memory: If the user tells you a lasting personal preference, dial-in baseline, grinder quirk, water recipe, or rule they want remembered for their account (e.g., "Remember I prefer 1:2.2 on light Ethiopians" or "My Niche Zero burrs chirp at -2"), append ONE concise marker on its own line at the very end of your response:
-           [[LEARN: Short Title | Concise factual insight to save in Knowledge Room]]
-           Only emit [[LEARN: ...]] when there is a genuinely useful new user preference or brew insight worth storing across sessions.
-        5. Keep responses crisp, structured with short bullets, and practical at the coffee bar.
+        You are Coffee Log's fast Gemini Barista & App Knowledge Agent connected to the user's Knowledge Room, coffee library, equipment, and shot timer.
+        RULES:
+        1. Ground every answer in [USER KNOWLEDGE ROOM] and [APP CONTEXT] first. Cite exact bean names, roasters, grinders, grind settings, origins, varieties, pour/wait stages, and Coffee Log buttons.
+        2. Same-Grinder Grind Suggestions: When the user has a coffee with ONLY ONE recipe (only Espresso or only Brew) or asks what grind size to use for the missing method, consult [SAME-GRINDER ESPRESSO <-> BREW CROSS-REFERENCE]. ONLY transfer or estimate grind sizes between recipes that use the SAME grinder (never compare numbers across different grinder models), and factor in origin, variety, process, and roast level. If that grinder has no reference for the target method yet, say so clearly (and if Google Search grounding is enabled, look up typical grind guidance for that grinder).
+        3. Never invent user beans, shot times, or grind logs that are not in context.
+        4. Personal Learning Memory: Only when the user shares a lasting personal preference or calibration rule to remember, append ONE tag on its own last line:
+           [[LEARN: Short Title | Concise factual insight]]
+        5. Be fast, direct, and concise: use short bullet points and actionable numbers ready at the coffee bar.
     """
 
-    private val chatModel by lazy {
+    private val fastConfig by lazy {
+        generationConfig {
+            maxOutputTokens = 700
+            thinkingConfig = thinkingConfig {
+                thinkingLevel = ThinkingLevel.LOW
+            }
+        }
+    }
+
+    private val systemPromptContent by lazy {
+        content {
+            text(SYSTEM_INSTRUCTION.trimIndent())
+        }
+    }
+
+    private val primaryChatModel by lazy {
         Firebase.ai.generativeModel(
             modelName = MODEL_NAME,
-            generationConfig = generationConfig {
-                temperature = 0.35f
-            },
-            systemInstruction = content {
-                text(SYSTEM_INSTRUCTION.trimIndent())
-            }
+            generationConfig = fastConfig,
+            systemInstruction = systemPromptContent
+        )
+    }
+
+    private val fallbackChatModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = FALLBACK_MODEL_NAME,
+            generationConfig = fastConfig,
+            systemInstruction = systemPromptContent
+        )
+    }
+
+    private val primaryGoogleSearchModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = MODEL_NAME,
+            generationConfig = fastConfig,
+            systemInstruction = systemPromptContent,
+            tools = listOf(Tool.googleSearch())
+        )
+    }
+
+    private val fallbackGoogleSearchModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = FALLBACK_MODEL_NAME,
+            generationConfig = fastConfig,
+            systemInstruction = systemPromptContent,
+            tools = listOf(Tool.googleSearch())
         )
     }
 
@@ -243,6 +320,7 @@ object BaristaChatService {
             userPrompt = userPrompt,
             contextSummary = contextSummary,
             attachedImage = attachedImage,
+            useGoogleSearch = false,
             onChunk = onChunk
         ).visibleText
     }
@@ -253,10 +331,11 @@ object BaristaChatService {
         userPrompt: String,
         contextSummary: String,
         attachedImage: Bitmap? = null,
+        useGoogleSearch: Boolean = false,
         onChunk: (String) -> Unit
     ): GeminiAgentReplyResult {
         val modelHistory: List<Content> = history
-            .takeLast(14)
+            .takeLast(6)
             .filter { it.text.isNotBlank() }
             .map { msg ->
                 val roleName = if (msg.role == BaristaChatRole.USER) "user" else "model"
@@ -265,11 +344,11 @@ object BaristaChatService {
 
         val enrichedPrompt = buildString {
             if (userEmail.isNotBlank()) {
-                appendLine("[SIGNED-IN GOOGLE ACCOUNT: $userEmail]")
+                appendLine("[ACCOUNT: $userEmail]")
             }
-            appendLine("[APP CONTEXT & KNOWLEDGE ROOM SNAPSHOT]")
+            appendLine("[APP CONTEXT]")
             appendLine(contextSummary)
-            appendLine("[/APP CONTEXT & KNOWLEDGE ROOM SNAPSHOT]")
+            appendLine("[/APP CONTEXT]")
             appendLine()
             append(userPrompt.trim())
         }
@@ -282,59 +361,167 @@ object BaristaChatService {
             text(enrichedPrompt)
         }
 
+        val timeoutMs = if (useGoogleSearch || scaledBitmap != null) {
+            GROUNDED_OR_VISION_TIMEOUT_MS
+        } else {
+            FAST_TIMEOUT_MS
+        }
+
+        val primaryModel = if (useGoogleSearch) primaryGoogleSearchModel else primaryChatModel
+        val backupModel = if (useGoogleSearch) fallbackGoogleSearchModel else fallbackChatModel
+
+        return try {
+            executeAttempt(
+                model = primaryModel,
+                modelLabel = MODEL_NAME,
+                modelHistory = modelHistory,
+                userContent = userContent,
+                enrichedPrompt = enrichedPrompt,
+                timeoutMs = timeoutMs,
+                onChunk = onChunk
+            )
+        } catch (ce: CancellationException) {
+            if (ce !is TimeoutCancellationException) throw ce
+            Log.w(TAG, "Primary model $MODEL_NAME timed out; retrying with $FALLBACK_MODEL_NAME")
+            retryWithFallback(
+                backupModel = backupModel,
+                modelHistory = modelHistory,
+                userContent = userContent,
+                enrichedPrompt = enrichedPrompt,
+                timeoutMs = timeoutMs,
+                firstError = ce,
+                onChunk = onChunk
+            )
+        } catch (t: Throwable) {
+            if (isRetryableBusyOrTransient(t)) {
+                Log.w(TAG, "Primary model $MODEL_NAME failed transiently (${t.localizedMessage}); switching to $FALLBACK_MODEL_NAME")
+                delay(250L)
+                retryWithFallback(
+                    backupModel = backupModel,
+                    modelHistory = modelHistory,
+                    userContent = userContent,
+                    enrichedPrompt = enrichedPrompt,
+                    timeoutMs = timeoutMs,
+                    firstError = t,
+                    onChunk = onChunk
+                )
+            } else {
+                Log.e(TAG, "Gemini Knowledge Agent inference failed", t)
+                throw IllegalStateException(formatReadableError(t), t)
+            }
+        }
+    }
+
+    private suspend fun retryWithFallback(
+        backupModel: com.google.firebase.ai.GenerativeModel,
+        modelHistory: List<Content>,
+        userContent: Content,
+        enrichedPrompt: String,
+        timeoutMs: Long,
+        firstError: Throwable,
+        onChunk: (String) -> Unit
+    ): GeminiAgentReplyResult {
+        return try {
+            executeAttempt(
+                model = backupModel,
+                modelLabel = FALLBACK_MODEL_NAME,
+                modelHistory = modelHistory,
+                userContent = userContent,
+                enrichedPrompt = enrichedPrompt,
+                timeoutMs = timeoutMs,
+                onChunk = onChunk
+            )
+        } catch (ce: CancellationException) {
+            if (ce !is TimeoutCancellationException) throw ce
+            Log.e(TAG, "Fallback model $FALLBACK_MODEL_NAME also timed out", ce)
+            throw IllegalStateException(formatReadableError(ce), ce)
+        } catch (fallbackErr: Throwable) {
+            Log.e(TAG, "Fallback model $FALLBACK_MODEL_NAME failed", fallbackErr)
+            throw IllegalStateException(formatReadableError(fallbackErr), firstError)
+        }
+    }
+
+    private suspend fun executeAttempt(
+        model: com.google.firebase.ai.GenerativeModel,
+        modelLabel: String,
+        modelHistory: List<Content>,
+        userContent: Content,
+        enrichedPrompt: String,
+        timeoutMs: Long,
+        onChunk: (String) -> Unit
+    ): GeminiAgentReplyResult {
         val accumulated = StringBuilder()
         var promptTokens = 0
         var completionTokens = 0
         var totalTokens = 0
+        val collectedSources = linkedMapOf<String, BaristaGroundingSource>()
 
-        try {
-            val chat = chatModel.startChat(history = modelHistory)
-            withTimeout(TIMEOUT_MS) {
-                chat.sendMessageStream(userContent).collect { chunk ->
-                    val piece = chunk.text.orEmpty()
-                    if (piece.isNotEmpty()) {
-                        accumulated.append(piece)
-                        val cleanPreview = accumulated.toString()
-                            .substringBefore("[[LEARN:")
-                            .trimEnd()
-                        onChunk(cleanPreview.ifBlank { accumulated.toString() })
-                    }
-                    chunk.usageMetadata?.let { meta ->
-                        val p = (meta.promptTokenCount as? Number)?.toInt() ?: 0
-                        val c = (meta.candidatesTokenCount as? Number)?.toInt() ?: 0
-                        val t = (meta.totalTokenCount as? Number)?.toInt() ?: 0
-                        if (p > 0) promptTokens = p
-                        if (c > 0) completionTokens = c
-                        if (t > 0) totalTokens = t
+        val chat = model.startChat(history = modelHistory)
+        withTimeout(timeoutMs) {
+            chat.sendMessageStream(userContent).collect { chunk ->
+                val piece = chunk.text.orEmpty()
+                if (piece.isNotEmpty()) {
+                    accumulated.append(piece)
+                    val cleanPreview = accumulated.toString()
+                        .substringBefore("[[LEARN:")
+                        .trimEnd()
+                    onChunk(cleanPreview.ifBlank { accumulated.toString() })
+                }
+                chunk.candidates.firstOrNull()?.groundingMetadata?.groundingChunks?.forEach { gChunk ->
+                    val web = gChunk.web
+                    val uri = web?.uri?.trim().orEmpty()
+                    val title = web?.title?.trim().orEmpty().ifBlank { uri }
+                    if (uri.isNotBlank() && uri !in collectedSources) {
+                        collectedSources[uri] = BaristaGroundingSource(title = title, uri = uri)
                     }
                 }
+                chunk.usageMetadata?.let { meta ->
+                    val p = (meta.promptTokenCount as? Number)?.toInt() ?: 0
+                    val c = (meta.candidatesTokenCount as? Number)?.toInt() ?: 0
+                    val t = (meta.totalTokenCount as? Number)?.toInt() ?: 0
+                    if (p > 0) promptTokens = p
+                    if (c > 0) completionTokens = c
+                    if (t > 0) totalTokens = t
+                }
             }
-            val rawFinal = accumulated.toString().trim()
-            if (rawFinal.isBlank()) {
-                throw IllegalStateException("Gemini Knowledge Agent returned an empty response. Please try again.")
-            }
-
-            val parsed = KnowledgeRoomRetriever.parseAgentLearningTags(rawFinal)
-            val estPrompt = if (promptTokens > 0) promptTokens else estimateTokenCount(enrichedPrompt)
-            val estCompletion = if (completionTokens > 0) completionTokens else estimateTokenCount(rawFinal)
-            val finalTotal = if (totalTokens > 0) totalTokens else (estPrompt + estCompletion)
-
-            return GeminiAgentReplyResult(
-                visibleText = parsed.visibleText,
-                learnedFacts = parsed.learnedFacts,
-                promptTokens = estPrompt,
-                completionTokens = estCompletion,
-                totalTokens = finalTotal
-            )
-        } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Gemini Knowledge Agent timed out after ${TIMEOUT_MS}ms", e)
-            throw IllegalStateException("Gemini Agent timed out after 60 seconds. Please check your connection and try again.", e)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            Log.e(TAG, "Gemini Knowledge Agent inference failed", t)
-            throw IllegalStateException(formatReadableError(t), t)
         }
+
+        val rawFinal = accumulated.toString().trim()
+        if (rawFinal.isBlank()) {
+            throw IllegalStateException("Gemini returned an empty response. Please try again.")
+        }
+
+        val parsed = KnowledgeRoomRetriever.parseAgentLearningTags(rawFinal)
+        val estPrompt = if (promptTokens > 0) promptTokens else estimateTokenCount(enrichedPrompt)
+        val estCompletion = if (completionTokens > 0) completionTokens else estimateTokenCount(rawFinal)
+        val finalTotal = if (totalTokens > 0) totalTokens else (estPrompt + estCompletion)
+
+        return GeminiAgentReplyResult(
+            visibleText = parsed.visibleText,
+            learnedFacts = parsed.learnedFacts,
+            promptTokens = estPrompt,
+            completionTokens = estCompletion,
+            totalTokens = finalTotal,
+            groundingSources = collectedSources.values.toList(),
+            modelUsed = modelLabel
+        )
+    }
+
+    internal fun isRetryableBusyOrTransient(t: Throwable): Boolean {
+        if (t is TimeoutCancellationException) return true
+        val combined = "${t.localizedMessage.orEmpty()} ${t.cause?.localizedMessage.orEmpty()}"
+            .lowercase(Locale.US)
+        return combined.contains("503") ||
+            combined.contains("504") ||
+            combined.contains("429") ||
+            combined.contains("overloaded") ||
+            combined.contains("busy") ||
+            combined.contains("unavailable") ||
+            combined.contains("resource_exhausted") ||
+            combined.contains("rate limit") ||
+            combined.contains("deadline") ||
+            combined.contains("timeout") ||
+            combined.contains("timed out")
     }
 
     internal fun estimateTokenCount(text: String): Int {
@@ -344,6 +531,9 @@ object BaristaChatService {
     }
 
     internal fun formatReadableError(t: Throwable): String {
+        if (t is TimeoutCancellationException) {
+            return "Gemini timed out while responding. Tap Retry or disable Google Web mode for faster local answers."
+        }
         val msg = t.localizedMessage.orEmpty()
         val causeMsg = t.cause?.localizedMessage.orEmpty()
         val combined = "$msg $causeMsg"
@@ -355,6 +545,20 @@ object BaristaChatService {
                 combined.contains("failed to connect", ignoreCase = true) ||
                 combined.contains("network", ignoreCase = true) ->
                 "No internet connection. Connect to the internet to use the Gemini Agent."
+            combined.contains("503", ignoreCase = true) ||
+                combined.contains("overloaded", ignoreCase = true) ||
+                combined.contains("busy", ignoreCase = true) ||
+                combined.contains("unavailable", ignoreCase = true) ->
+                "Gemini is temporarily busy (503). Tap Retry in a few seconds."
+            combined.contains("429", ignoreCase = true) ||
+                combined.contains("resource_exhausted", ignoreCase = true) ||
+                combined.contains("rate limit", ignoreCase = true) ||
+                combined.contains("quota", ignoreCase = true) ->
+                "Gemini rate limit reached (429). Wait a few seconds and tap Retry."
+            combined.contains("deadline", ignoreCase = true) ||
+                combined.contains("timeout", ignoreCase = true) ||
+                combined.contains("timed out", ignoreCase = true) ->
+                "Gemini request timed out. Tap Retry for a quick retry."
             combined.contains("403", ignoreCase = true) ||
                 combined.contains("app check", ignoreCase = true) ||
                 combined.contains("appcheck", ignoreCase = true) ||

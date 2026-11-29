@@ -33,6 +33,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -40,14 +43,15 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,11 +62,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
@@ -125,6 +131,7 @@ fun CoffeeCard(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var recipeToDelete by remember { mutableStateOf<String?>(null) }
     var roasterDropdownExpanded by remember { mutableStateOf(false) }
+    var roasterSearchQuery by remember(coffee.id) { mutableStateOf("") }
     var showVarietySelector by remember { mutableStateOf(false) }
     var showOriginEditor by remember { mutableStateOf(false) }
     val validPassportUrl = remember(coffee.digitalPassportUrl) {
@@ -148,11 +155,14 @@ fun CoffeeCard(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Roaster Select dropdown
+                // Roaster Select dropdown (compact + fixed search bar on top)
                 Box(modifier = Modifier.widthIn(max = 108.dp)) {
                     Row(
                         modifier = Modifier
-                            .clickable { roasterDropdownExpanded = true }
+                            .clickable {
+                                roasterSearchQuery = ""
+                                roasterDropdownExpanded = true
+                            }
                             .testTag("roaster_select_${coffee.id}"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -173,28 +183,124 @@ fun CoffeeCard(
 
                     DropdownMenu(
                         expanded = roasterDropdownExpanded,
-                        onDismissRequest = { roasterDropdownExpanded = false },
-                        modifier = Modifier.background(CoffeeSurfaceVariant)
+                        onDismissRequest = {
+                            roasterDropdownExpanded = false
+                            roasterSearchQuery = ""
+                        },
+                        modifier = Modifier
+                            .width(196.dp)
+                            .background(CoffeeSurfaceVariant)
                     ) {
-                        allRoasters.forEach { r ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = r.name,
-                                        color = if (r.name == coffee.roaster) CoffeePrimary else CoffeeText,
-                                        fontWeight = if (r.name == coffee.roaster) FontWeight.Bold else FontWeight.Normal
-                                    )
-                                },
-                                onClick = {
-                                    roasterDropdownExpanded = false
-                                    if (r.name != coffee.roaster) {
-                                        onUpdateCoffeeField(coffee.id, "roaster", r.name)
-                                    }
-                                },
-                                colors = MenuDefaults.itemColors(
-                                    textColor = CoffeeText
-                                )
+                        // Fixed search bar pinned on top outside the scrollable roasters list
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(CoffeeSurface)
+                                .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 7.dp, vertical = 5.dp)
+                                .testTag("roaster_search_bar_${coffee.id}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "Search roasters",
+                                tint = CoffeeTextMuted,
+                                modifier = Modifier.size(13.dp)
                             )
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (roasterSearchQuery.isEmpty()) {
+                                    Text(
+                                        text = "Search roaster...",
+                                        fontSize = 11.sp,
+                                        color = CoffeeTextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BasicTextField(
+                                    value = roasterSearchQuery,
+                                    onValueChange = { roasterSearchQuery = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        fontSize = 11.sp,
+                                        color = CoffeeText
+                                    ),
+                                    cursorBrush = SolidColor(CoffeePrimary),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("input_roaster_search_${coffee.id}")
+                                )
+                            }
+                            if (roasterSearchQuery.isNotEmpty()) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear roaster search",
+                                    tint = CoffeeTextMuted,
+                                    modifier = Modifier
+                                        .size(13.dp)
+                                        .clickable { roasterSearchQuery = "" }
+                                        .testTag("btn_clear_roaster_search_${coffee.id}")
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = CoffeeBorder)
+
+                        val filteredRoasters = remember(allRoasters, roasterSearchQuery) {
+                            val q = roasterSearchQuery.trim()
+                            if (q.isEmpty()) allRoasters
+                            else allRoasters.filter { it.name.contains(q, ignoreCase = true) }
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 164.dp)
+                                .verticalScroll(rememberScrollState())
+                                .testTag("roaster_dropdown_list_${coffee.id}")
+                        ) {
+                            if (filteredRoasters.isEmpty()) {
+                                Text(
+                                    text = "No matching roaster",
+                                    fontSize = 11.sp,
+                                    color = CoffeeTextMuted,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                )
+                            } else {
+                                filteredRoasters.forEach { r ->
+                                    val isCurrent = r.name == coffee.roaster
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                roasterDropdownExpanded = false
+                                                roasterSearchQuery = ""
+                                                if (!isCurrent) {
+                                                    onUpdateCoffeeField(coffee.id, "roaster", r.name)
+                                                }
+                                            }
+                                            .background(
+                                                if (isCurrent) CoffeePrimary.copy(alpha = 0.14f) else Color.Transparent
+                                            )
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                            .testTag("roaster_option_${coffee.id}_${r.name}"),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = r.name,
+                                            fontSize = 12.sp,
+                                            lineHeight = 15.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = if (isCurrent) CoffeePrimary else CoffeeText,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -172,6 +172,24 @@ object AppKnowledgeScanner {
             updatedAt = nowMs
         )
 
+        // 4. Same-Grinder Espresso <-> Brew Cross-Calibration & Single-Recipe Suggestions
+        val crossReport = GrindCrossReferenceAnalyzer.analyze(allCoffees)
+        val crossTags = buildString {
+            append("grind size espresso brew filter v60 snap suggest missing single recipe same grinder cross calibration ")
+            crossReport.grinderStats.forEach { append("${it.grinderName} ") }
+            crossReport.singleRecipeSuggestions.forEach { append("${it.coffeeLabel} ${it.origin} ${it.variety} ") }
+        }.trim()
+        entries += AppKnowledgeSkillCatalog.skillEntry(
+            userEmail = normEmail,
+            entryKey = "equipment:grinder_cross_calibration",
+            sourceType = KnowledgeSourceType.EQUIPMENT,
+            category = "Grinder Cross-Calibration",
+            title = "Same-Grinder Espresso & Brew Grind Suggestions",
+            tags = crossTags,
+            content = crossReport.formatCompactSummary(maxSuggestions = 12),
+            updatedAt = nowMs
+        )
+
         return entries
     }
 }
@@ -202,11 +220,16 @@ object KnowledgeRoomRetriever {
         "on", "to", "of", "is", "are", "me", "please", "app", "tell", "about", "what's"
     )
 
+    private val GRIND_CROSS_KEYWORDS = setOf(
+        "grind", "grinder", "espresso", "brew", "filter", "v60", "snap",
+        "suggest", "suggestion", "missing", "single", "other", "same", "size", "calibrate"
+    )
+
     fun retrieveForQuery(
         entries: List<KnowledgeRoomEntryEntity>,
         userQuery: String,
         focusedCoffeeId: String? = null,
-        maxEntries: Int = 12
+        maxEntries: Int = 6
     ): KnowledgeRetrievalResult {
         if (entries.isEmpty()) {
             return KnowledgeRetrievalResult(
@@ -221,6 +244,7 @@ object KnowledgeRoomRetriever {
             .split(Regex("[^\\p{L}\\p{N}.]+"))
             .filter { it.length >= 2 && it !in STOP_WORDS }
             .distinct()
+        val wantsGrindCross = queryTokens.any { it in GRIND_CROSS_KEYWORDS }
 
         val focusedEntryKey = focusedCoffeeId?.takeIf { it.isNotBlank() }?.let { "coffee:$it" }
 
@@ -228,6 +252,9 @@ object KnowledgeRoomRetriever {
             var score = 0
             if (focusedEntryKey != null && entry.entryKey == focusedEntryKey) {
                 score += 1000
+            }
+            if (wantsGrindCross && entry.entryKey == "equipment:grinder_cross_calibration") {
+                score += 120
             }
             when (entry.sourceType) {
                 KnowledgeSourceType.LEARNED_MEMORY -> score += 25

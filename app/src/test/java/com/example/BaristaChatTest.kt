@@ -552,4 +552,193 @@ class BaristaChatTest {
 
         composeRule.onNodeWithTag("dialog_barista_chat").assertIsDisplayed()
     }
+
+    @Test
+    fun testGrindCrossReferenceAnalyzerSuggestsSingleRecipeGrindOnSameGrinderOnly() {
+        val guji = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c-guji",
+                roaster = "Guido",
+                name = "Ethiopia Guji",
+                origin = "Ethiopia · Guji",
+                process = "Natural",
+                variety = "Heirloom",
+                notes = "",
+                roastLevel = "Omni"
+            ),
+            recipes = listOf(
+                RecipeEntity(
+                    id = "r-guji-esp",
+                    coffeeId = "c-guji",
+                    grinder = "DF64",
+                    dose = "18",
+                    yieldMl = "38",
+                    time = "28s",
+                    grindSetting = "10.0",
+                    recipeType = RECIPE_TYPE_ESPRESSO
+                ),
+                RecipeEntity(
+                    id = "r-guji-brew",
+                    coffeeId = "c-guji",
+                    grinder = "df64",
+                    dose = "15",
+                    yieldMl = "250",
+                    time = "180s",
+                    grindSetting = "22.0",
+                    recipeType = RECIPE_TYPE_BREW,
+                    brewMethod = "V60"
+                )
+            )
+        )
+        val kenyaSingleEsp = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c-kenya",
+                roaster = "Nordic",
+                name = "Kenya Nyeri",
+                origin = "Kenya · Nyeri",
+                process = "Washed",
+                variety = "SL28",
+                notes = "",
+                roastLevel = "Filter"
+            ),
+            recipes = listOf(
+                RecipeEntity(
+                    id = "r-kenya-esp",
+                    coffeeId = "c-kenya",
+                    grinder = "DF64",
+                    dose = "18",
+                    yieldMl = "40",
+                    time = "29s",
+                    grindSetting = "10.5",
+                    recipeType = RECIPE_TYPE_ESPRESSO
+                )
+            )
+        )
+        val colombiaDifferentGrinder = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c-col",
+                roaster = "Dropshot",
+                name = "Colombia Huila",
+                origin = "Colombia · Huila",
+                process = "Washed",
+                variety = "Pink Bourbon",
+                notes = "",
+                roastLevel = "Filter"
+            ),
+            recipes = listOf(
+                RecipeEntity(
+                    id = "r-col-brew",
+                    coffeeId = "c-col",
+                    grinder = "Comandante",
+                    dose = "15",
+                    yieldMl = "250",
+                    time = "175s",
+                    grindSetting = "24",
+                    recipeType = RECIPE_TYPE_BREW,
+                    brewMethod = "V60"
+                )
+            )
+        )
+
+        val coffees = listOf(guji, kenyaSingleEsp, colombiaDifferentGrinder)
+        val report = com.example.data.ai.GrindCrossReferenceAnalyzer.analyze(coffees)
+
+        assertEquals(1, report.sameCoffeePairs.size)
+        assertEquals(12.0, report.sameCoffeePairs.first().delta, 0.01)
+
+        val kenyaSuggestion = report.singleRecipeSuggestions.first { it.coffeeId == "c-kenya" }
+        assertEquals("Espresso", kenyaSuggestion.existingType)
+        assertEquals("Brew", kenyaSuggestion.missingType)
+        assertEquals("DF64", kenyaSuggestion.grinderName)
+        assertEquals(22.5, kenyaSuggestion.suggestedGrind ?: 0.0, 0.01)
+
+        val colSuggestion = report.singleRecipeSuggestions.first { it.coffeeId == "c-col" }
+        assertEquals("Comandante", colSuggestion.grinderName)
+        assertEquals(null, colSuggestion.suggestedGrind)
+        assertTrue(colSuggestion.basisNote.contains("Comandante"))
+
+        val entries = AppKnowledgeScanner.buildScannedEntries(
+            userEmail = "barista@example.com",
+            allCoffees = coffees,
+            roasters = emptyList(),
+            customRegions = emptyList(),
+            equipment = EquipmentMemoryState(preferredGrinder = "DF64"),
+            stopwatch = BrewStopwatchState(),
+            learnedGrinders = emptyMap()
+        )
+        assertTrue(entries.any { it.entryKey == "equipment:grinder_cross_calibration" })
+
+        val contextSummary = BaristaChatContextBuilder.buildContextSummary(
+            allCoffees = coffees,
+            focusedCoffeeId = "c-kenya",
+            equipment = EquipmentMemoryState(preferredGrinder = "DF64"),
+            stopwatch = BrewStopwatchState(),
+            userQuery = "What brew grind size should I use for Kenya Nyeri on the same grinder?"
+        )
+        assertTrue(contextSummary.contains("SAME-GRINDER ESPRESSO <-> BREW CROSS-REFERENCE"))
+        assertTrue(contextSummary.contains("22.5"))
+    }
+
+    @Test
+    fun testBaristaChatServiceFastModelErrorMessagesAndGoogleSearchToggleUi() {
+        assertEquals("gemini-3.5-flash-lite", com.example.data.ai.BaristaChatService.MODEL_NAME)
+        assertTrue(com.example.data.ai.BaristaChatService.isRetryableBusyOrTransient(RuntimeException("503 Service Unavailable")))
+        assertTrue(com.example.data.ai.BaristaChatService.isRetryableBusyOrTransient(RuntimeException("429 RESOURCE_EXHAUSTED")))
+        assertFalse(com.example.data.ai.BaristaChatService.isRetryableBusyOrTransient(RuntimeException("403 App Check error")))
+
+        assertTrue(
+            com.example.data.ai.BaristaChatService.formatReadableError(RuntimeException("503 Model overloaded"))
+                .contains("busy", ignoreCase = true)
+        )
+        assertTrue(
+            com.example.data.ai.BaristaChatService.formatReadableError(RuntimeException("429 rate limit exceeded"))
+                .contains("rate limit", ignoreCase = true)
+        )
+
+        var useGoogle = androidx.compose.runtime.mutableStateOf(false)
+        val groundedMessage = BaristaChatMessage(
+            id = "m-grounded",
+            role = BaristaChatRole.MODEL,
+            text = "For DF64 Gen 2, start filter around 50-60.",
+            groundingSources = listOf(
+                com.example.data.ai.BaristaGroundingSource(
+                    title = "DF64 Dial-In Guide",
+                    uri = "https://example.com/df64"
+                )
+            )
+        )
+
+        composeRule.setContent {
+            CoffeeLogTheme {
+                BaristaChatDialog(
+                    messages = listOf(groundedMessage),
+                    uiState = BaristaChatUiState.Idle,
+                    allCoffees = sampleCoffees(),
+                    focusedCoffeeId = null,
+                    equipment = EquipmentMemoryState(),
+                    stopwatch = BrewStopwatchState(),
+                    signedInUserEmail = "barista@example.com",
+                    useGoogleSearch = useGoogle.value,
+                    onToggleGoogleSearch = { useGoogle.value = it },
+                    onSelectFocusedCoffee = {},
+                    onSendMessage = { _, _ -> },
+                    onRetryLast = {},
+                    onClearChat = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("chip_barista_google_search")
+            .assertIsDisplayed()
+            .assertTextContains("Fast · Local", substring = true)
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(useGoogle.value)
+        composeRule.onNodeWithTag("chip_barista_google_search")
+            .assertTextContains("Google Web: ON", substring = true)
+
+        composeRule.onNodeWithTag("bubble_grounding_sources").performScrollTo().assertIsDisplayed()
+    }
 }
