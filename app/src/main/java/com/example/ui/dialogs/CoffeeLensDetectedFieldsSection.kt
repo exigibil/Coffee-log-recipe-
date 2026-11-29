@@ -682,9 +682,11 @@ private fun LensRecipeNumbersSection(
 
     Spacer(modifier = Modifier.height(5.dp))
 
-    LensWaterTempRow(
+    LensWaterTempAndRoastRow(
         waterTempCelsius = parsedResult.waterTemp,
-        onWaterTempCelsiusChanged = { stored -> onUpdateParsed { it.copy(waterTemp = stored) } }
+        onWaterTempCelsiusChanged = { stored -> onUpdateParsed { it.copy(waterTemp = stored) } },
+        roastProfile = parsedResult.roast,
+        onRoastProfileChanged = { newRoast -> onUpdateParsed { it.copy(roast = newRoast) } }
     )
 
     Spacer(modifier = Modifier.height(5.dp))
@@ -713,53 +715,6 @@ private fun LensRecipeNumbersSection(
     Spacer(modifier = Modifier.height(5.dp))
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text("ROAST PROFILE", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = CoffeeTextMuted)
-        Spacer(modifier = Modifier.height(3.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ROAST_PROFILE_OPTIONS.forEach { option ->
-                val isSelected = parsedResult.roast.equals(option, ignoreCase = true) ||
-                    (option == "Moka pot / Ibrik" && (
-                        parsedResult.roast.equals("Moka pot", ignoreCase = true) ||
-                            parsedResult.roast.equals("Ibrik", ignoreCase = true)
-                        ))
-                val sanitizedTag = option.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
-                Box(
-                    modifier = Modifier
-                        .background(
-                            color = if (isSelected) CoffeePrimary else CoffeeBackground,
-                            shape = RoundedCornerShape(999.dp)
-                        )
-                        .border(
-                            width = 1.dp,
-                            color = if (isSelected) CoffeePrimary else CoffeeBorder,
-                            shape = RoundedCornerShape(999.dp)
-                        )
-                        .clickable {
-                            onUpdateParsed { it.copy(roast = if (isSelected) "" else option) }
-                        }
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                        .testTag("chip_roast_$sanitizedTag")
-                ) {
-                    Text(
-                        text = option,
-                        color = if (isSelected) CoffeeBackground else CoffeeTextSecondary,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
-    }
-
-    Spacer(modifier = Modifier.height(5.dp))
-
-    Column(modifier = Modifier.fillMaxWidth()) {
         Text("TASTING NOTES", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = CoffeeTextMuted)
         Spacer(modifier = Modifier.height(2.dp))
         LensCompactInputBox(
@@ -775,9 +730,11 @@ private fun LensRecipeNumbersSection(
 }
 
 @Composable
-private fun LensWaterTempRow(
+private fun LensWaterTempAndRoastRow(
     waterTempCelsius: String,
-    onWaterTempCelsiusChanged: (String) -> Unit
+    onWaterTempCelsiusChanged: (String) -> Unit,
+    roastProfile: String,
+    onRoastProfileChanged: (String) -> Unit
 ) {
     var lensTempUnit by remember { mutableStateOf(TempDisplayUnit.CELSIUS) }
     var waterTempDraft by remember(waterTempCelsius, lensTempUnit) {
@@ -786,70 +743,114 @@ private fun LensWaterTempRow(
 
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Bottom
     ) {
         Row(
-            modifier = Modifier
-                .background(CoffeeSurfaceVariant, RoundedCornerShape(6.dp))
-                .border(0.5.dp, CoffeeBorder, RoundedCornerShape(6.dp))
-                .padding(2.dp)
-                .testTag("lens_toggle_temp_unit"),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TempDisplayUnit.entries.forEach { unitOption ->
-                val isActive = lensTempUnit == unitOption
-                Box(
-                    modifier = Modifier
-                        .size(width = 24.dp, height = 22.dp)
-                        .background(
-                            color = if (isActive) CoffeePrimary else Color.Transparent,
-                            shape = RoundedCornerShape(4.dp)
+            Row(
+                modifier = Modifier
+                    .background(CoffeeSurfaceVariant, RoundedCornerShape(6.dp))
+                    .border(0.5.dp, CoffeeBorder, RoundedCornerShape(6.dp))
+                    .padding(2.dp)
+                    .testTag("lens_toggle_temp_unit"),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TempDisplayUnit.entries.forEach { unitOption ->
+                    val isActive = lensTempUnit == unitOption
+                    Box(
+                        modifier = Modifier
+                            .size(width = 24.dp, height = 22.dp)
+                            .background(
+                                color = if (isActive) CoffeePrimary else Color.Transparent,
+                                shape = RoundedCornerShape(4.dp)
+                            )
+                            .clickable { lensTempUnit = unitOption }
+                            .testTag("lens_temp_unit_${unitOption.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = unitOption.label,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isActive) CoffeeBackground else CoffeeTextMuted,
+                            maxLines = 1,
+                            softWrap = false
                         )
-                        .clickable { lensTempUnit = unitOption }
-                        .testTag("lens_temp_unit_${unitOption.name.lowercase()}"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = unitOption.label,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isActive) CoffeeBackground else CoffeeTextMuted,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    }
+                }
+            }
+            LensCompactInputBox(
+                value = waterTempDraft,
+                onValueChange = { input ->
+                    waterTempDraft = input
+                    val celsiusStorage = TempUnitHelper.parseUserInputToCelsiusStorage(input, lensTempUnit)
+                    onWaterTempCelsiusChanged(celsiusStorage)
+                },
+                placeholder = if (lensTempUnit == TempDisplayUnit.KELVIN) "366 K" else "93°C",
+                fieldTestTag = "input_lens_water_temp",
+                minHeight = 28.dp,
+                modifier = Modifier.width(if (lensTempUnit == TempDisplayUnit.KELVIN) 68.dp else 52.dp)
+            )
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "ROAST PROFILE",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CoffeeTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("lens_roast_profile_row"),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ROAST_PROFILE_OPTIONS.forEach { option ->
+                    val isSelected = roastProfile.equals(option, ignoreCase = true) ||
+                        (option == "Moka pot / Ibrik" && (
+                            roastProfile.equals("Moka pot", ignoreCase = true) ||
+                                roastProfile.equals("Ibrik", ignoreCase = true)
+                            ))
+                    val sanitizedTag = option.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                color = if (isSelected) CoffeePrimary else CoffeeBackground,
+                                shape = RoundedCornerShape(999.dp)
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (isSelected) CoffeePrimary else CoffeeBorder,
+                                shape = RoundedCornerShape(999.dp)
+                            )
+                            .clickable {
+                                onRoastProfileChanged(if (isSelected) "" else option)
+                            }
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                            .testTag("chip_roast_$sanitizedTag")
+                    ) {
+                        Text(
+                            text = option,
+                            color = if (isSelected) CoffeeBackground else CoffeeTextSecondary,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
-        Text(
-            text = "WATER TEMP",
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            color = CoffeeTextMuted,
-            letterSpacing = 0.5.sp,
-            maxLines = 1,
-            softWrap = false
-        )
-        LensCompactInputBox(
-            value = waterTempDraft,
-            onValueChange = { input ->
-                waterTempDraft = input
-                val celsiusStorage = TempUnitHelper.parseUserInputToCelsiusStorage(input, lensTempUnit)
-                onWaterTempCelsiusChanged(celsiusStorage)
-            },
-            placeholder = if (lensTempUnit == TempDisplayUnit.KELVIN) "e.g. 366.15 K" else "e.g. 93°C",
-            fieldTestTag = "input_lens_water_temp",
-            modifier = Modifier.weight(1f),
-            trailingContent = {
-                Text(
-                    text = lensTempUnit.label,
-                    fontSize = 10.sp,
-                    color = CoffeeTextMuted,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-        )
     }
 }
 

@@ -848,46 +848,81 @@ class EquipmentLensAndLabelsTest {
 
     @Test
     fun coffeeLensTempToggleMatchesRecipeCardGeometryPositionAndKelvinConversion() {
+        val sampleCoffee = com.example.data.local.relation.CoffeeWithRecipes(
+            coffee = com.example.data.local.entity.CoffeeEntity(
+                id = "c-lens-1",
+                roaster = "Guido",
+                name = "Acalem"
+            ),
+            recipes = emptyList()
+        )
         composeRule.setContent {
             CoffeeLogTheme(darkTheme = true) {
                 CoffeeLensDialog(
+                    allCoffees = listOf(sampleCoffee),
                     onDismiss = {},
                     onSaveNew = {}
                 )
             }
         }
 
-        composeRule.onNodeWithTag("input_lens_water_temp").performScrollTo()
+        fun assertCompactTempAndRoastOnSameRow() {
+            composeRule.onNodeWithTag("input_lens_water_temp").performScrollTo()
+            composeRule.onAllNodesWithText("WATER TEMP").assertCountEquals(0)
+            composeRule.onNodeWithText("93°C").assertIsDisplayed()
 
-        val toggleBounds = composeRule.onNodeWithTag("lens_toggle_temp_unit").getUnclippedBoundsInRoot()
-        val labelBounds = composeRule.onNodeWithText("WATER TEMP").getUnclippedBoundsInRoot()
-        val fieldBounds = composeRule.onNodeWithTag("input_lens_water_temp").getUnclippedBoundsInRoot()
-        val cBounds = composeRule.onNodeWithTag("lens_temp_unit_celsius").getUnclippedBoundsInRoot()
-        val kBounds = composeRule.onNodeWithTag("lens_temp_unit_kelvin").getUnclippedBoundsInRoot()
+            val toggleBounds = composeRule.onNodeWithTag("lens_toggle_temp_unit").getUnclippedBoundsInRoot()
+            val fieldBounds = composeRule.onNodeWithTag("input_lens_water_temp").getUnclippedBoundsInRoot()
+            val roastRowBounds = composeRule.onNodeWithTag("lens_roast_profile_row").getUnclippedBoundsInRoot()
+            val cBounds = composeRule.onNodeWithTag("lens_temp_unit_celsius").getUnclippedBoundsInRoot()
+            val kBounds = composeRule.onNodeWithTag("lens_temp_unit_kelvin").getUnclippedBoundsInRoot()
 
-        assertTrue(
-            "Lens °C|K toggle (${toggleBounds.right}) must sit in front of WATER TEMP (${labelBounds.left})",
-            toggleBounds.right <= labelBounds.left + 1.dp
-        )
-        assertTrue(
-            "Water temp field (${fieldBounds.left}) must sit next to WATER TEMP (${labelBounds.right})",
-            fieldBounds.left >= labelBounds.right - 1.dp
-        )
-        val labelCenterY = (labelBounds.top + labelBounds.bottom) / 2
-        val fieldCenterY = (fieldBounds.top + fieldBounds.bottom) / 2
-        assertTrue(
-            "WATER TEMP and input must share the same row",
-            abs(labelCenterY.value - fieldCenterY.value) <= 12f
-        )
+            assertTrue(
+                "Lens °C|K toggle (${toggleBounds.right}) must sit directly left of temp field (${fieldBounds.left})",
+                toggleBounds.right <= fieldBounds.left + 1.dp
+            )
+            assertTrue(
+                "Water temp field (${fieldBounds.right}) must sit left of Roast Profile (${roastRowBounds.left})",
+                fieldBounds.right <= roastRowBounds.left + 1.dp
+            )
+            val fieldWidth = (fieldBounds.right - fieldBounds.left).value
+            assertTrue("Water temp field must stay compact like cards (<= 56dp), was ${fieldWidth}dp", fieldWidth <= 56f)
 
-        val cW = (cBounds.right - cBounds.left).value
-        val cH = (cBounds.bottom - cBounds.top).value
-        val kW = (kBounds.right - kBounds.left).value
-        val kH = (kBounds.bottom - kBounds.top).value
-        assertTrue("°C ($cW) and K ($kW) widths must match", abs(cW - kW) <= 0.5f)
-        assertTrue("°C ($cH) and K ($kH) heights must match", abs(cH - kH) <= 0.5f)
-        assertTrue("°C/K buttons must be squarish ($cW x $cH)", abs(cW - cH) <= 4f)
+            val fieldCenterY = (fieldBounds.top + fieldBounds.bottom) / 2
+            val roastCenterY = (roastRowBounds.top + roastRowBounds.bottom) / 2
+            assertTrue(
+                "Water temp ($fieldCenterY) and Roast Profile ($roastCenterY) must share the same row",
+                abs(fieldCenterY.value - roastCenterY.value) <= 12f
+            )
 
+            val cW = (cBounds.right - cBounds.left).value
+            val cH = (cBounds.bottom - cBounds.top).value
+            val kW = (kBounds.right - kBounds.left).value
+            val kH = (kBounds.bottom - kBounds.top).value
+            assertTrue("°C ($cW) and K ($kW) widths must match", abs(cW - kW) <= 0.5f)
+            assertTrue("°C ($cH) and K ($kH) heights must match", abs(cH - kH) <= 0.5f)
+            assertTrue("°C/K buttons must be squarish ($cW x $cH)", abs(cW - cH) <= 4f)
+        }
+
+        // Verify Add Coffee mode
+        assertCompactTempAndRoastOnSameRow()
+
+        // Verify Update Coffee mode also uses the same compact temp + Roast Profile row
+        composeRule.onNodeWithTag("tab_lens_update_existing").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertCompactTempAndRoastOnSameRow()
+
+        // Verify Roast Profile chip on the same row is interactive
+        composeRule.onNodeWithTag("chip_roast_espresso").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Verify placeholder switches to 366 K and conversion works
+        composeRule.onNodeWithTag("lens_temp_unit_kelvin").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("366 K").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("lens_temp_unit_celsius").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("input_lens_water_temp").performScrollTo().performTextReplacement("93")
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("lens_temp_unit_kelvin").performScrollTo().performClick()
