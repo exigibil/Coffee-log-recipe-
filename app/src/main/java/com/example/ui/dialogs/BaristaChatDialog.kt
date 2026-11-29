@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -16,6 +17,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,14 +25,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -64,6 +71,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,8 +82,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -86,6 +98,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import com.example.R
 import com.example.data.ai.BaristaChatMessage
 import com.example.data.ai.BaristaChatRole
@@ -176,9 +190,11 @@ fun BaristaChatDialog(
         }
     }
 
+    val density = LocalDensity.current
+    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
     val hasTrailingStatusItem = uiState !is BaristaChatUiState.Idle
     val totalListItems = messages.size + if (hasTrailingStatusItem) 1 else 0
-    LaunchedEffect(totalListItems, (uiState as? BaristaChatUiState.Streaming)?.partialText?.length) {
+    LaunchedEffect(totalListItems, (uiState as? BaristaChatUiState.Streaming)?.partialText?.length, isImeVisible) {
         if (totalListItems > 0) {
             listState.animateScrollToItem(totalListItems - 1)
         }
@@ -186,28 +202,61 @@ fun BaristaChatDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        Surface(
+        val dialogView = LocalView.current
+        if (!dialogView.isInEditMode) {
+            SideEffect {
+                val window = (dialogView.parent as? DialogWindowProvider)?.window
+                if (window != null) {
+                    WindowCompat.setDecorFitsSystemWindows(window, false)
+                    @Suppress("DEPRECATION")
+                    window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                }
+            }
+        }
+
+        Box(
             modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.95f)
-                .testTag("dialog_barista_chat"),
-            shape = RoundedCornerShape(16.dp),
-            color = CoffeeBackground,
-            border = BorderStroke(1.dp, CoffeeBorder)
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .pointerInput(Unit) {
+                    detectTapGestures { onDismiss() }
+                },
+            contentAlignment = Alignment.Center
         ) {
-            Column(
+            Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp)
+                    .fillMaxWidth(0.95f)
+                    .fillMaxHeight(0.96f)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Main)
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    }
+                    .testTag("dialog_barista_chat"),
+                shape = RoundedCornerShape(16.dp),
+                color = CoffeeBackground,
+                border = BorderStroke(1.dp, CoffeeBorder)
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp)
+                ) {
                 AgentDialogHeader(
                     signedInUserEmail = signedInUserEmail,
                     tokenAccount = tokenAccount,
                     hasMessages = messages.isNotEmpty(),
                     isScanning = isScanningKnowledge,
                     useGoogleSearch = useGoogleSearch,
+                    showSecondaryPills = !isImeVisible,
                     onToggleGoogleSearch = onToggleGoogleSearch,
                     onScanApp = onScanAppKnowledge,
                     onClearChat = onClearChat,
@@ -258,13 +307,15 @@ fun BaristaChatDialog(
                             )
                         }
                     } else {
-                        BaristaFocusCoffeeStrip(
-                            allCoffees = allCoffees,
-                            focusedCoffeeId = focusedCoffeeId,
-                            onSelectFocusedCoffee = onSelectFocusedCoffee
-                        )
+                        if (!isImeVisible) {
+                            BaristaFocusCoffeeStrip(
+                                allCoffees = allCoffees,
+                                focusedCoffeeId = focusedCoffeeId,
+                                onSelectFocusedCoffee = onSelectFocusedCoffee
+                            )
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
 
                         Box(
                             modifier = Modifier
@@ -359,6 +410,7 @@ fun BaristaChatDialog(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -370,6 +422,7 @@ private fun AgentDialogHeader(
     hasMessages: Boolean,
     isScanning: Boolean,
     useGoogleSearch: Boolean,
+    showSecondaryPills: Boolean,
     onToggleGoogleSearch: (Boolean) -> Unit,
     onScanApp: () -> Unit,
     onClearChat: () -> Unit,
@@ -477,7 +530,7 @@ private fun AgentDialogHeader(
             }
         }
 
-        if (!signedInUserEmail.isNullOrBlank()) {
+        if (!signedInUserEmail.isNullOrBlank() && showSecondaryPills) {
             Spacer(modifier = Modifier.height(4.dp))
             Row(
                 modifier = Modifier
@@ -1224,7 +1277,9 @@ private fun AgentChatInputRow(
     onSend: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("row_barista_input"),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {

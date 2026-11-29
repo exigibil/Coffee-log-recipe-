@@ -741,4 +741,62 @@ class BaristaChatTest {
 
         composeRule.onNodeWithTag("bubble_grounding_sources").performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun testBaristaChatDialogAskRowRemainsVisibleAboveKeyboardAndInsideDialogBounds() {
+        composeRule.setContent {
+            CoffeeLogTheme {
+                BaristaChatDialog(
+                    messages = listOf(
+                        BaristaChatMessage(
+                            id = "m1",
+                            role = BaristaChatRole.USER,
+                            text = "How should I dial in Ethiopia Guji?"
+                        ),
+                        BaristaChatMessage(
+                            id = "m2",
+                            role = BaristaChatRole.MODEL,
+                            text = "Try 18.2g in, 38g out in 28s at 93C."
+                        )
+                    ),
+                    uiState = BaristaChatUiState.Idle,
+                    allCoffees = sampleCoffees(),
+                    focusedCoffeeId = null,
+                    equipment = EquipmentMemoryState(preferredGrinder = "DF64"),
+                    stopwatch = BrewStopwatchState(),
+                    signedInUserEmail = "barista@example.com",
+                    onSelectFocusedCoffee = {},
+                    onSendMessage = { _, _ -> },
+                    onRetryLast = {},
+                    onClearChat = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("row_barista_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("input_barista_chat_message").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_barista_attach_photo").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_barista_send").assertIsDisplayed()
+
+        val dialogBounds = composeRule.onNodeWithTag("dialog_barista_chat")
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val inputRowBounds = composeRule.onNodeWithTag("row_barista_input")
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val sendBtnBounds = composeRule.onNodeWithTag("btn_barista_send")
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+        assertTrue(
+            "Ask input row bottom (${inputRowBounds.bottom}) must stay inside dialog bottom (${dialogBounds.bottom})",
+            inputRowBounds.bottom <= dialogBounds.bottom + 1f
+        )
+        assertTrue(
+            "Send button bottom (${sendBtnBounds.bottom}) must stay inside dialog bottom (${dialogBounds.bottom})",
+            sendBtnBounds.bottom <= dialogBounds.bottom + 1f
+        )
+    }
 }
