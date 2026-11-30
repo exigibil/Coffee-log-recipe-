@@ -1,0 +1,316 @@
+package com.example.ui.dialogs
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.espresso.LearnedGrinderProfile
+import com.example.data.repository.CoffeeMatchingUtils
+import com.example.ui.BrewStopwatchState
+import com.example.ui.EspressoShotRecord
+import com.example.ui.components.CompactInputBox
+import com.example.ui.evaluateEspressoDialIn
+import com.example.ui.theme.CoffeeBorder
+import com.example.ui.theme.CoffeePrimary
+import com.example.ui.theme.CoffeeSuccess
+import com.example.ui.theme.CoffeeSurface
+import com.example.ui.theme.CoffeeSurfaceVariant
+import com.example.ui.theme.CoffeeText
+import com.example.ui.theme.CoffeeTextMuted
+import java.util.Locale
+
+@Composable
+internal fun StopwatchEspressoSection(
+    state: BrewStopwatchState,
+    learnedProfile: LearnedGrinderProfile? = null,
+    onUpdateEspressoOrigin: (String) -> Unit = {},
+    onUpdateDose: (String) -> Unit,
+    onToggleDoseLocked: () -> Unit = {},
+    onUpdateYieldGrams: (String) -> Unit,
+    onUpdateTargetTimeSec: (String) -> Unit,
+    onUpdateGrindSize: (String) -> Unit,
+    onUpdateActualYieldGrams: (String) -> Unit,
+    onRecordEspressoShot: () -> Unit,
+    onResetEspressoShots: () -> Unit,
+    onDeleteEspressoShot: (Long, Int) -> Unit,
+    onEditEspressoShot: (EspressoShotRecord) -> Unit = {},
+    onApplySuggestedGrind: (Double) -> Unit = {},
+    onExportShotSession: () -> Unit = {},
+    onShareShotSession: () -> Unit = {}
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, CoffeeBorder)
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                val doseVal = state.doseGrams.trim().replace(',', '.').toDoubleOrNull()
+                val targetYieldVal = state.espressoYieldGrams.trim().replace(',', '.').toDoubleOrNull()
+                val actualYieldVal = if (state.elapsedMs > 0L) {
+                    state.espressoActualYieldGrams.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0.0 } ?: targetYieldVal
+                } else {
+                    targetYieldVal
+                }
+                val secs = state.elapsedMs / 1000.0
+                val ratioStr = CoffeeMatchingUtils.formatBrewRatio(doseVal, actualYieldVal)
+                val flowRateStr = if (actualYieldVal != null && actualYieldVal > 0 && secs >= 1.0) {
+                    "${String.format(Locale.US, "%.1f", actualYieldVal / secs)} g/s"
+                } else null
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "ESPRESSO KPI TARGETS",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeePrimary,
+                        letterSpacing = 0.7.sp
+                    )
+                    if (ratioStr != null || flowRateStr != null) {
+                        Text(
+                            text = listOfNotNull(ratioStr, flowRateStr).joinToString(" · "),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CoffeeSuccess,
+                            modifier = Modifier.testTag("text_espresso_kpi_ratio")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Origin",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CoffeeTextMuted
+                    )
+                    CompactInputBox(
+                        value = state.espressoOrigin,
+                        onValueChange = onUpdateEspressoOrigin,
+                        placeholder = "e.g. Ethiopia Guji",
+                        fieldTestTag = "input_stopwatch_espresso_origin",
+                        containerColor = CoffeeSurfaceVariant.copy(alpha = 0.5f),
+                        minHeight = 36.dp,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // All 4 Espresso KPI Targets in ONE single row, with compact dose lock toggle
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("row_espresso_kpi_targets"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    DoseWithLockNumberField(
+                        value = state.doseGrams,
+                        onValueChange = onUpdateDose,
+                        isLocked = state.isDoseLocked,
+                        onToggleLocked = onToggleDoseLocked,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StopwatchCompactNumberField(
+                        value = state.espressoYieldGrams,
+                        onValueChange = onUpdateYieldGrams,
+                        label = "Target (g)",
+                        placeholder = "36",
+                        modifier = Modifier.weight(1f),
+                        fieldTestTag = "input_stopwatch_espresso_yield"
+                    )
+                    StopwatchCompactNumberField(
+                        value = state.espressoTargetTimeSec,
+                        onValueChange = onUpdateTargetTimeSec,
+                        label = "Time (s)",
+                        placeholder = "28",
+                        modifier = Modifier.weight(1f),
+                        fieldTestTag = "input_stopwatch_espresso_target_time"
+                    )
+                    StopwatchCompactNumberField(
+                        value = state.espressoGrindSize,
+                        onValueChange = onUpdateGrindSize,
+                        label = "Grind",
+                        placeholder = "2.5",
+                        modifier = Modifier.weight(1f),
+                        fieldTestTag = "input_stopwatch_espresso_grind"
+                    )
+                }
+
+                if (state.elapsedMs > 0L) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    StopwatchNumberField(
+                        value = state.espressoActualYieldGrams,
+                        onValueChange = onUpdateActualYieldGrams,
+                        label = "Actual Yield Obtained (g/ml) — complete after stopping",
+                        placeholder = state.espressoYieldGrams.ifBlank { "36" },
+                        modifier = Modifier.fillMaxWidth(),
+                        fieldTestTag = "input_stopwatch_espresso_actual_yield"
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedButton(
+                    onClick = onRecordEspressoShot,
+                    enabled = state.elapsedMs > 0L,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp)
+                        .testTag("btn_stopwatch_save_shot"),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, CoffeeBorder)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        tint = CoffeePrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Log Shot to Session History",
+                        color = CoffeeText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                StopwatchSessionShotLogSection(
+                    shots = state.espressoShots,
+                    onResetEspressoShots = onResetEspressoShots,
+                    onDeleteEspressoShot = onDeleteEspressoShot,
+                    onEditEspressoShot = onEditEspressoShot,
+                    onExportShotSession = onExportShotSession,
+                    onShareShotSession = onShareShotSession
+                )
+            }
+        }
+
+        // Dial-In Evaluation Card shown whenever Espresso stopwatch stops with elapsed > 0
+        val evaluation = evaluateEspressoDialIn(state, learnedProfile)
+        if (evaluation != null) {
+            StopwatchEspressoAdviceCard(
+                evaluation = evaluation,
+                onApplySuggestedGrind = onApplySuggestedGrind
+            )
+        }
+    }
+}
+
+@Composable
+private fun DoseWithLockNumberField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    isLocked: Boolean,
+    onToggleLocked: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggleLocked)
+                .testTag("btn_toggle_dose_lock"),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Dose (g)",
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isLocked) CoffeePrimary else CoffeeTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            Icon(
+                imageVector = if (isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                contentDescription = if (isLocked) "Unlock dose" else "Lock dose",
+                tint = if (isLocked) CoffeePrimary else CoffeeTextMuted,
+                modifier = Modifier.size(12.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 40.dp)
+                .background(CoffeeSurfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                .border(1.dp, if (isLocked) CoffeePrimary else CoffeeBorder, RoundedCornerShape(8.dp))
+                .padding(horizontal = 8.dp, vertical = 9.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = "18",
+                    fontSize = 13.sp,
+                    color = CoffeeTextMuted,
+                    maxLines = 1
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(
+                    fontSize = 13.sp,
+                    color = CoffeeText,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                cursorBrush = SolidColor(CoffeePrimary),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_stopwatch_espresso_dose")
+            )
+        }
+    }
+}

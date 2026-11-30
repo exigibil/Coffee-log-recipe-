@@ -21,5 +21,6 @@ data class EspressoShotHistoryEntity(
     val coffeeKey: String = "",
     val coffeeName: String = "",
     val coffeeOrigin: String = "",
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val excludedFromLearning: Boolean = false
 )

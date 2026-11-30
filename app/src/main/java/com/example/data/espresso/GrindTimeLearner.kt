@@ -4,72 +4,10 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToLong
 import kotlin.math.sign
-
-enum class ConfidenceLevel(val label: String) {
-    LOW("low"),
-    MEDIUM("medium"),
-    GOOD("good")
-}
-
-enum class GrindDirection {
-    FINER,
-    COARSER,
-    KEEP
-}
-
-data class LearnerShot(
-    val grindSetting: Double?,
-    val timeSec: Double,
-    val doseGrams: Double? = null,
-    val yieldGrams: Double? = null,
-    val targetTimeSec: Double? = null,
-    val timestamp: Long = 0L,
-    val coffeeKey: String = "",
-    val grinder: String = ""
-)
-
-data class LearnedGrinderProfile(
-    val grinderKey: String,
-    val grinderName: String,
-    val secondsPerGrindUnit: Double?,
-    val sampleCount: Int,
-    val lastUpdated: Long,
-    val grindStep: Double = 0.0,
-    val minGrind: Double = 0.0,
-    val baseSecondsPerGrindUnit: Double? = null,
-    val baseSampleCount: Int = 0,
-    val activeSessionKey: String = "",
-    val activeSessionLastTimestamp: Long = 0L
-)
-
-data class SessionSlopeEstimate(
-    val slopeSecondsPerUnit: Double,
-    val sampleCount: Int,
-    val observedGrindStep: Double,
-    val isConsistent: Boolean,
-    val confidence: ConfidenceLevel
-)
-
-data class GrindSuggestion(
-    val direction: GrindDirection,
-    val deltaGrind: Double,
-    val suggestedGrind: Double,
-    val currentGrind: Double,
-    val expectedTimeChangeSec: Double,
-    val measuredTimeSec: Double,
-    val targetTimeSec: Double,
-    val secondsPerGrindUnit: Double,
-    val sampleCount: Int,
-    val confidence: ConfidenceLevel,
-    val targetMet: Boolean,
-    val summaryText: String,
-    val slopeDisplayText: String,
-    val confidenceText: String,
-    val caveatText: String,
-    val copyLogText: String
-)
 
 object GrindTimeLearner {
     const val MIN_TIME_SEC = 10.0
@@ -79,10 +17,8 @@ object GrindTimeLearner {
     const val DEFAULT_GRIND_STEP = 0.05
     const val MAX_SUGGESTION_STEP = 1.0
     const val DEFAULT_TIME_TOLERANCE_SEC = 2.0
-    const val MAX_OLD_WEIGHT_CAP = 6
     const val MIN_ABS_SLOPE = 0.5
     const val MAX_ABS_SLOPE = 250.0
-    private const val MAX_WEIGHTED_MAD_RATIO = 0.65
 
     fun parseNumber(raw: String): Double? {
         val cleaned = raw.trim().replace(',', '.')
@@ -108,65 +44,11 @@ object GrindTimeLearner {
         return "$c|$g"
     }
 
-    fun filterSessionShots(shots: List<LearnerShot>): List<LearnerShot> {
-        val timeAndGrindValid = shots.filter { shot ->
-            val g = shot.grindSetting
-            g != null && g.isFinite() &&
-                shot.timeSec.isFinite() &&
-                shot.timeSec >= MIN_TIME_SEC &&
-                shot.timeSec <= MAX_TIME_SEC
-        }
-        if (timeAndGrindValid.size < 2) return timeAndGrindValid
+    fun filterSessionShots(shots: List<LearnerShot>): List<LearnerShot> =
+        GrindSlopeEstimator.filterSessionShots(shots)
 
-        val doses = timeAndGrindValid.mapNotNull { shot ->
-            shot.doseGrams?.takeIf { it.isFinite() && it > 0.0 }
-        }
-        if (doses.size < 2) return timeAndGrindValid
-
-        val sortedDoses = doses.sorted()
-        val medianDose = if (sortedDoses.size % 2 == 1) {
-            sortedDoses[sortedDoses.size / 2]
-        } else {
-            val hi = sortedDoses.size / 2
-            (sortedDoses[hi - 1] + sortedDoses[hi]) / 2.0
-        }
-
-        return timeAndGrindValid.filter { shot ->
-            val d = shot.doseGrams?.takeIf { it.isFinite() && it > 0.0 }
-            d == null || abs(d - medianDose) <= MAX_DOSE_DIFF_GRAMS + 1e-9
-        }
-    }
-
-    fun detectGrindStep(grindValues: List<Double>): Double {
-        val finite = grindValues.filter { it.isFinite() }.sorted()
-        if (finite.size < 2) return 0.0
-
-        val distinct = mutableListOf<Double>()
-        for (v in finite) {
-            if (distinct.isEmpty() || abs(v - distinct.last()) >= 1e-4) {
-                distinct.add(v)
-            }
-        }
-        if (distinct.size < 2) return 0.0
-
-        var minDiff = Double.MAX_VALUE
-        for (i in 1 until distinct.size) {
-            val d = distinct[i] - distinct[i - 1]
-            if (d >= 0.01 - 1e-6 && d < minDiff) {
-                minDiff = d
-            }
-        }
-        if (minDiff == Double.MAX_VALUE) return 0.0
-
-        val allIntegers = distinct.all { abs(it - it.roundToLong().toDouble()) < 1e-4 }
-        if (allIntegers && abs(minDiff - 1.0) < 1e-4) {
-            return 1.0
-        }
-        if (minDiff <= 0.20 + 1e-4) {
-            return BigDecimal.valueOf(minDiff).setScale(3, RoundingMode.HALF_UP).toDouble()
-        }
-        return 0.0
-    }
+    fun detectGrindStep(grindValues: List<Double>): Double =
+        GrindSlopeEstimator.detectGrindStep(grindValues)
 
     fun effectiveGrindStep(storedStep: Double): Double {
         return if (storedStep > 0.0 && storedStep.isFinite()) storedStep else DEFAULT_GRIND_STEP
@@ -185,82 +67,12 @@ object GrindTimeLearner {
         defaultGrinder: String = "",
         targetCoffeeKey: String? = null,
         targetGrinder: String? = null
-    ): SessionSlopeEstimate? {
-        if (rawShots.size < 2) return null
-
-        val effectiveTargetGrinder = targetGrinder?.trim()?.takeIf { it.isNotBlank() }
-            ?: rawShots.lastOrNull()?.grinder?.trim()?.takeIf { it.isNotBlank() }
-            ?: defaultGrinder.trim()
-        val effectiveTargetCoffee = targetCoffeeKey?.let { normalizeKey(it) }
-            ?: normalizeKey(rawShots.lastOrNull()?.coffeeKey.orEmpty())
-        val sessionKey = buildSessionKey(effectiveTargetCoffee, effectiveTargetGrinder, defaultGrinder)
-
-        val sessionShots = rawShots.filter { shot ->
-            buildSessionKey(shot.coffeeKey, shot.grinder, defaultGrinder) == sessionKey
-        }
-        val validShots = filterSessionShots(sessionShots)
-            .sortedWith(compareBy<LearnerShot> { it.timestamp })
-        if (validShots.size < 2) return null
-
-        val recencyWeights = DoubleArray(validShots.size) { idx -> 1.0 + 0.15 * idx }
-        val pairSlopes = mutableListOf<WeightedValue>()
-
-        for (i in 0 until validShots.size) {
-            for (j in i + 1 until validShots.size) {
-                val si = validShots[i]
-                val sj = validShots[j]
-                val gi = si.grindSetting ?: continue
-                val gj = sj.grindSetting ?: continue
-                val deltaGrind = gj - gi
-                if (abs(deltaGrind) < MIN_PAIR_GRIND_DIFF - 1e-9) continue
-
-                val di = si.doseGrams?.takeIf { it.isFinite() && it > 0.0 }
-                val dj = sj.doseGrams?.takeIf { it.isFinite() && it > 0.0 }
-                if (di != null && dj != null && abs(dj - di) > MAX_DOSE_DIFF_GRAMS + 1e-9) continue
-
-                val deltaTime = sj.timeSec - si.timeSec
-                val slope = deltaTime / deltaGrind
-                if (!slope.isFinite()) continue
-                pairSlopes.add(WeightedValue(slope, recencyWeights[i] + recencyWeights[j]))
-            }
-        }
-
-        if (pairSlopes.isEmpty()) return null
-
-        val medianSlope = weightedMedian(pairSlopes) ?: return null
-        if (abs(medianSlope) < MIN_ABS_SLOPE || abs(medianSlope) > MAX_ABS_SLOPE) return null
-
-        val medianSign = sign(medianSlope)
-        val totalWeight = pairSlopes.sumOf { it.weight }
-        if (totalWeight <= 0.0) return null
-
-        val sameSignWeight = pairSlopes
-            .filter { sign(it.value) == medianSign && abs(it.value) > 1e-6 }
-            .sumOf { it.weight }
-        val sameSignRatio = sameSignWeight / totalWeight
-
-        val deviations = pairSlopes.map { WeightedValue(abs(it.value - medianSlope), it.weight) }
-        val weightedMad = weightedMedian(deviations) ?: return null
-        val madRatio = weightedMad / abs(medianSlope)
-
-        val isConsistent = if (pairSlopes.size <= 3) {
-            sameSignRatio >= 0.999 && madRatio <= MAX_WEIGHTED_MAD_RATIO
-        } else {
-            sameSignRatio >= 0.55 && madRatio <= MAX_WEIGHTED_MAD_RATIO
-        }
-        if (!isConsistent) return null
-
-        val confidence = confidenceForCount(validShots.size)
-        val observedStep = detectGrindStep(validShots.mapNotNull { it.grindSetting })
-
-        return SessionSlopeEstimate(
-            slopeSecondsPerUnit = medianSlope,
-            sampleCount = validShots.size,
-            observedGrindStep = observedStep,
-            isConsistent = true,
-            confidence = confidence
-        )
-    }
+    ): SessionSlopeEstimate? = GrindSlopeEstimator.computeSessionSlope(
+        rawShots = rawShots,
+        defaultGrinder = defaultGrinder,
+        targetCoffeeKey = targetCoffeeKey,
+        targetGrinder = targetGrinder
+    )
 
     fun learnFromHistory(
         existingProfile: LearnedGrinderProfile?,
@@ -269,109 +81,14 @@ object GrindTimeLearner {
         targetCoffeeKey: String? = null,
         targetGrinder: String? = null,
         nowMs: Long = System.currentTimeMillis()
-    ): LearnedGrinderProfile? {
-        val rawGrinderName = targetGrinder?.trim()?.takeIf { it.isNotBlank() }
-            ?: historyShots.lastOrNull()?.grinder?.trim()?.takeIf { it.isNotBlank() }
-            ?: existingProfile?.grinderName?.trim()?.takeIf { it.isNotBlank() }
-            ?: defaultGrinder.trim()
-        val resolvedName = resolveGrinderName(rawGrinderName, defaultGrinder)
-        val resolvedKey = normalizeKey(resolvedName)
-
-        val coffeeForSession = targetCoffeeKey?.let { normalizeKey(it) }
-            ?: normalizeKey(historyShots.lastOrNull()?.coffeeKey.orEmpty())
-        val currentSessionKey = "$coffeeForSession|$resolvedKey"
-
-        val baseSlope: Double?
-        val baseCount: Int
-        if (existingProfile != null && existingProfile.grinderKey == resolvedKey) {
-            if (existingProfile.activeSessionKey.isNotBlank() && existingProfile.activeSessionKey != currentSessionKey) {
-                baseSlope = existingProfile.secondsPerGrindUnit
-                baseCount = existingProfile.sampleCount
-            } else if (existingProfile.activeSessionKey.isBlank() && existingProfile.secondsPerGrindUnit != null) {
-                // History was cleared earlier; keep stored knowledge as base for future sessions
-                baseSlope = existingProfile.secondsPerGrindUnit
-                baseCount = existingProfile.sampleCount
-            } else {
-                baseSlope = existingProfile.baseSecondsPerGrindUnit
-                baseCount = existingProfile.baseSampleCount
-            }
-        } else {
-            baseSlope = existingProfile?.secondsPerGrindUnit
-            baseCount = existingProfile?.sampleCount ?: 0
-        }
-
-        val estimate = computeSessionSlope(
-            rawShots = historyShots,
-            defaultGrinder = defaultGrinder,
-            targetCoffeeKey = coffeeForSession,
-            targetGrinder = resolvedName
-        )
-
-        val historyStep = detectGrindStep(
-            historyShots
-                .filter { resolveGrinderKey(it.grinder, defaultGrinder) == resolvedKey }
-                .mapNotNull { it.grindSetting }
-        )
-        val mergedStep = mergePositiveStep(existingProfile?.grindStep ?: 0.0, historyStep)
-        val minGrind = existingProfile?.minGrind ?: 0.0
-
-        if (estimate == null) {
-            return existingProfile?.copy(
-                grinderKey = resolvedKey,
-                grinderName = resolvedName,
-                grindStep = mergedStep
-            )
-        }
-
-        val blendedSlope: Double?
-        val totalCount: Int
-        if (baseSlope != null && baseCount > 0) {
-            if (sign(baseSlope) != sign(estimate.slopeSecondsPerUnit)) {
-                // Contradictory signs across sessions: do not blend across zero
-                return existingProfile?.copy(
-                    grinderKey = resolvedKey,
-                    grinderName = resolvedName,
-                    secondsPerGrindUnit = null,
-                    sampleCount = 0,
-                    lastUpdated = nowMs,
-                    grindStep = mergedStep
-                )
-            }
-            val oldWeight = baseCount.coerceAtMost(MAX_OLD_WEIGHT_CAP).toDouble()
-            val newWeight = estimate.sampleCount.toDouble()
-            blendedSlope = (baseSlope * oldWeight + estimate.slopeSecondsPerUnit * newWeight) / (oldWeight + newWeight)
-            totalCount = baseCount + estimate.sampleCount
-        } else {
-            blendedSlope = estimate.slopeSecondsPerUnit
-            totalCount = estimate.sampleCount
-        }
-
-        val latestTimestamp = historyShots
-            .filter { buildSessionKey(it.coffeeKey, it.grinder, defaultGrinder) == currentSessionKey }
-            .maxOfOrNull { it.timestamp } ?: nowMs
-
-        return LearnedGrinderProfile(
-            grinderKey = resolvedKey,
-            grinderName = resolvedName,
-            secondsPerGrindUnit = blendedSlope,
-            sampleCount = totalCount,
-            lastUpdated = nowMs,
-            grindStep = mergePositiveStep(mergedStep, estimate.observedGrindStep),
-            minGrind = minGrind,
-            baseSecondsPerGrindUnit = baseSlope,
-            baseSampleCount = baseCount,
-            activeSessionKey = currentSessionKey,
-            activeSessionLastTimestamp = latestTimestamp
-        )
-    }
-
-    fun promoteBaseOnHistoryCleared(profile: LearnedGrinderProfile): LearnedGrinderProfile {
-        return profile.copy(
-            baseSecondsPerGrindUnit = profile.secondsPerGrindUnit,
-            baseSampleCount = profile.sampleCount,
-            activeSessionKey = ""
-        )
-    }
+    ): LearnedGrinderProfile? = GrindSlopeEstimator.learnFromHistory(
+        existingProfile = existingProfile,
+        historyShots = historyShots,
+        defaultGrinder = defaultGrinder,
+        targetCoffeeKey = targetCoffeeKey,
+        targetGrinder = targetGrinder,
+        nowMs = nowMs
+    )
 
     fun suggestGrindAdjustment(
         measuredTimeSec: Double,
@@ -389,63 +106,101 @@ object GrindTimeLearner {
         val confidence = confidenceForCount(profile.sampleCount)
         val slopePerTenth = abs(slope) / 10.0
         val slopeDisplay = "≈ ${formatSlopePerTenth(slopePerTenth)} s per 0.1"
-        val confidenceText = "Confidence: ${confidence.label} (${profile.sampleCount} shot${if (profile.sampleCount == 1) "" else "s"})"
-        val caveatText = "Estimate only — coffee freshness and dose also affect time."
+        val shotWord = if (profile.sampleCount == 1) "shot" else "shots"
+        val confidenceText = "Learned $slopeDisplay · ${profile.sampleCount} $shotWord · ${confidence.label} confidence"
+        val caveatText = "Estimate only"
 
         val diffSec = measuredTimeSec - targetTimeSec
         val targetMet = abs(diffSec) <= toleranceSec
+        val currentGrindText = formatCompactDecimal(currentGrind, 2)
 
         if (targetMet) {
-            val grindText = formatCompactDecimal(currentGrind, 2)
             return GrindSuggestion(
                 direction = GrindDirection.KEEP,
                 deltaGrind = 0.0,
                 suggestedGrind = currentGrind,
                 currentGrind = currentGrind,
                 expectedTimeChangeSec = 0.0,
+                expectedTimeSec = measuredTimeSec,
                 measuredTimeSec = measuredTimeSec,
                 targetTimeSec = targetTimeSec,
                 secondsPerGrindUnit = slope,
                 sampleCount = profile.sampleCount,
                 confidence = confidence,
                 targetMet = true,
-                summaryText = "Target met, keep grind at $grindText",
+                summaryText = "Target met ✓ keep grind $currentGrindText",
                 slopeDisplayText = slopeDisplay,
                 confidenceText = confidenceText,
                 caveatText = caveatText,
-                copyLogText = "Suggestion: target met, keep grind at $grindText ($slopeDisplay)"
+                copyLogText = "Suggestion: target met, keep grind $currentGrindText ($slopeDisplay)"
             )
         }
 
-        val rawNeededChange = (targetTimeSec - measuredTimeSec) / slope
-        val cappedDelta = rawNeededChange.coerceIn(-maxStepChange, maxStepChange)
+        val desiredTimeDelta = targetTimeSec - measuredTimeSec
+        val direction = if (desiredTimeDelta > 0.0) GrindDirection.FINER else GrindDirection.COARSER
+        val rawNeededChange = desiredTimeDelta / slope
+        val expectedMoveSign = sign(rawNeededChange)
+        if (expectedMoveSign == 0.0) return null
+
         val step = effectiveGrindStep(profile.grindStep)
-        val clampedTarget = (currentGrind + cappedDelta).coerceAtLeast(profile.minGrind)
-        val roundedTarget = roundToStep(clampedTarget, step).coerceAtLeast(profile.minGrind)
+        val cappedDelta = rawNeededChange.coerceIn(-maxStepChange, maxStepChange)
+        var roundedTarget = roundToStep(currentGrind + cappedDelta, step)
 
+        val wrongSideOrZero = if (expectedMoveSign < 0.0) {
+            roundedTarget >= currentGrind - 1e-6
+        } else {
+            roundedTarget <= currentGrind + 1e-6
+        }
+        if (wrongSideOrZero) {
+            roundedTarget = stepOneStrictGrid(currentGrind, step, expectedMoveSign)
+        }
+
+        roundedTarget = roundedTarget.coerceAtLeast(profile.minGrind)
         val actualDelta = roundedTarget - currentGrind
-        val direction = if (measuredTimeSec < targetTimeSec) GrindDirection.FINER else GrindDirection.COARSER
-        val directionWord = if (direction == GrindDirection.FINER) "finer" else "coarser"
 
-        // Display raw capped change magnitude unless clamping to minGrind shrunk the actual movement
-        val wasMinClamped = (currentGrind + cappedDelta) < profile.minGrind - 1e-6
-        val displayChangeMag = if (wasMinClamped) abs(actualDelta) else abs(cappedDelta)
-        val changeMagText = formatAdjustmentAmount(displayChangeMag)
-        val newGrindText = formatCompactDecimal(roundedTarget, 2)
+        val isDirectionValid = if (expectedMoveSign < 0.0) {
+            actualDelta < -1e-6
+        } else {
+            actualDelta > 1e-6
+        }
+        if (!isDirectionValid) {
+            val wasMinClamped = (currentGrind + cappedDelta) < profile.minGrind - 1e-6 ||
+                (expectedMoveSign < 0.0 && abs(currentGrind - profile.minGrind) < 1e-6)
+            if (wasMinClamped && expectedMoveSign < 0.0) {
+                val minText = formatCompactDecimal(profile.minGrind, 2)
+                return GrindSuggestion(
+                    direction = direction,
+                    deltaGrind = 0.0,
+                    suggestedGrind = profile.minGrind,
+                    currentGrind = currentGrind,
+                    expectedTimeChangeSec = 0.0,
+                    expectedTimeSec = measuredTimeSec,
+                    measuredTimeSec = measuredTimeSec,
+                    targetTimeSec = targetTimeSec,
+                    secondsPerGrindUnit = slope,
+                    sampleCount = profile.sampleCount,
+                    confidence = confidence,
+                    targetMet = false,
+                    summaryText = "At grinder min ($minText)",
+                    slopeDisplayText = slopeDisplay,
+                    confidenceText = confidenceText,
+                    caveatText = caveatText,
+                    copyLogText = "Suggestion: already at grinder minimum ($minText) ($slopeDisplay)"
+                )
+            }
+            return null
+        }
+
         val expectedTimeChange = actualDelta * slope
-
-        val statusPrefix = if (measuredTimeSec < targetTimeSec) {
-            "Too fast: ${formatTimeSec(measuredTimeSec)} s vs ${formatTimeSec(targetTimeSec)} s target"
-        } else {
-            "Too slow: ${formatTimeSec(measuredTimeSec)} s vs ${formatTimeSec(targetTimeSec)} s target"
+        if (expectedTimeChange * desiredTimeDelta <= 0.0) {
+            return null
         }
 
-        val summaryText = if (wasMinClamped && abs(actualDelta) < 1e-6) {
-            "$statusPrefix. Already at grinder minimum ($newGrindText) ($slopeDisplay)"
-        } else {
-            "$statusPrefix. Go $directionWord by about $changeMagText → $newGrindText ($slopeDisplay)"
-        }
-
+        val expectedTimeSec = (measuredTimeSec + expectedTimeChange).coerceAtLeast(1.0)
+        val directionWord = if (direction == GrindDirection.FINER) "finer" else "coarser"
+        val newGrindText = formatCompactDecimal(roundedTarget, 2)
+        val changeMagText = formatAdjustmentAmount(abs(actualDelta))
+        val summaryText = "Grind $directionWord → $newGrindText"
         val copyLogText = "Suggestion: $directionWord by ~$changeMagText → $newGrindText ($slopeDisplay)"
 
         return GrindSuggestion(
@@ -454,6 +209,7 @@ object GrindTimeLearner {
             suggestedGrind = roundedTarget,
             currentGrind = currentGrind,
             expectedTimeChangeSec = expectedTimeChange,
+            expectedTimeSec = expectedTimeSec,
             measuredTimeSec = measuredTimeSec,
             targetTimeSec = targetTimeSec,
             secondsPerGrindUnit = slope,
@@ -466,6 +222,18 @@ object GrindTimeLearner {
             caveatText = caveatText,
             copyLogText = copyLogText
         )
+    }
+
+    private fun stepOneStrictGrid(currentGrind: Double, step: Double, moveSign: Double): Double {
+        val rawIdx = currentGrind / step
+        val nextIdx = if (moveSign < 0.0) {
+            ceil(rawIdx - 1e-6).toLong() - 1L
+        } else {
+            floor(rawIdx + 1e-6).toLong() + 1L
+        }
+        return BigDecimal.valueOf(nextIdx * step)
+            .setScale(4, RoundingMode.HALF_UP)
+            .toDouble()
     }
 
     fun formatLearnedSummaryLine(profile: LearnedGrinderProfile): String? {
@@ -482,30 +250,26 @@ object GrindTimeLearner {
         return "${signChar}${mag} s"
     }
 
-    fun confidenceForCount(sampleCount: Int): ConfidenceLevel {
+    fun confidenceForCount(sampleCount: Int, distinctGrindCount: Int = sampleCount): ConfidenceLevel {
+        val effective = minOf(sampleCount, distinctGrindCount)
         return when {
-            sampleCount >= 5 -> ConfidenceLevel.GOOD
-            sampleCount >= 3 -> ConfidenceLevel.MEDIUM
+            effective >= 5 -> ConfidenceLevel.GOOD
+            effective >= 3 -> ConfidenceLevel.MEDIUM
             else -> ConfidenceLevel.LOW
-        }
-    }
-
-    private fun mergePositiveStep(existingStep: Double, newStep: Double): Double {
-        return when {
-            existingStep > 0.0 && newStep > 0.0 -> minOf(existingStep, newStep)
-            newStep > 0.0 -> newStep
-            existingStep > 0.0 -> existingStep
-            else -> 0.0
         }
     }
 
     fun formatCompactDecimal(value: Double, maxDecimals: Int = 2): String {
         val bd = BigDecimal.valueOf(value).setScale(maxDecimals, RoundingMode.HALF_UP)
-        val stripped = bd.stripTrailingZeros()
-        return if (stripped.scale() <= 0) {
-            stripped.toPlainString()
+        return bd.stripTrailingZeros().toPlainString()
+    }
+
+    fun formatTimeRoundedWholeOrDecimal(value: Double): String {
+        val roundedInt = value.roundToLong().toDouble()
+        return if (abs(value - roundedInt) < 0.05) {
+            roundedInt.roundToLong().toString()
         } else {
-            stripped.toPlainString()
+            formatTimeSec(value)
         }
     }
 
@@ -523,26 +287,5 @@ object GrindTimeLearner {
     private fun formatTimeSec(value: Double): String {
         val bd = BigDecimal.valueOf(value).setScale(1, RoundingMode.HALF_UP)
         return bd.stripTrailingZeros().toPlainString()
-    }
-
-    private data class WeightedValue(val value: Double, val weight: Double)
-
-    private fun weightedMedian(items: List<WeightedValue>): Double? {
-        if (items.isEmpty()) return null
-        val sorted = items.sortedBy { it.value }
-        val totalWeight = sorted.sumOf { it.weight }
-        if (totalWeight <= 0.0) return sorted[sorted.size / 2].value
-        val half = totalWeight / 2.0
-        var cumulative = 0.0
-        for (i in sorted.indices) {
-            cumulative += sorted[i].weight
-            if (cumulative > half + 1e-9) {
-                return sorted[i].value
-            }
-            if (abs(cumulative - half) <= 1e-9 && i + 1 < sorted.size) {
-                return (sorted[i].value + sorted[i + 1].value) / 2.0
-            }
-        }
-        return sorted.last().value
     }
 }

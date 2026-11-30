@@ -2,8 +2,10 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -82,9 +84,9 @@ class GrindTimeLearnerTest {
         assertNotNull(suggestion)
         assertFalse(suggestion!!.targetMet)
         assertEquals(GrindDirection.FINER, suggestion.direction)
-        assertEquals(2.55, suggestion.suggestedGrind, 0.01)
-        assertTrue(suggestion.summaryText.contains("finer"))
-        assertTrue(suggestion.summaryText.contains("2.55"))
+        // [3.25, 3.00, 2.75] learns step 0.25 -> 3.25 - 0.70 = 2.55 rounds to 2.5
+        assertEquals(2.5, suggestion.suggestedGrind, 0.001)
+        assertEquals("Grind finer → 2.5", suggestion.summaryText)
         assertTrue(suggestion.slopeDisplayText.contains("1 s per 0.1"))
         assertTrue(suggestion.confidenceText.contains("medium"))
     }
@@ -223,27 +225,32 @@ class GrindTimeLearnerTest {
         assertNotNull(capped)
         assertEquals(2.5, capped!!.suggestedGrind, 0.0001)
 
-        // Blending preserves capped old weight when a new session arrives after history clear
-        val oldCleared = GrindTimeLearner.promoteBaseOnHistoryCleared(
-            profile.copy(sampleCount = 12)
+        // Rule C1: Recomputes strictly from remaining shots in history (no stale carryover when < 2 distinct grinds)
+        val clearedEstimate = GrindTimeLearner.learnFromHistory(
+            existingProfile = profile.copy(sampleCount = 12),
+            historyShots = emptyList(),
+            defaultGrinder = "G",
+            targetGrinder = "G",
+            nowMs = 12_000L
         )
+        assertNull(clearedEstimate)
+
         val newSessionShots = listOf(
             LearnerShot(grindSetting = 3.0, timeSec = 24.0, doseGrams = 18.0, timestamp = 10_000L, coffeeKey = "c2", grinder = "G"),
             LearnerShot(grindSetting = 2.5, timeSec = 31.0, doseGrams = 18.0, timestamp = 11_000L, coffeeKey = "c2", grinder = "G") // slope -14.0, 2 shots
         )
-        val blended = GrindTimeLearner.learnFromHistory(
-            existingProfile = oldCleared,
+        val recomputed = GrindTimeLearner.learnFromHistory(
+            existingProfile = profile.copy(sampleCount = 12),
             historyShots = newSessionShots,
             defaultGrinder = "G",
             targetCoffeeKey = "c2",
             targetGrinder = "G",
             nowMs = 12_000L
         )
-        assertNotNull(blended)
-        // oldWeight capped at 6 * -10.0 + 2 * -14.0 = -88 / 8 = -11.0
-        assertEquals(-11.0, blended!!.secondsPerGrindUnit!!, 0.05)
-        assertEquals(14, blended.sampleCount)
-        assertEquals("Learned: ≈ 1.1 s per 0.1 (14 shots)", GrindTimeLearner.formatLearnedSummaryLine(blended))
+        assertNotNull(recomputed)
+        assertEquals(-14.0, recomputed!!.secondsPerGrindUnit!!, 0.05)
+        assertEquals(2, recomputed.sampleCount)
+        assertEquals("Learned: ≈ 1.4 s per 0.1 (2 shots)", GrindTimeLearner.formatLearnedSummaryLine(recomputed))
     }
 
     @Test
@@ -319,21 +326,21 @@ class GrindTimeLearnerTest {
         val eval = evaluateEspressoDialIn(state, learnedProfile)
         assertNotNull(eval)
         assertTrue(eval!!.isOnTarget)
-        assertEquals("Target met, keep grind at 6.75", eval.grindSuggestion?.summaryText)
-        assertEquals("Confidence: low (2 shots)", eval.grindSuggestion?.confidenceText)
+        assertEquals("Target met ✓ keep grind 6.75", eval.grindSuggestion?.summaryText)
+        assertEquals("Learned ≈ 2.2 s per 0.1 · 2 shots · low confidence", eval.grindSuggestion?.confidenceText)
 
-        // Copy Log and Export Text unify Pre-infusion wording and include suggestion (~0.06 -> 6.8)
+        // Copy Log and Export Text unify Pre-infusion wording and include suggestion (0.25 step -> 7)
         val copyText = buildStopwatchSummaryText(state, learnedProfile)
         assertFalse(copyText.contains("First drip"))
         assertFalse(copyText.contains(" · Pre "))
         assertTrue(copyText.contains("Pre-infusion 3.5s"))
-        assertTrue(copyText.contains("Suggestion: coarser by ~0.06 → 6.8 (≈ 2.2 s per 0.1)"))
+        assertTrue(copyText.contains("Suggestion: coarser by ~0.25 → 7 (≈ 2.2 s per 0.1)"))
 
         val exportText = buildEspressoShotSessionExportText(state, preferredGrinder = "Lagom", learnedProfile = learnedProfile)
         assertTrue(exportText.contains("Avg Pre-infusion: 3.6s"))
         assertTrue(exportText.contains("Pre-infusion 3.7s"))
         assertTrue(exportText.contains("Pre-infusion 3.5s"))
-        assertTrue(exportText.contains("Suggestion: coarser by ~0.06 → 6.8 (≈ 2.2 s per 0.1)"))
+        assertTrue(exportText.contains("Suggestion: coarser by ~0.25 → 7 (≈ 2.2 s per 0.1)"))
     }
 
     @Test
@@ -523,15 +530,15 @@ class GrindTimeLearnerTest {
         vm.applySuggestedGrind(2.55)
         assertEquals("2.55", vm.stopwatchState.value.espressoGrindSize)
 
-        // Clearing shot history MUST NOT erase learned slope
+        // Resetting UI session log keeps Room history & learned slope intact
         vm.resetEspressoShots()
         delay(300)
         ShadowLooper.idleMainLooper()
         assertTrue(vm.stopwatchState.value.espressoShots.isEmpty())
         assertNotNull(vm.learnedGrinderProfiles.value["eureka specialita"]?.secondsPerGrindUnit)
 
-        // Explicit Reset learning removes learned slope
-        vm.resetGrinderLearning("Eureka Specialita")
+        // Rule C3: Clear history clears BOTH history AND learned grinder profiles
+        vm.clearEspressoShotHistory()
         var resetAttempts = 0
         while (vm.learnedGrinderProfiles.value["eureka specialita"] != null && resetAttempts < 30) {
             delay(100)
@@ -632,5 +639,410 @@ class GrindTimeLearnerTest {
         composeRule.onNodeWithText("Learned: ≈ 1 s per 0.1 (3 shots)").assertIsDisplayed()
         composeRule.onNodeWithTag("btn_reset_grinder_learning").performScrollTo().performClick()
         assertEquals("Niche Zero", resetCalledFor)
+    }
+
+    @Test
+    fun testOrderIndependenceEqualWeightSlopeAndSuggestion() {
+        val shotsOrderA = listOf(
+            LearnerShot(grindSetting = 6.25, timeSec = 40.4, doseGrams = 18.0, timestamp = 1_000L, coffeeKey = "kenya", grinder = "GrinderX"),
+            LearnerShot(grindSetting = 6.75, timeSec = 29.4, doseGrams = 18.0, timestamp = 2_000L, coffeeKey = "kenya", grinder = "GrinderX"),
+            LearnerShot(grindSetting = 6.50, timeSec = 34.9, doseGrams = 18.0, timestamp = 3_000L, coffeeKey = "kenya", grinder = "GrinderX"),
+            LearnerShot(grindSetting = 7.00, timeSec = 23.9, doseGrams = 18.0, timestamp = 4_000L, coffeeKey = "kenya", grinder = "GrinderX")
+        )
+        val shotsOrderB = listOf(shotsOrderA[2], shotsOrderA[0], shotsOrderA[3], shotsOrderA[1]).mapIndexed { idx, s ->
+            s.copy(timestamp = 10_000L + idx * 500L)
+        }
+
+        val profileA = GrindTimeLearner.learnFromHistory(null, shotsOrderA, targetGrinder = "GrinderX")
+        val profileB = GrindTimeLearner.learnFromHistory(null, shotsOrderB, targetGrinder = "GrinderX")
+        assertNotNull(profileA)
+        assertNotNull(profileB)
+        assertEquals(profileA!!.secondsPerGrindUnit!!, profileB!!.secondsPerGrindUnit!!, 1e-6)
+        assertEquals(profileA.grindStep, profileB.grindStep, 1e-6)
+
+        val sugA = GrindTimeLearner.suggestGrindAdjustment(22.3, 28.0, 4.0, profileA)!!
+        val sugB = GrindTimeLearner.suggestGrindAdjustment(22.3, 28.0, 4.0, profileB)!!
+        assertEquals(sugA.suggestedGrind, sugB.suggestedGrind, 1e-6)
+        assertEquals(sugA.expectedTimeSec, sugB.expectedTimeSec, 1e-6)
+        assertEquals(sugA.summaryText, sugB.summaryText)
+    }
+
+    @Test
+    fun testHigherIsCoarserUserScenario625_675_4_Returns375AndTooSlowSuggestsCoarserAbove() {
+        val shots = listOf(
+            LearnerShot(grindSetting = 6.25, timeSec = 40.4, doseGrams = 18.0, timestamp = 1_000L, coffeeKey = "ethiopia", grinder = "Lagom"),
+            LearnerShot(grindSetting = 6.75, timeSec = 29.4, doseGrams = 18.0, timestamp = 2_000L, coffeeKey = "ethiopia", grinder = "Lagom"),
+            LearnerShot(grindSetting = 4.0, timeSec = 22.3, doseGrams = 18.0, timestamp = 3_000L, coffeeKey = "colombia", grinder = "Lagom")
+        )
+        val profile = GrindTimeLearner.learnFromHistory(null, shots, targetGrinder = "Lagom")
+        assertNotNull(profile)
+        assertEquals(0.25, profile!!.grindStep, 0.001)
+        assertEquals(-22.0, profile.secondsPerGrindUnit!!, 0.2)
+
+        val state = BrewStopwatchState(
+            mode = BrewStopwatchMode.ESPRESSO,
+            brewType = StopwatchBrewType.ESPRESSO,
+            isRunning = false,
+            elapsedMs = 22_300L,
+            espressoFirstDripMs = 2_700L,
+            doseGrams = "18",
+            espressoYieldGrams = "40",
+            espressoActualYieldGrams = "43",
+            espressoTargetTimeSec = "28",
+            espressoGrindSize = "4"
+        )
+        val eval = evaluateEspressoDialIn(state, profile)!!
+        assertEquals("Grind finer → 3.75", eval.primaryGrindLine)
+        assertEquals(3.75, eval.grindSuggestion!!.suggestedGrind, 0.001)
+        assertTrue(eval.grindSuggestion!!.suggestedGrind < 4.0)
+        assertEquals("Too fast: 22.3 s / 28 s · expected ≈ 28 s", eval.verdictLine)
+        assertEquals(listOf("43/40\u00A0g", "1:2.4", "1.9\u00A0g/s", "pre\u00A02.7\u00A0s"), eval.metricsTokens)
+
+        // Too-slow shot at grind 4.0 -> suggestion must be ABOVE 4.0 (coarser)
+        val slowSuggestion = GrindTimeLearner.suggestGrindAdjustment(
+            measuredTimeSec = 34.0,
+            targetTimeSec = 28.0,
+            currentGrind = 4.0,
+            profile = profile
+        )!!
+        assertEquals(GrindDirection.COARSER, slowSuggestion.direction)
+        assertTrue(slowSuggestion.suggestedGrind > 4.0)
+        assertEquals(4.25, slowSuggestion.suggestedGrind, 0.001)
+        assertEquals("Grind coarser → 4.25", slowSuggestion.summaryText)
+    }
+
+    @Test
+    fun testSmallDeviationNotMetStillStepsOneGridStep() {
+        val profile = LearnedGrinderProfile(
+            grinderKey = "lagom",
+            grinderName = "Lagom",
+            secondsPerGrindUnit = -22.0,
+            sampleCount = 3,
+            lastUpdated = 1_000L,
+            grindStep = 0.25
+        )
+        // 25.5s vs 28s (-2.5s exceeds tolerance 2.0s), raw change = -0.113 -> rounds to 0 on 0.25 grid -> must step 1 step to 3.75
+        val sug = GrindTimeLearner.suggestGrindAdjustment(
+            measuredTimeSec = 25.5,
+            targetTimeSec = 28.0,
+            currentGrind = 4.0,
+            profile = profile
+        )!!
+        assertEquals(3.75, sug.suggestedGrind, 0.001)
+        assertEquals("Grind finer → 3.75", sug.summaryText)
+    }
+
+    @Test
+    fun testFewerThanTwoDistinctGrindsShowsHintAndClearsCachedLearning() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val db = CoffeeDatabase.getDatabase(app)
+        db.espressoShotHistoryDao().clearHistory()
+        db.grinderLearningDao().deleteAll()
+
+        val vm = CoffeeViewModel(app)
+        vm.repository.awaitInitialSeed()
+        vm.setPreferredGrinder("Lagom")
+        vm.setStopwatchBrewType(StopwatchBrewType.ESPRESSO)
+        vm.updateStopwatchDose("18")
+        vm.updateStopwatchYieldGrams("40")
+        vm.updateStopwatchTargetTimeSec("28")
+
+        // Log 2 shots with DIFFERENT grinds
+        vm.updateStopwatchGrindSize("6.25")
+        vm.setStopwatchElapsedForTest(40_400L)
+        vm.recordEspressoShot()
+        delay(50)
+
+        vm.updateStopwatchGrindSize("6.75")
+        vm.setStopwatchElapsedForTest(29_400L)
+        vm.recordEspressoShot()
+        delay(50)
+
+        // Log 3rd shot with 4.0 -> 22.3s
+        vm.updateStopwatchGrindSize("4")
+        vm.setStopwatchElapsedForTest(22_300L)
+        vm.recordEspressoShot()
+
+        var wait = 0
+        while (vm.learnedGrinderProfiles.value["lagom"]?.secondsPerGrindUnit == null && wait < 40) {
+            delay(50)
+            ShadowLooper.idleMainLooper()
+            wait++
+        }
+        assertEquals(-22.0, vm.learnedGrinderProfiles.value["lagom"]!!.secondsPerGrindUnit!!, 0.2)
+
+        // Edit Shot #2 grind to match Shot #1 -> slope changes immediately
+        val shotsBeforeEdit = vm.stopwatchState.value.espressoShots
+        val shot2 = shotsBeforeEdit.first { it.grindSize == "6.75" }
+        vm.editEspressoShot(shot2.copy(grindSize = "6.50"))
+        var editWait = 0
+        while (abs((vm.learnedGrinderProfiles.value["lagom"]?.secondsPerGrindUnit ?: 0.0) - (-44.0)) > 1.0 && editWait < 40) {
+            delay(50)
+            ShadowLooper.idleMainLooper()
+            editWait++
+        }
+        assertEquals(-44.0, vm.learnedGrinderProfiles.value["lagom"]!!.secondsPerGrindUnit!!, 1.0)
+
+        // Edit Shot #3's targetTimeSec and exclude Shot #2 from learning -> recomputes using remaining non-excluded shots (#1 and #3)
+        val shot3 = vm.stopwatchState.value.espressoShots.first { it.grindSize == "4" }
+        vm.editEspressoShot(shot3.copy(targetTimeSec = "25"))
+        assertEquals("25", vm.stopwatchState.value.espressoTargetTimeSec)
+        val shot2Updated = vm.stopwatchState.value.espressoShots.first { it.shotNumber == shot2.shotNumber }
+        vm.editEspressoShot(shot2Updated.copy(excludedFromLearning = true))
+        delay(200)
+        ShadowLooper.idleMainLooper()
+
+        // Delete Shot #1 -> only 1 non-excluded shot (#3) remains -> cached learning MUST clear!
+        val shot1 = vm.stopwatchState.value.espressoShots.first { it.grindSize == "6.25" }
+        vm.deleteEspressoShot(shot1.id, shot1.shotNumber)
+        var clearWait = 0
+        while (vm.learnedGrinderProfiles.value["lagom"] != null && clearWait < 40) {
+            delay(50)
+            ShadowLooper.idleMainLooper()
+            clearWait++
+        }
+        assertNull(vm.learnedGrinderProfiles.value["lagom"])
+        val evalHint = evaluateEspressoDialIn(vm.stopwatchState.value, vm.getActiveLearnedProfile(vm.stopwatchState.value))!!
+        assertEquals("Log 2 shots with different grind settings", evalHint.noLearningHint)
+        assertNull(evalHint.grindSuggestion)
+
+        vm.clearEspressoShotHistory()
+        delay(100)
+        ShadowLooper.idleMainLooper()
+    }
+
+    @Test
+    fun testDoseLockedTipOrderingAndAdviceCardLayoutAndExpansion() {
+        val profile = LearnedGrinderProfile(
+            grinderKey = "lagom",
+            grinderName = "Lagom",
+            secondsPerGrindUnit = -22.0,
+            sampleCount = 5,
+            lastUpdated = 1_000L,
+            grindStep = 0.25
+        )
+        val baseState = BrewStopwatchState(
+            mode = BrewStopwatchMode.ESPRESSO,
+            brewType = StopwatchBrewType.ESPRESSO,
+            isRunning = false,
+            elapsedMs = 22_300L,
+            espressoFirstDripMs = 2_700L,
+            doseGrams = "18",
+            espressoYieldGrams = "40",
+            espressoActualYieldGrams = "43",
+            espressoTargetTimeSec = "28",
+            espressoGrindSize = "4",
+            isDoseLocked = false
+        )
+
+        val unlockedEval = evaluateEspressoDialIn(baseState, profile)!!
+        assertTrue(unlockedEval.structuredTips.first().text.contains("dose", ignoreCase = true))
+        assertFalse(unlockedEval.structuredTips.first().isDimmed)
+
+        val lockedEval = evaluateEspressoDialIn(baseState.copy(isDoseLocked = true), profile)!!
+        assertTrue(lockedEval.structuredTips.size >= 4)
+        assertTrue(lockedEval.structuredTips.last().text.contains("dose locked"))
+        assertTrue(lockedEval.structuredTips.last().isDimmed)
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                StopwatchEspressoAdviceCard(evaluation = lockedEval)
+            }
+        }
+
+        val primaryNode = composeRule.onNodeWithTag("grind_suggestion_primary").assertIsDisplayed()
+        val verdictNode = composeRule.onNodeWithTag("text_kpi_verdict").assertIsDisplayed()
+        val metricsNode = composeRule.onNodeWithTag("row_kpi_metrics").assertIsDisplayed()
+        val primaryTop = primaryNode.fetchSemanticsNode().boundsInRoot.top
+        val verdictTop = verdictNode.fetchSemanticsNode().boundsInRoot.top
+        val metricsTop = metricsNode.fetchSemanticsNode().boundsInRoot.top
+        assertTrue(primaryTop < verdictTop && verdictTop < metricsTop)
+
+        // Never shows more than 2 tips until "More tips" toggle is clicked
+        composeRule.onNodeWithTag("text_kpi_tip_0").assertIsDisplayed()
+        composeRule.onNodeWithTag("text_kpi_tip_1").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("text_kpi_tip_2").fetchSemanticsNodes().let { assertEquals(0, it.size) }
+
+        composeRule.onNodeWithTag("btn_toggle_more_tips").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("text_kpi_tip_2").assertIsDisplayed()
+        composeRule.onNodeWithTag("text_kpi_tip_3").assertIsDisplayed()
+    }
+
+    @Test
+    fun testRoomMigration18To19AddsExcludedFromLearningColumn() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_18_19_test.db"
+        context.deleteDatabase(dbName)
+
+        val v18Helper = FrameworkSQLiteOpenHelperFactory().create(
+            androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(18) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `coffees` (
+                                `id` TEXT NOT NULL, `roaster` TEXT NOT NULL, `name` TEXT NOT NULL,
+                                `originCountry` TEXT NOT NULL, `originZone` TEXT NOT NULL, `farm` TEXT NOT NULL,
+                                `altitude` TEXT NOT NULL, `origin` TEXT NOT NULL, `process` TEXT NOT NULL,
+                                `variety` TEXT NOT NULL, `notes` TEXT NOT NULL, `digitalPassportUrl` TEXT NOT NULL,
+                                `roastLevel` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL,
+                                PRIMARY KEY(`id`)
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `recipes` (
+                                `id` TEXT NOT NULL, `coffeeId` TEXT NOT NULL, `grinder` TEXT NOT NULL,
+                                `grinderType` TEXT NOT NULL, `grinderUpgrade` TEXT NOT NULL, `machine` TEXT NOT NULL,
+                                `dose` TEXT NOT NULL, `yieldMl` TEXT NOT NULL, `time` TEXT NOT NULL,
+                                `grindSetting` TEXT NOT NULL, `waterTemp` TEXT NOT NULL, `roast` TEXT NOT NULL,
+                                `notes` TEXT NOT NULL, `isPublic` INTEGER NOT NULL, `orderIndex` INTEGER NOT NULL,
+                                `recipeType` TEXT NOT NULL, `brewMethod` TEXT NOT NULL, `targetWaterMl` TEXT NOT NULL,
+                                `pourStagesJson` TEXT NOT NULL, `waterPpm` TEXT NOT NULL,
+                                PRIMARY KEY(`id`),
+                                FOREIGN KEY(`coffeeId`) REFERENCES `coffees`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_recipes_coffeeId` ON `recipes` (`coffeeId`)")
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `roasters` (
+                                `name` TEXT NOT NULL, `bgHex` TEXT NOT NULL, `textHex` TEXT NOT NULL,
+                                `chipHex` TEXT NOT NULL, `orderIndex` INTEGER NOT NULL,
+                                PRIMARY KEY(`name`)
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `custom_regions` (
+                                `id` TEXT NOT NULL, `countryCanonical` TEXT NOT NULL, `regionCanonical` TEXT NOT NULL,
+                                `isCustom` INTEGER NOT NULL DEFAULT 1, `createdAt` INTEGER NOT NULL DEFAULT 0,
+                                PRIMARY KEY(`id`)
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_custom_regions_countryCanonical_regionCanonical` ON `custom_regions` (`countryCanonical`, `regionCanonical`)")
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `coffee_beans` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL,
+                                `roaster` TEXT NOT NULL, `roastLevel` TEXT NOT NULL, `origin` TEXT NOT NULL,
+                                `processingMethod` TEXT NOT NULL, `variety` TEXT NOT NULL, `altitude` TEXT NOT NULL,
+                                `notes` TEXT NOT NULL, `coffeeId` TEXT NOT NULL, `createdAt` INTEGER NOT NULL,
+                                `updatedAt` INTEGER NOT NULL
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `espresso_shot_history` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                `shotNumber` INTEGER NOT NULL,
+                                `totalMs` INTEGER NOT NULL,
+                                `firstDripMs` INTEGER,
+                                `doseGrams` TEXT NOT NULL,
+                                `targetYieldGrams` TEXT NOT NULL,
+                                `actualYieldGrams` TEXT NOT NULL,
+                                `grindSize` TEXT NOT NULL,
+                                `ratio` TEXT NOT NULL,
+                                `targetTimeSec` TEXT NOT NULL,
+                                `waterPpm` TEXT NOT NULL,
+                                `grinder` TEXT NOT NULL,
+                                `coffeeKey` TEXT NOT NULL,
+                                `coffeeName` TEXT NOT NULL,
+                                `coffeeOrigin` TEXT NOT NULL,
+                                `timestamp` INTEGER NOT NULL
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `grinder_learning` (
+                                `grinderKey` TEXT NOT NULL,
+                                `grinderName` TEXT NOT NULL,
+                                `secondsPerGrindUnit` REAL,
+                                `sampleCount` INTEGER NOT NULL,
+                                `grindStep` REAL NOT NULL,
+                                `minGrind` REAL NOT NULL,
+                                `lastUpdated` INTEGER NOT NULL,
+                                `baseSecondsPerGrindUnit` REAL,
+                                `baseSampleCount` INTEGER NOT NULL,
+                                `activeSessionKey` TEXT NOT NULL,
+                                `activeSessionLastTimestamp` INTEGER NOT NULL,
+                                PRIMARY KEY(`grinderKey`)
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `knowledge_room_entries` (
+                                `id` TEXT NOT NULL,
+                                `userEmail` TEXT NOT NULL,
+                                `entryKey` TEXT NOT NULL,
+                                `sourceType` TEXT NOT NULL,
+                                `skillCategory` TEXT NOT NULL,
+                                `title` TEXT NOT NULL,
+                                `content` TEXT NOT NULL,
+                                `tags` TEXT NOT NULL DEFAULT '',
+                                `updatedAt` INTEGER NOT NULL DEFAULT 0,
+                                PRIMARY KEY(`id`)
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_knowledge_room_entries_userEmail` ON `knowledge_room_entries` (`userEmail`)")
+                        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_knowledge_room_entries_userEmail_entryKey` ON `knowledge_room_entries` (`userEmail`, `entryKey`)")
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `user_token_accounts` (
+                                `userEmail` TEXT NOT NULL,
+                                `userUid` TEXT NOT NULL DEFAULT '',
+                                `displayName` TEXT NOT NULL DEFAULT '',
+                                `dailyTokenQuota` INTEGER NOT NULL DEFAULT 25000,
+                                `todayDateKey` TEXT NOT NULL DEFAULT '',
+                                `todayPromptTokens` INTEGER NOT NULL DEFAULT 0,
+                                `todayCompletionTokens` INTEGER NOT NULL DEFAULT 0,
+                                `todayTotalTokens` INTEGER NOT NULL DEFAULT 0,
+                                `lifetimePromptTokens` INTEGER NOT NULL DEFAULT 0,
+                                `lifetimeCompletionTokens` INTEGER NOT NULL DEFAULT 0,
+                                `lifetimeTotalTokens` INTEGER NOT NULL DEFAULT 0,
+                                `requestsToday` INTEGER NOT NULL DEFAULT 0,
+                                `lifetimeRequests` INTEGER NOT NULL DEFAULT 0,
+                                `lastScanAt` INTEGER NOT NULL DEFAULT 0,
+                                `updatedAt` INTEGER NOT NULL DEFAULT 0,
+                                PRIMARY KEY(`userEmail`)
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            """
+                            INSERT INTO espresso_shot_history
+                            (shotNumber, totalMs, firstDripMs, doseGrams, targetYieldGrams, actualYieldGrams, grindSize, ratio, targetTimeSec, waterPpm, grinder, coffeeKey, coffeeName, coffeeOrigin, timestamp)
+                            VALUES (1, 28000, 3200, '18', '36', '36', '4.0', '1 : 2', '28', '100', 'Lagom', 'eth', 'Guji', 'Ethiopia', 1700000000000)
+                            """.trimIndent()
+                        )
+                    }
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+                })
+                .build()
+        )
+        v18Helper.writableDatabase.close()
+        v18Helper.close()
+
+        val migratedDb = androidx.room.Room.databaseBuilder(context, CoffeeDatabase::class.java, dbName)
+            .addMigrations(*CoffeeDatabase.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+
+        val shots = runBlocking { migratedDb.espressoShotHistoryDao().getRecentShotsList() }
+        assertEquals(1, shots.size)
+        assertFalse(shots.first().excludedFromLearning)
+        migratedDb.close()
+        context.deleteDatabase(dbName)
     }
 }

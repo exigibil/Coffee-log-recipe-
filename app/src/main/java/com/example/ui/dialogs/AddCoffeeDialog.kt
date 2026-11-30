@@ -48,9 +48,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.RoasterEntity
-import com.example.data.origin.CoffeeCountries
 import com.example.ui.components.CountryDropdownField
 import com.example.ui.components.RegionDropdownField
+import com.example.ui.components.resolveOriginCountryChange
+import com.example.ui.components.resolveOriginRegionChange
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
@@ -297,14 +298,9 @@ fun AddCoffeeDialog(
                         CountryDropdownField(
                             selectedCountry = originCountry,
                             onCountrySelected = { newCountry ->
-                                originCountry = newCountry
-                                originZone = if (newCountry.isBlank()) {
-                                    ""
-                                } else if (originZone.isNotBlank()) {
-                                    CoffeeCountries.resolveCanonicalRegionForCountry(newCountry, originZone)
-                                } else {
-                                    ""
-                                }
+                                val (finalCountry, nextZone) = resolveOriginCountryChange(newCountry, originZone)
+                                originCountry = finalCountry
+                                originZone = nextZone
                             },
                             modifier = Modifier.fillMaxWidth(),
                             testTag = "input_origin_country",
@@ -324,22 +320,9 @@ fun AddCoffeeDialog(
                             selectedCountry = originCountry,
                             selectedRegion = originZone,
                             onRegionSelected = { newZone ->
-                                if (newZone.isBlank()) {
-                                    originZone = ""
-                                } else {
-                                    val otherMatch = CoffeeCountries.findCountryAndRegionAcrossAtlas(newZone)
-                                    val inCurrent = if (originCountry.isNotBlank()) {
-                                        CoffeeCountries.resolveCanonicalRegionForCountry(originCountry, newZone)
-                                    } else ""
-                                    if (inCurrent.isNotBlank()) {
-                                        originZone = inCurrent
-                                    } else if (otherMatch != null && (originCountry.isBlank() || !otherMatch.first.canonicalName.equals(originCountry, ignoreCase = true))) {
-                                        originCountry = otherMatch.first.canonicalName
-                                        originZone = otherMatch.second
-                                    } else {
-                                        originZone = newZone
-                                    }
-                                }
+                                val (finalCountry, nextZone) = resolveOriginRegionChange(originCountry, newZone)
+                                originCountry = finalCountry
+                                originZone = nextZone
                             },
                             modifier = Modifier.fillMaxWidth(),
                             testTag = "input_origin_zone",

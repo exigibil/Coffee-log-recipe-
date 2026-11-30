@@ -1,15 +1,29 @@
 package com.example
 
 import android.app.Application
+import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.ai.AppKnowledgeScanner
@@ -797,6 +811,172 @@ class BaristaChatTest {
         assertTrue(
             "Send button bottom (${sendBtnBounds.bottom}) must stay inside dialog bottom (${dialogBounds.bottom})",
             sendBtnBounds.bottom <= dialogBounds.bottom + 1f
+        )
+    }
+
+    @Test
+    fun testBaristaChatDialogFillsFullScreenAndRespondsToTouchInputWithMovement() {
+        var useGoogle = androidx.compose.runtime.mutableStateOf(false)
+        var scanClicked = 0
+        var sentPrompt: String? = null
+        var dismissed = false
+        var underneathClicked = false
+
+        composeRule.setContent {
+            CoffeeLogTheme {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Button(
+                        onClick = { underneathClicked = true },
+                        modifier = Modifier.testTag("btn_underneath_scaffold")
+                    ) {
+                        Text("Underneath")
+                    }
+                    BaristaChatDialog(
+                        messages = emptyList(),
+                        uiState = BaristaChatUiState.Idle,
+                        allCoffees = sampleCoffees(),
+                        focusedCoffeeId = null,
+                        equipment = EquipmentMemoryState(preferredGrinder = "DF64"),
+                        stopwatch = BrewStopwatchState(),
+                        signedInUserEmail = "barista@example.com",
+                        useGoogleSearch = useGoogle.value,
+                        onToggleGoogleSearch = { useGoogle.value = it },
+                        onScanAppKnowledge = { scanClicked++ },
+                        onSelectFocusedCoffee = {},
+                        onSendMessage = { prompt, _ -> sentPrompt = prompt },
+                        onRetryLast = {},
+                        onClearChat = {},
+                        onDismiss = { dismissed = true }
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val dialogBounds = composeRule.onNodeWithTag("dialog_barista_chat")
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertEquals(rootBounds.width, dialogBounds.width, 1f)
+        assertEquals(rootBounds.height, dialogBounds.height, 1f)
+
+        // Tap top-left corner of overlay where underneath button lives: must NOT pass through
+        composeRule.onNodeWithTag("dialog_barista_chat").performTouchInput {
+            down(Offset(20f, 20f))
+            moveBy(Offset(2f, 2f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertFalse("Overlay should absorb non-button touches without hitting Scaffold underneath", underneathClicked)
+
+        // Real touch with finger micro-movement on buttons/chips/tabs/inputs must trigger callbacks
+        composeRule.onNodeWithTag("chip_barista_google_search").performTouchInput {
+            down(center)
+            moveBy(Offset(4f, 4f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue("Google Search chip must respond to real touch", useGoogle.value)
+
+        composeRule.onNodeWithTag("btn_header_scan_app").performTouchInput {
+            down(center)
+            moveBy(Offset(3f, 3f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, scanClicked)
+
+        composeRule.onNodeWithTag("tab_barista_knowledge_room").performTouchInput {
+            down(center)
+            moveBy(Offset(3f, 3f))
+            up()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_scan_app_knowledge").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("tab_barista_chat").performTouchInput {
+            down(center)
+            moveBy(Offset(3f, 3f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("input_barista_chat_message").performTextReplacement("Hello fast barista")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_barista_send").performTouchInput {
+            down(center)
+            moveBy(Offset(4f, 4f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals("Hello fast barista", sentPrompt)
+
+        composeRule.onNodeWithTag("btn_close_barista_chat").performTouchInput {
+            down(center)
+            moveBy(Offset(3f, 3f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue("Close button must respond to real touch", dismissed)
+    }
+
+    @Test
+    fun testBaristaChatDialogAskInputLiftsAboveImeKeyboardInsets() {
+        var hostView: View? = null
+        composeRule.setContent {
+            hostView = LocalView.current
+            CoffeeLogTheme {
+                BaristaChatDialog(
+                    messages = listOf(
+                        BaristaChatMessage(
+                            id = "m1",
+                            role = BaristaChatRole.USER,
+                            text = "Dial in Guji"
+                        )
+                    ),
+                    uiState = BaristaChatUiState.Idle,
+                    allCoffees = sampleCoffees(),
+                    focusedCoffeeId = null,
+                    equipment = EquipmentMemoryState(),
+                    stopwatch = BrewStopwatchState(),
+                    signedInUserEmail = "barista@example.com",
+                    onSelectFocusedCoffee = {},
+                    onSendMessage = { _, _ -> },
+                    onRetryLast = {},
+                    onClearChat = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialInputBottom = composeRule.onNodeWithTag("row_barista_input")
+            .fetchSemanticsNode()
+            .boundsInRoot
+            .bottom
+
+        val imeHeightPx = 420
+        composeRule.runOnUiThread {
+            val v = hostView!!
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeHeightPx))
+                .build()
+                .toWindowInsets()!!
+            v.dispatchApplyWindowInsets(insets)
+        }
+        composeRule.waitForIdle()
+
+        val inputBoundsWithIme = composeRule.onNodeWithTag("row_barista_input")
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val dialogBottom = composeRule.onNodeWithTag("dialog_barista_chat")
+            .fetchSemanticsNode()
+            .boundsInRoot
+            .bottom
+
+        assertTrue(
+            "Ask input row bottom (${inputBoundsWithIme.bottom}) must move above IME (${dialogBottom - imeHeightPx}) instead of staying at $initialInputBottom",
+            inputBoundsWithIme.bottom <= dialogBottom - imeHeightPx + 2f
         )
     }
 }

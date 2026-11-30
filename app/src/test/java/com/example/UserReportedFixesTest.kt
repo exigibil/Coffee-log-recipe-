@@ -884,7 +884,8 @@ class UserReportedFixesTest {
         composeRule.onNodeWithTag("btn_stopwatch_first_drip").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("card_espresso_kpi_advice").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Too Fast (-7.0s) · Grind Finer", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Grind finer", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Too fast: 21.0 s / 28 s", substring = true).assertIsDisplayed()
 
         // Log shot to session shot history and verify Reset button clears log
         composeRule.onNodeWithTag("btn_stopwatch_save_shot").performScrollTo().performClick()
@@ -902,7 +903,8 @@ class UserReportedFixesTest {
         // Stopping slow at 35s recommends Grind Coarser
         viewModel.setStopwatchElapsedForTest(35_000L)
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Too Slow (+7.0s) · Grind Coarser", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Grind coarser", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Too slow: 35.0 s / 28 s", substring = true).assertIsDisplayed()
 
         // Apply to existing Espresso recipe updates time & grindSetting
         val targetRecipe = targetCoffee.recipes.first { it.recipeType != RECIPE_TYPE_BREW }

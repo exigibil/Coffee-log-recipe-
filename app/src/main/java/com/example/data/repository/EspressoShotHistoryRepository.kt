@@ -10,7 +10,7 @@ class EspressoShotHistoryRepository(
     private val dao: EspressoShotHistoryDao
 ) {
     companion object {
-        const val MAX_SHOT_HISTORY_COUNT = 30
+        const val MAX_SHOT_HISTORY_COUNT = 200
     }
 
     fun observeRecentShots(): Flow<List<EspressoShotRecord>> {
@@ -23,6 +23,10 @@ class EspressoShotHistoryRepository(
         return dao.getRecentShotsList().map { it.toRecord() }
     }
 
+    suspend fun getShotById(id: Long): EspressoShotRecord? {
+        return dao.getShotById(id)?.toRecord()
+    }
+
     suspend fun recordShot(
         entity: EspressoShotHistoryEntity,
         maxCount: Int = MAX_SHOT_HISTORY_COUNT
@@ -30,15 +34,24 @@ class EspressoShotHistoryRepository(
         return dao.recordShotKeepingLatest(entity, maxCount = maxCount)
     }
 
-    suspend fun deleteShot(shotId: Long, fallbackShotNumber: Int = -1) {
+    suspend fun updateShot(entity: EspressoShotHistoryEntity) {
+        dao.updateShot(entity)
+    }
+
+    suspend fun deleteShot(shotId: Long, fallbackShotNumber: Int = -1): EspressoShotRecord? {
         if (shotId > 0L) {
+            val existing = dao.getShotById(shotId)?.toRecord()
             dao.deleteShotById(shotId)
-        } else if (fallbackShotNumber > 0) {
+            if (existing != null) return existing
+        }
+        if (fallbackShotNumber > 0) {
             val match = dao.getRecentShotsList().firstOrNull { it.shotNumber == fallbackShotNumber }
             if (match != null) {
                 dao.deleteShotById(match.id)
+                return match.toRecord()
             }
         }
+        return null
     }
 
     suspend fun clearHistory() {
@@ -63,6 +76,7 @@ fun EspressoShotHistoryEntity.toRecord(): EspressoShotRecord {
         coffeeName = coffeeName,
         coffeeOrigin = coffeeOrigin,
         timestamp = timestamp,
-        id = id
+        id = id,
+        excludedFromLearning = excludedFromLearning
     )
 }

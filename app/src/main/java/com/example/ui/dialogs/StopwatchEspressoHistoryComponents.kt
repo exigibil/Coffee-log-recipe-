@@ -2,7 +2,6 @@ package com.example.ui.dialogs
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,14 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,10 +28,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,13 +39,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.EspressoShotHistoryRepository
 import com.example.ui.EspressoShotRecord
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeePrimary
-import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
@@ -73,6 +63,7 @@ internal fun StopwatchSessionShotLogSection(
     shots: List<EspressoShotRecord>,
     onResetEspressoShots: () -> Unit,
     onDeleteEspressoShot: (Long, Int) -> Unit,
+    onEditEspressoShot: (EspressoShotRecord) -> Unit = {},
     onExportShotSession: () -> Unit,
     onShareShotSession: () -> Unit
 ) {
@@ -180,6 +171,7 @@ internal fun StopwatchSessionShotLogSection(
             index = idx,
             shot = shot,
             clockTxt = shotTimeFmt.format(Date(shot.timestamp)),
+            onTapEdit = { onEditEspressoShot(shot) },
             onDelete = { onDeleteEspressoShot(shot.id, shot.shotNumber) }
         )
     }
@@ -190,6 +182,7 @@ private fun EspressoShotLogRow(
     index: Int,
     shot: EspressoShotRecord,
     clockTxt: String,
+    onTapEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val preTxt = shot.firstDripMs?.let { " · Pre ${formatStopwatchSecondsDecimal(it)}" } ?: ""
@@ -203,7 +196,9 @@ private fun EspressoShotLogRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp)
+            .clip(RoundedCornerShape(8.dp))
             .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
+            .clickable(onClick = onTapEdit)
             .padding(start = 10.dp, end = 2.dp, top = 5.dp, bottom = 5.dp)
             .testTag("espresso_shot_row_${shot.shotNumber}"),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -225,6 +220,21 @@ private fun EspressoShotLogRow(
                     fontSize = 10.sp,
                     color = CoffeeTextMuted
                 )
+                if (shot.excludedFromLearning) {
+                    Box(
+                        modifier = Modifier
+                            .background(CoffeeBorder.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                            .testTag("badge_shot_excluded_${shot.shotNumber}")
+                    ) {
+                        Text(
+                            text = "Excluded",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CoffeeTextMuted
+                        )
+                    }
+                }
             }
             if (shot.coffeeOrigin.isNotBlank() || shot.coffeeName.isNotBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
@@ -290,7 +300,7 @@ private fun EspressoShotLogRow(
         IconButton(
             onClick = onDelete,
             modifier = Modifier
-                .size(36.dp)
+                .size(48.dp)
                 .testTag("btn_delete_espresso_shot_$index")
         ) {
             Icon(

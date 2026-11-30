@@ -378,7 +378,7 @@ class StopwatchAndDeduplicationTest {
                 }
             }
 
-            // 2. Log 32 shots -> capped at 30 locally, and recipe notes MUST remain untouched!
+            // 2. Log 32 shots -> all 32 retained (cap is 200 per grinder), and recipe notes MUST remain untouched!
             for (s in 1..32) {
                 vm.setStopwatchElapsedForTest((25 + (s % 6)) * 1000L)
                 vm.recordEspressoShot()
@@ -386,14 +386,14 @@ class StopwatchAndDeduplicationTest {
                 delay(5)
             }
             withTimeout(5000) {
-                while (db.espressoShotHistoryDao().getRecentShotsList().size < 30) {
+                while (db.espressoShotHistoryDao().getRecentShotsList().size < 32) {
                     ShadowLooper.idleMainLooper()
                     delay(20)
                 }
             }
             ShadowLooper.idleMainLooper()
-            assertEquals(30, db.espressoShotHistoryDao().getRecentShotsList().size)
-            assertEquals(30, vm.stopwatchState.value.espressoShots.size)
+            assertEquals(32, db.espressoShotHistoryDao().getRecentShotsList().size)
+            assertEquals(32, vm.stopwatchState.value.espressoShots.size)
             assertEquals("Sweet peach jam", db.coffeeDao().getRecipeById(recipe1.id)?.notes)
 
             // 3. Second save via "+ New Coffee" with different time -> deduplicates, emits Undo+Open snackbar
@@ -853,7 +853,7 @@ class StopwatchAndDeduplicationTest {
         withTimeout(5000) {
             while (true) {
                 val recent = vm1.shotHistoryRepository.getRecentShots()
-                if (recent.size == 30 && recent.firstOrNull()?.shotNumber == 32) break
+                if (recent.size == 32 && recent.firstOrNull()?.shotNumber == 32) break
                 ShadowLooper.idleMainLooper()
                 delay(20)
             }
@@ -861,28 +861,27 @@ class StopwatchAndDeduplicationTest {
         ShadowLooper.idleMainLooper()
 
         val persisted = vm1.shotHistoryRepository.getRecentShots()
-        assertEquals(30, persisted.size)
-        // Oldest 2 shots (#1 and #2) trimmed; #32..#3 retained across all 3 different coffees
+        assertEquals(32, persisted.size)
         assertEquals(32, persisted.first().shotNumber)
-        assertEquals(3, persisted.last().shotNumber)
+        assertEquals(1, persisted.last().shotNumber)
         assertEquals(setOf("Guido – Acalem", "Onyx – Geometry", "La Cabra – Gesha"), persisted.map { it.coffeeName }.toSet())
 
-        // Resetting the actual SESSION SHOT LOG must NOT reset the 30-shot Room history!
+        // Resetting the actual SESSION SHOT LOG must NOT reset the Room history!
         vm1.resetEspressoShots()
         ShadowLooper.idleMainLooper()
         assertTrue(vm1.stopwatchState.value.espressoShots.isEmpty())
-        assertEquals(30, vm1.stopwatchState.value.shotHistory.size)
-        assertEquals(30, vm1.shotHistoryRepository.getRecentShots().size)
+        assertEquals(32, vm1.stopwatchState.value.shotHistory.size)
+        assertEquals(32, vm1.shotHistoryRepository.getRecentShots().size)
 
-        // Recreate ViewModel (simulated app restart) -> Room history reloads all 30 multi-coffee shots
+        // Recreate ViewModel (simulated app restart) -> Room history reloads all 32 multi-coffee shots
         val vm2 = CoffeeViewModel(app)
         withTimeout(5000) {
-            while (vm2.stopwatchState.value.shotHistory.size < 30) {
+            while (vm2.stopwatchState.value.shotHistory.size < 32) {
                 ShadowLooper.idleMainLooper()
                 delay(20)
             }
         }
-        assertEquals(30, vm2.stopwatchState.value.shotHistory.size)
+        assertEquals(32, vm2.stopwatchState.value.shotHistory.size)
         assertEquals(32, vm2.stopwatchState.value.shotHistory.first().shotNumber)
         assertTrue(vm2.stopwatchState.value.shotHistory.any { it.coffeeName == "Onyx – Geometry" })
 

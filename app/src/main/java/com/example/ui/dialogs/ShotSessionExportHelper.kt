@@ -125,7 +125,9 @@ fun buildEspressoShotSessionExportText(
                         targetTimeSec = GrindTimeLearner.parseNumber(s.targetTimeSec),
                         timestamp = s.timestamp,
                         coffeeKey = s.coffeeKey,
-                        grinder = s.grinder
+                        coffeeOrigin = s.coffeeOrigin,
+                        grinder = s.grinder,
+                        excludedFromLearning = s.excludedFromLearning
                     )
                 }
                 val sessionEstimate = GrindTimeLearner.computeSessionSlope(
