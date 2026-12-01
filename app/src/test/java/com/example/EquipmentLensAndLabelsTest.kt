@@ -830,13 +830,14 @@ class EquipmentLensAndLabelsTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("dialog_settings_equipment").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("input_settings_preferred_machine").performScrollTo()
-        composeRule.onNodeWithTag("btn_remove_chip_settings_grinder_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("input_settings_preferred_grinder").performScrollTo()
+        composeRule.onNodeWithTag("btn_remove_chip_settings_grinder_0").performClick()
         composeRule.waitForIdle()
         assertFalse(vm.equipmentState.value.rememberedGrinders.contains("Typo Grinder"))
         assertEquals("Niche Zero", vm.equipmentState.value.preferredGrinder)
 
-        composeRule.onNodeWithTag("btn_remove_chip_settings_machine_0").performScrollTo().performClick()
+        composeRule.onNodeWithTag("text_grinder_learned_slope").performScrollTo()
+        composeRule.onNodeWithTag("btn_remove_chip_settings_machine_0").performClick()
         composeRule.waitForIdle()
         assertFalse(vm.equipmentState.value.rememberedMachines.contains("Typo Machine"))
         assertEquals("Linea Micra", vm.equipmentState.value.preferredMachine)

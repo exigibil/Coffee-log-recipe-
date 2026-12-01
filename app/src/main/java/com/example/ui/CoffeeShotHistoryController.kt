@@ -4,6 +4,7 @@ import com.example.data.espresso.GrindTimeLearner
 import com.example.data.espresso.LearnedGrinderProfile
 import com.example.data.espresso.LearnerShot
 import com.example.data.local.entity.EspressoShotHistoryEntity
+import com.example.data.local.entity.GrinderLearningEntity
 import com.example.data.local.entity.toDomain
 import com.example.data.local.entity.toEntity
 import com.example.data.repository.CoffeeMatchingUtils
@@ -21,6 +22,7 @@ internal class CoffeeShotHistoryController(
     private val env: CoffeeVmEnv,
     val shotHistoryRepository: EspressoShotHistoryRepository,
     private val learnedGrinderProfiles: StateFlow<Map<String, LearnedGrinderProfile>>,
+    private val userGrinders: StateFlow<List<com.example.data.local.entity.UserGrinderEntity>>,
     private val ticker: CoffeeStopwatchTicker
 ) {
     private val shotHistoryMutex = Mutex()
@@ -32,7 +34,9 @@ internal class CoffeeShotHistoryController(
 
     fun getActiveLearnedProfile(state: BrewStopwatchState = env.stopwatchState.value): LearnedGrinderProfile? {
         val key = GrindTimeLearner.resolveGrinderKey(state.activeGrinder, env.equipmentState.value.preferredGrinder)
-        return learnedGrinderProfiles.value[key]
+        val learned = learnedGrinderProfiles.value[key]
+        val ug = userGrinders.value.firstOrNull { it.grinderKey == key }
+        return GrinderProfileSyncHelper.buildMergedLearnedProfile(key, learned, ug)
     }
 
     fun updateStopwatchShotContext(grinder: String, coffeeKey: String, coffeeName: String) {
@@ -82,7 +86,10 @@ internal class CoffeeShotHistoryController(
         coffeeKey = coffeeKey,
         grinder = grinder,
         coffeeOrigin = coffeeOrigin,
-        excludedFromLearning = excludedFromLearning
+        excludedFromLearning = excludedFromLearning,
+        coffeeName = coffeeName,
+        coffeeVariety = coffeeVariety,
+        coffeeProcess = coffeeProcess
     )
 
     private fun EspressoShotRecord.toEntity(explicitId: Long = id.coerceAtLeast(0L)): EspressoShotHistoryEntity =
@@ -102,6 +109,8 @@ internal class CoffeeShotHistoryController(
             coffeeKey = coffeeKey,
             coffeeName = coffeeName,
             coffeeOrigin = coffeeOrigin,
+            coffeeVariety = coffeeVariety,
+            coffeeProcess = coffeeProcess,
             timestamp = timestamp,
             excludedFromLearning = excludedFromLearning
         )
@@ -109,26 +118,58 @@ internal class CoffeeShotHistoryController(
     private suspend fun recomputeAndPersistGrinderProfile(
         grinderName: String,
         coffeeKeyHint: String = "",
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        targetShot: LearnerShot? = null
     ) {
         val defaultGrinder = env.equipmentState.value.preferredGrinder
         val resolvedGrinder = GrindTimeLearner.resolveGrinderName(grinderName, defaultGrinder)
         val grinderKey = GrindTimeLearner.normalizeKey(resolvedGrinder)
         val recentEntities = shotHistoryRepository.getRecentShots().reversed()
         val learnerShots = recentEntities.map { it.toLearnerShot() }
-        val existing = env.database.grinderLearningDao().getByKey(grinderKey)?.toDomain()
+        val userGrinder = env.database.userGrinderDao().getByKey(grinderKey)
+        val existingLearning = env.database.grinderLearningDao().getByKey(grinderKey)
+        val existingMerged = GrinderProfileSyncHelper.buildMergedLearnedProfile(
+            grinderKey = grinderKey,
+            learned = existingLearning?.toDomain(),
+            userGrinder = userGrinder
+        )
+        val configuredStep = userGrinder?.stepSize?.takeIf { it > 0.0 }
+            ?: existingMerged?.grindStep?.takeIf { it > 0.0 }
+            ?: 0.0
         val updatedProfile = GrindTimeLearner.learnFromHistory(
-            existingProfile = existing?.copy(baseSecondsPerGrindUnit = null, baseSampleCount = 0),
+            existingProfile = existingMerged?.copy(baseSecondsPerGrindUnit = null, baseSampleCount = 0),
             historyShots = learnerShots,
             defaultGrinder = defaultGrinder,
             targetCoffeeKey = coffeeKeyHint,
             targetGrinder = resolvedGrinder,
-            nowMs = nowMs
+            nowMs = nowMs,
+            grindStep = configuredStep,
+            targetShot = targetShot
         )
         if (updatedProfile == null || updatedProfile.secondsPerGrindUnit == null) {
-            env.database.grinderLearningDao().deleteByKey(grinderKey)
-            env.executeFirebaseSync { uid ->
-                env.firestoreRepo?.deleteGrinderProfile(uid, grinderKey)
+            if (userGrinder != null) {
+                val clearedLearning = GrinderLearningEntity(
+                    grinderKey = grinderKey,
+                    grinderName = userGrinder.name.ifBlank { resolvedGrinder },
+                    secondsPerGrindUnit = null,
+                    sampleCount = 0,
+                    grindStep = userGrinder.stepSize,
+                    minGrind = userGrinder.minGrind,
+                    lastUpdated = nowMs,
+                    linesBetweenWholeNumbers = userGrinder.linesBetweenWholeNumbers,
+                    numbersPerTurn = userGrinder.totalWheelSteps,
+                    maxGrind = userGrinder.maxGrind,
+                    directionOverride = userGrinder.directionOverride
+                )
+                env.database.grinderLearningDao().upsert(clearedLearning)
+                env.executeFirebaseSync { uid ->
+                    env.firestoreRepo?.saveGrinderProfile(uid, clearedLearning)
+                }
+            } else {
+                env.database.grinderLearningDao().deleteByKey(grinderKey)
+                env.executeFirebaseSync { uid ->
+                    env.firestoreRepo?.deleteGrinderProfile(uid, grinderKey)
+                }
             }
         } else {
             val entity = updatedProfile.toEntity()
@@ -161,6 +202,8 @@ internal class CoffeeShotHistoryController(
         val shotCoffeeKey = stateSnapshot.activeCoffeeKey.trim()
         val shotCoffeeName = stateSnapshot.activeCoffeeName.trim()
         val shotCoffeeOrigin = stateSnapshot.espressoOrigin.trim()
+        val shotCoffeeVariety = stateSnapshot.espressoVariety.trim()
+        val shotCoffeeProcess = stateSnapshot.espressoProcess.trim()
 
         val immediateRecord = EspressoShotRecord(
             shotNumber = nextNumber,
@@ -177,7 +220,9 @@ internal class CoffeeShotHistoryController(
             coffeeKey = shotCoffeeKey,
             coffeeName = shotCoffeeName,
             coffeeOrigin = shotCoffeeOrigin,
-            timestamp = now
+            timestamp = now,
+            coffeeVariety = shotCoffeeVariety,
+            coffeeProcess = shotCoffeeProcess
         )
         env.stopwatchState.update { state ->
             val updatedList = (listOf(immediateRecord) + state.espressoShots)
@@ -205,6 +250,8 @@ internal class CoffeeShotHistoryController(
                         coffeeKey = shotCoffeeKey,
                         coffeeName = shotCoffeeName,
                         coffeeOrigin = shotCoffeeOrigin,
+                        coffeeVariety = shotCoffeeVariety,
+                        coffeeProcess = shotCoffeeProcess,
                         timestamp = now
                     ),
                     maxCount = EspressoShotHistoryRepository.MAX_SHOT_HISTORY_COUNT
@@ -221,7 +268,8 @@ internal class CoffeeShotHistoryController(
                 recomputeAndPersistGrinderProfile(
                     grinderName = resolvedGrinder,
                     coffeeKeyHint = shotCoffeeKey,
-                    nowMs = now
+                    nowMs = now,
+                    targetShot = immediateRecord.toLearnerShot()
                 )
             }
         }
@@ -234,7 +282,7 @@ internal class CoffeeShotHistoryController(
         ).orEmpty()
         val normalized = updatedShot.copy(
             ratio = recomputedRatio,
-            targetYieldGrams = updatedShot.yieldGrams.ifBlank { updatedShot.targetYieldGrams }
+            targetYieldGrams = updatedShot.targetYieldGrams
         )
         fun matchesShot(candidate: EspressoShotRecord): Boolean {
             return (normalized.id > 0L && candidate.id == normalized.id) ||
@@ -269,7 +317,12 @@ internal class CoffeeShotHistoryController(
                 espressoYieldGrams = if (shouldSyncActiveStopwatch && normalized.targetYieldGrams.isNotBlank()) {
                     normalized.targetYieldGrams
                 } else st.espressoYieldGrams,
-                espressoActualYieldGrams = if (shouldSyncActiveStopwatch) normalized.yieldGrams else st.espressoActualYieldGrams
+                espressoActualYieldGrams = if (shouldSyncActiveStopwatch) normalized.yieldGrams else st.espressoActualYieldGrams,
+                activeCoffeeKey = if (shouldSyncActiveStopwatch) normalized.coffeeKey else st.activeCoffeeKey,
+                activeCoffeeName = if (shouldSyncActiveStopwatch) normalized.coffeeName else st.activeCoffeeName,
+                espressoOrigin = if (shouldSyncActiveStopwatch) normalized.coffeeOrigin else st.espressoOrigin,
+                espressoVariety = if (shouldSyncActiveStopwatch) normalized.coffeeVariety else st.espressoVariety,
+                espressoProcess = if (shouldSyncActiveStopwatch) normalized.coffeeProcess else st.espressoProcess
             )
         }
         val genAtCapture = shotHistoryResetGen.get()
@@ -288,7 +341,8 @@ internal class CoffeeShotHistoryController(
                 recomputeAndPersistGrinderProfile(
                     grinderName = normalized.grinder,
                     coffeeKeyHint = normalized.coffeeKey,
-                    nowMs = now
+                    nowMs = now,
+                    targetShot = normalized.toLearnerShot()
                 )
                 if (!prevGrinder.isNullOrBlank() &&
                     GrindTimeLearner.normalizeKey(prevGrinder) != GrindTimeLearner.normalizeKey(normalized.grinder)
@@ -417,7 +471,9 @@ internal class CoffeeShotHistoryController(
                 activeGrinder = shot.grinder.ifBlank { st.activeGrinder },
                 activeCoffeeKey = shot.coffeeKey.ifBlank { st.activeCoffeeKey },
                 activeCoffeeName = shot.coffeeName.ifBlank { st.activeCoffeeName },
-                espressoOrigin = shot.coffeeOrigin.trim()
+                espressoOrigin = shot.coffeeOrigin.trim(),
+                espressoVariety = shot.coffeeVariety.trim(),
+                espressoProcess = shot.coffeeProcess.trim()
             )
         }
     }

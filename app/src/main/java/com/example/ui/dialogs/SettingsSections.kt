@@ -9,29 +9,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -40,34 +32,22 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.espresso.GrindTimeLearner
-import com.example.data.espresso.LearnedGrinderProfile
 import com.example.ui.SyncCheckState
 import com.example.ui.SyncStatus
 import com.example.ui.auth.StorageLocation
-import com.example.ui.components.EquipmentQuickChipsRow
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
@@ -418,342 +398,6 @@ private fun SyncHealthCompactBanner(
             )
             Spacer(modifier = Modifier.width(3.dp))
             Text("Check", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = CoffeeText)
-        }
-    }
-}
-
-@Composable
-internal fun DefaultEquipmentDialog(
-    preferredGrinder: String,
-    preferredMachine: String,
-    rememberedGrinders: List<String>,
-    rememberedMachines: List<String>,
-    onSavePreferredGrinder: (String) -> Unit,
-    onSavePreferredMachine: (String) -> Unit,
-    onRemoveRememberedGrinder: (String) -> Unit = {},
-    onRemoveRememberedMachine: (String) -> Unit = {},
-    learnedGrinderProfiles: Map<String, LearnedGrinderProfile> = emptyMap(),
-    onResetGrinderLearning: (String) -> Unit = {},
-    onDismiss: () -> Unit
-) {
-    var grinderDraft by remember(preferredGrinder) { mutableStateOf(preferredGrinder) }
-    var machineDraft by remember(preferredMachine) { mutableStateOf(preferredMachine) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CoffeeSurface,
-        modifier = Modifier.testTag("dialog_settings_equipment"),
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Build,
-                    contentDescription = null,
-                    tint = CoffeePrimary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "My Grinder & Machine",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeeText
-                )
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Pre-fills Stopwatch & Scan forms and shows 1-tap chips on recipes. Tap × to remove wrong items.",
-                    fontSize = 11.sp,
-                    color = CoffeeTextSecondary,
-                    lineHeight = 15.sp
-                )
-
-                OutlinedTextField(
-                    value = grinderDraft,
-                    onValueChange = { grinderDraft = it },
-                    label = { Text("Default Grinder", fontSize = 11.sp) },
-                    placeholder = { Text("e.g. Comandante C40", fontSize = 12.sp, color = CoffeeTextMuted) },
-                    singleLine = true,
-                    textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CoffeePrimary,
-                        unfocusedBorderColor = CoffeeBorder,
-                        focusedTextColor = CoffeeText,
-                        unfocusedTextColor = CoffeeText,
-                        cursorColor = CoffeePrimary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_settings_preferred_grinder")
-                )
-
-                EquipmentQuickChipsRow(
-                    options = rememberedGrinders,
-                    selectedValue = grinderDraft,
-                    onSelect = { chosen ->
-                        grinderDraft = chosen
-                        onSavePreferredGrinder(chosen)
-                    },
-                    onRemove = { removed ->
-                        if (grinderDraft.trim().equals(removed, ignoreCase = true)) {
-                            grinderDraft = ""
-                        }
-                        onRemoveRememberedGrinder(removed)
-                    },
-                    chipTagPrefix = "chip_settings_grinder"
-                )
-
-                OutlinedTextField(
-                    value = machineDraft,
-                    onValueChange = { machineDraft = it },
-                    label = { Text("Default Machine / Brewer", fontSize = 11.sp) },
-                    placeholder = { Text("e.g. La Marzocco Linea Micra", fontSize = 12.sp, color = CoffeeTextMuted) },
-                    singleLine = true,
-                    textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CoffeePrimary,
-                        unfocusedBorderColor = CoffeeBorder,
-                        focusedTextColor = CoffeeText,
-                        unfocusedTextColor = CoffeeText,
-                        cursorColor = CoffeePrimary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_settings_preferred_machine")
-                )
-
-                EquipmentQuickChipsRow(
-                    options = rememberedMachines,
-                    selectedValue = machineDraft,
-                    onSelect = { chosen ->
-                        machineDraft = chosen
-                        onSavePreferredMachine(chosen)
-                    },
-                    onRemove = { removed ->
-                        if (machineDraft.trim().equals(removed, ignoreCase = true)) {
-                            machineDraft = ""
-                        }
-                        onRemoveRememberedMachine(removed)
-                    },
-                    chipTagPrefix = "chip_settings_machine"
-                )
-
-                val activeGrinderName = grinderDraft.trim().ifBlank { preferredGrinder.trim() }
-                val activeGrinderKey = GrindTimeLearner.resolveGrinderKey(activeGrinderName, preferredGrinder)
-                val learnedProfile = learnedGrinderProfiles[activeGrinderKey]
-                val learnedLine = learnedProfile?.let { GrindTimeLearner.formatLearnedSummaryLine(it) }
-                    ?: "Learned: not calibrated yet (log 2 shots with different grinds)"
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = learnedLine,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (learnedProfile?.secondsPerGrindUnit != null) CoffeePrimary else CoffeeTextSecondary,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("text_grinder_learned_slope")
-                    )
-                    TextButton(
-                        onClick = { onResetGrinderLearning(activeGrinderName) },
-                        enabled = learnedProfile?.secondsPerGrindUnit != null,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("btn_reset_grinder_learning")
-                    ) {
-                        Text(
-                            text = "Reset learning",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (learnedProfile?.secondsPerGrindUnit != null) CoffeeDanger else CoffeeTextMuted
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSavePreferredGrinder(grinderDraft)
-                    onSavePreferredMachine(machineDraft)
-                    onDismiss()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("btn_save_settings_equipment")
-            ) {
-                Icon(Icons.Default.Check, contentDescription = null, tint = CoffeeOnPrimary, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Save", color = CoffeeOnPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) {
-                Text("Cancel", color = CoffeeTextSecondary)
-            }
-        }
-    )
-}
-
-private enum class LocalDbActionConfirm { NONE, CLEAR_FRESH, RESET_SEED }
-
-@Composable
-internal fun SettingsDangerZoneSection(
-    onClearLocalDatabase: () -> Unit,
-    onResetDatabase: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    var pendingConfirm by remember { mutableStateOf(LocalDbActionConfirm.NONE) }
-
-    Text(
-        text = "LOCAL DATABASE",
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        color = CoffeeDanger,
-        letterSpacing = 0.8.sp
-    )
-    Spacer(modifier = Modifier.height(4.dp))
-
-    when (pendingConfirm) {
-        LocalDbActionConfirm.CLEAR_FRESH -> {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = CoffeeDanger.copy(alpha = 0.12f)),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, CoffeeDanger)
-            ) {
-                Column(modifier = Modifier.padding(10.dp)) {
-                    Text(
-                        text = "Clear all local coffees, recipes, roasters, and shot history so you can start with a blank database?",
-                        fontSize = 12.sp,
-                        color = CoffeeText,
-                        lineHeight = 16.sp
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                onClearLocalDatabase()
-                                pendingConfirm = LocalDbActionConfirm.NONE
-                                onDismiss()
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeDanger),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("btn_confirm_clear_local_database")
-                        ) {
-                            Text("Yes, Start Fresh", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-                        TextButton(
-                            onClick = { pendingConfirm = LocalDbActionConfirm.NONE },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                        ) {
-                            Text("Cancel", color = CoffeeTextSecondary, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-        }
-        LocalDbActionConfirm.RESET_SEED -> {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = CoffeeDanger.copy(alpha = 0.12f)),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, CoffeeDanger)
-            ) {
-                Column(modifier = Modifier.padding(10.dp)) {
-                    Text(
-                        text = "Replace all local coffees and roasters with the built-in sample database?",
-                        fontSize = 12.sp,
-                        color = CoffeeText,
-                        lineHeight = 16.sp
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                onResetDatabase()
-                                pendingConfirm = LocalDbActionConfirm.NONE
-                                onDismiss()
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = CoffeeDanger),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("btn_confirm_reset_database")
-                        ) {
-                            Text("Yes, Restore", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-                        TextButton(
-                            onClick = { pendingConfirm = LocalDbActionConfirm.NONE },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                        ) {
-                            Text("Cancel", color = CoffeeTextSecondary, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-        }
-        LocalDbActionConfirm.NONE -> {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { pendingConfirm = LocalDbActionConfirm.CLEAR_FRESH },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("btn_clear_local_database"),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, CoffeeDanger.copy(alpha = 0.55f)),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(15.dp), tint = CoffeeDanger)
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("Clean Local DB", color = CoffeeDanger, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                }
-
-                OutlinedButton(
-                    onClick = { pendingConfirm = LocalDbActionConfirm.RESET_SEED },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("btn_reset_database_settings"),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, CoffeeBorder),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(15.dp), tint = CoffeeTextSecondary)
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("Restore Samples", color = CoffeeTextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                }
-            }
         }
     }
 }

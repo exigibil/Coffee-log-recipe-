@@ -75,6 +75,8 @@ fun EspressoShotHistoryEntity.toRecord(): EspressoShotRecord {
         coffeeKey = coffeeKey,
         coffeeName = coffeeName,
         coffeeOrigin = coffeeOrigin,
+        coffeeVariety = coffeeVariety,
+        coffeeProcess = coffeeProcess,
         timestamp = timestamp,
         id = id,
         excludedFromLearning = excludedFromLearning

@@ -829,7 +829,7 @@ class UserReportedFixesTest {
         val composedStageSumSec = BrewRecipeCodec.sumPourTimeSeconds(decodedStages)
         assertEquals("${composedStageSumSec}s", addedRecipe.time)
 
-        // 3b. Verify "Update Recipe" fallback on a coffee WITHOUT a Brew recipe adds a new Brew recipe instead of failing/overwriting Espresso
+        // 3b. Verify "Update Recipe" on a coffee WITHOUT a Brew recipe shows notice and NEVER inserts a new recipe
         val espressoOnlyCoffee = viewModel.allCoffees.value.first { cwr ->
             cwr.recipes.isNotEmpty() && cwr.recipes.none { it.recipeType == RECIPE_TYPE_BREW }
         }
@@ -839,25 +839,15 @@ class UserReportedFixesTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_save_mode_update_recipe").performClick()
         composeRule.waitForIdle()
-        // Pick espressoOnlyCoffee in compact dropdown
-        composeRule.onNodeWithTag("dropdown_stopwatch_update_target").performScrollTo().performClick()
+        composeRule.onNodeWithTag("dropdown_stopwatch_update_coffee").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("${espressoOnlyCoffee.coffee.roaster} – ${espressoOnlyCoffee.coffee.name}").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("text_update_fallback_notice").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("btn_stopwatch_apply_recipe").performScrollTo().performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            org.robolectric.shadows.ShadowLooper.idleMainLooper()
-            val refreshed = viewModel.allCoffees.value.find { it.coffee.id == espressoOnlyCoffee.coffee.id }
-            (refreshed?.recipes?.size ?: 0) == espressoOnlyInitialCount + 1
-        }
-        val refreshedAfterFallback = viewModel.allCoffees.value.find { it.coffee.id == espressoOnlyCoffee.coffee.id }!!
-        val untouchedEspresso = refreshedAfterFallback.recipes.first { it.id == espressoOnlyExistingId }
-        assertEquals(RECIPE_TYPE_ESPRESSO, untouchedEspresso.recipeType)
-        val autoCreatedBrew = refreshedAfterFallback.recipes.last()
-        assertEquals(RECIPE_TYPE_BREW, autoCreatedBrew.recipeType)
-        assertEquals("Snap", autoCreatedBrew.brewMethod)
-        assertEquals("", autoCreatedBrew.notes)
+        composeRule.onAllNodesWithTag("btn_stopwatch_apply_recipe").assertCountEquals(0)
+        val refreshedAfterNotice = viewModel.allCoffees.value.find { it.coffee.id == espressoOnlyCoffee.coffee.id }!!
+        assertEquals(espressoOnlyInitialCount, refreshedAfterNotice.recipes.size)
+        assertEquals(RECIPE_TYPE_ESPRESSO, refreshedAfterNotice.recipes.first { it.id == espressoOnlyExistingId }.recipeType)
 
         // 4. Switch to Espresso: verify all 4 KPI target fields sit in ONE row
         composeRule.onNodeWithTag("tab_stopwatch_espresso").performClick()
@@ -879,17 +869,26 @@ class UserReportedFixesTest {
         composeRule.onNodeWithTag("input_stopwatch_espresso_dose").performScrollTo().performTextReplacement("18")
         composeRule.onNodeWithTag("input_stopwatch_espresso_yield").performScrollTo().performTextReplacement("36")
         composeRule.onNodeWithTag("input_stopwatch_espresso_target_time").performScrollTo().performTextReplacement("28")
+
+        // Advice card never shows from running/unlogged timer; log 2 shots (2.6 @ 17s, then 2.4 @ 21s)
+        composeRule.onNodeWithTag("input_stopwatch_espresso_grind").performScrollTo().performTextReplacement("2.6")
+        viewModel.setStopwatchElapsedForTest(17_000L)
+        composeRule.onNodeWithTag("btn_stopwatch_save_shot").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("input_stopwatch_espresso_grind").performScrollTo().performTextReplacement("2.4")
         viewModel.setStopwatchElapsedForTest(21_000L)
         composeRule.onNodeWithTag("btn_stopwatch_first_drip").performScrollTo().performClick()
-        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_stopwatch_save_shot").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.stopwatchState.value.espressoShots.size >= 2
+        }
         composeRule.onNodeWithTag("card_espresso_kpi_advice").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Grind finer", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Too fast: 21.0 s / 28 s", substring = true).assertIsDisplayed()
 
-        // Log shot to session shot history and verify Reset button clears log
-        composeRule.onNodeWithTag("btn_stopwatch_save_shot").performScrollTo().performClick()
-        composeRule.waitForIdle()
+        // Reset button clears shot log
         composeRule.onNodeWithTag("espresso_shot_row_1").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("btn_stopwatch_reset_shots").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -900,25 +899,39 @@ class UserReportedFixesTest {
         composeRule.onAllNodesWithTag("espresso_shot_row_1").assertCountEquals(0)
         assertTrue("Reset must clear espresso shot log", viewModel.stopwatchState.value.espressoShots.isEmpty())
 
-        // Stopping slow at 35s recommends Grind Coarser
+        // Log slow 35s shot -> shows Too slow verdict from stopped shot
         viewModel.setStopwatchElapsedForTest(35_000L)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Grind coarser", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Too slow: 35.0 s / 28 s", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_stopwatch_save_shot").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.stopwatchState.value.espressoShots.isNotEmpty()
+        }
+        composeRule.onNodeWithText("Too slow: 35.0 s / 28 s", substring = true).performScrollTo().assertIsDisplayed()
 
-        // Apply to existing Espresso recipe updates time & grindSetting
-        val targetRecipe = targetCoffee.recipes.first { it.recipeType != RECIPE_TYPE_BREW }
+        // Apply to existing Espresso recipe by id (choosing coffee -> recipe -> waterTemp) updates time, grindSetting, waterTemp without inserting
+        val currentTargetCoffee = viewModel.allCoffees.value.first { it.coffee.id == targetCoffee.coffee.id }
+        val targetRecipe = currentTargetCoffee.recipes.first { it.recipeType != RECIPE_TYPE_BREW }
+        val countBeforeUpdate = currentTargetCoffee.recipes.size
         composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_save_mode_update_recipe").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dropdown_stopwatch_update_coffee").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("${targetCoffee.coffee.roaster} – ${targetCoffee.coffee.name}").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_stopwatch_recipe_temp").performScrollTo().performTextReplacement("93")
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_stopwatch_apply_recipe").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
-            val updated = viewModel.allCoffees.value
-                .find { it.coffee.id == targetCoffee.coffee.id }
-                ?.recipes?.find { it.id == targetRecipe.id }
-            updated?.time == "35s" && updated.grindSetting == "2.4" && !updated.notes.contains("First drip")
+            val refreshedCoffee = viewModel.allCoffees.value.find { it.coffee.id == targetCoffee.coffee.id }
+            val updated = refreshedCoffee?.recipes?.find { it.id == targetRecipe.id }
+            refreshedCoffee?.recipes?.size == countBeforeUpdate &&
+                updated?.time == "35s" &&
+                updated.grindSetting == "2.4" &&
+                updated.waterTemp == "93°C" &&
+                !updated.notes.contains("First drip")
         }
 
         // 5. Add a brand NEW COFFEE with this stopwatch recipe

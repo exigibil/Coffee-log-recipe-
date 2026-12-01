@@ -85,6 +85,37 @@ object TempUnitHelper {
         return formatCelsiusStorage(celsius)
     }
 
+    fun parseValidatedBrewTempToCelsiusStorage(
+        input: String,
+        currentUnit: TempDisplayUnit = TempDisplayUnit.CELSIUS
+    ): Pair<String, String?> {
+        val trimmed = input.trim()
+        if (trimmed.isBlank()) return "" to null
+        val validPattern = Regex("""^\s*(-?\d+(?:[.,]\d+)?)\s*(?:°\s*[CFK]|[CFK]|°|kelvin)?\s*$""", RegexOption.IGNORE_CASE)
+        if (!validPattern.matches(trimmed)) {
+            return "" to "Invalid water temperature '$trimmed'. Enter e.g. 93 or 93°C."
+        }
+        val match = Regex("""(-?\d+(?:[.,]\d+)?)""").find(trimmed)
+            ?: return "" to "Invalid water temperature '$trimmed'. Enter e.g. 93 or 93°C."
+        val number = match.groupValues[1].replace(',', '.').toDoubleOrNull()
+            ?: return "" to "Invalid water temperature '$trimmed'."
+        val lower = trimmed.lowercase(Locale.ROOT)
+        val hasExplicitF = lower.contains("°f") || Regex("""\d\s*f\b""").containsMatchIn(lower)
+        val hasExplicitK = lower.contains("kelvin") || Regex("""\d\s*k\b""").containsMatchIn(lower)
+        val hasExplicitC = lower.contains("°c") || Regex("""\d\s*c\b""").containsMatchIn(lower)
+        val celsius = when {
+            hasExplicitF -> (number - 32.0) * 5.0 / 9.0
+            hasExplicitK -> number - 273.15
+            hasExplicitC -> number
+            currentUnit == TempDisplayUnit.KELVIN -> number - 273.15
+            else -> number
+        }
+        if (!celsius.isFinite() || celsius < 1.0 || celsius > 105.0) {
+            return "" to "Water temperature must be between 1°C and 105°C."
+        }
+        return formatCelsiusStorage(celsius) to null
+    }
+
     fun parseLabelTemperatureToCelsius(
         token: String,
         hasTempHeader: Boolean

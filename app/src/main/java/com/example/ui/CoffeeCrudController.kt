@@ -15,13 +15,79 @@ import java.util.UUID
 internal class CoffeeCrudController(
     private val env: CoffeeVmEnv
 ) {
+    suspend fun ensureDefaultUserGrinderSeeded() {
+        GrinderProfileSyncHelper.ensureMignonSpecialitaSeeded(env)
+    }
+
     fun setPreferredGrinder(value: String) {
         EquipmentPrefs.setPreferredGrinder(env.prefs, value)
         env.equipmentState.value = EquipmentPrefs.loadState(env.prefs, env.allCoffees.value)
         env.scope.launch {
+            val clean = value.trim()
+            if (clean.isNotBlank()) {
+                val key = com.example.data.espresso.GrindTimeLearner.normalizeKey(clean)
+                val dao = env.database.userGrinderDao()
+                if (dao.getByKey(key) == null) {
+                    val entity = if (key == com.example.data.local.entity.UserGrinderEntity.MIGNON_SPECIALITA_KEY) {
+                        com.example.data.local.entity.UserGrinderEntity.mignonSpecialitaDefault()
+                    } else {
+                        com.example.data.local.entity.UserGrinderEntity(grinderKey = key, name = clean)
+                    }
+                    dao.upsert(entity)
+                }
+            }
             env.executeFirebaseSync { uid ->
                 val eq = env.equipmentState.value
                 env.firestoreRepo?.saveEquipmentDefaults(uid, eq.preferredGrinder, eq.preferredMachine)
+            }
+        }
+    }
+
+    fun setPreferredGrinderWithWheel(
+        name: String,
+        stepSize: Double,
+        totalWheelSteps: Int,
+        linesBetweenWholeNumbers: Int = com.example.data.local.entity.UserGrinderEntity.DEFAULT_LINES_BETWEEN_WHOLE,
+        minGrind: Double = com.example.data.local.entity.UserGrinderEntity.DEFAULT_MIN_GRIND,
+        maxGrind: Double = com.example.data.local.entity.UserGrinderEntity.DEFAULT_MAX_GRIND,
+        directionOverride: String = com.example.data.local.entity.UserGrinderEntity.DIRECTION_AUTO
+    ) {
+        val clean = name.trim()
+        EquipmentPrefs.setPreferredGrinder(env.prefs, clean)
+        env.equipmentState.value = EquipmentPrefs.loadState(env.prefs, env.allCoffees.value)
+        env.scope.launch {
+            val updatedLearning = GrinderProfileSyncHelper.saveUserGrinderAndLearning(
+                env = env,
+                name = clean,
+                stepSize = stepSize,
+                numbersPerTurn = totalWheelSteps,
+                linesBetweenWholeNumbers = linesBetweenWholeNumbers,
+                minGrind = minGrind,
+                maxGrind = maxGrind,
+                directionOverride = directionOverride
+            )
+            env.executeFirebaseSync { uid ->
+                val eq = env.equipmentState.value
+                env.firestoreRepo?.saveEquipmentDefaults(uid, eq.preferredGrinder, eq.preferredMachine)
+                if (updatedLearning != null) {
+                    val delegate = env.syncDelegateOverride
+                    if (delegate != null) delegate.syncGrinderProfiles(uid, listOf(updatedLearning))
+                    else env.firestoreRepo?.saveGrinderProfile(uid, updatedLearning)
+                }
+            }
+        }
+    }
+
+    fun deleteUserGrinder(grinderKey: String) {
+        if (grinderKey.isBlank()) return
+        env.scope.launch {
+            env.database.userGrinderDao().deleteByKey(grinderKey)
+            val learning = env.database.grinderLearningDao().getByKey(grinderKey)
+            if (learning != null && learning.sampleCount == 0 && learning.secondsPerGrindUnit == null) {
+                env.database.grinderLearningDao().deleteByKey(grinderKey)
+                env.executeFirebaseSync { uid ->
+                    env.firestoreRepo?.deleteGrinderProfile(uid, grinderKey)
+                }
             }
         }
     }
@@ -118,7 +184,9 @@ internal class CoffeeCrudController(
                     }
                     env.executeFirebaseSync { uid ->
                         val coffee = env.database.coffeeDao().getCoffeeById(coffeeId)?.coffee
-                        env.firestoreRepo?.saveRecipe(uid, updated, coffee, env.currentAuthorName)
+                        val delegate = env.syncDelegateOverride
+                        if (delegate != null) delegate.saveRecipe(uid, updated, coffee, env.currentAuthorName)
+                        else env.firestoreRepo?.saveRecipe(uid, updated, coffee, env.currentAuthorName)
                     }
                 }
                 env.saveState.value = "saved"
@@ -231,7 +299,9 @@ internal class CoffeeCrudController(
                 }
                 env.executeFirebaseSync { uid ->
                     val coffee = env.database.coffeeDao().getCoffeeById(recipe.coffeeId)?.coffee
-                    env.firestoreRepo?.saveRecipe(uid, recipe, coffee, env.currentAuthorName)
+                    val delegate = env.syncDelegateOverride
+                    if (delegate != null) delegate.saveRecipe(uid, recipe, coffee, env.currentAuthorName)
+                    else env.firestoreRepo?.saveRecipe(uid, recipe, coffee, env.currentAuthorName)
                 }
                 env.saveState.value = "saved"
             } catch (_: Exception) {

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.espresso.LearnedGrinderProfile
+import com.example.data.local.entity.UserGrinderEntity
 import com.example.ui.SyncCheckState
 import com.example.ui.SyncStatus
 import com.example.ui.auth.StorageLocation
@@ -86,6 +87,10 @@ fun SettingsDialog(
     onRemoveRememberedMachine: (String) -> Unit = {},
     learnedGrinderProfiles: Map<String, LearnedGrinderProfile> = emptyMap(),
     onResetGrinderLearning: (String) -> Unit = {},
+    userGrinders: List<UserGrinderEntity> = emptyList(),
+    onSaveGrinderWithWheel: ((String, Double, Int) -> Unit)? = null,
+    onSaveGrinderSpec: ((String, Double, Int, Int, Double, Double, String) -> Unit)? = null,
+    onDeleteUserGrinder: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -315,6 +320,10 @@ fun SettingsDialog(
             onRemoveRememberedMachine = onRemoveRememberedMachine,
             learnedGrinderProfiles = learnedGrinderProfiles,
             onResetGrinderLearning = onResetGrinderLearning,
+            userGrinders = userGrinders,
+            onSaveGrinderWithWheel = onSaveGrinderWithWheel,
+            onSaveGrinderSpec = onSaveGrinderSpec,
+            onDeleteUserGrinder = onDeleteUserGrinder,
             onDismiss = { showEquipmentModal = false }
         )
     }

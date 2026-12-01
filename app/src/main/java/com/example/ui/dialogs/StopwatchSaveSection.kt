@@ -30,10 +30,11 @@ import com.example.data.local.entity.region
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.CoffeeMatchingUtils
 import com.example.ui.BrewStopwatchState
-import com.example.ui.components.WaterPpmInputSection
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurface
+import com.example.util.TempDisplayUnit
+import com.example.util.TempUnitHelper
 
 @Composable
 internal fun StopwatchSaveSection(
@@ -41,7 +42,15 @@ internal fun StopwatchSaveSection(
     allCoffees: List<CoffeeWithRecipes>,
     isSaving: Boolean,
     onCopyLog: () -> Unit,
-    onApplyToRecipe: (coffeeId: String, recipeId: String, totalSec: Int) -> Unit,
+    onApplyToRecipe: (
+        coffeeId: String,
+        recipeId: String,
+        grinder: String,
+        machine: String,
+        waterTemp: String,
+        waterPpm: String,
+        totalSec: Int
+    ) -> Unit,
     onSaveAsNewRecipe: (
         coffeeId: String,
         grinder: String,
@@ -77,60 +86,61 @@ internal fun StopwatchSaveSection(
     onUpdateShotContext: (grinder: String, coffeeKey: String, coffeeName: String) -> Unit = { _, _, _ -> }
 ) {
     val isEspressoMode = state.brewType.isEspresso
-    val recipeChoices = remember(allCoffees, isEspressoMode) {
-        allCoffees.flatMap { cwr ->
-            val matching = if (isEspressoMode) {
-                cwr.recipes.filter { !it.isBrewRecipe() }
-            } else {
-                cwr.recipes.filter { it.isBrewRecipe() }
-            }
-            val coffeeTitle = formatStopwatchCoffeeDisplayName(cwr.coffee.roaster, cwr.coffee.name)
-            if (matching.isNotEmpty()) {
-                matching.map { rec ->
-                    val detail = if (isEspressoMode) {
-                        rec.grinder.ifBlank { "Espresso" }
-                    } else {
-                        "${rec.brewMethod.ifBlank { "Brew" }} · ${rec.grinder.ifBlank { "Recipe" }}"
-                    }
-                    StopwatchUpdateTarget(
-                        coffeeId = cwr.coffee.id,
-                        recipeId = rec.id,
-                        label = "$coffeeTitle ($detail)",
-                        coffeeTitle = coffeeTitle,
-                        detailLabel = detail,
-                        hasMatchingTypeRecipe = true
-                    )
-                }
-            } else {
-                val missingMsg = if (isEspressoMode) "No espresso recipe · Adds new" else "No brew recipe · Adds new"
-                listOf(
-                    StopwatchUpdateTarget(
-                        coffeeId = cwr.coffee.id,
-                        recipeId = "",
-                        label = "$coffeeTitle ($missingMsg)",
-                        coffeeTitle = coffeeTitle,
-                        detailLabel = missingMsg,
-                        hasMatchingTypeRecipe = false
-                    )
-                )
-            }
-        }
-    }
     var selectedSaveMode by remember { mutableStateOf(StopwatchSaveMode.UPDATE_EXISTING) }
-    var selectedRecipeChoice by remember(recipeChoices) { mutableStateOf(recipeChoices.firstOrNull()) }
+
+    var selectedUpdateCoffeeId by remember { mutableStateOf<String?>(null) }
+    val selectedUpdateCoffee = remember(allCoffees, selectedUpdateCoffeeId, isEspressoMode) {
+        selectedUpdateCoffeeId?.let { id -> allCoffees.firstOrNull { it.coffee.id == id } }
+            ?: allCoffees.firstOrNull { cwr ->
+                if (isEspressoMode) cwr.recipes.any { !it.isBrewRecipe() }
+                else cwr.recipes.any { it.isBrewRecipe() }
+            }
+            ?: allCoffees.firstOrNull()
+    }
+    val matchingUpdateRecipes = remember(selectedUpdateCoffee, isEspressoMode) {
+        val cwr = selectedUpdateCoffee ?: return@remember emptyList()
+        if (isEspressoMode) cwr.recipes.filter { !it.isBrewRecipe() }
+        else cwr.recipes.filter { it.isBrewRecipe() }
+    }
+    var selectedUpdateRecipeId by remember(selectedUpdateCoffee?.coffee?.id, isEspressoMode) {
+        mutableStateOf<String?>(null)
+    }
+    val selectedUpdateRecipe = remember(matchingUpdateRecipes, selectedUpdateRecipeId) {
+        selectedUpdateRecipeId?.let { id -> matchingUpdateRecipes.firstOrNull { it.id == id } }
+            ?: matchingUpdateRecipes.firstOrNull()
+    }
+    val selectedRecipeChoice = remember(selectedUpdateCoffee, selectedUpdateRecipe, isEspressoMode) {
+        val cwr = selectedUpdateCoffee ?: return@remember null
+        val rec = selectedUpdateRecipe ?: return@remember null
+        val coffeeTitle = formatStopwatchCoffeeDisplayName(cwr.coffee.roaster, cwr.coffee.name)
+        val detail = buildRecipeTargetDetailLabel(rec, isEspressoMode)
+        StopwatchUpdateTarget(
+            coffeeId = cwr.coffee.id,
+            recipeId = rec.id,
+            label = "$coffeeTitle ($detail)",
+            coffeeTitle = coffeeTitle,
+            detailLabel = detail,
+            hasMatchingTypeRecipe = true
+        )
+    }
+
+    var updateCoffeeDropdownExpanded by remember { mutableStateOf(false) }
     var recipeDropdownExpanded by remember { mutableStateOf(false) }
 
-    var selectedCoffee by remember(allCoffees) { mutableStateOf(allCoffees.firstOrNull()) }
+    var selectedCoffeeId by remember { mutableStateOf<String?>(null) }
+    val selectedCoffee = remember(allCoffees, selectedCoffeeId) {
+        selectedCoffeeId?.let { id -> allCoffees.firstOrNull { it.coffee.id == id } }
+            ?: allCoffees.firstOrNull()
+    }
     var coffeeDropdownExpanded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(pendingSyncCoffeeKey, recipeChoices, allCoffees) {
+    LaunchedEffect(pendingSyncCoffeeKey, allCoffees) {
         val syncId = pendingSyncCoffeeKey
         if (!syncId.isNullOrBlank()) {
-            recipeChoices.firstOrNull { it.coffeeId == syncId }?.let { matchingChoice ->
-                selectedRecipeChoice = matchingChoice
-            }
-            allCoffees.firstOrNull { it.coffee.id == syncId }?.let { matchingCoffee ->
-                selectedCoffee = matchingCoffee
+            if (allCoffees.any { it.coffee.id == syncId }) {
+                selectedUpdateCoffeeId = syncId
+                selectedCoffeeId = syncId
+                selectedUpdateRecipeId = null
             }
             onPendingSyncHandled()
         }
@@ -141,21 +151,52 @@ internal fun StopwatchSaveSection(
     var machineInput by remember { mutableStateOf(defaultMachineForMode) }
     var grinderTouched by remember { mutableStateOf(false) }
     var machineTouched by remember { mutableStateOf(false) }
+    var waterTempInput by remember { mutableStateOf("") }
+    var saveValidationError by remember { mutableStateOf<String?>(null) }
+
     LaunchedEffect(preferredGrinder) {
-        if (!grinderTouched && grinderInput.isBlank() && preferredGrinder.isNotBlank()) {
+        if (!grinderTouched && grinderInput.isBlank() && preferredGrinder.isNotBlank() &&
+            selectedSaveMode != StopwatchSaveMode.UPDATE_EXISTING
+        ) {
             grinderInput = preferredGrinder
         }
     }
     LaunchedEffect(isEspressoMode) {
         machineTouched = false
-        machineInput = if (isEspressoMode) preferredMachine else state.brewType.displayName
+        if (selectedSaveMode != StopwatchSaveMode.UPDATE_EXISTING) {
+            machineInput = if (isEspressoMode) preferredMachine else state.brewType.displayName
+        }
     }
     LaunchedEffect(defaultMachineForMode) {
-        if (!machineTouched) {
+        if (!machineTouched && selectedSaveMode != StopwatchSaveMode.UPDATE_EXISTING) {
             machineInput = defaultMachineForMode
         }
     }
-    var waterTempInput by remember { mutableStateOf("") }
+
+    var lastPrefilledRecipeId by remember { mutableStateOf<String?>(null) }
+    val activeUpdatePrefillId = if (selectedSaveMode == StopwatchSaveMode.UPDATE_EXISTING) {
+        selectedUpdateRecipe?.id
+    } else null
+    LaunchedEffect(activeUpdatePrefillId) {
+        val rec = if (activeUpdatePrefillId != null) selectedUpdateRecipe else null
+        if (rec != null && rec.id != lastPrefilledRecipeId) {
+            lastPrefilledRecipeId = rec.id
+            grinderInput = rec.grinder
+            machineInput = rec.machine
+            waterTempInput = TempUnitHelper.formatEditableValue(rec.waterTemp, TempDisplayUnit.CELSIUS)
+            if (rec.waterPpm.isNotBlank() && state.waterPpm.isBlank()) {
+                onUpdateWaterPpm(rec.waterPpm)
+            }
+        } else if (activeUpdatePrefillId == null && lastPrefilledRecipeId != null) {
+            lastPrefilledRecipeId = null
+            if (!grinderTouched) grinderInput = preferredGrinder
+            if (!machineTouched) machineInput = defaultMachineForMode
+        }
+    }
+
+    LaunchedEffect(waterTempInput, state.waterPpm, selectedSaveMode, selectedUpdateCoffeeId, selectedUpdateRecipeId) {
+        saveValidationError = null
+    }
 
     var newCoffeeName by remember { mutableStateOf("") }
     var newCoffeeRoaster by remember { mutableStateOf("") }
@@ -191,7 +232,7 @@ internal fun StopwatchSaveSection(
     LaunchedEffect(currentTypedMatchKey) {
         if (currentTypedMatchKey != null && currentTypedMatchKey != lastAutoSwitchedMatchKey) {
             lastAutoSwitchedMatchKey = currentTypedMatchKey
-            selectedCoffee = matchedExistingCoffee
+            selectedCoffeeId = matchedExistingCoffee.coffee.id
             selectedSaveMode = StopwatchSaveMode.ADD_RECIPE_TO_COFFEE
         } else if (currentTypedMatchKey == null) {
             lastAutoSwitchedMatchKey = null
@@ -203,11 +244,11 @@ internal fun StopwatchSaveSection(
     val contextCoffeeName: String
     when (selectedSaveMode) {
         StopwatchSaveMode.UPDATE_EXISTING -> {
-            val chosenCoffee = selectedRecipeChoice?.let { ch -> allCoffees.find { it.coffee.id == ch.coffeeId } }
-            val chosenRecipe = selectedRecipeChoice?.let { ch -> chosenCoffee?.recipes?.find { it.id == ch.recipeId } }
-            contextGrinder = chosenRecipe?.grinder?.trim()?.takeIf { it.isNotBlank() } ?: preferredGrinder.trim()
-            contextCoffeeKey = chosenCoffee?.coffee?.id.orEmpty()
-            contextCoffeeName = chosenCoffee?.coffee?.let {
+            contextGrinder = grinderInput.trim()
+                .ifBlank { selectedUpdateRecipe?.grinder?.trim().orEmpty() }
+                .ifBlank { preferredGrinder.trim() }
+            contextCoffeeKey = selectedUpdateCoffee?.coffee?.id.orEmpty()
+            contextCoffeeName = selectedUpdateCoffee?.coffee?.let {
                 formatStopwatchCoffeeDisplayName(it.roaster, it.name)
             }.orEmpty()
         }
@@ -264,12 +305,38 @@ internal fun StopwatchSaveSection(
 
             when (selectedSaveMode) {
                 StopwatchSaveMode.UPDATE_EXISTING -> StopwatchUpdateRecipeForm(
-                    recipeChoices = recipeChoices,
+                    allCoffees = allCoffees,
+                    selectedCoffee = selectedUpdateCoffee,
                     selectedRecipeChoice = selectedRecipeChoice,
-                    expanded = recipeDropdownExpanded,
+                    matchingRecipes = matchingUpdateRecipes,
+                    coffeeExpanded = updateCoffeeDropdownExpanded,
+                    recipeExpanded = recipeDropdownExpanded,
                     isEspressoMode = isEspressoMode,
-                    onExpandedChange = { recipeDropdownExpanded = it },
-                    onSelectChoice = { selectedRecipeChoice = it }
+                    brewDisplayName = state.brewType.displayName,
+                    grinderInput = grinderInput,
+                    machineInput = machineInput,
+                    onCoffeeExpandedChange = { updateCoffeeDropdownExpanded = it },
+                    onRecipeExpandedChange = { recipeDropdownExpanded = it },
+                    onSelectCoffee = { cwr ->
+                        selectedUpdateCoffeeId = cwr.coffee.id
+                        selectedUpdateRecipeId = null
+                    },
+                    onSelectChoice = { choice ->
+                        selectedUpdateCoffeeId = choice.coffeeId
+                        selectedUpdateRecipeId = choice.recipeId
+                    },
+                    onGrinderChange = {
+                        grinderTouched = true
+                        grinderInput = it
+                    },
+                    onMachineChange = {
+                        machineTouched = true
+                        machineInput = it
+                    },
+                    rememberedGrinders = rememberedGrinders,
+                    rememberedMachines = rememberedMachines,
+                    preferredGrinder = preferredGrinder,
+                    preferredMachine = preferredMachine
                 )
 
                 StopwatchSaveMode.ADD_RECIPE_TO_COFFEE -> StopwatchExistingCoffeeForm(
@@ -282,7 +349,7 @@ internal fun StopwatchSaveSection(
                     grinderInput = grinderInput,
                     machineInput = machineInput,
                     onExpandedChange = { coffeeDropdownExpanded = it },
-                    onSelectCoffee = { selectedCoffee = it },
+                    onSelectCoffee = { selectedCoffeeId = it.coffee.id },
                     onGrinderChange = {
                         grinderTouched = true
                         grinderInput = it
@@ -332,25 +399,13 @@ internal fun StopwatchSaveSection(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            if (selectedSaveMode == StopwatchSaveMode.UPDATE_EXISTING) {
-                WaterPpmInputSection(
-                    waterPpm = state.waterPpm,
-                    isEspresso = isEspressoMode,
-                    onValueChange = onUpdateWaterPpm,
-                    fieldTestTag = "input_stopwatch_water_ppm",
-                    hintTestTag = "hint_stopwatch_water_ppm",
-                    infoTestTag = "info_stopwatch_water_ppm",
-                    compact = true
-                )
-            } else {
-                StopwatchTempAndWaterRow(
-                    waterTemp = waterTempInput,
-                    onWaterTempChange = { waterTempInput = it },
-                    waterPpm = state.waterPpm,
-                    isEspresso = isEspressoMode,
-                    onWaterPpmChange = onUpdateWaterPpm
-                )
-            }
+            StopwatchTempAndWaterRow(
+                waterTemp = waterTempInput,
+                onWaterTempChange = { waterTempInput = it },
+                waterPpm = state.waterPpm,
+                isEspresso = isEspressoMode,
+                onWaterPpmChange = onUpdateWaterPpm
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -362,29 +417,55 @@ internal fun StopwatchSaveSection(
                 newCoffeeNameBlank = newCoffeeName.isBlank(),
                 isSaving = isSaving,
                 totalRoundedSec = totalRoundedSec,
+                validationError = saveValidationError,
                 onOpenShotHistoryPicker = onOpenShotHistoryPicker,
                 onCopyLog = onCopyLog,
                 onPrimaryApplyExisting = {
-                    selectedRecipeChoice?.let { target ->
-                        onApplyToRecipe(target.coffeeId, target.recipeId, totalRoundedSec)
+                    val target = selectedRecipeChoice
+                    if (target == null || !target.hasMatchingTypeRecipe || target.recipeId.isBlank()) {
+                        saveValidationError = "Select an existing coffee and recipe to update."
+                        return@StopwatchSaveActionsArea
                     }
+                    val err = validateBrewTempAndPpm(waterTempInput, state.waterPpm)
+                    if (err != null) {
+                        saveValidationError = err
+                        return@StopwatchSaveActionsArea
+                    }
+                    onApplyToRecipe(
+                        target.coffeeId,
+                        target.recipeId,
+                        grinderInput,
+                        machineInput,
+                        waterTempInput,
+                        state.waterPpm,
+                        totalRoundedSec
+                    )
                 },
                 onPrimaryAddRecipeOnCoffee = {
-                    selectedCoffee?.let { target ->
-                        val isMatchedPrompt = matchedExistingCoffee?.coffee?.id == target.coffee.id
-                        onSaveAsNewRecipe(
-                            target.coffee.id,
-                            grinderInput,
-                            machineInput,
-                            waterTempInput,
-                            if (isMatchedPrompt) newCoffeeOriginCountry else "",
-                            if (isMatchedPrompt) newCoffeeProcess else "",
-                            isMatchedPrompt,
-                            totalRoundedSec
-                        )
+                    val target = selectedCoffee ?: return@StopwatchSaveActionsArea
+                    val err = validateBrewTempAndPpm(waterTempInput, state.waterPpm)
+                    if (err != null) {
+                        saveValidationError = err
+                        return@StopwatchSaveActionsArea
                     }
+                    val isMatchedPrompt = matchedExistingCoffee?.coffee?.id == target.coffee.id
+                    onSaveAsNewRecipe(
+                        target.coffee.id,
+                        grinderInput,
+                        machineInput,
+                        waterTempInput,
+                        if (isMatchedPrompt) newCoffeeOriginCountry else "",
+                        if (isMatchedPrompt) newCoffeeProcess else "",
+                        isMatchedPrompt,
+                        totalRoundedSec
+                    )
                 },
                 onPrimaryAddNewCoffee = {
+                    val err = validateBrewTempAndPpm(waterTempInput, state.waterPpm)
+                    if (err != null) {
+                        saveValidationError = err
+                        return@StopwatchSaveActionsArea
+                    }
                     onSaveAsNewCoffeeWithRecipe(
                         newCoffeeRoaster,
                         newCoffeeName,

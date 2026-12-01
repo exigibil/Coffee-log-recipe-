@@ -51,7 +51,9 @@ internal class CoffeeSyncController(
     val syncCheckState: StateFlow<SyncCheckState> = _syncCheckState.asStateFlow()
 
     var syncHealthFetcherOverride: (suspend (String) -> Triple<List<CoffeeEntity>, List<RecipeEntity>, List<RoasterEntity>>)? = null
-    var syncDelegateOverride: CoffeeViewModel.FirestoreSyncDelegate? = null
+    var syncDelegateOverride: CoffeeViewModel.FirestoreSyncDelegate?
+        get() = env.syncDelegateOverride
+        set(value) { env.syncDelegateOverride = value }
 
     @Volatile
     private var isSyncReconciling: Boolean = false
@@ -130,7 +132,7 @@ internal class CoffeeSyncController(
             val preMergeCoffees = withContext(Dispatchers.IO) { env.database.coffeeDao().getAllCoffeesList() }
             val preMergeRoasters = withContext(Dispatchers.IO) { env.database.roasterDao().getRoastersList() }
             val preMergeCustomRegions = withContext(Dispatchers.IO) { env.database.customRegionDao().getAllCustomRegions() }
-            val preMergeGrinderProfiles = withContext(Dispatchers.IO) { env.database.grinderLearningDao().getAllList() }
+            val preMergeGrinderProfiles = withContext(Dispatchers.IO) { GrinderProfileSyncHelper.collectProfilesForCloudSync(env.database) }
 
             if (preMergeCoffees.isNotEmpty() || preMergeRoasters.isNotEmpty() || preMergeCustomRegions.isNotEmpty()) {
                 delegate.syncAllLocalToFirebase(
@@ -174,7 +176,7 @@ internal class CoffeeSyncController(
             val postMergeCoffees = withContext(Dispatchers.IO) { env.database.coffeeDao().getAllCoffeesList() }
             val postMergeRoasters = withContext(Dispatchers.IO) { env.database.roasterDao().getRoastersList() }
             val postMergeCustomRegions = withContext(Dispatchers.IO) { env.database.customRegionDao().getAllCustomRegions() }
-            val postMergeGrinderProfiles = withContext(Dispatchers.IO) { env.database.grinderLearningDao().getAllList() }
+            val postMergeGrinderProfiles = withContext(Dispatchers.IO) { GrinderProfileSyncHelper.collectProfilesForCloudSync(env.database) }
 
             val postMergeCoffeeEntities = postMergeCoffees.map { it.coffee }
             val postMergeRecipeEntities = postMergeCoffees.flatMap { it.recipes }

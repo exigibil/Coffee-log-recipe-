@@ -1,5 +1,8 @@
 package com.example.data.espresso
 
+import com.example.data.local.entity.UserGrinderEntity
+import kotlin.math.abs
+
 enum class ConfidenceLevel(val label: String) {
     LOW("low"),
     MEDIUM("medium"),
@@ -22,7 +25,10 @@ data class LearnerShot(
     val coffeeKey: String = "",
     val grinder: String = "",
     val coffeeOrigin: String = "",
-    val excludedFromLearning: Boolean = false
+    val excludedFromLearning: Boolean = false,
+    val coffeeName: String = "",
+    val coffeeVariety: String = "",
+    val coffeeProcess: String = ""
 )
 
 data class LearnedGrinderProfile(
@@ -31,13 +37,23 @@ data class LearnedGrinderProfile(
     val secondsPerGrindUnit: Double?,
     val sampleCount: Int,
     val lastUpdated: Long,
-    val grindStep: Double = 0.0,
-    val minGrind: Double = 0.0,
+    val grindStep: Double = UserGrinderEntity.DEFAULT_STEP_SIZE,
+    val minGrind: Double = UserGrinderEntity.DEFAULT_MIN_GRIND,
     val baseSecondsPerGrindUnit: Double? = null,
     val baseSampleCount: Int = 0,
     val activeSessionKey: String = "",
-    val activeSessionLastTimestamp: Long = 0L
-)
+    val activeSessionLastTimestamp: Long = 0L,
+    val maxGrind: Double? = UserGrinderEntity.DEFAULT_MAX_GRIND,
+    val linesBetweenWholeNumbers: Int = UserGrinderEntity.DEFAULT_LINES_BETWEEN_WHOLE,
+    val numbersPerTurn: Int = UserGrinderEntity.DEFAULT_WHEEL_STEPS,
+    val directionOverride: String = UserGrinderEntity.DIRECTION_AUTO
+) {
+    fun effectiveSlope(rawSlope: Double): Double = when (directionOverride) {
+        UserGrinderEntity.DIRECTION_HIGHER_COARSER -> -abs(rawSlope)
+        UserGrinderEntity.DIRECTION_HIGHER_FINER -> abs(rawSlope)
+        else -> rawSlope
+    }
+}
 
 data class SessionSlopeEstimate(
     val slopeSecondsPerUnit: Double,
@@ -45,7 +61,8 @@ data class SessionSlopeEstimate(
     val observedGrindStep: Double,
     val isConsistent: Boolean,
     val confidence: ConfidenceLevel,
-    val distinctGrindCount: Int = sampleCount
+    val distinctGrindCount: Int = sampleCount,
+    val isMixedCoffeeFallback: Boolean = false
 )
 
 data class GrindSuggestion(
@@ -54,7 +71,7 @@ data class GrindSuggestion(
     val suggestedGrind: Double,
     val currentGrind: Double,
     val expectedTimeChangeSec: Double,
-    val expectedTimeSec: Double,
+    val expectedTimeSec: Double?,
     val measuredTimeSec: Double,
     val targetTimeSec: Double,
     val secondsPerGrindUnit: Double,
@@ -65,5 +82,14 @@ data class GrindSuggestion(
     val slopeDisplayText: String,
     val confidenceText: String,
     val caveatText: String,
-    val copyLogText: String
+    val copyLogText: String,
+    val effectiveTimeSec: Double = measuredTimeSec,
+    val neededTimeChangeSec: Double = targetTimeSec - effectiveTimeSec,
+    val clicks: Int = 0,
+    val isCapped: Boolean = false,
+    val capNoticeText: String? = null,
+    val yieldScalingApplied: Boolean = false,
+    val clickStep: Double = UserGrinderEntity.DEFAULT_STEP_SIZE,
+    val wheelDisplayText: String? = null,
+    val isMixedCoffeeFallback: Boolean = false
 )

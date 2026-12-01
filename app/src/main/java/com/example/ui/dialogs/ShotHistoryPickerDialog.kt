@@ -50,14 +50,15 @@ private data class ShotCoffeeFilterOption(
 )
 
 private fun shotCoffeeGroupKey(shot: EspressoShotRecord): String {
-    val origin = shot.coffeeOrigin.trim()
-    val cKey = shot.coffeeKey.trim()
-    val cName = shot.coffeeName.trim()
-    return when {
-        origin.isNotBlank() && cKey.isNotBlank() -> "$cKey|origin:${origin.lowercase(Locale.ROOT)}"
-        origin.isNotBlank() -> "origin:${origin.lowercase(Locale.ROOT)}"
-        cKey.isNotBlank() -> cKey
-        else -> cName.lowercase(Locale.ROOT)
+    val origin = com.example.data.espresso.GrindTimeLearner.normalizeCoffeeToken(shot.coffeeOrigin)
+    val variety = com.example.data.espresso.GrindTimeLearner.normalizeCoffeeToken(shot.coffeeVariety)
+    val process = com.example.data.espresso.GrindTimeLearner.normalizeCoffeeToken(shot.coffeeProcess)
+    val cName = com.example.data.espresso.GrindTimeLearner.normalizeCoffeeToken(shot.coffeeName)
+    val cKey = com.example.data.espresso.GrindTimeLearner.normalizeCoffeeToken(shot.coffeeKey)
+    return if (origin.isNotEmpty() || variety.isNotEmpty() || process.isNotEmpty() || cName.isNotEmpty()) {
+        "d:$origin|$variety|$process|$cName"
+    } else {
+        cKey
     }
 }
 
@@ -76,18 +77,25 @@ fun ShotHistoryPickerDialog(
 
     val distinctCoffeeFilters = remember(shots) {
         shots
-            .filter { it.coffeeOrigin.isNotBlank() || it.coffeeName.isNotBlank() || it.coffeeKey.isNotBlank() }
+            .filter {
+                it.coffeeOrigin.isNotBlank() ||
+                    it.coffeeVariety.isNotBlank() ||
+                    it.coffeeProcess.isNotBlank() ||
+                    it.coffeeName.isNotBlank() ||
+                    it.coffeeKey.isNotBlank()
+            }
             .groupBy { shotCoffeeGroupKey(it) }
             .entries
             .map { (key, group) ->
                 val sampleOrigin = group.firstOrNull { it.coffeeOrigin.isNotBlank() }?.coffeeOrigin?.trim().orEmpty()
+                val sampleVariety = group.firstOrNull { it.coffeeVariety.isNotBlank() }?.coffeeVariety?.trim().orEmpty()
+                val sampleProcess = group.firstOrNull { it.coffeeProcess.isNotBlank() }?.coffeeProcess?.trim().orEmpty()
                 val sampleName = group.firstOrNull { it.coffeeName.isNotBlank() }?.coffeeName?.trim().orEmpty()
-                val chipLabel = when {
-                    sampleOrigin.isNotBlank() && sampleName.isNotBlank() -> "$sampleOrigin · $sampleName"
-                    sampleOrigin.isNotBlank() -> sampleOrigin
-                    sampleName.isNotBlank() -> sampleName
-                    else -> "Coffee"
-                }
+                val chipLabel = listOf(sampleOrigin, sampleVariety, sampleProcess, sampleName)
+                    .filter { it.isNotBlank() }
+                    .distinctBy { com.example.data.espresso.GrindTimeLearner.normalizeCoffeeToken(it) }
+                    .joinToString(" · ")
+                    .ifBlank { "Coffee" }
                 ShotCoffeeFilterOption(
                     filterKey = key,
                     label = chipLabel,

@@ -7,6 +7,9 @@ import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.RECIPE_TYPE_BREW
 import com.example.data.local.entity.RECIPE_TYPE_ESPRESSO
 import com.example.data.local.entity.RecipeEntity
+import com.example.util.TempDisplayUnit
+import com.example.util.TempUnitHelper
+import com.example.util.WaterPpmGuide
 import com.example.util.WaterPpmHelper
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -39,7 +42,7 @@ internal class CoffeeStopwatchSaveController(
         totalSec: Int,
         grinder: String,
         machine: String,
-        waterTemp: String
+        normalizedWaterTemp: String
     ): RecipeEntity {
         if (!state.brewType.isEspresso) {
             val stageRecords = toBrewPourStageRecords(state)
@@ -58,7 +61,7 @@ internal class CoffeeStopwatchSaveController(
                 yieldMl = yieldOut,
                 time = "${summedTimeSec}s",
                 grindSetting = "",
-                waterTemp = waterTemp.trim(),
+                waterTemp = normalizedWaterTemp,
                 roast = "Filter",
                 notes = "",
                 recipeType = RECIPE_TYPE_BREW,
@@ -81,7 +84,7 @@ internal class CoffeeStopwatchSaveController(
             yieldMl = yieldOut,
             time = "${totalSec}s",
             grindSetting = state.espressoGrindSize.trim(),
-            waterTemp = waterTemp.trim(),
+            waterTemp = normalizedWaterTemp,
             roast = "Espresso",
             notes = "",
             recipeType = RECIPE_TYPE_ESPRESSO,
@@ -89,141 +92,157 @@ internal class CoffeeStopwatchSaveController(
         )
     }
 
-    fun applyStopwatchToRecipe(coffeeId: String, recipeId: String) {
+    private fun validateWaterPpmOrError(rawPpm: String): Pair<String, String?> {
+        val trimmed = rawPpm.trim()
+        if (trimmed.isEmpty()) return "" to null
+        val numeric = trimmed.replace(',', '.').toDoubleOrNull()
+        if (numeric == null || !numeric.isFinite() || numeric < WaterPpmGuide.MIN_PPM || numeric > WaterPpmGuide.MAX_PPM) {
+            return "" to "Water TDS must be between 0 and 1000 ppm"
+        }
+        return WaterPpmHelper.normalizeForStorage(trimmed) to null
+    }
+
+    private fun buildRecipeUpdateChangeSummary(before: RecipeEntity, after: RecipeEntity): String {
+        val changes = buildList {
+            if (before.dose != after.dose && after.dose.isNotBlank()) add("dose ${after.dose}g")
+            if (before.yieldMl != after.yieldMl && after.yieldMl.isNotBlank()) add("yield ${after.yieldMl}")
+            if (before.time != after.time && after.time.isNotBlank()) add("time ${after.time}")
+            if (before.grindSetting != after.grindSetting && after.grindSetting.isNotBlank()) add("grind ${after.grindSetting}")
+            if (before.waterTemp != after.waterTemp) {
+                if (after.waterTemp.isNotBlank()) add("temp ${after.waterTemp}") else add("temp cleared")
+            }
+            if (before.waterPpm != after.waterPpm) {
+                if (after.waterPpm.isNotBlank()) add("water ${after.waterPpm} ppm") else add("water ppm cleared")
+            }
+            if (before.grinder != after.grinder && after.grinder.isNotBlank()) add("grinder ${after.grinder}")
+            if (before.machine != after.machine && after.machine.isNotBlank()) add("machine ${after.machine}")
+        }
+        return if (changes.isEmpty()) "Recipe updated" else "Recipe updated: ${changes.joinToString(", ")}"
+    }
+
+    fun applyStopwatchToRecipe(
+        coffeeId: String,
+        recipeId: String,
+        grinder: String? = null,
+        machine: String? = null,
+        waterTemp: String? = null,
+        waterPpm: String? = null
+    ) {
         if (env.isSavingStopwatch.value) return
         val stateSnapshot = env.stopwatchState.value
         val elapsed = getElapsedMs()
         val totalSec = ((elapsed + 500L) / 1000L).toInt().coerceAtLeast(0)
-        if (totalSec <= 0) return
+        if (totalSec <= 0) {
+            env.saveState.value = "error"
+            env.stopwatchFeedback.tryEmit(
+                StopwatchSaveFeedback.InfoMessage("Run the stopwatch above 0s before updating a recipe", coffeeId.takeIf { it.isNotBlank() })
+            )
+            return
+        }
+        if (coffeeId.isBlank() || recipeId.isBlank()) {
+            env.saveState.value = "error"
+            env.stopwatchFeedback.tryEmit(
+                StopwatchSaveFeedback.InfoMessage("Select an existing coffee and recipe to update")
+            )
+            return
+        }
+
+        val normalizedTemp: String? = if (waterTemp != null) {
+            val (parsedTemp, tempErr) = TempUnitHelper.parseValidatedBrewTempToCelsiusStorage(waterTemp, TempDisplayUnit.CELSIUS)
+            if (tempErr != null) {
+                env.saveState.value = "error"
+                env.stopwatchFeedback.tryEmit(StopwatchSaveFeedback.InfoMessage(tempErr, coffeeId))
+                return
+            }
+            parsedTemp
+        } else null
+
+        val rawPpm = waterPpm ?: stateSnapshot.waterPpm
+        val (normalizedPpm, ppmErr) = validateWaterPpmOrError(rawPpm)
+        if (ppmErr != null) {
+            env.saveState.value = "error"
+            env.stopwatchFeedback.tryEmit(StopwatchSaveFeedback.InfoMessage(ppmErr, coffeeId))
+            return
+        }
 
         env.isSavingStopwatch.value = true
         env.scope.launch {
             env.saveState.value = "saving…"
-            if (recipeId.isNotBlank()) {
-                synchronized(env.dirtyRecipeIds) { env.dirtyRecipeIds.add(recipeId) }
-            }
+            synchronized(env.dirtyRecipeIds) { env.dirtyRecipeIds.add(recipeId) }
             try {
-                if (!stateSnapshot.brewType.isEspresso) {
-                    applyBrewStopwatchUpdate(coffeeId, recipeId, stateSnapshot, totalSec)
+                val existing = env.database.coffeeDao().getRecipeById(recipeId)
+                if (existing == null || existing.coffeeId != coffeeId) {
+                    env.saveState.value = "error"
+                    env.stopwatchFeedback.tryEmit(
+                        StopwatchSaveFeedback.InfoMessage(
+                            "Selected recipe could not be found for this coffee. No new recipe was created.",
+                            coffeeId
+                        )
+                    )
+                    return@launch
+                }
+
+                val updated = if (!stateSnapshot.brewType.isEspresso) {
+                    val stageRecords = toBrewPourStageRecords(stateSnapshot)
+                    val summedTimeSec = BrewRecipeCodec.sumPourTimeSeconds(stageRecords).let { if (it > 0) it else totalSec }
+                    val targetWaterStr = stateSnapshot.targetWaterSumMl.takeIf { it > 0 }?.toString()
+                        ?: stateSnapshot.targetWaterGrams.trim()
+                    val yieldOut = stateSnapshot.brewActualYieldMl.trim().ifBlank { targetWaterStr }
+                    val pourJson = BrewRecipeCodec.encodePourStages(stageRecords)
+                    existing.copy(
+                        recipeType = RECIPE_TYPE_BREW,
+                        brewMethod = stateSnapshot.brewType.displayName,
+                        dose = stateSnapshot.doseGrams.trim().ifBlank { existing.dose },
+                        targetWaterMl = targetWaterStr.ifBlank { existing.targetWaterMl },
+                        yieldMl = yieldOut.ifBlank { existing.yieldMl },
+                        time = "${summedTimeSec}s",
+                        pourStagesJson = pourJson,
+                        grinder = grinder?.trim() ?: existing.grinder,
+                        machine = machine?.trim() ?: existing.machine,
+                        waterTemp = normalizedTemp ?: existing.waterTemp,
+                        waterPpm = if (waterPpm != null) normalizedPpm else normalizedPpm.ifBlank { existing.waterPpm }
+                    )
                 } else {
-                    applyEspressoStopwatchUpdate(coffeeId, recipeId, stateSnapshot, totalSec)
+                    val yieldOut = stateSnapshot.espressoActualYieldGrams.trim().ifBlank { stateSnapshot.espressoYieldGrams.trim() }
+                    existing.copy(
+                        dose = stateSnapshot.doseGrams.trim().ifBlank { existing.dose },
+                        yieldMl = yieldOut.ifBlank { existing.yieldMl },
+                        time = "${totalSec}s",
+                        grindSetting = stateSnapshot.espressoGrindSize.trim().ifBlank { existing.grindSetting },
+                        grinder = grinder?.trim() ?: existing.grinder,
+                        machine = machine?.trim() ?: existing.machine,
+                        waterTemp = normalizedTemp ?: existing.waterTemp,
+                        waterPpm = if (waterPpm != null) normalizedPpm else normalizedPpm.ifBlank { existing.waterPpm }
+                    )
                 }
+
+                env.rememberEquipmentUsed(updated.grinder, updated.machine)
+                env.repository.updateRecipe(updated)
+                env.cachedRemoteRecipes = env.cachedRemoteRecipes?.map { r ->
+                    if (r.id == existing.id) updated else r
+                }
+                env.executeFirebaseSync { uid ->
+                    val coffee = env.database.coffeeDao().getCoffeeById(existing.coffeeId)?.coffee
+                    val delegate = env.syncDelegateOverride
+                    if (delegate != null) {
+                        delegate.saveRecipe(uid, updated, coffee, env.currentAuthorName)
+                    } else {
+                        env.firestoreRepo?.saveRecipe(uid, updated, coffee, env.currentAuthorName)
+                    }
+                }
+                env.stopwatchFeedback.tryEmit(
+                    StopwatchSaveFeedback.InfoMessage(buildRecipeUpdateChangeSummary(existing, updated), existing.coffeeId)
+                )
                 env.saveState.value = "saved"
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 env.saveState.value = "error"
-                env.stopwatchFeedback.tryEmit(StopwatchSaveFeedback.InfoMessage("Failed to save recipe"))
+                env.stopwatchFeedback.tryEmit(
+                    StopwatchSaveFeedback.InfoMessage("Failed to update recipe: ${e.localizedMessage ?: "unknown error"}", coffeeId)
+                )
             } finally {
-                if (recipeId.isNotBlank()) {
-                    synchronized(env.dirtyRecipeIds) { env.dirtyRecipeIds.remove(recipeId) }
-                }
+                synchronized(env.dirtyRecipeIds) { env.dirtyRecipeIds.remove(recipeId) }
                 env.isSavingStopwatch.value = false
             }
-        }
-    }
-
-    private suspend fun applyBrewStopwatchUpdate(
-        coffeeId: String,
-        recipeId: String,
-        stateSnapshot: BrewStopwatchState,
-        totalSec: Int
-    ) {
-        val stageRecords = toBrewPourStageRecords(stateSnapshot)
-        val summedTimeSec = BrewRecipeCodec.sumPourTimeSeconds(stageRecords).let { if (it > 0) it else totalSec }
-        val targetWaterStr = stateSnapshot.targetWaterSumMl.takeIf { it > 0 }?.toString()
-            ?: stateSnapshot.targetWaterGrams.trim()
-        val yieldOut = stateSnapshot.brewActualYieldMl.trim().ifBlank { targetWaterStr }
-        val pourJson = BrewRecipeCodec.encodePourStages(stageRecords)
-
-        val existing = recipeId.takeIf { it.isNotBlank() }?.let { env.database.coffeeDao().getRecipeById(it) }
-        if (existing != null) {
-            val normalizedPpm = WaterPpmHelper.normalizeForStorage(stateSnapshot.waterPpm)
-            val updatedBrew = existing.copy(
-                recipeType = RECIPE_TYPE_BREW,
-                brewMethod = stateSnapshot.brewType.displayName,
-                dose = stateSnapshot.doseGrams.trim().ifBlank { existing.dose },
-                targetWaterMl = targetWaterStr.ifBlank { existing.targetWaterMl },
-                yieldMl = yieldOut.ifBlank { existing.yieldMl },
-                time = "${summedTimeSec}s",
-                pourStagesJson = pourJson,
-                waterPpm = normalizedPpm.ifBlank { existing.waterPpm }
-            )
-            env.repository.updateRecipe(updatedBrew)
-            env.cachedRemoteRecipes = env.cachedRemoteRecipes?.map { r ->
-                if (r.id == existing.id) updatedBrew else r
-            }
-            env.executeFirebaseSync { uid ->
-                val coffee = env.database.coffeeDao().getCoffeeById(existing.coffeeId)?.coffee
-                env.firestoreRepo?.saveRecipe(uid, updatedBrew, coffee, env.currentAuthorName)
-            }
-            env.stopwatchFeedback.tryEmit(
-                StopwatchSaveFeedback.InfoMessage("Updated recipe (${summedTimeSec}s)", existing.coffeeId)
-            )
-        } else {
-            val newBrewTemplate = buildRecipeEntityFromStopwatch(
-                coffeeId = coffeeId,
-                state = stateSnapshot,
-                totalSec = summedTimeSec,
-                grinder = "",
-                machine = "",
-                waterTemp = ""
-            )
-            val created = env.repository.createRecipe(coffeeId, newBrewTemplate)
-            env.executeFirebaseSync { uid ->
-                val coffee = env.database.coffeeDao().getCoffeeById(coffeeId)?.coffee
-                env.firestoreRepo?.saveRecipe(uid, created, coffee, env.currentAuthorName)
-            }
-            env.stopwatchFeedback.tryEmit(
-                StopwatchSaveFeedback.InfoMessage("Added new Brew recipe (${summedTimeSec}s)", coffeeId)
-            )
-        }
-    }
-
-    private suspend fun applyEspressoStopwatchUpdate(
-        coffeeId: String,
-        recipeId: String,
-        stateSnapshot: BrewStopwatchState,
-        totalSec: Int
-    ) {
-        val formattedTime = "${totalSec}s"
-        val existing = recipeId.takeIf { it.isNotBlank() }?.let { env.database.coffeeDao().getRecipeById(it) }
-        if (existing != null) {
-            val yieldOut = stateSnapshot.espressoActualYieldGrams.trim().ifBlank { stateSnapshot.espressoYieldGrams.trim() }
-            val normalizedPpm = WaterPpmHelper.normalizeForStorage(stateSnapshot.waterPpm)
-            val updatedEspresso = existing.copy(
-                dose = stateSnapshot.doseGrams.trim().ifBlank { existing.dose },
-                yieldMl = yieldOut.ifBlank { existing.yieldMl },
-                time = formattedTime,
-                grindSetting = stateSnapshot.espressoGrindSize.trim().ifBlank { existing.grindSetting },
-                waterPpm = normalizedPpm.ifBlank { existing.waterPpm }
-            )
-            env.repository.updateRecipe(updatedEspresso)
-            env.cachedRemoteRecipes = env.cachedRemoteRecipes?.map { r ->
-                if (r.id == recipeId) updatedEspresso else r
-            }
-            env.executeFirebaseSync { uid ->
-                val coffee = env.database.coffeeDao().getCoffeeById(existing.coffeeId)?.coffee
-                env.firestoreRepo?.saveRecipe(uid, updatedEspresso, coffee, env.currentAuthorName)
-            }
-            env.stopwatchFeedback.tryEmit(
-                StopwatchSaveFeedback.InfoMessage("Updated recipe (${totalSec}s)", existing.coffeeId)
-            )
-        } else {
-            val newEspressoTemplate = buildRecipeEntityFromStopwatch(
-                coffeeId = coffeeId,
-                state = stateSnapshot,
-                totalSec = totalSec,
-                grinder = "",
-                machine = "",
-                waterTemp = ""
-            )
-            val created = env.repository.createRecipe(coffeeId, newEspressoTemplate)
-            env.executeFirebaseSync { uid ->
-                val coffee = env.database.coffeeDao().getCoffeeById(coffeeId)?.coffee
-                env.firestoreRepo?.saveRecipe(uid, created, coffee, env.currentAuthorName)
-            }
-            env.stopwatchFeedback.tryEmit(
-                StopwatchSaveFeedback.InfoMessage("Added new Espresso recipe (${totalSec}s)", coffeeId)
-            )
         }
     }
 
@@ -243,6 +262,12 @@ internal class CoffeeStopwatchSaveController(
         val elapsed = getElapsedMs()
         val totalSec = ((elapsed + 500L) / 1000L).toInt().coerceAtLeast(0)
         if (totalSec <= 0) return
+        val (normalizedTemp, tempErr) = TempUnitHelper.parseValidatedBrewTempToCelsiusStorage(waterTemp, TempDisplayUnit.CELSIUS)
+        if (tempErr != null) {
+            env.saveState.value = "error"
+            env.stopwatchFeedback.tryEmit(StopwatchSaveFeedback.InfoMessage(tempErr, coffeeId))
+            return
+        }
         env.rememberEquipmentUsed(grinder, machine)
 
         val template = buildRecipeEntityFromStopwatch(
@@ -251,7 +276,7 @@ internal class CoffeeStopwatchSaveController(
             totalSec = totalSec,
             grinder = grinder,
             machine = machine,
-            waterTemp = waterTemp
+            normalizedWaterTemp = normalizedTemp
         )
         env.isSavingStopwatch.value = true
         env.scope.launch {
@@ -267,10 +292,12 @@ internal class CoffeeStopwatchSaveController(
                 )) {
                     is AtomicStopwatchSaveResult.AddedRecipeToExistingCoffee -> {
                         env.executeFirebaseSync { uid ->
+                            val delegate = env.syncDelegateOverride
                             if (outcome.coffeeAfter != outcome.coffeeBefore) {
                                 env.firestoreRepo?.saveCoffee(uid, outcome.coffeeAfter)
                             }
-                            env.firestoreRepo?.saveRecipe(uid, outcome.addedRecipe, outcome.coffeeAfter, env.currentAuthorName)
+                            if (delegate != null) delegate.saveRecipe(uid, outcome.addedRecipe, outcome.coffeeAfter, env.currentAuthorName)
+                            else env.firestoreRepo?.saveRecipe(uid, outcome.addedRecipe, outcome.coffeeAfter, env.currentAuthorName)
                         }
                         val msg = if (matchedFromExistingPrompt) {
                             "Coffee already in your log: added a new recipe"
@@ -324,6 +351,12 @@ internal class CoffeeStopwatchSaveController(
         val elapsed = getElapsedMs()
         val totalSec = ((elapsed + 500L) / 1000L).toInt().coerceAtLeast(0)
         if (totalSec <= 0) return
+        val (normalizedTemp, tempErr) = TempUnitHelper.parseValidatedBrewTempToCelsiusStorage(waterTemp, TempDisplayUnit.CELSIUS)
+        if (tempErr != null) {
+            env.saveState.value = "error"
+            env.stopwatchFeedback.tryEmit(StopwatchSaveFeedback.InfoMessage(tempErr))
+            return
+        }
         env.rememberEquipmentUsed(grinder, machine)
 
         val template = buildRecipeEntityFromStopwatch(
@@ -332,7 +365,7 @@ internal class CoffeeStopwatchSaveController(
             totalSec = totalSec,
             grinder = grinder,
             machine = machine,
-            waterTemp = waterTemp
+            normalizedWaterTemp = normalizedTemp
         )
         env.isSavingStopwatch.value = true
         env.scope.launch {
@@ -349,8 +382,13 @@ internal class CoffeeStopwatchSaveController(
                 )) {
                     is AtomicStopwatchSaveResult.CreatedNewCoffee -> {
                         env.executeFirebaseSync { uid ->
+                            val delegate = env.syncDelegateOverride
                             env.firestoreRepo?.saveCoffee(uid, outcome.coffee)
-                            env.firestoreRepo?.saveRecipe(uid, outcome.addedRecipe, outcome.coffee, env.currentAuthorName)
+                            if (delegate != null) {
+                                delegate.saveRecipe(uid, outcome.addedRecipe, outcome.coffee, env.currentAuthorName)
+                            } else {
+                                env.firestoreRepo?.saveRecipe(uid, outcome.addedRecipe, outcome.coffee, env.currentAuthorName)
+                            }
                             if (originCountry.isNotBlank() && originZone.isNotBlank()) {
                                 env.repository.addCustomRegion(originCountry.trim(), originZone.trim())?.let { reg ->
                                     env.firestoreRepo?.saveCustomRegion(uid, reg)
@@ -367,10 +405,12 @@ internal class CoffeeStopwatchSaveController(
                     }
                     is AtomicStopwatchSaveResult.AddedRecipeToExistingCoffee -> {
                         env.executeFirebaseSync { uid ->
+                            val delegate = env.syncDelegateOverride
                             if (outcome.coffeeAfter != outcome.coffeeBefore) {
                                 env.firestoreRepo?.saveCoffee(uid, outcome.coffeeAfter)
                             }
-                            env.firestoreRepo?.saveRecipe(uid, outcome.addedRecipe, outcome.coffeeAfter, env.currentAuthorName)
+                            if (delegate != null) delegate.saveRecipe(uid, outcome.addedRecipe, outcome.coffeeAfter, env.currentAuthorName)
+                            else env.firestoreRepo?.saveRecipe(uid, outcome.addedRecipe, outcome.coffeeAfter, env.currentAuthorName)
                         }
                         env.stopwatchFeedback.tryEmit(
                             StopwatchSaveFeedback.AddedRecipeToExistingCoffee(

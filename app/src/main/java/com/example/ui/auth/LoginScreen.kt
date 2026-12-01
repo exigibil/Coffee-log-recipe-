@@ -4,10 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,31 +23,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -56,7 +41,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -68,8 +52,6 @@ import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeePrimary
-import com.example.ui.theme.CoffeeSuccess
-import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
@@ -194,7 +176,7 @@ fun LoginScreen(
                             containerColor = CoffeeDanger.copy(alpha = 0.15f)
                         ),
                         shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeDanger.copy(alpha = 0.4f))
+                        border = BorderStroke(1.dp, CoffeeDanger.copy(alpha = 0.4f))
                     ) {
                         Row(
                             modifier = Modifier
@@ -228,213 +210,13 @@ fun LoginScreen(
                     }
                 }
 
-                // Option 1: Firebase Cloud Storage Card
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("storage_card_firebase"),
-                    colors = CardDefaults.cardColors(
-                        containerColor = CoffeeSurface
-                    ),
-                    shape = RoundedCornerShape(16.dp),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.5.dp,
-                        if (currentUser != null) CoffeeSuccess.copy(alpha = 0.8f) else CoffeeBorder
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(CoffeePrimary.copy(alpha = 0.15f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CloudSync,
-                                        contentDescription = "Firebase Cloud",
-                                        tint = CoffeePrimary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column {
-                                    Text(
-                                        text = "Firebase Cloud",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 17.sp,
-                                        color = CoffeeText
-                                    )
-                                    Text(
-                                        text = "Cloud Firestore Database",
-                                        fontSize = 12.sp,
-                                        color = CoffeeTextMuted
-                                    )
-                                }
-                            }
-
-                            // Cloud Badge
-                            Box(
-                                modifier = Modifier
-                                    .background(
-                                        color = if (currentUser != null) CoffeeSuccess.copy(alpha = 0.2f) else CoffeePrimary.copy(alpha = 0.15f),
-                                        shape = RoundedCornerShape(999.dp)
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = if (currentUser != null) "✓ Synced" else "Recommended",
-                                    color = if (currentUser != null) CoffeeSuccess else CoffeePrimary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Text(
-                            text = "Save your coffees, roasters, and recipes securely in Firebase Firestore. Data is automatically synchronized in real time across all your logged-in devices.",
-                            fontSize = 13.sp,
-                            color = CoffeeTextSecondary,
-                            lineHeight = 18.sp
-                        )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // User Auth Status & Buttons
-                        if (currentUser != null) {
-                            val user = currentUser!!
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                color = CoffeeSurfaceVariant,
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.AccountCircle,
-                                        contentDescription = "Signed In User",
-                                        tint = CoffeeSuccess,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = user.displayName ?: "Google Account",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = CoffeeText
-                                        )
-                                        Text(
-                                            text = user.email ?: "Authenticated",
-                                            fontSize = 12.sp,
-                                            color = CoffeeTextMuted
-                                        )
-                                    }
-                                    TextButton(
-                                        onClick = { authViewModel.signOut() },
-                                        modifier = Modifier.testTag("sign_out_button")
-                                    ) {
-                                        Text(
-                                            text = "Sign out",
-                                            color = CoffeeDanger,
-                                            fontSize = 12.sp
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            Button(
-                                onClick = {
-                                    authViewModel.chooseStorageLocation(StorageLocation.FIREBASE)
-                                    onStorageSelected(StorageLocation.FIREBASE)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("continue_firebase_button"),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = CoffeePrimary,
-                                    contentColor = CoffeeBackground
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CloudDone,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Continue with Firebase Cloud",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
-                                )
-                            }
-                        } else {
-                            // Sign in with Google Button
-                            Button(
-                                onClick = {
-                                    authViewModel.signInWithGoogle(context)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                                    .testTag("google_sign_in_button"),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White,
-                                    contentColor = Color(0xFF1F1F1F)
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                enabled = uiState !is AuthUiState.Loading
-                            ) {
-                                if (uiState is AuthUiState.Loading) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        strokeWidth = 2.dp,
-                                        color = Color(0xFF1F1F1F)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Text(
-                                        text = "Connecting to Google...",
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp
-                                    )
-                                } else {
-                                    // Google "G" Badge icon representation
-                                    Text(
-                                        text = "G",
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = 18.sp,
-                                        color = Color(0xFF4285F4)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Text(
-                                        text = "Sign in with Google",
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp,
-                                        color = Color(0xFF1F1F1F)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                FirebaseStorageChoiceCard(
+                    currentUser = currentUser,
+                    uiState = uiState,
+                    context = context,
+                    authViewModel = authViewModel,
+                    onStorageSelected = onStorageSelected
+                )
 
                 Spacer(modifier = Modifier.height(18.dp))
 
@@ -464,117 +246,10 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                // Option 2: Local Device Storage Card
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("storage_card_local"),
-                    colors = CardDefaults.cardColors(
-                        containerColor = CoffeeSurface
-                    ),
-                    shape = RoundedCornerShape(16.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.5.dp, CoffeeBorder)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(CoffeeSurfaceVariant),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.PhoneAndroid,
-                                        contentDescription = "Local SQLite",
-                                        tint = CoffeeTextSecondary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column {
-                                    Text(
-                                        text = "Local Storage",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 17.sp,
-                                        color = CoffeeText
-                                    )
-                                    Text(
-                                        text = "On-Device SQLite (Room)",
-                                        fontSize = 12.sp,
-                                        color = CoffeeTextMuted
-                                    )
-                                }
-                            }
-
-                            // Offline Badge
-                            Box(
-                                modifier = Modifier
-                                    .background(
-                                        color = CoffeeSurfaceVariant,
-                                        shape = RoundedCornerShape(999.dp)
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = "Offline Only",
-                                    color = CoffeeTextSecondary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Text(
-                            text = "Save everything privately on this device using local SQLite. No account or internet connection required. You can export or switch to Cloud Sync at any time.",
-                            fontSize = 13.sp,
-                            color = CoffeeTextSecondary,
-                            lineHeight = 18.sp
-                        )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        OutlinedButton(
-                            onClick = {
-                                authViewModel.chooseStorageLocation(StorageLocation.LOCAL)
-                                onStorageSelected(StorageLocation.LOCAL)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("continue_local_button"),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = CoffeeText
-                            ),
-                            border = androidx.compose.foundation.BorderStroke(1.2.dp, CoffeeBorder),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Storage,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = CoffeePrimary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Continue with Local Storage",
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp
-                            )
-                        }
-                    }
-                }
+                LocalStorageChoiceCard(
+                    authViewModel = authViewModel,
+                    onStorageSelected = onStorageSelected
+                )
 
                 Spacer(modifier = Modifier.height(28.dp))
 

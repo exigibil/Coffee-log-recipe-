@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.ai.BaristaChatMessage
 import com.example.data.ai.BaristaChatRole
+import com.example.data.lens.CoffeeLensParser
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeeOnPrimary
@@ -167,10 +168,13 @@ internal fun BaristaMessageBubble(message: BaristaChatMessage) {
                         message.groundingSources.take(5).forEach { src ->
                             Surface(
                                 onClick = {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(src.uri))
-                                        )
+                                    val safeUrl = CoffeeLensParser.normalizeValidHttpUrl(src.uri)
+                                    if (safeUrl != null) {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))
+                                            )
+                                        }
                                     }
                                 },
                                 shape = RoundedCornerShape(999.dp),

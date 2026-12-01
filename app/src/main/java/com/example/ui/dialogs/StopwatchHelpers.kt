@@ -193,17 +193,17 @@ fun buildStopwatchSummaryText(
         val header = "Espresso Extraction — ${formatStopwatchSecondsDecimal(state.elapsedMs)} (${totalSec}s)$pre$qty$grind"
         val ppmLine = state.waterPpm.trim().takeIf { it.isNotBlank() }?.let { listOf("Water: $it ppm") } ?: emptyList()
 
-        val lastShot = state.espressoShots.maxByOrNull { it.shotNumber }
-        val effectiveProfile = if (learnedProfile?.secondsPerGrindUnit != null) {
-            learnedProfile
-        } else if (state.espressoShots.size >= 2) {
+        val lastShot = state.espressoShots.maxWithOrNull(
+            compareBy<com.example.ui.EspressoShotRecord>({ it.timestamp }, { it.shotNumber })
+        )
+        val effectiveProfile = if (state.espressoShots.size >= 2) {
             val orderedShots = state.espressoShots.sortedBy { it.shotNumber }
             val learnerShots = orderedShots.map { s ->
                 LearnerShot(
                     grindSetting = GrindTimeLearner.parseNumber(s.grindSize),
                     timeSec = s.totalMs / 1000.0,
                     doseGrams = GrindTimeLearner.parseNumber(s.doseGrams),
-                    yieldGrams = GrindTimeLearner.parseNumber(s.yieldGrams),
+                    yieldGrams = GrindTimeLearner.parseNumber(s.yieldGrams.ifBlank { s.targetYieldGrams }),
                     targetTimeSec = GrindTimeLearner.parseNumber(s.targetTimeSec),
                     timestamp = s.timestamp,
                     coffeeKey = s.coffeeKey,
@@ -212,8 +212,8 @@ fun buildStopwatchSummaryText(
                     excludedFromLearning = s.excludedFromLearning
                 )
             }
-            val refCoffeeKey = state.activeCoffeeKey.ifBlank { lastShot?.coffeeKey.orEmpty() }
-            val refGrinder = state.activeGrinder.ifBlank { lastShot?.grinder.orEmpty() }
+            val refGrinder = lastShot?.grinder?.ifBlank { state.activeGrinder } ?: state.activeGrinder
+            val refCoffeeKey = lastShot?.coffeeKey?.ifBlank { state.activeCoffeeKey } ?: state.activeCoffeeKey
             val est = GrindTimeLearner.computeSessionSlope(
                 rawShots = learnerShots,
                 defaultGrinder = refGrinder,
@@ -227,7 +227,9 @@ fun buildStopwatchSummaryText(
                     secondsPerGrindUnit = it.slopeSecondsPerUnit,
                     sampleCount = it.sampleCount,
                     lastUpdated = System.currentTimeMillis(),
-                    grindStep = it.observedGrindStep
+                    grindStep = learnedProfile?.grindStep?.takeIf { it > 0.0 } ?: it.observedGrindStep,
+                    minGrind = learnedProfile?.minGrind ?: 0.0,
+                    maxGrind = learnedProfile?.maxGrind
                 )
             }
         } else null
@@ -235,33 +237,26 @@ fun buildStopwatchSummaryText(
         val eval = evaluateEspressoDialIn(state, effectiveProfile)
         val evalLines = eval?.let { listOf("KPI: ${it.verdictTitle}") + it.suggestions.map { s -> "* $s" } } ?: emptyList()
 
-        val currentGrind = GrindTimeLearner.parseNumber(state.espressoGrindSize)
-        val currentTarget = GrindTimeLearner.parseNumber(state.espressoTargetTimeSec)
-        val copySuggestionLine = when {
-            state.elapsedMs > 0L && currentGrind != null && currentTarget != null && effectiveProfile?.secondsPerGrindUnit != null -> {
+        val copySuggestionLine = if (lastShot != null && effectiveProfile?.secondsPerGrindUnit != null) {
+            val lg = GrindTimeLearner.parseNumber(lastShot.grindSize)
+            val lt = GrindTimeLearner.parseNumber(lastShot.targetTimeSec)
+            val lDose = GrindTimeLearner.parseNumber(lastShot.doseGrams)
+            val lActualYield = GrindTimeLearner.parseNumber(lastShot.yieldGrams)
+            val lTargetYield = GrindTimeLearner.parseNumber(lastShot.targetYieldGrams) ?: lActualYield
+            val validTarget = lDose == null || lTargetYield == null || lTargetYield >= lDose
+            if (validTarget && lg != null && lt != null) {
                 GrindTimeLearner.suggestGrindAdjustment(
-                    measuredTimeSec = state.elapsedMs / 1000.0,
-                    targetTimeSec = currentTarget,
-                    currentGrind = currentGrind,
+                    measuredTimeSec = lastShot.totalMs / 1000.0,
+                    targetTimeSec = lt,
+                    currentGrind = lg,
                     profile = effectiveProfile,
-                    toleranceSec = 0.0
+                    toleranceSec = 0.0,
+                    actualYieldGrams = lActualYield,
+                    targetYieldGrams = lTargetYield,
+                    doseGrams = lDose
                 )?.let { listOf(it.copyLogText) } ?: emptyList()
-            }
-            lastShot != null && effectiveProfile?.secondsPerGrindUnit != null -> {
-                val lg = GrindTimeLearner.parseNumber(lastShot.grindSize)
-                val lt = GrindTimeLearner.parseNumber(lastShot.targetTimeSec)
-                if (lg != null && lt != null) {
-                    GrindTimeLearner.suggestGrindAdjustment(
-                        measuredTimeSec = lastShot.totalMs / 1000.0,
-                        targetTimeSec = lt,
-                        currentGrind = lg,
-                        profile = effectiveProfile,
-                        toleranceSec = 0.0
-                    )?.let { listOf(it.copyLogText) } ?: emptyList()
-                } else emptyList()
-            }
-            else -> emptyList()
-        }
+            } else emptyList()
+        } else emptyList()
 
         val shots = state.espressoShots.map { sh ->
             val sp = sh.firstDripMs?.let { " · Pre-infusion ${formatStopwatchSecondsDecimal(it)}" } ?: ""
@@ -269,4 +264,23 @@ fun buildStopwatchSummaryText(
         }
         (listOf(header) + ppmLine + evalLines + copySuggestionLine + shots).joinToString("\n")
     }
+}
+
+internal fun validateBrewTempAndPpm(waterTempInput: String, waterPpmInput: String): String? {
+    val (_, tempErr) = com.example.util.TempUnitHelper.parseValidatedBrewTempToCelsiusStorage(
+        waterTempInput,
+        com.example.util.TempDisplayUnit.CELSIUS
+    )
+    if (tempErr != null) return tempErr
+    val rawPpm = waterPpmInput.trim()
+    if (rawPpm.isNotEmpty()) {
+        val numeric = rawPpm.replace(',', '.').toDoubleOrNull()
+        if (numeric == null || !numeric.isFinite() ||
+            numeric < com.example.util.WaterPpmGuide.MIN_PPM ||
+            numeric > com.example.util.WaterPpmGuide.MAX_PPM
+        ) {
+            return "Water TDS must be between 0 and 1000 ppm"
+        }
+    }
+    return null
 }

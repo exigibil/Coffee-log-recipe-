@@ -112,47 +112,53 @@ fun buildEspressoShotSessionExportText(
         val lastGrind = GrindTimeLearner.parseNumber(lastShot.grindSize)
         val lastTarget = GrindTimeLearner.parseNumber(lastShot.targetTimeSec)
         val lastTimeSec = lastShot.totalMs / 1000.0
-        if (lastGrind != null && lastTarget != null && lastTarget > 0.0 && lastTimeSec > 0.0) {
-            val effectiveProfile = if (learnedProfile?.secondsPerGrindUnit != null) {
-                learnedProfile
-            } else {
-                val learnerShots = ordered.map { s ->
-                    LearnerShot(
-                        grindSetting = GrindTimeLearner.parseNumber(s.grindSize),
-                        timeSec = s.totalMs / 1000.0,
-                        doseGrams = GrindTimeLearner.parseNumber(s.doseGrams),
-                        yieldGrams = GrindTimeLearner.parseNumber(s.yieldGrams),
-                        targetTimeSec = GrindTimeLearner.parseNumber(s.targetTimeSec),
-                        timestamp = s.timestamp,
-                        coffeeKey = s.coffeeKey,
-                        coffeeOrigin = s.coffeeOrigin,
-                        grinder = s.grinder,
-                        excludedFromLearning = s.excludedFromLearning
-                    )
-                }
-                val sessionEstimate = GrindTimeLearner.computeSessionSlope(
-                    rawShots = learnerShots,
-                    defaultGrinder = preferredGrinder,
-                    targetCoffeeKey = lastShot.coffeeKey,
-                    targetGrinder = lastShot.grinder.ifBlank { preferredGrinder }
+        val lastDose = GrindTimeLearner.parseNumber(lastShot.doseGrams)
+        val lastActualYield = GrindTimeLearner.parseNumber(lastShot.yieldGrams)
+        val lastTargetYield = GrindTimeLearner.parseNumber(lastShot.targetYieldGrams) ?: lastActualYield
+        val validTarget = lastDose == null || lastTargetYield == null || lastTargetYield >= lastDose
+        if (validTarget && lastGrind != null && lastTarget != null && lastTarget > 0.0 && lastTimeSec > 0.0) {
+            val learnerShots = ordered.map { s ->
+                LearnerShot(
+                    grindSetting = GrindTimeLearner.parseNumber(s.grindSize),
+                    timeSec = s.totalMs / 1000.0,
+                    doseGrams = GrindTimeLearner.parseNumber(s.doseGrams),
+                    yieldGrams = GrindTimeLearner.parseNumber(s.yieldGrams.ifBlank { s.targetYieldGrams }),
+                    targetTimeSec = GrindTimeLearner.parseNumber(s.targetTimeSec),
+                    timestamp = s.timestamp,
+                    coffeeKey = s.coffeeKey,
+                    coffeeOrigin = s.coffeeOrigin,
+                    grinder = s.grinder,
+                    excludedFromLearning = s.excludedFromLearning
                 )
-                sessionEstimate?.let { est ->
-                    LearnedGrinderProfile(
-                        grinderKey = GrindTimeLearner.resolveGrinderKey(lastShot.grinder, preferredGrinder),
-                        grinderName = GrindTimeLearner.resolveGrinderName(lastShot.grinder, preferredGrinder),
-                        secondsPerGrindUnit = est.slopeSecondsPerUnit,
-                        sampleCount = est.sampleCount,
-                        lastUpdated = nowMs,
-                        grindStep = est.observedGrindStep
-                    )
-                }
+            }
+            val sessionEstimate = GrindTimeLearner.computeSessionSlope(
+                rawShots = learnerShots,
+                defaultGrinder = preferredGrinder,
+                targetCoffeeKey = lastShot.coffeeKey,
+                targetGrinder = lastShot.grinder.ifBlank { preferredGrinder },
+                grindStep = learnedProfile?.grindStep ?: 0.0
+            )
+            val effectiveProfile = sessionEstimate?.let { est ->
+                LearnedGrinderProfile(
+                    grinderKey = GrindTimeLearner.resolveGrinderKey(lastShot.grinder, preferredGrinder),
+                    grinderName = GrindTimeLearner.resolveGrinderName(lastShot.grinder, preferredGrinder),
+                    secondsPerGrindUnit = est.slopeSecondsPerUnit,
+                    sampleCount = est.sampleCount,
+                    lastUpdated = nowMs,
+                    grindStep = learnedProfile?.grindStep?.takeIf { it > 0.0 } ?: est.observedGrindStep,
+                    minGrind = learnedProfile?.minGrind ?: 0.0,
+                    maxGrind = learnedProfile?.maxGrind
+                )
             }
             val suggestion = GrindTimeLearner.suggestGrindAdjustment(
                 measuredTimeSec = lastTimeSec,
                 targetTimeSec = lastTarget,
                 currentGrind = lastGrind,
                 profile = effectiveProfile,
-                toleranceSec = 0.0
+                toleranceSec = 0.0,
+                actualYieldGrams = lastActualYield,
+                targetYieldGrams = lastTargetYield,
+                doseGrams = lastDose
             )
             if (suggestion != null) {
                 sb.appendLine(suggestion.copyLogText)

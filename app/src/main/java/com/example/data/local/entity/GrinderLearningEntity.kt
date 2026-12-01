@@ -11,13 +11,17 @@ data class GrinderLearningEntity(
     val grinderName: String = "",
     val secondsPerGrindUnit: Double? = null,
     val sampleCount: Int = 0,
-    val grindStep: Double = 0.0,
-    val minGrind: Double = 0.0,
+    val grindStep: Double = UserGrinderEntity.DEFAULT_STEP_SIZE,
+    val minGrind: Double = UserGrinderEntity.DEFAULT_MIN_GRIND,
     val lastUpdated: Long = System.currentTimeMillis(),
     val baseSecondsPerGrindUnit: Double? = null,
     val baseSampleCount: Int = 0,
     val activeSessionKey: String = "",
-    val activeSessionLastTimestamp: Long = 0L
+    val activeSessionLastTimestamp: Long = 0L,
+    val linesBetweenWholeNumbers: Int = UserGrinderEntity.DEFAULT_LINES_BETWEEN_WHOLE,
+    val numbersPerTurn: Int = UserGrinderEntity.DEFAULT_WHEEL_STEPS,
+    val maxGrind: Double = UserGrinderEntity.DEFAULT_MAX_GRIND,
+    val directionOverride: String = UserGrinderEntity.DIRECTION_AUTO
 )
 
 fun GrinderLearningEntity.toDomain(): LearnedGrinderProfile = LearnedGrinderProfile(
@@ -31,7 +35,11 @@ fun GrinderLearningEntity.toDomain(): LearnedGrinderProfile = LearnedGrinderProf
     baseSecondsPerGrindUnit = baseSecondsPerGrindUnit,
     baseSampleCount = baseSampleCount,
     activeSessionKey = activeSessionKey,
-    activeSessionLastTimestamp = activeSessionLastTimestamp
+    activeSessionLastTimestamp = activeSessionLastTimestamp,
+    maxGrind = maxGrind,
+    linesBetweenWholeNumbers = linesBetweenWholeNumbers,
+    numbersPerTurn = numbersPerTurn,
+    directionOverride = directionOverride
 )
 
 fun LearnedGrinderProfile.toEntity(): GrinderLearningEntity = GrinderLearningEntity(
@@ -45,5 +53,9 @@ fun LearnedGrinderProfile.toEntity(): GrinderLearningEntity = GrinderLearningEnt
     baseSecondsPerGrindUnit = baseSecondsPerGrindUnit,
     baseSampleCount = baseSampleCount,
     activeSessionKey = activeSessionKey,
-    activeSessionLastTimestamp = activeSessionLastTimestamp
+    activeSessionLastTimestamp = activeSessionLastTimestamp,
+    linesBetweenWholeNumbers = linesBetweenWholeNumbers,
+    numbersPerTurn = numbersPerTurn,
+    maxGrind = maxGrind ?: UserGrinderEntity.DEFAULT_MAX_GRIND,
+    directionOverride = directionOverride
 )

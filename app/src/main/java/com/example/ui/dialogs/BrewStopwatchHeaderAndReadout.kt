@@ -90,12 +90,38 @@ internal fun StopwatchDialogHeader(
             }
             Spacer(modifier = Modifier.width(10.dp))
             Column {
-                Text(
-                    text = "Brew & Extraction Stopwatch",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = CoffeeText
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Brew & Extraction Stopwatch",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = CoffeeText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (state.isRunning) {
+                        Box(
+                            modifier = Modifier
+                                .background(CoffeePrimary.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                                .border(1.dp, CoffeePrimary.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("badge_stopwatch_screen_on")
+                        ) {
+                            Text(
+                                text = "Screen awake",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CoffeePrimary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = if (!state.brewType.isEspresso)
                         "${state.brewType.displayName} · ${state.pourCount} prepared pour${if (state.pourCount > 1) "s" else ""} · Target ${state.targetWaterSumMl} ml"

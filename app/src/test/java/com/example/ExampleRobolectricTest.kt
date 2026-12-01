@@ -829,7 +829,7 @@ class ExampleRobolectricTest {
         val cwr2 = db.coffeeDao().getCoffeeById("coffee-update-test")!!
         assertEquals(1, cwr2.recipes.size)
 
-        // 3. Scan with DIFFERENT params (19.5g, 45ml, 33s, 2.4): MUST post another recipe
+        // 3. Scan with DIFFERENT params (19.5g, 45ml, 33s, 2.4): updates existing recipe (never duplicates)
         val differentResult = ParsedLensResult(
             roaster = "Guido",
             name = "Ethiopia Sidamo",
@@ -842,9 +842,9 @@ class ExampleRobolectricTest {
         )
         repo.updateCoffeeFromLens("coffee-update-test", differentResult)
 
-        // Recipes count must now be 2!
+        // Recipes count stays 1 (updated in place)
         val cwr3 = db.coffeeDao().getCoffeeById("coffee-update-test")!!
-        assertEquals(2, cwr3.recipes.size)
+        assertEquals(1, cwr3.recipes.size)
         assertTrue(cwr3.recipes.any { it.dose.contains("19.5") && it.yieldMl.contains("45") })
 
         db.close()

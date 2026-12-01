@@ -46,22 +46,21 @@ internal fun FirestoreCoffeeRepository.toSyncDelegate(): CoffeeViewModel.Firesto
         override suspend fun syncEquipmentDefaults(userId: String, preferredGrinder: String, preferredMachine: String) {
             this@toSyncDelegate.saveEquipmentDefaults(userId, preferredGrinder, preferredMachine)
         }
+
+        override suspend fun saveRecipe(
+            userId: String,
+            recipe: RecipeEntity,
+            coffee: CoffeeEntity?,
+            authorName: String
+        ) {
+            this@toSyncDelegate.saveRecipe(userId, recipe, coffee, authorName)
+        }
     }
 
 internal suspend fun mergeRemoteGrinderProfilesIntoDb(
     env: CoffeeVmEnv,
     remoteProfiles: List<GrinderLearningEntity>
-) {
-    if (remoteProfiles.isEmpty()) return
-    withContext(Dispatchers.IO) {
-        remoteProfiles.forEach { remote ->
-            val local = env.database.grinderLearningDao().getByKey(remote.grinderKey)
-            if (local == null || remote.lastUpdated > local.lastUpdated) {
-                env.database.grinderLearningDao().upsert(remote)
-            }
-        }
-    }
-}
+) = GrinderProfileSyncHelper.mergeRemoteGrinderProfiles(env, remoteProfiles)
 
 internal suspend fun evaluateCloudSyncHealth(
     env: CoffeeVmEnv,

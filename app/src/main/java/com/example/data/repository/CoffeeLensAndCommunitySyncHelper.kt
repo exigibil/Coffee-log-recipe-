@@ -12,6 +12,8 @@ import com.example.data.model.PublicRecipe
 import com.example.data.origin.CoffeeCountries
 import com.example.data.variety.CoffeeVarietyManager
 import com.example.util.CoffeeDataScanner
+import com.example.util.TempDisplayUnit
+import com.example.util.TempUnitHelper
 import com.example.util.WaterPpmHelper
 import java.util.UUID
 
@@ -120,6 +122,16 @@ internal object CoffeeLensAndCommunitySyncHelper {
         )
         coffeeDao.updateCoffee(updatedCoffee)
 
+        val normalizedTemp = if (result.waterTemp.isNotBlank()) {
+            val (parsedTemp, tempErr) = TempUnitHelper.parseValidatedBrewTempToCelsiusStorage(result.waterTemp, TempDisplayUnit.CELSIUS)
+            if (tempErr != null) {
+                throw java.lang.IllegalArgumentException(tempErr)
+            }
+            parsedTemp
+        } else {
+            cwr.recipes.firstOrNull()?.waterTemp.orEmpty()
+        }
+
         fun cleanParam(v: String): String = v.lowercase()
             .replace("g", "")
             .replace("ml", "")
@@ -133,24 +145,24 @@ internal object CoffeeLensAndCommunitySyncHelper {
         val scannedGrind = cleanParam(result.grindSetting)
 
         val hasParams = scannedDose.isNotBlank() || scannedYield.isNotBlank() ||
-            scannedTime.isNotBlank() || scannedGrind.isNotBlank()
+            scannedTime.isNotBlank() || scannedGrind.isNotBlank() || result.waterTemp.isNotBlank()
 
         if (hasParams) {
-            val hasIdenticalRecipe = cwr.recipes.any { existing ->
-                val exDose = cleanParam(existing.dose)
-                val exYield = cleanParam(existing.yieldMl)
-                val exTime = cleanParam(existing.time)
-                val exGrind = cleanParam(existing.grindSetting)
-
-                val doseMatch = scannedDose.isBlank() || scannedDose == exDose
-                val yieldMatch = scannedYield.isBlank() || scannedYield == exYield
-                val timeMatch = scannedTime.isBlank() || scannedTime == exTime
-                val grindMatch = scannedGrind.isBlank() || scannedGrind == exGrind
-
-                doseMatch && yieldMatch && timeMatch && grindMatch
-            }
-
-            if (!hasIdenticalRecipe) {
+            val existingRecipe = cwr.recipes.firstOrNull()
+            if (existingRecipe != null) {
+                val updatedRecipe = existingRecipe.copy(
+                    dose = result.dose.ifBlank { existingRecipe.dose },
+                    yieldMl = result.yieldMl.ifBlank { existingRecipe.yieldMl },
+                    time = result.time.ifBlank { existingRecipe.time },
+                    grindSetting = result.grindSetting.ifBlank { existingRecipe.grindSetting },
+                    waterTemp = normalizedTemp.ifBlank { existingRecipe.waterTemp },
+                    grinder = result.grinder.ifBlank { existingRecipe.grinder },
+                    machine = result.machine.ifBlank { existingRecipe.machine },
+                    roast = result.roast.ifBlank { existingRecipe.roast },
+                    notes = result.notes.ifBlank { existingRecipe.notes }
+                )
+                coffeeDao.updateRecipe(updatedRecipe)
+            } else {
                 val newRecipe = RecipeEntity(
                     id = "r_${UUID.randomUUID()}",
                     coffeeId = coffeeId,
@@ -162,10 +174,10 @@ internal object CoffeeLensAndCommunitySyncHelper {
                     yieldMl = result.yieldMl,
                     time = result.time,
                     grindSetting = result.grindSetting,
-                    waterTemp = result.waterTemp,
+                    waterTemp = normalizedTemp,
                     roast = result.roast,
                     notes = result.notes,
-                    orderIndex = cwr.recipes.size
+                    orderIndex = 0
                 )
                 coffeeDao.insertRecipe(newRecipe)
             }

@@ -1,5 +1,6 @@
 package com.example.ui.dialogs
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,11 +8,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -28,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.espresso.GrindTimeLearner
+import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.data.repository.CoffeeMatchingUtils
 import com.example.ui.EspressoShotRecord
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
@@ -43,9 +48,17 @@ import kotlin.math.roundToLong
 @Composable
 internal fun EditEspressoShotDialog(
     shot: EspressoShotRecord,
+    allCoffees: List<CoffeeWithRecipes> = emptyList(),
     onSave: (EspressoShotRecord) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var coffeeKeyDraft by remember(shot) { mutableStateOf(shot.coffeeKey) }
+    var originDraft by remember(shot) { mutableStateOf(shot.coffeeOrigin) }
+    var coffeeNameDraft by remember(shot) { mutableStateOf(shot.coffeeName) }
+    var varietyDraft by remember(shot) { mutableStateOf(shot.coffeeVariety) }
+    var processDraft by remember(shot) { mutableStateOf(shot.coffeeProcess) }
+    var showCoffeePicker by remember { mutableStateOf(false) }
+
     var grindDraft by remember(shot) { mutableStateOf(shot.grindSize) }
     var timeSecDraft by remember(shot) {
         mutableStateOf(String.format(Locale.US, "%.1f", shot.totalMs.coerceAtLeast(0L) / 1000.0))
@@ -79,6 +92,84 @@ internal fun EditEspressoShotDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "COFFEE",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeePrimary,
+                        letterSpacing = 0.6.sp
+                    )
+                    Text(
+                        text = "Pick from my coffees",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CoffeePrimary,
+                        modifier = Modifier
+                            .clickable { showCoffeePicker = true }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                            .testTag("btn_edit_shot_pick_coffee")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CompactLabeledCoffeeField(
+                        value = originDraft,
+                        onValueChange = { originDraft = it },
+                        label = "Origin",
+                        placeholder = "e.g. Ethiopia",
+                        fieldTestTag = "input_edit_shot_origin",
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompactLabeledCoffeeField(
+                        value = coffeeNameDraft,
+                        onValueChange = { coffeeNameDraft = it },
+                        label = "Coffee name",
+                        placeholder = "Optional",
+                        fieldTestTag = "input_edit_shot_coffee_name",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CompactLabeledCoffeeField(
+                        value = varietyDraft,
+                        onValueChange = { varietyDraft = it },
+                        label = "Variety",
+                        placeholder = "e.g. Bourbon",
+                        fieldTestTag = "input_edit_shot_variety",
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompactLabeledCoffeeField(
+                        value = processDraft,
+                        onValueChange = { processDraft = it },
+                        label = "Process",
+                        placeholder = "e.g. Washed",
+                        fieldTestTag = "input_edit_shot_process",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                HorizontalDivider(color = CoffeeBorder.copy(alpha = 0.5f))
+
+                Text(
+                    text = "SHOT",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeeTextMuted,
+                    letterSpacing = 0.6.sp
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -196,7 +287,12 @@ internal fun EditEspressoShotDialog(
                             doseGrams = doseDraft.trim(),
                             yieldGrams = yieldDraft.trim(),
                             firstDripMs = parsedPreMs,
-                            excludedFromLearning = excludedFromLearning
+                            excludedFromLearning = excludedFromLearning,
+                            coffeeKey = coffeeKeyDraft.trim(),
+                            coffeeName = coffeeNameDraft.trim(),
+                            coffeeOrigin = originDraft.trim(),
+                            coffeeVariety = varietyDraft.trim(),
+                            coffeeProcess = processDraft.trim()
                         )
                     )
                 },
@@ -219,4 +315,30 @@ internal fun EditEspressoShotDialog(
             }
         }
     )
+
+    if (showCoffeePicker) {
+        PickCoffeeForShotDialog(
+            coffees = allCoffees,
+            onSelectCoffee = { coffee ->
+                coffeeKeyDraft = coffee.id.trim()
+                coffeeNameDraft = listOf(coffee.roaster.trim(), coffee.name.trim())
+                    .filter { it.isNotBlank() }
+                    .joinToString(" – ")
+                    .ifBlank { coffee.name.trim() }
+                originDraft = coffee.displayOrigin
+                    .ifBlank { CoffeeMatchingUtils.effectiveOrigin(coffee) }
+                    .trim()
+                varietyDraft = coffee.variety.trim()
+                processDraft = coffee.process.trim()
+            },
+            onClearCoffee = {
+                coffeeKeyDraft = ""
+                coffeeNameDraft = ""
+                originDraft = ""
+                varietyDraft = ""
+                processDraft = ""
+            },
+            onDismiss = { showCoffeePicker = false }
+        )
+    }
 }

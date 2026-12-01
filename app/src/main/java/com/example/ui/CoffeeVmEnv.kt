@@ -54,6 +54,7 @@ internal class CoffeeVmEnv(
 
     var activeUserId: String? = null
     var firestoreRepo: FirestoreCoffeeRepository? = null
+    var syncDelegateOverride: CoffeeViewModel.FirestoreSyncDelegate? = null
     var currentAuthorName: String = "Coffee Barista"
 
     lateinit var executeFirebaseSync: suspend (suspend (String) -> Unit) -> Unit

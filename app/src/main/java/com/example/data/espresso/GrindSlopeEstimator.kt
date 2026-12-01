@@ -85,12 +85,16 @@ internal object GrindSlopeEstimator {
         rawShots: List<LearnerShot>,
         defaultGrinder: String = "",
         targetCoffeeKey: String? = null,
-        targetGrinder: String? = null
+        targetGrinder: String? = null,
+        grindStep: Double = 0.0,
+        targetShot: LearnerShot? = null
     ): SessionSlopeEstimate? {
         val nonExcluded = rawShots.filter { !it.excludedFromLearning }
         if (nonExcluded.size < 2) return null
 
+        val minPairDiff = resolveMinPairDiff(grindStep)
         val effectiveTargetGrinder = targetGrinder?.trim()?.takeIf { it.isNotBlank() }
+            ?: targetShot?.grinder?.trim()?.takeIf { it.isNotBlank() }
             ?: nonExcluded.lastOrNull()?.grinder?.trim()?.takeIf { it.isNotBlank() }
             ?: defaultGrinder.trim()
         val resolvedGrinderKey = GrindTimeLearner.resolveGrinderKey(effectiveTargetGrinder, defaultGrinder)
@@ -100,17 +104,57 @@ internal object GrindSlopeEstimator {
         }
         if (grinderShots.size < 2) return null
 
-        val coffeeFilteredShots = if (!targetCoffeeKey.isNullOrBlank()) {
-            val targetKey = GrindTimeLearner.normalizeKey(targetCoffeeKey)
-            val matchingCoffee = grinderShots.filter {
-                GrindTimeLearner.normalizeKey(it.coffeeKey).ifBlank { GrindTimeLearner.normalizeKey(it.coffeeOrigin) } == targetKey
+        if (targetShot != null) {
+            if (ShotCoffeeIdentityMatcher.hasCoffeeIdentity(targetShot)) {
+                val sameCoffeeShots = grinderShots.filter {
+                    ShotCoffeeIdentityMatcher.shotsMatchCoffee(targetShot, it)
+                }
+                if (countDistinctValidGrinds(sameCoffeeShots, minPairDiff) >= 2) {
+                    val sameCoffeeEst = evaluateSingleCohort(
+                        rawGroup = sameCoffeeShots,
+                        minPairDiff = minPairDiff,
+                        requireSameCoffeePairs = true
+                    )
+                    if (sameCoffeeEst != null) return sameCoffeeEst
+                }
+                val fallbackEst = computeEqualWeightGrinderSlope(grinderShots, minPairDiff)
+                    ?: evaluateSingleCohort(grinderShots, minPairDiff, requireSameCoffeePairs = false)
+                return fallbackEst?.copy(
+                    confidence = ConfidenceLevel.LOW,
+                    isMixedCoffeeFallback = true
+                )
+            } else {
+                val noCoffeeSessionShots = grinderShots.filter {
+                    !ShotCoffeeIdentityMatcher.hasCoffeeIdentity(it) &&
+                        ShotCoffeeIdentityMatcher.sameNoCoffeeSession(targetShot, it)
+                }
+                return evaluateSingleCohort(
+                    rawGroup = noCoffeeSessionShots,
+                    minPairDiff = minPairDiff,
+                    requireSameCoffeePairs = false
+                )
             }
-            if (countDistinctValidGrinds(matchingCoffee) >= 2) matchingCoffee else grinderShots
-        } else {
-            grinderShots
         }
 
-        return computeEqualWeightGrinderSlope(coffeeFilteredShots)
+        if (!targetCoffeeKey.isNullOrBlank()) {
+            val targetNorm = ShotCoffeeIdentityMatcher.normalizeToken(targetCoffeeKey)
+            val matchingCoffee = grinderShots.filter {
+                ShotCoffeeIdentityMatcher.normalizeToken(it.coffeeKey) == targetNorm ||
+                    ShotCoffeeIdentityMatcher.normalizeToken(it.coffeeOrigin) == targetNorm
+            }
+            if (countDistinctValidGrinds(matchingCoffee, minPairDiff) >= 2) {
+                val sameEst = evaluateSingleCohort(matchingCoffee, minPairDiff, requireSameCoffeePairs = true)
+                if (sameEst != null) return sameEst
+            }
+            val fallbackEst = computeEqualWeightGrinderSlope(grinderShots, minPairDiff)
+                ?: evaluateSingleCohort(grinderShots, minPairDiff, requireSameCoffeePairs = false)
+            return fallbackEst?.copy(
+                confidence = ConfidenceLevel.LOW,
+                isMixedCoffeeFallback = true
+            )
+        }
+
+        return computeEqualWeightGrinderSlope(grinderShots, minPairDiff)
     }
 
     fun learnFromHistory(
@@ -119,25 +163,40 @@ internal object GrindSlopeEstimator {
         defaultGrinder: String = "",
         targetCoffeeKey: String? = null,
         targetGrinder: String? = null,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        grindStep: Double = 0.0,
+        targetShot: LearnerShot? = null
     ): LearnedGrinderProfile? {
         val rawGrinderName = targetGrinder?.trim()?.takeIf { it.isNotBlank() }
+            ?: targetShot?.grinder?.trim()?.takeIf { it.isNotBlank() }
             ?: historyShots.lastOrNull()?.grinder?.trim()?.takeIf { it.isNotBlank() }
             ?: existingProfile?.grinderName?.trim()?.takeIf { it.isNotBlank() }
             ?: defaultGrinder.trim()
         val resolvedName = GrindTimeLearner.resolveGrinderName(rawGrinderName, defaultGrinder)
         val resolvedKey = GrindTimeLearner.normalizeKey(resolvedName)
 
+        val configuredStep = grindStep.takeIf { it > 0.0 && it.isFinite() }
+            ?: existingProfile?.grindStep?.takeIf { it > 0.0 && it.isFinite() }
+            ?: 0.0
+        val minPairDiff = resolveMinPairDiff(configuredStep)
         val grinderShots = historyShots.filter { shot ->
             !shot.excludedFromLearning && GrindTimeLearner.resolveGrinderKey(shot.grinder, defaultGrinder) == resolvedKey
         }
-        val estimate = computeEqualWeightGrinderSlope(grinderShots) ?: return null
+        val estimate = computeSessionSlope(
+            rawShots = grinderShots,
+            defaultGrinder = defaultGrinder,
+            targetCoffeeKey = targetCoffeeKey,
+            targetGrinder = resolvedName,
+            grindStep = configuredStep,
+            targetShot = targetShot
+        ) ?: return null
 
         val coffeeForSession = targetCoffeeKey?.let { GrindTimeLearner.normalizeKey(it) }
             ?: GrindTimeLearner.normalizeKey(grinderShots.lastOrNull()?.coffeeKey.orEmpty())
         val currentSessionKey = "$coffeeForSession|$resolvedKey"
         val historyStep = detectGrindStep(grinderShots.mapNotNull { it.grindSetting })
-        val step = if (historyStep > 0.0) historyStep else estimate.observedGrindStep
+        val step = configuredStep.takeIf { it > 0.0 }
+            ?: if (historyStep > 0.0) historyStep else estimate.observedGrindStep
         val minGrind = existingProfile?.minGrind ?: 0.0
 
         val latestTimestamp = grinderShots
@@ -155,21 +214,35 @@ internal object GrindSlopeEstimator {
             baseSecondsPerGrindUnit = null,
             baseSampleCount = 0,
             activeSessionKey = currentSessionKey,
-            activeSessionLastTimestamp = latestTimestamp
+            activeSessionLastTimestamp = latestTimestamp,
+            maxGrind = existingProfile?.maxGrind ?: com.example.data.local.entity.UserGrinderEntity.DEFAULT_MAX_GRIND,
+            linesBetweenWholeNumbers = existingProfile?.linesBetweenWholeNumbers
+                ?: com.example.data.local.entity.UserGrinderEntity.roundToSubSteps(step),
+            numbersPerTurn = existingProfile?.numbersPerTurn
+                ?: com.example.data.local.entity.UserGrinderEntity.DEFAULT_WHEEL_STEPS,
+            directionOverride = existingProfile?.directionOverride ?: ""
         )
     }
 
-    private fun countDistinctValidGrinds(shots: List<LearnerShot>): Int {
-        val valid = filterSessionShots(shots)
-        return countDistinctGrinds(valid.mapNotNull { it.grindSetting })
+    private fun resolveMinPairDiff(grindStep: Double): Double {
+        return if (grindStep > 0.0 && grindStep.isFinite()) {
+            maxOf(GrindTimeLearner.MIN_PAIR_GRIND_DIFF, grindStep * 0.5)
+        } else {
+            GrindTimeLearner.MIN_PAIR_GRIND_DIFF
+        }
     }
 
-    private fun countDistinctGrinds(grinds: List<Double>): Int {
+    private fun countDistinctValidGrinds(shots: List<LearnerShot>, minPairDiff: Double): Int {
+        val valid = filterSessionShots(shots)
+        return countDistinctGrinds(valid.mapNotNull { it.grindSetting }, minPairDiff)
+    }
+
+    private fun countDistinctGrinds(grinds: List<Double>, minPairDiff: Double): Int {
         val sorted = grinds.filter { it.isFinite() }.sorted()
         var count = 0
         var prev: Double? = null
         for (g in sorted) {
-            if (prev == null || abs(g - prev) >= GrindTimeLearner.MIN_PAIR_GRIND_DIFF - 1e-9) {
+            if (prev == null || abs(g - prev) >= minPairDiff - 1e-9) {
                 count++
                 prev = g
             }
@@ -188,16 +261,26 @@ internal object GrindSlopeEstimator {
         )
     }
 
-    private fun buildEqualWeightPairs(shots: List<LearnerShot>): List<Pair<LearnerShot, LearnerShot>> {
+    private fun buildEqualWeightPairs(
+        shots: List<LearnerShot>,
+        minPairDiff: Double,
+        requireSameCoffeePairs: Boolean = true
+    ): List<Pair<LearnerShot, LearnerShot>> {
         val sorted = canonicalSortShots(shots)
         val pairs = mutableListOf<Pair<LearnerShot, LearnerShot>>()
         for (i in sorted.indices) {
             for (j in i + 1 until sorted.size) {
                 val si = sorted[i]
                 val sj = sorted[j]
+                if (requireSameCoffeePairs && ShotCoffeeIdentityMatcher.hasCoffeeIdentity(si) &&
+                    ShotCoffeeIdentityMatcher.hasCoffeeIdentity(sj) &&
+                    !ShotCoffeeIdentityMatcher.shotsMatchCoffee(si, sj)
+                ) {
+                    continue
+                }
                 val gi = si.grindSetting ?: continue
                 val gj = sj.grindSetting ?: continue
-                if (abs(gj - gi) < GrindTimeLearner.MIN_PAIR_GRIND_DIFF - 1e-9) continue
+                if (abs(gj - gi) < minPairDiff - 1e-9) continue
 
                 val di = si.doseGrams?.takeIf { it.isFinite() && it > 0.0 }
                 val dj = sj.doseGrams?.takeIf { it.isFinite() && it > 0.0 }
@@ -212,20 +295,21 @@ internal object GrindSlopeEstimator {
     private fun evaluatePairList(
         pairs: List<Pair<LearnerShot, LearnerShot>>,
         contributingShots: Set<LearnerShot>,
-        observedStep: Double
+        observedStep: Double,
+        minPairDiff: Double
     ): SessionSlopeEstimate? {
         if (pairs.isEmpty()) return null
         val slopes = pairs.mapNotNull { (si, sj) ->
             val gi = si.grindSetting ?: return@mapNotNull null
             val gj = sj.grindSetting ?: return@mapNotNull null
             val dg = gj - gi
-            if (abs(dg) < GrindTimeLearner.MIN_PAIR_GRIND_DIFF - 1e-9) return@mapNotNull null
+            if (abs(dg) < minPairDiff - 1e-9) return@mapNotNull null
             val slope = (sj.timeSec - si.timeSec) / dg
             slope.takeIf { it.isFinite() }
         }
         if (slopes.isEmpty()) return null
 
-        val distinctGrinds = countDistinctGrinds(contributingShots.mapNotNull { it.grindSetting })
+        val distinctGrinds = countDistinctGrinds(contributingShots.mapNotNull { it.grindSetting }, minPairDiff)
         if (contributingShots.size < 2 || distinctGrinds < 2) return null
 
         val medianSlope = median(slopes) ?: return null
@@ -276,27 +360,63 @@ internal object GrindSlopeEstimator {
         return clusters
     }
 
-    private fun computeEqualWeightGrinderSlope(grinderShots: List<LearnerShot>): SessionSlopeEstimate? {
+    private fun evaluateSingleCohort(
+        rawGroup: List<LearnerShot>,
+        minPairDiff: Double,
+        requireSameCoffeePairs: Boolean
+    ): SessionSlopeEstimate? {
+        val validGroup = filterSessionShots(rawGroup)
+        if (validGroup.size < 2) return null
+
+        val directPairs = buildEqualWeightPairs(validGroup, minPairDiff, requireSameCoffeePairs)
+        val directContributing = directPairs.flatMap { listOf(it.first, it.second) }.toSet()
+        val groupStep = detectGrindStep(validGroup.mapNotNull { it.grindSetting })
+        val directEstimate = evaluatePairList(directPairs, directContributing, groupStep, minPairDiff)
+        if (directEstimate != null) return directEstimate
+
+        val clusters = splitByGrindClusters(validGroup)
+        if (clusters.size > 1) {
+            val clusterPairs = mutableListOf<Pair<LearnerShot, LearnerShot>>()
+            val clusterShots = linkedSetOf<LearnerShot>()
+            for (cluster in clusters) {
+                if (cluster.size < 2) continue
+                val cPairs = buildEqualWeightPairs(cluster, minPairDiff, requireSameCoffeePairs)
+                val cShots = cPairs.flatMap { listOf(it.first, it.second) }.toSet()
+                if (evaluatePairList(cPairs, cShots, groupStep, minPairDiff) != null) {
+                    clusterPairs.addAll(cPairs)
+                    clusterShots.addAll(cShots)
+                }
+            }
+            if (clusterPairs.isNotEmpty()) {
+                return evaluatePairList(clusterPairs, clusterShots, groupStep, minPairDiff)
+            }
+        }
+        return null
+    }
+
+    private fun computeEqualWeightGrinderSlope(
+        grinderShots: List<LearnerShot>,
+        minPairDiff: Double
+    ): SessionSlopeEstimate? {
         val nonExcluded = grinderShots.filter { !it.excludedFromLearning }
         if (nonExcluded.size < 2) return null
 
-        val groupedByCoffee = nonExcluded.groupBy { shot ->
-            GrindTimeLearner.normalizeKey(shot.coffeeKey).ifBlank { GrindTimeLearner.normalizeKey(shot.coffeeOrigin) }
-        }
+        val groupedByCoffee = nonExcluded.groupBy { ShotCoffeeIdentityMatcher.strictBucketKey(it) }
 
         val allValidShotsForStep = mutableListOf<Double>()
         val allPairs = mutableListOf<Pair<LearnerShot, LearnerShot>>()
         val contributingShots = linkedSetOf<LearnerShot>()
 
-        for ((_, rawGroup) in groupedByCoffee) {
+        for ((bucketKey, rawGroup) in groupedByCoffee) {
             val validGroup = filterSessionShots(rawGroup)
             validGroup.mapNotNullTo(allValidShotsForStep) { it.grindSetting }
             if (validGroup.size < 2) continue
 
-            val directPairs = buildEqualWeightPairs(validGroup)
+            val requirePairMatch = bucketKey != "__no_coffee__"
+            val directPairs = buildEqualWeightPairs(validGroup, minPairDiff, requirePairMatch)
             val directContributing = directPairs.flatMap { listOf(it.first, it.second) }.toSet()
             val groupStep = detectGrindStep(validGroup.mapNotNull { it.grindSetting })
-            val directEstimate = evaluatePairList(directPairs, directContributing, groupStep)
+            val directEstimate = evaluatePairList(directPairs, directContributing, groupStep, minPairDiff)
 
             if (directEstimate != null) {
                 allPairs.addAll(directPairs)
@@ -306,9 +426,9 @@ internal object GrindSlopeEstimator {
                 if (clusters.size > 1) {
                     for (cluster in clusters) {
                         if (cluster.size < 2) continue
-                        val cPairs = buildEqualWeightPairs(cluster)
+                        val cPairs = buildEqualWeightPairs(cluster, minPairDiff, requirePairMatch)
                         val cShots = cPairs.flatMap { listOf(it.first, it.second) }.toSet()
-                        if (evaluatePairList(cPairs, cShots, groupStep) != null) {
+                        if (evaluatePairList(cPairs, cShots, groupStep, minPairDiff) != null) {
                             allPairs.addAll(cPairs)
                             contributingShots.addAll(cShots)
                         }
@@ -319,7 +439,7 @@ internal object GrindSlopeEstimator {
 
         if (allPairs.isEmpty()) return null
         val observedStep = detectGrindStep(allValidShotsForStep)
-        return evaluatePairList(allPairs, contributingShots, observedStep)
+        return evaluatePairList(allPairs, contributingShots, observedStep, minPairDiff)
     }
 
     private fun median(items: List<Double>): Double? {

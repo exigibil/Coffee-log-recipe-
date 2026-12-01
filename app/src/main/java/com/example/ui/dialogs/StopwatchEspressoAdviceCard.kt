@@ -54,7 +54,9 @@ internal fun StopwatchEspressoAdviceCard(
     evaluation: EspressoDialInEvaluation,
     onApplySuggestedGrind: (Double) -> Unit = {}
 ) {
-    val accent = if (evaluation.isOnTarget || evaluation.grindSuggestion?.targetMet == true) CoffeeSuccess else CoffeeWarning
+    val isValidTarget = evaluation.validationWarning == null
+    val isMet = isValidTarget && (evaluation.isOnTarget || evaluation.grindSuggestion?.targetMet == true)
+    val accent = if (isMet) CoffeeSuccess else CoffeeWarning
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -66,8 +68,8 @@ internal fun StopwatchEspressoAdviceCard(
         Column(modifier = Modifier.padding(12.dp)) {
             AdvicePrimaryGrindRow(
                 primaryLine = evaluation.primaryGrindLine.ifBlank { evaluation.verdictTitle },
-                suggestion = evaluation.grindSuggestion,
-                isTargetMet = evaluation.isOnTarget || evaluation.grindSuggestion?.targetMet == true,
+                suggestion = if (isValidTarget) evaluation.grindSuggestion else null,
+                isTargetMet = isMet,
                 onApplySuggestedGrind = onApplySuggestedGrind
             )
 
@@ -92,9 +94,13 @@ internal fun StopwatchEspressoAdviceCard(
                 AdviceTipsSection(tips = evaluation.structuredTips)
             }
 
+            StopwatchAdviceExtraSections(evaluation = evaluation)
+
             AdviceLearnedFooter(
                 learnedFooterLine = evaluation.learnedFooterLine,
-                noLearningHint = evaluation.noLearningHint
+                noLearningHint = evaluation.noLearningHint,
+                basisText = evaluation.basisText,
+                coffeeInfoHint = evaluation.coffeeInfoHint
             )
         }
     }
@@ -114,17 +120,28 @@ private fun AdvicePrimaryGrindRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = primaryLine,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (isTargetMet) CoffeeSuccess else CoffeePrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .testTag("text_kpi_grind_suggestion")
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = primaryLine,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isTargetMet) CoffeeSuccess else CoffeePrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("text_kpi_grind_suggestion")
+            )
+            suggestion?.wheelDisplayText?.let { wheelText ->
+                Text(
+                    text = wheelText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CoffeePrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("text_kpi_wheel_reading")
+                )
+            }
+        }
 
         if (suggestion != null && !suggestion.targetMet && abs(suggestion.deltaGrind) >= 1e-6) {
             Spacer(modifier = Modifier.width(8.dp))
@@ -225,20 +242,46 @@ private fun AdviceTipsSection(tips: List<EspressoAdviceTip>) {
 @Composable
 private fun AdviceLearnedFooter(
     learnedFooterLine: String?,
-    noLearningHint: String?
+    noLearningHint: String?,
+    basisText: String?,
+    coffeeInfoHint: String?
 ) {
-    if (learnedFooterLine != null) {
+    if (basisText != null) {
         Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = basisText,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CoffeeTextSecondary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("text_kpi_comparison_basis")
+        )
+    }
+    if (coffeeInfoHint != null) {
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = coffeeInfoHint,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            color = CoffeeWarning,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("text_kpi_coffee_info_hint")
+        )
+    }
+    if (learnedFooterLine != null) {
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = learnedFooterLine,
             fontSize = 10.sp,
             color = CoffeeTextMuted,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("text_kpi_grind_confidence")
         )
     } else if (noLearningHint != null) {
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = noLearningHint,
             fontSize = 10.sp,

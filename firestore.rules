@@ -65,6 +65,10 @@ service cloud.firestore {
              data.sampleCount is int && data.sampleCount >= 0 &&
              data.grindStep is number && data.grindStep >= 0 &&
              data.minGrind is number && data.minGrind >= 0 &&
+             (!('maxGrind' in data) || (data.maxGrind is number && data.maxGrind >= data.minGrind)) &&
+             (!('linesBetweenWholeNumbers' in data) || (data.linesBetweenWholeNumbers is int && data.linesBetweenWholeNumbers >= 0)) &&
+             (!('numbersPerTurn' in data) || (data.numbersPerTurn is int && data.numbersPerTurn > 0)) &&
+             (!('directionOverride' in data) || (data.directionOverride is string && data.directionOverride in ['', 'higher_coarser', 'higher_finer'])) &&
              data.lastUpdated is int;
     }
 
@@ -81,6 +85,9 @@ service cloud.firestore {
              !('sampleCount' in data) &&
              !('grindStep' in data) &&
              !('baseSecondsPerGrindUnit' in data) &&
+             !('linesBetweenWholeNumbers' in data) &&
+             !('numbersPerTurn' in data) &&
+             !('directionOverride' in data) &&
              isValidOptionalWaterPpm(data);
     }
 

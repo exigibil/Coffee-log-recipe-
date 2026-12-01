@@ -364,4 +364,52 @@ internal object CoffeeDatabaseSchemaHelpers {
             """.trimIndent()
         )
     }
+
+    fun ensureUserGrindersTable(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `user_grinders` (
+                `grinderKey` TEXT NOT NULL,
+                `name` TEXT NOT NULL,
+                `stepSize` REAL NOT NULL,
+                `totalWheelSteps` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`grinderKey`)
+            )
+            """.trimIndent()
+        )
+    }
+
+    fun migrate20To21(db: SupportSQLiteDatabase) {
+        ensureUserGrindersTable(db)
+        ensureColumn(db, "user_grinders", "linesBetweenWholeNumbers", "INTEGER NOT NULL DEFAULT 3")
+        ensureColumn(db, "user_grinders", "minGrind", "REAL NOT NULL DEFAULT 0.0")
+        ensureColumn(db, "user_grinders", "maxGrind", "REAL NOT NULL DEFAULT 30.0")
+        ensureColumn(db, "user_grinders", "directionOverride", "TEXT NOT NULL DEFAULT ''")
+
+        ensureGrinderLearningTable(db)
+        ensureColumn(db, "grinder_learning", "linesBetweenWholeNumbers", "INTEGER NOT NULL DEFAULT 3")
+        ensureColumn(db, "grinder_learning", "numbersPerTurn", "INTEGER NOT NULL DEFAULT 20")
+        ensureColumn(db, "grinder_learning", "maxGrind", "REAL NOT NULL DEFAULT 30.0")
+        ensureColumn(db, "grinder_learning", "directionOverride", "TEXT NOT NULL DEFAULT ''")
+
+        db.execSQL(
+            """
+            INSERT OR IGNORE INTO `user_grinders` (
+                `grinderKey`, `name`, `stepSize`, `totalWheelSteps`, `updatedAt`,
+                `linesBetweenWholeNumbers`, `minGrind`, `maxGrind`, `directionOverride`
+            ) VALUES (
+                'mignon specialita', 'Mignon Specialita', 0.25, 20, 0,
+                3, 0.0, 30.0, ''
+            )
+            """.trimIndent()
+        )
+    }
+
+    fun migrate21To22(db: SupportSQLiteDatabase) {
+        ensureEspressoShotHistoryTable(db)
+        ensureColumn(db, "espresso_shot_history", "coffeeVariety", "TEXT NOT NULL DEFAULT ''")
+        ensureColumn(db, "espresso_shot_history", "coffeeProcess", "TEXT NOT NULL DEFAULT ''")
+    }
 }
+

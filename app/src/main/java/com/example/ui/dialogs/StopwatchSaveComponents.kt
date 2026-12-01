@@ -56,15 +56,6 @@ internal enum class StopwatchSaveMode(val label: String, val subtitle: String) {
     ADD_NEW_COFFEE("+ New Coffee", "Create a new coffee and recipe")
 }
 
-internal data class StopwatchUpdateTarget(
-    val coffeeId: String,
-    val recipeId: String,
-    val label: String,
-    val coffeeTitle: String,
-    val detailLabel: String,
-    val hasMatchingTypeRecipe: Boolean
-)
-
 @Composable
 internal fun StopwatchSaveModeDropdown(
     selectedSaveMode: StopwatchSaveMode,
@@ -195,115 +186,6 @@ internal fun StopwatchAlreadyInLogHint(
     }
 }
 
-
-@Composable
-internal fun StopwatchUpdateRecipeForm(
-    recipeChoices: List<StopwatchUpdateTarget>,
-    selectedRecipeChoice: StopwatchUpdateTarget?,
-    expanded: Boolean,
-    isEspressoMode: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    onSelectChoice: (StopwatchUpdateTarget) -> Unit
-) {
-    if (recipeChoices.isEmpty()) {
-        Text(
-            text = "No existing coffees yet. Switch to \"+ New Coffee\" to save this brew!",
-            fontSize = 11.sp,
-            color = CoffeeTextMuted
-        )
-        return
-    }
-    var filterQuery by remember(expanded) { mutableStateOf("") }
-    val filteredChoices = remember(recipeChoices, filterQuery) {
-        val q = filterQuery.trim()
-        if (q.isBlank()) recipeChoices
-        else recipeChoices.filter {
-            it.coffeeTitle.contains(q, ignoreCase = true) ||
-                it.detailLabel.contains(q, ignoreCase = true)
-        }
-    }
-
-    Box {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(CoffeeSurfaceVariant)
-                .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
-                .clickable { onExpandedChange(true) }
-                .padding(horizontal = 10.dp, vertical = 7.dp)
-                .testTag("dropdown_stopwatch_update_target"),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = selectedRecipeChoice?.coffeeTitle ?: "Select coffee…",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = CoffeeText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (selectedRecipeChoice != null) {
-                    Text(
-                        text = selectedRecipeChoice.detailLabel,
-                        fontSize = 10.sp,
-                        color = if (selectedRecipeChoice.hasMatchingTypeRecipe) CoffeePrimary else CoffeeTextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Icon(
-                imageVector = Icons.Default.ArrowDropDown,
-                contentDescription = "Choose recipe",
-                tint = CoffeeTextSecondary,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        SearchableSelectorDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { onExpandedChange(false) },
-            items = filteredChoices,
-            searchQuery = filterQuery,
-            onSearchQueryChange = { filterQuery = it },
-            isItemSelected = { choice ->
-                selectedRecipeChoice?.coffeeId == choice.coffeeId &&
-                    selectedRecipeChoice.recipeId == choice.recipeId
-            },
-            itemTitle = { it.coffeeTitle },
-            itemSubtitle = { it.detailLabel },
-            onSelectItem = { choice ->
-                onSelectChoice(choice)
-                onExpandedChange(false)
-            },
-            emptyText = "No matching coffee/recipe",
-            searchPlaceholder = "Filter coffee or grinder…",
-            searchInputTestTag = "input_filter_update_target",
-            listTestTag = "list_stopwatch_update_target",
-            showSearchBar = recipeChoices.size > 5,
-            menuModifier = Modifier
-                .widthIn(min = 240.dp, max = 300.dp)
-                .heightIn(max = 215.dp)
-                .testTag("menu_stopwatch_update_target")
-        )
-    }
-    if (selectedRecipeChoice?.hasMatchingTypeRecipe == false) {
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = if (isEspressoMode) {
-                "No espresso recipe yet — applying adds a new Espresso recipe."
-            } else {
-                "No brew recipe yet — applying adds a new Brew recipe."
-            },
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Medium,
-            color = CoffeePrimary,
-            modifier = Modifier.testTag("text_update_fallback_notice")
-        )
-    }
-}
 
 @Composable
 internal fun StopwatchExistingCoffeeForm(

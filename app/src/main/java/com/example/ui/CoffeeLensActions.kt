@@ -311,6 +311,7 @@ internal class CoffeeLensActions(
                 val updatedCwr = env.repository.updateCoffeeFromLens(coffeeId, result)
                 if (updatedCwr == null) {
                     env.saveState.value = "error"
+                    env.stopwatchFeedback.tryEmit(StopwatchSaveFeedback.InfoMessage("Selected coffee could not be found", coffeeId))
                     return@launch
                 }
                 val savedCustom = if (result.originCountry.isNotBlank() && result.originZone.isNotBlank()) {
@@ -325,6 +326,10 @@ internal class CoffeeLensActions(
                     savedCustom?.let { env.firestoreRepo?.saveCustomRegion(uid, it) }
                 }
 
+                env.stopwatchFeedback.tryEmit(
+                    StopwatchSaveFeedback.InfoMessage("Coffee & recipe updated successfully", coffeeId)
+                )
+
                 lens.releaseLensCameraOnDismiss()
                 env.saveState.value = "saved"
                 env.isLensOpen.value = false
@@ -333,6 +338,9 @@ internal class CoffeeLensActions(
             } catch (t: Throwable) {
                 Log.e("CoffeeViewModel", "Error updating coffee from Lens", t)
                 env.saveState.value = "error"
+                env.stopwatchFeedback.tryEmit(
+                    StopwatchSaveFeedback.InfoMessage(t.localizedMessage ?: "Failed to update coffee from lens", coffeeId)
+                )
             }
         }
     }

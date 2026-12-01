@@ -236,7 +236,7 @@ private fun EspressoShotLogRow(
                     }
                 }
             }
-            if (shot.coffeeOrigin.isNotBlank() || shot.coffeeName.isNotBlank()) {
+            if (shot.coffeeOrigin.isNotBlank() || shot.coffeeVariety.isNotBlank() || shot.coffeeProcess.isNotBlank() || shot.coffeeName.isNotBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -262,17 +262,38 @@ private fun EspressoShotLogRow(
                             )
                         }
                     }
-                    if (shot.coffeeName.isNotBlank()) {
+                    val varietyAndProcess = listOf(shot.coffeeVariety.trim(), shot.coffeeProcess.trim())
+                        .filter { it.isNotBlank() }
+                        .joinToString(" · ")
+                    if (varietyAndProcess.isNotBlank()) {
                         Box(
                             modifier = Modifier
                                 .weight(1f, fill = false)
                                 .background(CoffeePrimary.copy(alpha = 0.10f), RoundedCornerShape(5.dp))
                                 .padding(horizontal = 5.dp, vertical = 1.dp)
+                                .testTag("espresso_shot_meta_${shot.shotNumber}")
+                        ) {
+                            Text(
+                                text = varietyAndProcess,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CoffeeTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (shot.coffeeName.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .background(CoffeePrimary.copy(alpha = 0.08f), RoundedCornerShape(5.dp))
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
                         ) {
                             Text(
                                 text = shot.coffeeName,
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = CoffeeTextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis

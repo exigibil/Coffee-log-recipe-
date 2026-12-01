@@ -332,8 +332,12 @@ test("Private grinder_settings enforces owner-only access, validates schema, and
     grinderName: "Niche Zero",
     secondsPerGrindUnit: -10.5,
     sampleCount: 5,
-    grindStep: 0.1,
+    grindStep: 0.25,
     minGrind: 0.0,
+    maxGrind: 30.0,
+    linesBetweenWholeNumbers: 3,
+    numbersPerTurn: 20,
+    directionOverride: "",
     lastUpdated: 1700000000000,
     baseSecondsPerGrindUnit: null,
     baseSampleCount: 0,
@@ -358,11 +362,17 @@ test("Private grinder_settings enforces owner-only access, validates schema, and
     bobDb.collection("users").doc(ALICE_UID).collection("grinder_settings").doc("niche zero").set(validGrinderDoc)
   );
 
-  // Invalid negative sampleCount denied
+  // Invalid negative sampleCount and invalid directionOverride denied
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).collection("grinder_settings").doc("bad").set({
       ...validGrinderDoc,
       sampleCount: -1,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("grinder_settings").doc("bad_dir").set({
+      ...validGrinderDoc,
+      directionOverride: "invalid_mode",
     })
   );
 
@@ -370,6 +380,11 @@ test("Private grinder_settings enforces owner-only access, validates schema, and
   await assertFails(
     aliceDb.collection("public_recipes").doc("pub_leak").set(
       samplePublicRecipe("pub_leak", ALICE_UID, { secondsPerGrindUnit: -10.0 })
+    )
+  );
+  await assertFails(
+    aliceDb.collection("public_recipes").doc("pub_leak_dir").set(
+      samplePublicRecipe("pub_leak_dir", ALICE_UID, { directionOverride: "higher_coarser" })
     )
   );
 });

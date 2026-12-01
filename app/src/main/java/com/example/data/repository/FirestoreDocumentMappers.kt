@@ -254,18 +254,37 @@ internal object FirestoreDocumentMappers {
         return try {
             val key = doc.getString("grinderKey") ?: doc.id
             if (key.isBlank()) return null
+            val step = doc.getDouble("grindStep")?.takeIf { it > 0.0 }
+                ?: com.example.data.local.entity.UserGrinderEntity.DEFAULT_STEP_SIZE
+            val lines = (doc.getLong("linesBetweenWholeNumbers")?.toInt())
+                ?: com.example.data.local.entity.UserGrinderEntity.roundToSubSteps(step)
+            val numbersPerTurn = (doc.getLong("numbersPerTurn")?.toInt()?.takeIf { it > 0 })
+                ?: com.example.data.local.entity.UserGrinderEntity.DEFAULT_WHEEL_STEPS
+            val minGrind = (doc.getDouble("minGrind") ?: 0.0).coerceAtLeast(0.0)
+            val maxGrind = doc.getDouble("maxGrind")?.takeIf { it.isFinite() && it >= minGrind }
+                ?: com.example.data.local.entity.UserGrinderEntity.DEFAULT_MAX_GRIND
+            val directionOverride = doc.getString("directionOverride")
+                ?.takeIf {
+                    it == com.example.data.local.entity.UserGrinderEntity.DIRECTION_AUTO ||
+                        it == com.example.data.local.entity.UserGrinderEntity.DIRECTION_HIGHER_COARSER ||
+                        it == com.example.data.local.entity.UserGrinderEntity.DIRECTION_HIGHER_FINER
+                } ?: ""
             GrinderLearningEntity(
                 grinderKey = key,
                 grinderName = doc.getString("grinderName") ?: "",
                 secondsPerGrindUnit = doc.getDouble("secondsPerGrindUnit"),
                 sampleCount = (doc.getLong("sampleCount") ?: 0L).toInt().coerceAtLeast(0),
-                grindStep = doc.getDouble("grindStep") ?: 0.0,
-                minGrind = doc.getDouble("minGrind") ?: 0.0,
+                grindStep = step,
+                minGrind = minGrind,
                 lastUpdated = doc.getLong("lastUpdated") ?: System.currentTimeMillis(),
                 baseSecondsPerGrindUnit = doc.getDouble("baseSecondsPerGrindUnit"),
                 baseSampleCount = (doc.getLong("baseSampleCount") ?: 0L).toInt().coerceAtLeast(0),
                 activeSessionKey = doc.getString("activeSessionKey") ?: "",
-                activeSessionLastTimestamp = doc.getLong("activeSessionLastTimestamp") ?: 0L
+                activeSessionLastTimestamp = doc.getLong("activeSessionLastTimestamp") ?: 0L,
+                linesBetweenWholeNumbers = lines.coerceAtLeast(0),
+                numbersPerTurn = numbersPerTurn,
+                maxGrind = maxGrind,
+                directionOverride = directionOverride
             )
         } catch (e: Exception) {
             if (tag != null) Log.w(tag, "Failed to parse grinder_settings doc: ${doc.id}", e)
@@ -284,6 +303,10 @@ internal object FirestoreDocumentMappers {
         "baseSecondsPerGrindUnit" to profile.baseSecondsPerGrindUnit,
         "baseSampleCount" to profile.baseSampleCount,
         "activeSessionKey" to profile.activeSessionKey,
-        "activeSessionLastTimestamp" to profile.activeSessionLastTimestamp
+        "activeSessionLastTimestamp" to profile.activeSessionLastTimestamp,
+        "linesBetweenWholeNumbers" to profile.linesBetweenWholeNumbers,
+        "numbersPerTurn" to profile.numbersPerTurn,
+        "maxGrind" to profile.maxGrind,
+        "directionOverride" to profile.directionOverride
     )
 }

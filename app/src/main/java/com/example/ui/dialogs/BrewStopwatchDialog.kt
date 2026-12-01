@@ -1,8 +1,10 @@
 package com.example.ui.dialogs
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
@@ -19,17 +21,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.example.data.espresso.LearnedGrinderProfile
+import com.example.data.local.entity.CoffeeEntity
+import com.example.data.local.entity.UserGrinderEntity
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.BrewStopwatchMode
 import com.example.ui.BrewStopwatchState
@@ -102,11 +109,17 @@ fun BrewStopwatchDialog(
     onRemoveRememberedMachine: (String) -> Unit = {},
     onUpdateWaterPpm: (String) -> Unit = {},
     onUpdateEspressoOrigin: (String) -> Unit = {},
+    onUpdateEspressoVariety: (String) -> Unit = {},
+    onUpdateEspressoProcess: (String) -> Unit = {},
+    onUpdateEspressoCoffeeName: (String) -> Unit = {},
+    onPickCoffeeForShot: (CoffeeEntity?) -> Unit = {},
     learnedProfile: LearnedGrinderProfile? = null,
     onApplySuggestedGrind: (Double) -> Unit = {},
     onUpdateShotContext: (grinder: String, coffeeKey: String, coffeeName: String) -> Unit = { _, _, _ -> },
     onToggleDoseLocked: () -> Unit = {},
-    onEditEspressoShot: (EspressoShotRecord) -> Unit = {}
+    onEditEspressoShot: (EspressoShotRecord) -> Unit = {},
+    onApplyToRecipeWithDetails: ((coffeeId: String, recipeId: String, grinder: String, machine: String, waterTemp: String, waterPpm: String) -> Unit)? = null,
+    activeGrinderSpec: UserGrinderEntity? = null
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -120,6 +133,24 @@ fun BrewStopwatchDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        val dialogView = LocalView.current
+        val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+        val activityWindow = (context as? Activity)?.window
+        DisposableEffect(state.isRunning, dialogView, dialogWindow, activityWindow) {
+            dialogView.keepScreenOn = state.isRunning
+            if (state.isRunning) {
+                dialogWindow?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                activityWindow?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+            onDispose {
+                dialogView.keepScreenOn = false
+                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
@@ -185,8 +216,14 @@ fun BrewStopwatchDialog(
                         } else {
                             StopwatchEspressoSection(
                                 state = state,
+                                allCoffees = allCoffees,
                                 learnedProfile = learnedProfile,
+                                activeGrinderSpec = activeGrinderSpec,
                                 onUpdateEspressoOrigin = onUpdateEspressoOrigin,
+                                onUpdateEspressoVariety = onUpdateEspressoVariety,
+                                onUpdateEspressoProcess = onUpdateEspressoProcess,
+                                onUpdateEspressoCoffeeName = onUpdateEspressoCoffeeName,
+                                onPickCoffeeForShot = onPickCoffeeForShot,
                                 onUpdateDose = onUpdateDose,
                                 onToggleDoseLocked = onToggleDoseLocked,
                                 onUpdateYieldGrams = onUpdateYieldGrams,
@@ -234,10 +271,14 @@ fun BrewStopwatchDialog(
                                 clipboard?.setPrimaryClip(ClipData.newPlainText("Brew Stopwatch", summary))
                                 Toast.makeText(context, "Brew timing copied", Toast.LENGTH_SHORT).show()
                             },
-                            onApplyToRecipe = { cId, rId, sec ->
-                                onApplyToRecipe(cId, rId)
+                            onApplyToRecipe = { cId, rId, grinder, machine, temp, ppm, sec ->
+                                if (onApplyToRecipeWithDetails != null) {
+                                    onApplyToRecipeWithDetails(cId, rId, grinder, machine, temp, ppm)
+                                } else {
+                                    onApplyToRecipe(cId, rId)
+                                }
                                 if (snackbarHostState == null) {
-                                    Toast.makeText(context, "Applied ${sec}s to recipe", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Recipe updated (${sec}s)", Toast.LENGTH_SHORT).show()
                                 }
                             },
                             onSaveAsNewRecipe = { cId, grinder, machine, temp, originCountry, process, matchedFromExisting, sec ->
@@ -332,6 +373,7 @@ fun BrewStopwatchDialog(
             editingShot?.let { shot ->
                 EditEspressoShotDialog(
                     shot = shot,
+                    allCoffees = allCoffees,
                     onSave = { updatedShot ->
                         onEditEspressoShot(updatedShot)
                         editingShot = null

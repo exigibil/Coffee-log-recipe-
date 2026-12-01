@@ -301,6 +301,46 @@ internal class CoffeePourStageController(
         env.stopwatchState.update { it.copy(espressoOrigin = value) }
     }
 
+    fun updateStopwatchEspressoVariety(value: String) {
+        env.stopwatchState.update { it.copy(espressoVariety = value) }
+    }
+
+    fun updateStopwatchEspressoProcess(value: String) {
+        env.stopwatchState.update { it.copy(espressoProcess = value) }
+    }
+
+    fun updateStopwatchEspressoCoffeeName(value: String) {
+        env.stopwatchState.update { it.copy(activeCoffeeName = value) }
+    }
+
+    fun pickCoffeeForShot(coffee: com.example.data.local.entity.CoffeeEntity?) {
+        env.stopwatchState.update { st ->
+            if (coffee == null) {
+                st.copy(
+                    activeCoffeeKey = "",
+                    activeCoffeeName = "",
+                    espressoOrigin = "",
+                    espressoVariety = "",
+                    espressoProcess = ""
+                )
+            } else {
+                val originText = coffee.displayOrigin
+                    .ifBlank { com.example.data.repository.CoffeeMatchingUtils.effectiveOrigin(coffee) }
+                    .trim()
+                val combinedName = listOf(coffee.roaster.trim(), coffee.name.trim())
+                    .filter { it.isNotBlank() }
+                    .joinToString(" – ")
+                st.copy(
+                    activeCoffeeKey = coffee.id.trim(),
+                    activeCoffeeName = combinedName.ifBlank { coffee.name.trim() },
+                    espressoOrigin = originText,
+                    espressoVariety = coffee.variety.trim(),
+                    espressoProcess = coffee.process.trim()
+                )
+            }
+        }
+    }
+
     fun updateStopwatchWaterPpm(value: String) {
         env.stopwatchState.update { it.copy(waterPpm = WaterPpmHelper.sanitizeInput(value)) }
     }

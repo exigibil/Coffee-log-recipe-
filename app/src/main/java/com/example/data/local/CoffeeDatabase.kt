@@ -12,6 +12,7 @@ import com.example.data.local.dao.EspressoShotHistoryDao
 import com.example.data.local.dao.GrinderLearningDao
 import com.example.data.local.dao.KnowledgeRoomDao
 import com.example.data.local.dao.RoasterDao
+import com.example.data.local.dao.UserGrinderDao
 import com.example.data.local.entity.CoffeeBean
 import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.CustomRegionEntity
@@ -20,6 +21,7 @@ import com.example.data.local.entity.GrinderLearningEntity
 import com.example.data.local.entity.KnowledgeRoomEntryEntity
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
+import com.example.data.local.entity.UserGrinderEntity
 import com.example.data.local.entity.UserTokenAccountEntity
 
 @Database(
@@ -32,9 +34,10 @@ import com.example.data.local.entity.UserTokenAccountEntity
         EspressoShotHistoryEntity::class,
         GrinderLearningEntity::class,
         KnowledgeRoomEntryEntity::class,
-        UserTokenAccountEntity::class
+        UserTokenAccountEntity::class,
+        UserGrinderEntity::class
     ],
-    version = 19,
+    version = 22,
     exportSchema = false
 )
 abstract class CoffeeDatabase : RoomDatabase() {
@@ -45,6 +48,7 @@ abstract class CoffeeDatabase : RoomDatabase() {
     abstract fun espressoShotHistoryDao(): EspressoShotHistoryDao
     abstract fun grinderLearningDao(): GrinderLearningDao
     abstract fun knowledgeRoomDao(): KnowledgeRoomDao
+    abstract fun userGrinderDao(): UserGrinderDao
 
     companion object {
         @Volatile
@@ -68,6 +72,9 @@ abstract class CoffeeDatabase : RoomDatabase() {
         val MIGRATION_16_17: Migration get() = CoffeeDatabaseMigrations.MIGRATION_16_17
         val MIGRATION_17_18: Migration get() = CoffeeDatabaseMigrations.MIGRATION_17_18
         val MIGRATION_18_19: Migration get() = CoffeeDatabaseMigrations.MIGRATION_18_19
+        val MIGRATION_19_20: Migration get() = CoffeeDatabaseMigrations.MIGRATION_19_20
+        val MIGRATION_20_21: Migration get() = CoffeeDatabaseMigrations.MIGRATION_20_21
+        val MIGRATION_21_22: Migration get() = CoffeeDatabaseMigrations.MIGRATION_21_22
 
         val ALL_MIGRATIONS: Array<Migration>
             get() = CoffeeDatabaseMigrations.ALL_MIGRATIONS

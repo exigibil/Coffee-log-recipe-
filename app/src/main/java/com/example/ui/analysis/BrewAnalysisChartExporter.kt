@@ -200,22 +200,6 @@ object BrewAnalysisChartExporter {
         canvas.drawText(axisMode.yLabel, plotBox.left + 24f, padTop + plotH / 2f + 8f, axisLabelPaint)
         canvas.restore()
 
-        val dotLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = textColor
-            textSize = 17f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val dotLabelBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = surfaceColor
-            alpha = 215
-            style = Paint.Style.FILL
-        }
-        val dotNumberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 17f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-
         val dots = computeIndexedPlotDots(
             points = plottedPoints,
             axisMode = axisMode,
@@ -230,227 +214,47 @@ object BrewAnalysisChartExporter {
             collisionThresholdPx = 24f,
             spreadRadiusPx = 20f
         )
-        val coffeeCounts = plottedPoints.groupingBy { it.coffeeId }.eachCount()
-        val multipleCoffees = coffeeCounts.size > 1
+        val paletteColors = ChartExportPaletteColors(
+            surfaceColor = surfaceColor,
+            textColor = textColor,
+            secondaryTextColor = secondaryTextColor,
+            mutedTextColor = mutedTextColor,
+            primaryColor = primaryColor,
+            successColor = successColor,
+            warningColor = warningColor,
+            dangerColor = dangerColor,
+            softBlueColor = softBlueColor,
+            darkInkColor = darkInkColor,
+            whiteInkColor = whiteInkColor
+        )
 
-        // Draw unselected dots first, then selected dot on top
-        val ordered = dots.sortedBy { it.point.recipeId == selectedPointId }
-        ordered.forEach { dot ->
-            val pt = dot.point
-            val cx = dot.cx
-            val cy = dot.cy
-            val isSelected = pt.recipeId == selectedPointId
-            val bucket = classifyPointColorBucket(pt, axisMode)
-            val fillColor = when (bucket) {
-                ScatterPointColorBucket.SOFT_BLUE -> softBlueColor
-                ScatterPointColorBucket.IDEAL_GREEN -> successColor
-                ScatterPointColorBucket.MODERATE_YELLOW -> warningColor
-                ScatterPointColorBucket.HARD_RED -> dangerColor
-                ScatterPointColorBucket.MISSING_MUTED -> mutedTextColor
-            }
-            val radius = when {
-                axisMode == ScatterAxisMode.TIME_VS_YIELD && pt.waterPpm != null -> {
-                    (16f + ((pt.waterPpm / 250.0).coerceIn(0.0, 1.0) * 6.0).toFloat())
-                }
-                else -> 17f
-            }
+        drawChartPlotDots(
+            canvas = canvas,
+            dots = dots,
+            plottedPoints = plottedPoints,
+            axisMode = axisMode,
+            selectedPointId = selectedPointId,
+            padLeft = padLeft,
+            padRight = padRight,
+            padTop = padTop,
+            padBottom = padBottom,
+            colors = paletteColors
+        )
 
-            if (isSelected) {
-                val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = textColor
-                    alpha = 42
-                    style = Paint.Style.FILL
-                }
-                val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = textColor
-                    style = Paint.Style.STROKE
-                    strokeWidth = 4f
-                }
-                canvas.drawCircle(cx, cy, radius + 10f, haloPaint)
-                canvas.drawCircle(cx, cy, radius + 4.5f, ringPaint)
-            }
-
-            if (bucket == ScatterPointColorBucket.MISSING_MUTED) {
-                val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = surfaceColor
-                    style = Paint.Style.FILL
-                }
-                val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = mutedTextColor
-                    style = Paint.Style.STROKE
-                    strokeWidth = 3.5f
-                }
-                canvas.drawCircle(cx, cy, radius, fillPaint)
-                canvas.drawCircle(cx, cy, radius, strokePaint)
-            } else {
-                val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = fillColor
-                    alpha = if (isSelected) 255 else 235
-                    style = Paint.Style.FILL
-                }
-                val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = surfaceColor
-                    style = Paint.Style.STROKE
-                    strokeWidth = 2f
-                }
-                canvas.drawCircle(cx, cy, radius, fillPaint)
-                canvas.drawCircle(cx, cy, radius, strokePaint)
-            }
-
-            // Crisp 1-based dot index inside every dot
-            dotNumberPaint.color = when (bucket) {
-                ScatterPointColorBucket.SOFT_BLUE,
-                ScatterPointColorBucket.MODERATE_YELLOW -> darkInkColor
-                ScatterPointColorBucket.MISSING_MUTED -> textColor
-                ScatterPointColorBucket.IDEAL_GREEN,
-                ScatterPointColorBucket.HARD_RED -> whiteInkColor
-            }
-            dotNumberPaint.textSize = if (dot.number >= 10) 14f else 17f
-            val numBaseline = cy - (dotNumberPaint.ascent() + dotNumberPaint.descent()) / 2f
-            canvas.drawText(dot.number.toString(), cx, numBaseline, dotNumberPaint)
-
-            if (isSelected || plottedPoints.size <= 12) {
-                val shortLabel = buildDotShortLabel(
-                    number = dot.number,
-                    pt = pt,
-                    sameCoffeeCount = coffeeCounts[pt.coffeeId] ?: 1,
-                    multipleCoffees = multipleCoffees
-                )
-                val textW = dotLabelPaint.measureText(shortLabel)
-                val placeRight = cx + radius + 12f + textW <= padRight
-                val textLeft = if (placeRight) {
-                    cx + radius + 10f
-                } else {
-                    (cx - radius - 10f - textW).coerceAtLeast(padLeft + 4f)
-                }
-                val baseline = (cy + 5f).coerceIn(padTop + 22f, padBottom - 10f)
-                val pillRect = RectF(textLeft - 5f, baseline - 17f, textLeft + textW + 5f, baseline + 6f)
-                canvas.drawRoundRect(pillRect, 6f, 6f, dotLabelBgPaint)
-                dotLabelPaint.textAlign = Paint.Align.LEFT
-                canvas.drawText(shortLabel, textLeft, baseline, dotLabelPaint)
-            }
-        }
-
-        // Legend row
-        val legendItems = legendEntriesForMode(axisMode)
-        var lx = 56f
-        val ly = BASE_CHART_HEIGHT - 86f
-        val legendTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = secondaryTextColor
-            textSize = 18f
-        }
-        legendItems.forEach { entry ->
-            val dotColor = when (entry.bucket) {
-                ScatterPointColorBucket.SOFT_BLUE -> softBlueColor
-                ScatterPointColorBucket.IDEAL_GREEN -> successColor
-                ScatterPointColorBucket.MODERATE_YELLOW -> warningColor
-                ScatterPointColorBucket.HARD_RED -> dangerColor
-                ScatterPointColorBucket.MISSING_MUTED -> mutedTextColor
-                null -> textColor
-            }
-            if (entry.outlined) {
-                val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = dotColor
-                    style = Paint.Style.STROKE
-                    strokeWidth = 3f
-                }
-                canvas.drawCircle(lx + 8f, ly - 6f, 7f, strokePaint)
-            } else {
-                val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = dotColor
-                    style = Paint.Style.FILL
-                }
-                canvas.drawCircle(lx + 8f, ly - 6f, 7.5f, dotPaint)
-            }
-            canvas.drawText(entry.label, lx + 22f, ly, legendTextPaint)
-            lx += 22f + legendTextPaint.measureText(entry.label) + 22f
-        }
-
-        // Insight footer
-        canvas.drawText(summary.insightText.take(105), 52f, BASE_CHART_HEIGHT - 44f, subtitlePaint)
-
-        // Full Dot-to-Recipe Key section below chart
-        if (keyItemCount > 0) {
-            val dividerY = BASE_CHART_HEIGHT - 16f
-            canvas.drawLine(52f, dividerY, IMAGE_WIDTH - 52f, dividerY, solidGridPaint)
-
-            val keyHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = primaryColor
-                textSize = 20f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            }
-            canvas.drawText(
-                "DOTS / RECIPES KEY (${dots.size})",
-                52f,
-                dividerY + 34f,
-                keyHeaderPaint
-            )
-
-            val keyRowTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = textColor
-                textSize = 19f
-            }
-            val keyBulletNumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                textSize = 13f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                textAlign = Paint.Align.CENTER
-            }
-
-            dots.take(MAX_KEY_ITEMS).forEachIndexed { idx, dot ->
-                val rowCenterY = dividerY + KEY_HEADER_HEIGHT + idx * KEY_ROW_HEIGHT + 12f
-                val bucket = classifyPointColorBucket(dot.point, axisMode)
-                val dotColor = when (bucket) {
-                    ScatterPointColorBucket.SOFT_BLUE -> softBlueColor
-                    ScatterPointColorBucket.IDEAL_GREEN -> successColor
-                    ScatterPointColorBucket.MODERATE_YELLOW -> warningColor
-                    ScatterPointColorBucket.HARD_RED -> dangerColor
-                    ScatterPointColorBucket.MISSING_MUTED -> mutedTextColor
-                }
-                val bulletX = 68f
-                if (bucket == ScatterPointColorBucket.MISSING_MUTED) {
-                    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = surfaceColor
-                        style = Paint.Style.FILL
-                    }
-                    val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = mutedTextColor
-                        style = Paint.Style.STROKE
-                        strokeWidth = 2.5f
-                    }
-                    canvas.drawCircle(bulletX, rowCenterY, 12f, fillPaint)
-                    canvas.drawCircle(bulletX, rowCenterY, 12f, strokePaint)
-                } else {
-                    val bulletPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = dotColor
-                        style = Paint.Style.FILL
-                    }
-                    canvas.drawCircle(bulletX, rowCenterY, 12f, bulletPaint)
-                }
-                keyBulletNumPaint.color = when (bucket) {
-                    ScatterPointColorBucket.SOFT_BLUE,
-                    ScatterPointColorBucket.MODERATE_YELLOW -> darkInkColor
-                    ScatterPointColorBucket.MISSING_MUTED -> textColor
-                    ScatterPointColorBucket.IDEAL_GREEN,
-                    ScatterPointColorBucket.HARD_RED -> whiteInkColor
-                }
-                val bulletBaseline = rowCenterY - (keyBulletNumPaint.ascent() + keyBulletNumPaint.descent()) / 2f
-                canvas.drawText(dot.number.toString(), bulletX, bulletBaseline, keyBulletNumPaint)
-
-                val fullDesc = buildDotFullDescription(dot.number, dot.point).take(96)
-                val textBaseline = rowCenterY - (keyRowTextPaint.ascent() + keyRowTextPaint.descent()) / 2f
-                canvas.drawText(fullDesc, bulletX + 24f, textBaseline, keyRowTextPaint)
-            }
-
-            if (hasOverflowNotice) {
-                val extraY = dividerY + KEY_HEADER_HEIGHT + MAX_KEY_ITEMS * KEY_ROW_HEIGHT + 16f
-                canvas.drawText(
-                    "+ ${dots.size - MAX_KEY_ITEMS} more recipe(s) plotted above.",
-                    60f,
-                    extraY,
-                    subtitlePaint
-                )
-            }
-        }
+        drawChartLegendAndKeySection(
+            canvas = canvas,
+            dots = dots,
+            axisMode = axisMode,
+            summary = summary,
+            baseChartHeight = BASE_CHART_HEIGHT,
+            imageWidth = IMAGE_WIDTH,
+            maxKeyItems = MAX_KEY_ITEMS,
+            keyHeaderHeight = KEY_HEADER_HEIGHT,
+            keyRowHeight = KEY_ROW_HEIGHT,
+            solidGridPaint = solidGridPaint,
+            subtitlePaint = subtitlePaint,
+            colors = paletteColors
+        )
         return bitmap
     }
 

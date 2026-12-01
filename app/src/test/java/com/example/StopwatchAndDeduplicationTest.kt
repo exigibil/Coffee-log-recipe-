@@ -61,7 +61,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [34])
 class StopwatchAndDeduplicationTest {
 
     @get:Rule
@@ -100,8 +100,17 @@ class StopwatchAndDeduplicationTest {
 
         assertEquals("", vm.stopwatchState.value.espressoActualYieldGrams)
 
-        // Evaluation on target parameters after a shot
+        // Evaluation on target parameters after stopping & logging shot
         vm.setStopwatchElapsedForTest(29_000L)
+        vm.recordEspressoShot()
+        runBlocking {
+            withTimeout(5_000) {
+                while (vm.stopwatchState.value.espressoShots.isEmpty()) {
+                    ShadowLooper.idleMainLooper()
+                    delay(20)
+                }
+            }
+        }
         val eval = evaluateEspressoDialIn(vm.stopwatchState.value)
         assertNotNull(eval)
         assertTrue("Expected Ratio 1 : 2.2 in ${eval!!.summaryLine}", eval.summaryLine.contains("Ratio 1 : 2.2"))
@@ -971,25 +980,27 @@ class StopwatchAndDeduplicationTest {
             .assertIsDisplayed()
             .assertTextContains("Update Recipe")
 
-        // 2. Update Recipe picker opens in a compact bounded popup (<= 220dp height) and search bar stays FIXED on top while list scrolls
-        composeRule.onNodeWithTag("dropdown_stopwatch_update_target").performScrollTo().performClick()
+        // 2. Two-step Update Recipe picker: choose Coffee first in bounded popup with fixed top search bar
+        composeRule.onNodeWithTag("dropdown_stopwatch_update_coffee").performScrollTo().performClick()
         composeRule.waitForIdle()
-        val updateMenuBounds = composeRule.onNodeWithTag("menu_stopwatch_update_target").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val updateMenuBounds = composeRule.onNodeWithTag("menu_stopwatch_update_coffee").assertIsDisplayed().getUnclippedBoundsInRoot()
         val updateMenuHeightDp = updateMenuBounds.bottom.value - updateMenuBounds.top.value
-        assertTrue("Update picker height should be compact (<= 220dp), was $updateMenuHeightDp", updateMenuHeightDp <= 220f)
-        val filterBeforeScroll = composeRule.onNodeWithTag("input_filter_update_target").assertIsDisplayed().getUnclippedBoundsInRoot()
-        composeRule.onNodeWithTag("list_stopwatch_update_target").performTouchInput { swipeUp() }
+        assertTrue("Update coffee picker height should be compact (<= 220dp), was $updateMenuHeightDp", updateMenuHeightDp <= 220f)
+        val filterBeforeScroll = composeRule.onNodeWithTag("input_filter_update_coffee").assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("list_stopwatch_update_coffee").performTouchInput { swipeUp() }
         composeRule.waitForIdle()
-        val filterAfterScroll = composeRule.onNodeWithTag("input_filter_update_target").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val filterAfterScroll = composeRule.onNodeWithTag("input_filter_update_coffee").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue(
             "Search bar must stay fixed at top when list scrolls (before=${filterBeforeScroll.top}, after=${filterAfterScroll.top})",
             kotlin.math.abs(filterBeforeScroll.top.value - filterAfterScroll.top.value) < 2f
         )
-        composeRule.onNodeWithTag("input_filter_update_target").performTextInput("Kenya")
+        composeRule.onNodeWithTag("input_filter_update_coffee").performTextInput("Kenya")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Dropshot – Kenya Nyeri").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("dropdown_stopwatch_update_target").assertTextContains("Dropshot – Kenya Nyeri")
+        composeRule.onNodeWithTag("dropdown_stopwatch_update_coffee").assertTextContains("Dropshot – Kenya Nyeri")
+        composeRule.onNodeWithTag("dropdown_stopwatch_update_target").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("input_stopwatch_recipe_temp").performScrollTo().assertIsDisplayed()
 
         // 3. Switch mode via the single dropdown button to "+ Recipe on Coffee"
         composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
@@ -1130,6 +1141,117 @@ class StopwatchAndDeduplicationTest {
             }
         }
         ShadowLooper.idleMainLooper()
+    }
+
+    @Test
+    fun testUpdateRecipeUpdatesExistingByIdWithWaterTempAndSyncsToCloud() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = CoffeeViewModel(app)
+        vm.repository.awaitInitialSeed()
+        withTimeout(5000) {
+            while (vm.allCoffees.value.isEmpty()) {
+                ShadowLooper.idleMainLooper()
+                delay(20)
+            }
+        }
+
+        val targetCoffee = vm.allCoffees.value.first { cwr -> cwr.recipes.any { it.recipeType == RECIPE_TYPE_ESPRESSO } }
+        val targetRecipe = targetCoffee.recipes.first { it.recipeType == RECIPE_TYPE_ESPRESSO }
+        val initialCoffeeCount = vm.allCoffees.value.size
+        val initialRecipeCount = targetCoffee.recipes.size
+
+        val cloudSavedRecipes = mutableListOf<RecipeEntity>()
+        vm.setStorageLocation(com.example.ui.auth.StorageLocation.FIREBASE, userId = "cloud-user-1")
+        vm.syncDelegateOverride = object : CoffeeViewModel.FirestoreSyncDelegate {
+            override suspend fun fetchAllUserData(userId: String) =
+                Triple(emptyList<CoffeeEntity>(), emptyList<RecipeEntity>(), emptyList<com.example.data.local.entity.RoasterEntity>())
+            override suspend fun fetchCustomRegions(userId: String) = emptyList<com.example.data.local.entity.CustomRegionEntity>()
+            override suspend fun syncAllLocalToFirebase(
+                userId: String,
+                coffees: List<CoffeeEntity>,
+                recipes: List<RecipeEntity>,
+                roasters: List<com.example.data.local.entity.RoasterEntity>,
+                authorName: String,
+                customRegions: List<com.example.data.local.entity.CustomRegionEntity>
+            ) {}
+            override suspend fun deleteCoffee(userId: String, coffeeId: String) {}
+            override suspend fun deleteRecipe(userId: String, recipeId: String) {}
+            override suspend fun saveRecipe(userId: String, recipe: RecipeEntity, coffee: CoffeeEntity?, authorName: String) {
+                cloudSavedRecipes.add(recipe)
+            }
+        }
+
+        vm.setStopwatchBrewType(StopwatchBrewType.ESPRESSO)
+        vm.updateStopwatchDose("18.5")
+        vm.updateStopwatchYieldGrams("40")
+        vm.updateStopwatchActualYieldGrams("41")
+        vm.updateStopwatchGrindSize("2.65")
+        vm.setStopwatchElapsedForTest(29_000L)
+
+        val feedbackEvents = mutableListOf<StopwatchSaveFeedback>()
+        val collectorJob = launch {
+            vm.stopwatchFeedback.collect { feedbackEvents.add(it) }
+        }
+        delay(20)
+
+        // Update with plain numeric water temp "93" -> normalized "93°C", exact id preserved, no insert, synced to cloud
+        vm.applyStopwatchToRecipe(
+            coffeeId = targetCoffee.coffee.id,
+            recipeId = targetRecipe.id,
+            grinder = "Niche Zero",
+            machine = "Linea Micra",
+            waterTemp = "93",
+            waterPpm = "115"
+        )
+
+        withTimeout(5000) {
+            while (cloudSavedRecipes.isEmpty() || feedbackEvents.isEmpty() || vm.isSavingStopwatch.value) {
+                ShadowLooper.idleMainLooper()
+                delay(20)
+            }
+            val persisted = CoffeeDatabase.getDatabase(app).coffeeDao().getRecipeById(targetRecipe.id)
+            while (persisted != null && vm.allCoffees.value.find { it.coffee.id == targetCoffee.coffee.id }?.recipes?.find { it.id == targetRecipe.id } != persisted) {
+                ShadowLooper.idleMainLooper()
+                delay(20)
+            }
+        }
+
+        val refreshedCoffee = vm.allCoffees.value.find { it.coffee.id == targetCoffee.coffee.id }!!
+        assertEquals(initialCoffeeCount, vm.allCoffees.value.size)
+        assertEquals(initialRecipeCount, refreshedCoffee.recipes.size)
+        val updated = refreshedCoffee.recipes.find { it.id == targetRecipe.id }!!
+        assertEquals(targetRecipe.id, updated.id)
+        assertEquals("18.5", updated.dose)
+        assertEquals("41", updated.yieldMl)
+        assertEquals("29s", updated.time)
+        assertEquals("2.65", updated.grindSetting)
+        assertEquals("93°C", updated.waterTemp)
+        assertEquals("115", updated.waterPpm)
+        assertEquals("Niche Zero", updated.grinder)
+        assertEquals("Linea Micra", updated.machine)
+
+        assertEquals(1, cloudSavedRecipes.size)
+        assertEquals(targetRecipe.id, cloudSavedRecipes.first().id)
+        assertEquals("93°C", cloudSavedRecipes.first().waterTemp)
+        assertTrue(feedbackEvents.any { it is StopwatchSaveFeedback.InfoMessage && it.message.startsWith("Recipe updated") })
+
+        // Invalid water temperature emits explicit error and NEVER fails silently or pushes to cloud
+        val countBeforeInvalid = cloudSavedRecipes.size
+        vm.applyStopwatchToRecipe(
+            coffeeId = targetCoffee.coffee.id,
+            recipeId = targetRecipe.id,
+            grinder = "Niche Zero",
+            machine = "Linea Micra",
+            waterTemp = "240",
+            waterPpm = "115"
+        )
+        delay(100)
+        ShadowLooper.idleMainLooper()
+        assertEquals(countBeforeInvalid, cloudSavedRecipes.size)
+        assertTrue(feedbackEvents.any { it is StopwatchSaveFeedback.InfoMessage && it.message.contains("105°C") })
+
+        collectorJob.cancel()
+        vm.setStorageLocation(com.example.ui.auth.StorageLocation.LOCAL)
     }
 }
 

@@ -1,33 +1,21 @@
 package com.example.ui.dialogs
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -38,20 +26,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalContext
-import com.example.data.variety.CoffeeVarietyManager
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.RoasterEntity
-import com.example.ui.components.CountryDropdownField
-import com.example.ui.components.RegionDropdownField
-import com.example.ui.components.resolveOriginCountryChange
-import com.example.ui.components.resolveOriginRegionChange
+import com.example.data.variety.CoffeeVarietyManager
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
@@ -173,86 +155,18 @@ fun AddCoffeeDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Roaster Selector
-                Text(
-                    text = "ROASTER",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeeTextMuted,
-                    letterSpacing = 0.5.sp
+                AddCoffeeRoasterSection(
+                    roasters = roasters,
+                    selectedRoaster = selectedRoaster,
+                    onSelectRoaster = { selectedRoaster = it },
+                    roasterDropdownExpanded = roasterDropdownExpanded,
+                    onRoasterDropdownExpandedChange = { roasterDropdownExpanded = it },
+                    showNewRoasterInput = showNewRoasterInput,
+                    onShowNewRoasterInputChange = { showNewRoasterInput = it },
+                    newRoasterName = newRoasterName,
+                    onNewRoasterNameChange = { newRoasterName = it },
+                    onAddNewRoaster = onAddNewRoaster
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-
-                if (showNewRoasterInput) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = newRoasterName,
-                            onValueChange = { newRoasterName = it },
-                            placeholder = { Text("Roaster name", color = CoffeeTextMuted) },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            colors = coffeeTextFieldColors()
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Button(
-                            onClick = {
-                                val trimmed = newRoasterName.trim()
-                                if (trimmed.isNotEmpty()) {
-                                    onAddNewRoaster(trimmed)
-                                    selectedRoaster = trimmed
-                                    showNewRoasterInput = false
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary)
-                        ) {
-                            Text("Add", color = CoffeeBackground)
-                        }
-                    }
-                } else {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(color = CoffeeBackground, shape = RoundedCornerShape(8.dp))
-                                .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(8.dp))
-                                .clickable { roasterDropdownExpanded = true }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(text = selectedRoaster, color = CoffeeText, fontSize = 14.sp)
-                            Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null, tint = CoffeeTextSecondary)
-                        }
-
-                        DropdownMenu(
-                            expanded = roasterDropdownExpanded,
-                            onDismissRequest = { roasterDropdownExpanded = false },
-                            modifier = Modifier
-                                .background(CoffeeSurface)
-                                .heightIn(max = 300.dp)
-                        ) {
-                            roasters.forEach { r ->
-                                DropdownMenuItem(
-                                    text = { Text(r.name, color = CoffeeText) },
-                                    onClick = {
-                                        selectedRoaster = r.name
-                                        roasterDropdownExpanded = false
-                                    }
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text("+ Add new roaster…", color = CoffeePrimary, fontWeight = FontWeight.Bold) },
-                                onClick = {
-                                    roasterDropdownExpanded = false
-                                    showNewRoasterInput = true
-                                }
-                            )
-                        }
-                    }
-                }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -281,75 +195,17 @@ fun AddCoffeeDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Origin split into Origin Country, Region, and Altitude on the same line
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "COUNTRY",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CoffeeTextMuted,
-                            letterSpacing = 0.5.sp
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        CountryDropdownField(
-                            selectedCountry = originCountry,
-                            onCountrySelected = { newCountry ->
-                                val (finalCountry, nextZone) = resolveOriginCountryChange(newCountry, originZone)
-                                originCountry = finalCountry
-                                originZone = nextZone
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            testTag = "input_origin_country",
-                            placeholder = "Country"
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "REGION",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CoffeeTextMuted,
-                            letterSpacing = 0.5.sp
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        RegionDropdownField(
-                            selectedCountry = originCountry,
-                            selectedRegion = originZone,
-                            onRegionSelected = { newZone ->
-                                val (finalCountry, nextZone) = resolveOriginRegionChange(originCountry, newZone)
-                                originCountry = finalCountry
-                                originZone = nextZone
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            testTag = "input_origin_zone",
-                            placeholder = "Region",
-                            onCustomRegionAdded = onCustomRegionAdded
-                        )
-                    }
-                    Column(modifier = Modifier.weight(0.9f)) {
-                        Text(
-                            text = "ALTITUDE",
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CoffeeTextMuted,
-                            letterSpacing = 0.5.sp
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        OutlinedTextField(
-                            value = altitude,
-                            onValueChange = { altitude = it },
-                            placeholder = { Text("1800m", color = CoffeeTextMuted, fontSize = 11.sp) },
-                            modifier = Modifier.fillMaxWidth().testTag("input_origin_altitude"),
-                            singleLine = true,
-                            textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
-                            colors = coffeeTextFieldColors()
-                        )
-                    }
-                }
+                AddCoffeeOriginRow(
+                    originCountry = originCountry,
+                    originZone = originZone,
+                    altitude = altitude,
+                    onOriginChange = { finalCountry, nextZone ->
+                        originCountry = finalCountry
+                        originZone = nextZone
+                    },
+                    onAltitudeChange = { altitude = it },
+                    onCustomRegionAdded = onCustomRegionAdded
+                )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -373,76 +229,13 @@ fun AddCoffeeDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Process & Variety
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "PROCESS",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CoffeeTextMuted,
-                            letterSpacing = 0.5.sp
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        OutlinedTextField(
-                            value = process,
-                            onValueChange = { process = it },
-                            placeholder = { Text("Washed", color = CoffeeTextMuted) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            colors = coffeeTextFieldColors()
-                        )
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "VARIETY",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CoffeeTextMuted,
-                                letterSpacing = 0.5.sp
-                            )
-                            Text(
-                                text = "Select",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CoffeePrimary,
-                                modifier = Modifier
-                                    .clickable { showVarietySelector = true }
-                                    .testTag("btn_open_variety_picker")
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        OutlinedTextField(
-                            value = variety,
-                            onValueChange = { variety = it },
-                            placeholder = { Text("e.g. Caturra, Catuai", color = CoffeeTextMuted) },
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = { showVarietySelector = true },
-                                    modifier = Modifier.size(24.dp).testTag("btn_select_variety_icon")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ArrowDropDown,
-                                        contentDescription = "Select Varieties",
-                                        tint = CoffeePrimary
-                                    )
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth().testTag("input_coffee_variety"),
-                            singleLine = true,
-                            colors = coffeeTextFieldColors()
-                        )
-                    }
-                }
+                AddCoffeeProcessVarietyRow(
+                    process = process,
+                    onProcessChange = { process = it },
+                    variety = variety,
+                    onVarietyChange = { variety = it },
+                    onOpenVarietySelector = { showVarietySelector = true }
+                )
 
                 Spacer(modifier = Modifier.height(10.dp))
 

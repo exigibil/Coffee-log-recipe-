@@ -28,8 +28,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -38,7 +43,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.espresso.GrindTimeLearner
 import com.example.data.espresso.LearnedGrinderProfile
+import com.example.data.local.entity.CoffeeEntity
+import com.example.data.local.entity.UserGrinderEntity
+import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.CoffeeMatchingUtils
 import com.example.ui.BrewStopwatchState
 import com.example.ui.EspressoShotRecord
@@ -51,13 +60,21 @@ import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
+import com.example.ui.theme.CoffeeTextSecondary
+import com.example.ui.theme.CoffeeWarning
 import java.util.Locale
 
 @Composable
 internal fun StopwatchEspressoSection(
     state: BrewStopwatchState,
+    allCoffees: List<CoffeeWithRecipes> = emptyList(),
     learnedProfile: LearnedGrinderProfile? = null,
+    activeGrinderSpec: UserGrinderEntity? = null,
     onUpdateEspressoOrigin: (String) -> Unit = {},
+    onUpdateEspressoVariety: (String) -> Unit = {},
+    onUpdateEspressoProcess: (String) -> Unit = {},
+    onUpdateEspressoCoffeeName: (String) -> Unit = {},
+    onPickCoffeeForShot: (CoffeeEntity?) -> Unit = {},
     onUpdateDose: (String) -> Unit,
     onToggleDoseLocked: () -> Unit = {},
     onUpdateYieldGrams: (String) -> Unit,
@@ -72,6 +89,8 @@ internal fun StopwatchEspressoSection(
     onExportShotSession: () -> Unit = {},
     onShareShotSession: () -> Unit = {}
 ) {
+    var coffeeInfoExpanded by remember { mutableStateOf(false) }
+    var showPickCoffeeDialog by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -118,28 +137,19 @@ internal fun StopwatchEspressoSection(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Origin",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = CoffeeTextMuted
-                    )
-                    CompactInputBox(
-                        value = state.espressoOrigin,
-                        onValueChange = onUpdateEspressoOrigin,
-                        placeholder = "e.g. Ethiopia Guji",
-                        fieldTestTag = "input_stopwatch_espresso_origin",
-                        containerColor = CoffeeSurfaceVariant.copy(alpha = 0.5f),
-                        minHeight = 36.dp,
-                        fontSize = 12.sp,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                CompactStopwatchCoffeeInfoBlock(
+                    origin = state.espressoOrigin,
+                    variety = state.espressoVariety,
+                    process = state.espressoProcess,
+                    coffeeName = state.activeCoffeeName,
+                    expanded = coffeeInfoExpanded,
+                    onToggleExpanded = { coffeeInfoExpanded = !coffeeInfoExpanded },
+                    onOriginChange = onUpdateEspressoOrigin,
+                    onVarietyChange = onUpdateEspressoVariety,
+                    onProcessChange = onUpdateEspressoProcess,
+                    onCoffeeNameChange = onUpdateEspressoCoffeeName,
+                    onOpenPickCoffee = { showPickCoffeeDialog = true }
+                )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -183,6 +193,24 @@ internal fun StopwatchEspressoSection(
                         fieldTestTag = "input_stopwatch_espresso_grind"
                     )
                 }
+
+                if (doseVal != null && targetYieldVal != null && doseVal > 0.0 && targetYieldVal > 0.0 && targetYieldVal < doseVal) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Warning: Target yield (${state.espressoYieldGrams.trim()}g) is lower than dose (${state.doseGrams.trim()}g)",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CoffeeWarning,
+                        modifier = Modifier.testTag("text_espresso_target_warning")
+                    )
+                }
+
+                GrindWheelAndStepStatusRow(
+                    grindInput = state.espressoGrindSize,
+                    learnedProfile = learnedProfile,
+                    activeGrinderSpec = activeGrinderSpec,
+                    onSnapGrind = onUpdateGrindSize
+                )
 
                 if (state.elapsedMs > 0L) {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -234,12 +262,92 @@ internal fun StopwatchEspressoSection(
             }
         }
 
-        // Dial-In Evaluation Card shown whenever Espresso stopwatch stops with elapsed > 0
-        val evaluation = evaluateEspressoDialIn(state, learnedProfile)
+        val evaluation = evaluateEspressoDialIn(state, learnedProfile, activeGrinderSpec)
         if (evaluation != null) {
             StopwatchEspressoAdviceCard(
                 evaluation = evaluation,
                 onApplySuggestedGrind = onApplySuggestedGrind
+            )
+        }
+    }
+
+    if (showPickCoffeeDialog) {
+        PickCoffeeForShotDialog(
+            coffees = allCoffees,
+            onSelectCoffee = { coffee -> onPickCoffeeForShot(coffee) },
+            onClearCoffee = { onPickCoffeeForShot(null) },
+            onDismiss = { showPickCoffeeDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun GrindWheelAndStepStatusRow(
+    grindInput: String,
+    learnedProfile: LearnedGrinderProfile?,
+    activeGrinderSpec: UserGrinderEntity?,
+    onSnapGrind: (String) -> Unit
+) {
+    val entered = GrindTimeLearner.parseNumber(grindInput) ?: return
+    val step = activeGrinderSpec?.stepSize?.takeIf { it > 0.0 }
+        ?: learnedProfile?.grindStep?.takeIf { it > 0.0 }
+        ?: UserGrinderEntity.DEFAULT_STEP_SIZE
+    val minGrind = activeGrinderSpec?.minGrind ?: learnedProfile?.minGrind ?: UserGrinderEntity.DEFAULT_MIN_GRIND
+    val maxGrind = activeGrinderSpec?.maxGrind ?: learnedProfile?.maxGrind ?: UserGrinderEntity.DEFAULT_MAX_GRIND
+    val numbersPerTurn = activeGrinderSpec?.totalWheelSteps
+        ?: learnedProfile?.numbersPerTurn
+        ?: UserGrinderEntity.DEFAULT_WHEEL_STEPS
+
+    val wheelReading = GrindTimeLearner.formatWheelReading(entered, numbersPerTurn)
+    val isValidStep = GrindTimeLearner.isValidGrindInput(entered, step, minGrind, maxGrind)
+
+    if (wheelReading != null) {
+        Spacer(modifier = Modifier.height(5.dp))
+        Text(
+            text = wheelReading,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CoffeePrimary,
+            modifier = Modifier.testTag("text_stopwatch_grind_wheel_reading")
+        )
+    }
+
+    if (!isValidStep) {
+        val nearest = GrindTimeLearner.nearestValidGrind(entered, step, minGrind, maxGrind)
+        val nearestText = GrindTimeLearner.formatCompactDecimal(nearest, 3)
+        val stepText = GrindTimeLearner.formatCompactDecimal(step, 3)
+        val outOfRange = entered < minGrind - 1e-4 || entered > maxGrind + 1e-4
+        val warningMsg = if (outOfRange) {
+            val minT = GrindTimeLearner.formatCompactDecimal(minGrind, 2)
+            val maxT = GrindTimeLearner.formatCompactDecimal(maxGrind, 2)
+            "Outside range $minT–$maxT (nearest: $nearestText)"
+        } else {
+            "Off $stepText step grid (nearest: $nearestText)"
+        }
+        Spacer(modifier = Modifier.height(5.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = warningMsg,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CoffeeWarning,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("text_espresso_grind_step_warning")
+            )
+            Text(
+                text = "Snap to $nearestText",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = CoffeePrimary,
+                modifier = Modifier
+                    .clickable { onSnapGrind(nearestText) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .testTag("btn_snap_espresso_grind")
             )
         }
     }
