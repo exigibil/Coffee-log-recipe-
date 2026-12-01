@@ -6,8 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,12 +16,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -41,7 +44,6 @@ import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsGrinderWheelSpecSection(
     linesBetweenWholeDraft: String,
@@ -66,6 +68,12 @@ internal fun SettingsGrinderWheelSpecSection(
         ?: UserGrinderEntity.roundToSubSteps(parsedStep)
     val clicksPerTurn = UserGrinderEntity.computeClicksPerTurn(parsedWheel, parsedStep)
     val stepText = GrindTimeLearner.formatCompactDecimal(parsedStep, 3)
+
+    var grinderSearchQuery by remember { mutableStateOf("") }
+    val filteredGrinders = remember(userGrinders, grinderSearchQuery) {
+        if (grinderSearchQuery.isBlank()) userGrinders
+        else userGrinders.filter { it.name.contains(grinderSearchQuery, ignoreCase = true) }
+    }
 
     Column(
         modifier = Modifier
@@ -97,7 +105,7 @@ internal fun SettingsGrinderWheelSpecSection(
                         onStepSizeChange(GrindTimeLearner.formatCompactDecimal(derivedStep, 4))
                     }
                 },
-                label = "Lines between steps",
+                label = "Lines between 1 & 2",
                 placeholder = "3",
                 keyboardType = KeyboardType.Number,
                 testTag = "input_settings_grinder_lines",
@@ -117,7 +125,7 @@ internal fun SettingsGrinderWheelSpecSection(
         WheelNumberInput(
             value = wheelStepsDraft,
             onValueChange = onWheelStepsChange,
-            label = "Total steps",
+            label = "Total steps per turn",
             placeholder = "20",
             keyboardType = KeyboardType.Number,
             testTag = "input_settings_grinder_wheel_steps",
@@ -125,7 +133,7 @@ internal fun SettingsGrinderWheelSpecSection(
         )
 
         Text(
-            text = "$clicksPerTurn clicks per turn · $parsedLines lines between steps → step $stepText",
+            text = "$clicksPerTurn clicks per turn · $parsedLines lines between 1 & 2 → step $stepText",
             fontSize = 10.5.sp,
             fontWeight = FontWeight.Medium,
             color = CoffeeTextSecondary,
@@ -139,48 +147,76 @@ internal fun SettingsGrinderWheelSpecSection(
         )
 
         if (userGrinders.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(2.dp))
+            OutlinedTextField(
+                value = grinderSearchQuery,
+                onValueChange = { grinderSearchQuery = it },
+                label = { Text("Search saved grinders", fontSize = 9.5.sp, maxLines = 1) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = CoffeeTextMuted, modifier = Modifier.size(14.dp)) },
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = CoffeePrimary,
+                    unfocusedBorderColor = CoffeeBorder,
+                    focusedTextColor = CoffeeText,
+                    unfocusedTextColor = CoffeeText,
+                    cursorColor = CoffeePrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_search_saved_grinders")
+            )
+
             Text(
-                text = "Saved grinders (Room + Cloud):",
+                text = "Select grinder to load config:",
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = CoffeeTextMuted
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.testTag("row_saved_user_grinders")
             ) {
-                userGrinders.forEachIndexed { idx, grinder ->
+                filteredGrinders.forEachIndexed { idx, grinder ->
                     val isSelected = grinder.grinderKey == selectedGrinderKey
                     val gStep = GrindTimeLearner.formatCompactDecimal(grinder.stepSize, 3)
                     Surface(
-                        shape = RoundedCornerShape(999.dp),
+                        shape = RoundedCornerShape(8.dp),
                         color = if (isSelected) CoffeePrimary.copy(alpha = 0.16f) else CoffeeSurfaceVariant,
                         border = BorderStroke(1.dp, if (isSelected) CoffeePrimary else CoffeeBorder),
                         modifier = Modifier
+                            .fillMaxWidth()
                             .clickable { onSelectSavedGrinder(grinder) }
                             .testTag("chip_user_grinder_$idx")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
                             Text(
-                                text = "${grinder.name} ($gStep · ${grinder.totalWheelSteps}/turn)",
-                                fontSize = 10.5.sp,
+                                text = "${grinder.name} ($gStep step · ${grinder.totalWheelSteps}/turn)",
+                                fontSize = 11.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (isSelected) CoffeePrimary else CoffeeText
                             )
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Delete ${grinder.name}",
-                                tint = CoffeeTextMuted,
-                                modifier = Modifier
-                                    .size(13.dp)
-                                    .clickable { onDeleteUserGrinder(grinder.grinderKey) }
-                                    .testTag("btn_delete_user_grinder_$idx")
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = if (isSelected) "Active" else "Load",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSelected) CoffeePrimary else CoffeeTextMuted
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Delete ${grinder.name}",
+                                    tint = CoffeeTextMuted,
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clickable { onDeleteUserGrinder(grinder.grinderKey) }
+                                        .testTag("btn_delete_user_grinder_$idx")
+                                )
+                            }
                         }
                     }
                 }
@@ -218,7 +254,6 @@ private fun WheelNumberInput(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GrinderDirectionSelector(
     learnedSlope: Double?,
@@ -234,12 +269,13 @@ private fun GrinderDirectionSelector(
             color = CoffeeText,
             modifier = Modifier.testTag("text_grinder_direction")
         )
-        FlowRow(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalAlignment = Alignment.CenterVertically
         ) {
             listOf(
-                Triple(UserGrinderEntity.DIRECTION_AUTO, "Auto (learned)", "chip_grinder_dir_auto"),
+                Triple(UserGrinderEntity.DIRECTION_AUTO, "Auto", "chip_grinder_dir_auto"),
                 Triple(UserGrinderEntity.DIRECTION_HIGHER_COARSER, "Higher = coarser", "chip_grinder_dir_coarser"),
                 Triple(UserGrinderEntity.DIRECTION_HIGHER_FINER, "Higher = finer", "chip_grinder_dir_finer")
             ).forEach { (value, caption, tag) ->
@@ -249,15 +285,17 @@ private fun GrinderDirectionSelector(
                     color = if (selected) CoffeePrimary.copy(alpha = 0.16f) else CoffeeSurfaceVariant,
                     border = BorderStroke(1.dp, if (selected) CoffeePrimary else CoffeeBorder),
                     modifier = Modifier
+                        .weight(1f)
                         .clickable { onDirectionOverrideChange(value) }
                         .testTag(tag)
                 ) {
                     Text(
                         text = caption,
-                        fontSize = 10.sp,
+                        fontSize = 9.5.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         color = if (selected) CoffeePrimary else CoffeeTextSecondary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
                     )
                 }
             }

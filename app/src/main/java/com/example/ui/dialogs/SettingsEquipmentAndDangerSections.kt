@@ -351,14 +351,33 @@ internal fun DefaultEquipmentDialog(
             },
             confirmButton = {
                 Button(
-                    onClick = { isGrinderWheelModalOpen = false },
+                    onClick = {
+                        val step = GrindTimeLearner.parseNumber(stepSizeDraft)?.takeIf { it > 0.0 }
+                            ?: UserGrinderEntity.DEFAULT_STEP_SIZE
+                        val wheel = wheelStepsDraft.trim().toIntOrNull()?.takeIf { it > 0 }
+                            ?: UserGrinderEntity.DEFAULT_WHEEL_STEPS
+                        val lines = linesDraft.trim().toIntOrNull()?.takeIf { it >= 0 }
+                            ?: UserGrinderEntity.roundToSubSteps(step)
+                        val minVal = UserGrinderEntity.DEFAULT_MIN_GRIND
+                        val maxVal = UserGrinderEntity.DEFAULT_MAX_GRIND
+                        when {
+                            onSaveGrinderSpec != null -> onSaveGrinderSpec(
+                                grinderDraft, step, wheel, lines, minVal, maxVal, directionOverrideDraft
+                            )
+                            onSaveGrinderWithWheel != null -> onSaveGrinderWithWheel(grinderDraft, step, wheel)
+                            else -> onSavePreferredGrinder(grinderDraft)
+                        }
+                        isGrinderWheelModalOpen = false
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("btn_close_grinder_wheel_modal")
                 ) {
-                    Text("Done", color = CoffeeOnPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Icon(Icons.Default.Check, contentDescription = null, tint = CoffeeOnPrimary, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Save Grinder", color = CoffeeOnPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
         )
