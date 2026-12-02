@@ -206,21 +206,30 @@ internal fun CoffeeCardHeaderRow(
 
 @Composable
 internal fun DeleteCoffeeConfirmBar(
+    coffeeId: String,
     coffeeName: String,
+    recipeCount: Int = 0,
     onConfirmDelete: () -> Unit,
     onCancel: () -> Unit
 ) {
     Spacer(modifier = Modifier.height(6.dp))
+    val confirmMessage = if (recipeCount > 0) {
+        val plural = if (recipeCount == 1) "" else "s"
+        "Delete \"$coffeeName\" and $recipeCount recipe$plural?"
+    } else {
+        "Delete \"$coffeeName\"?"
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(color = Color(0xFF3E2323), shape = RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .testTag("confirm_delete_coffee_bar_$coffeeId"),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Delete \"$coffeeName\"?",
+            text = confirmMessage,
             color = Color(0xFFF4D8D8),
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
@@ -229,14 +238,16 @@ internal fun DeleteCoffeeConfirmBar(
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Button(
                 onClick = onConfirmDelete,
-                colors = ButtonDefaults.buttonColors(containerColor = CoffeeDanger)
+                colors = ButtonDefaults.buttonColors(containerColor = CoffeeDanger),
+                modifier = Modifier.testTag("btn_confirm_delete_coffee_$coffeeId")
             ) {
                 Text("Delete", color = Color.White, fontSize = 12.sp)
             }
             OutlinedButton(
                 onClick = onCancel,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = CoffeeTextSecondary),
-                border = ButtonDefaults.outlinedButtonBorder.copy(brush = SolidColor(CoffeeBorder))
+                border = ButtonDefaults.outlinedButtonBorder.copy(brush = SolidColor(CoffeeBorder)),
+                modifier = Modifier.testTag("btn_cancel_delete_coffee_$coffeeId")
             ) {
                 Text("Cancel", fontSize = 12.sp)
             }

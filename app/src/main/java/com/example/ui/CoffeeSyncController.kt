@@ -152,7 +152,10 @@ internal class CoffeeSyncController(
                 delegate.syncEquipmentDefaults(userId, eqState.preferredGrinder, eqState.preferredMachine)
             }
 
-            val (remoteCoffees, remoteRecipes, remoteRoasters) = delegate.fetchAllUserData(userId)
+            val (rawRemoteCoffees, rawRemoteRecipes, remoteRoasters) = delegate.fetchAllUserData(userId)
+            val (remoteCoffees, remoteRecipes) = CoffeeDeleteTombstones.filterRemoteForMerge(
+                env, rawRemoteCoffees, rawRemoteRecipes
+            )
             val remoteCustomRegions = delegate.fetchCustomRegions(userId)
             if (remoteCustomRegions.isNotEmpty()) {
                 env.repository.mergeCustomRegions(remoteCustomRegions)
@@ -183,8 +186,8 @@ internal class CoffeeSyncController(
             val postMergeCoffeeIds = postMergeCoffeeEntities.map { it.id }.toSet()
             val postMergeRecipeIds = postMergeRecipeEntities.map { it.id }.toSet()
 
-            val obsoleteRemoteCoffeeIds = remoteCoffees.map { it.id }.toSet() - postMergeCoffeeIds
-            val obsoleteRemoteRecipeIds = remoteRecipes.map { it.id }.toSet() - postMergeRecipeIds
+            val obsoleteRemoteCoffeeIds = (rawRemoteCoffees.map { it.id }.toSet() + CoffeeDeleteTombstones.snapshotCoffees(env)) - postMergeCoffeeIds
+            val obsoleteRemoteRecipeIds = (rawRemoteRecipes.map { it.id }.toSet() + CoffeeDeleteTombstones.snapshotRecipes(env)) - postMergeRecipeIds
 
             delegate.syncAllLocalToFirebase(
                 userId = userId,
@@ -198,12 +201,21 @@ internal class CoffeeSyncController(
                 delegate.syncGrinderProfiles(userId, postMergeGrinderProfiles)
             }
 
-            obsoleteRemoteRecipeIds.forEach { oldRecipeId ->
-                try { delegate.deleteRecipe(userId, oldRecipeId) } catch (_: Exception) {}
-            }
+            val deletedRemoteCoffeeIds = mutableListOf<String>()
+            val deletedRemoteRecipeIds = mutableListOf<String>()
             obsoleteRemoteCoffeeIds.forEach { oldCoffeeId ->
-                try { delegate.deleteCoffee(userId, oldCoffeeId) } catch (_: Exception) {}
+                try {
+                    delegate.deleteCoffee(userId, oldCoffeeId)
+                    deletedRemoteCoffeeIds.add(oldCoffeeId)
+                } catch (_: Exception) {}
             }
+            obsoleteRemoteRecipeIds.forEach { oldRecipeId ->
+                try {
+                    delegate.deleteRecipe(userId, oldRecipeId)
+                    deletedRemoteRecipeIds.add(oldRecipeId)
+                } catch (_: Exception) {}
+            }
+            CoffeeDeleteTombstones.markRemoteDeleted(env, deletedRemoteCoffeeIds, deletedRemoteRecipeIds)
 
             env.cachedRemoteCoffees = postMergeCoffeeEntities
             env.cachedRemoteRecipes = postMergeRecipeEntities
@@ -285,12 +297,13 @@ internal class CoffeeSyncController(
 
     private fun dispatchRemoteMergeIfReady() {
         if (!_isAutoSyncEnabled.value || isSyncReconciling) return
-        val coffees = env.cachedRemoteCoffees ?: return
-        val recipes = env.cachedRemoteRecipes ?: return
+        val rawCoffees = env.cachedRemoteCoffees ?: return
+        val rawRecipes = env.cachedRemoteRecipes ?: return
         val roasters = env.cachedRemoteRoasters ?: emptyList()
 
         env.scope.launch {
             if (isSyncReconciling) return@launch
+            val (coffees, recipes) = CoffeeDeleteTombstones.filterRemoteForMerge(env, rawCoffees, rawRecipes)
             val recipesByCoffee = recipes.groupBy { it.coffeeId }
             val cwrList = coffees.map { c -> CoffeeWithRecipes(c, recipesByCoffee[c.id] ?: emptyList()) }
             val protectedIds = synchronized(env.dirtyRecipeIds) { env.dirtyRecipeIds.toSet() }

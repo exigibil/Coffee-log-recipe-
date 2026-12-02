@@ -70,26 +70,87 @@ internal fun StopwatchSessionShotLogSection(
     if (shots.isEmpty()) return
     val shotTimeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
 
-    Spacer(modifier = Modifier.height(10.dp))
-    HorizontalDivider(color = CoffeeBorder.copy(alpha = 0.6f))
     Spacer(modifier = Modifier.height(6.dp))
+    HorizontalDivider(color = CoffeeBorder.copy(alpha = 0.6f))
+    Spacer(modifier = Modifier.height(4.dp))
+
+    Text(
+        text = "SESSION SHOT LOG (${shots.size}/${EspressoShotHistoryRepository.MAX_SHOT_HISTORY_COUNT})",
+        fontSize = 9.5.sp,
+        fontWeight = FontWeight.Bold,
+        color = CoffeeTextMuted,
+        letterSpacing = 0.5.sp
+    )
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .testTag("row_shot_log_actions"),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = "SESSION SHOT LOG (${shots.size}/${EspressoShotHistoryRepository.MAX_SHOT_HISTORY_COUNT})",
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = CoffeeTextMuted,
-            letterSpacing = 0.5.sp
-        )
-        TextButton(
-            onClick = onResetEspressoShots,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+        OutlinedButton(
+            onClick = onExportShotSession,
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(7.dp),
+            border = BorderStroke(1.dp, CoffeePrimary.copy(alpha = 0.6f)),
             modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 36.dp)
+                .testTag("btn_export_shot_session")
+        ) {
+            Icon(
+                imageVector = Icons.Default.ContentCopy,
+                contentDescription = "Export shot session text",
+                tint = CoffeePrimary,
+                modifier = Modifier.size(13.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = "Export Text",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = CoffeePrimary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        OutlinedButton(
+            onClick = onShareShotSession,
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(7.dp),
+            border = BorderStroke(1.dp, CoffeeBorder),
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 36.dp)
+                .testTag("btn_share_shot_session")
+        ) {
+            Icon(
+                imageVector = Icons.Default.Share,
+                contentDescription = "Share shot session log",
+                tint = CoffeeText,
+                modifier = Modifier.size(13.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = "Share Log",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CoffeeText,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        OutlinedButton(
+            onClick = onResetEspressoShots,
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(7.dp),
+            border = BorderStroke(1.dp, CoffeeDanger.copy(alpha = 0.55f)),
+            modifier = Modifier
+                .weight(0.85f)
                 .heightIn(min = 36.dp)
                 .testTag("btn_stopwatch_reset_shots")
         ) {
@@ -97,75 +158,21 @@ internal fun StopwatchSessionShotLogSection(
                 imageVector = Icons.Default.Refresh,
                 contentDescription = "Reset session shot log",
                 tint = CoffeeDanger,
-                modifier = Modifier.size(14.dp)
+                modifier = Modifier.size(13.dp)
             )
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(3.dp))
             Text(
-                text = "Reset session",
-                fontSize = 11.sp,
+                text = "Reset",
+                fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
-                color = CoffeeDanger
+                color = CoffeeDanger,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        OutlinedButton(
-            onClick = onExportShotSession,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, CoffeePrimary.copy(alpha = 0.6f)),
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 42.dp)
-                .testTag("btn_export_shot_session")
-        ) {
-            Icon(
-                imageVector = Icons.Default.ContentCopy,
-                contentDescription = "Export shot session text",
-                tint = CoffeePrimary,
-                modifier = Modifier.size(15.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "Export Text",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = CoffeePrimary
-            )
-        }
-        OutlinedButton(
-            onClick = onShareShotSession,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, CoffeeBorder),
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 42.dp)
-                .testTag("btn_share_shot_session")
-        ) {
-            Icon(
-                imageVector = Icons.Default.Share,
-                contentDescription = "Share shot session log",
-                tint = CoffeeText,
-                modifier = Modifier.size(15.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "Share Log",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = CoffeeText
-            )
-        }
-    }
-
-    Spacer(modifier = Modifier.height(4.dp))
+    Spacer(modifier = Modifier.height(2.dp))
     shots.forEachIndexed { idx, shot ->
         EspressoShotLogRow(
             index = idx,
@@ -191,70 +198,101 @@ private fun EspressoShotLogRow(
     } else ""
     val ratioTxt = if (shot.ratio.isNotBlank()) " · ${shot.ratio}" else ""
     val grindTxt = if (shot.grindSize.isNotBlank()) " · G:${shot.grindSize}" else ""
+    val grinderInline = if (shot.grinder.isNotBlank()) " · ${shot.grinder}" else ""
+    val varietyAndProcess = listOf(shot.coffeeVariety.trim(), shot.coffeeProcess.trim())
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
+            .padding(vertical = 1.5.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(CoffeeSurfaceVariant, RoundedCornerShape(7.dp))
             .clickable(onClick = onTapEdit)
-            .padding(start = 10.dp, end = 2.dp, top = 5.dp, bottom = 5.dp)
+            .padding(start = 8.dp, end = 2.dp, top = 3.dp, bottom = 3.dp)
             .testTag("espresso_shot_row_${shot.shotNumber}"),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "Shot #${shot.shotNumber}",
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = CoffeeText
+                    color = CoffeeText,
+                    maxLines = 1,
+                    softWrap = false
                 )
+                if (shot.coffeeName.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .background(CoffeePrimary.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                            .semantics(mergeDescendants = true) {}
+                            .testTag("espresso_shot_name_${shot.shotNumber}")
+                    ) {
+                        Text(
+                            text = shot.coffeeName,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = CoffeeText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
                 Text(
                     text = clockTxt,
-                    fontSize = 10.sp,
-                    color = CoffeeTextMuted
+                    fontSize = 9.5.sp,
+                    color = CoffeeTextMuted,
+                    maxLines = 1,
+                    softWrap = false
                 )
                 if (shot.excludedFromLearning) {
                     Box(
                         modifier = Modifier
                             .background(CoffeeBorder.copy(alpha = 0.5f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
                             .testTag("badge_shot_excluded_${shot.shotNumber}")
                     ) {
                         Text(
                             text = "Excluded",
-                            fontSize = 9.sp,
+                            fontSize = 8.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = CoffeeTextMuted
+                            color = CoffeeTextMuted,
+                            maxLines = 1
                         )
                     }
                 }
             }
-            if (shot.coffeeOrigin.isNotBlank() || shot.coffeeVariety.isNotBlank() || shot.coffeeProcess.isNotBlank() || shot.coffeeName.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
+            if (shot.coffeeOrigin.isNotBlank() || varietyAndProcess.isNotBlank()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (shot.coffeeOrigin.isNotBlank()) {
                         Box(
                             modifier = Modifier
                                 .weight(1f, fill = false)
-                                .background(CoffeePrimary.copy(alpha = 0.16f), RoundedCornerShape(5.dp))
+                                .background(CoffeePrimary.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                                 .semantics(mergeDescendants = true) {}
                                 .testTag("espresso_shot_origin_${shot.shotNumber}")
                         ) {
                             Text(
                                 text = shot.coffeeOrigin,
-                                fontSize = 10.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = CoffeePrimary,
                                 maxLines = 1,
@@ -262,38 +300,18 @@ private fun EspressoShotLogRow(
                             )
                         }
                     }
-                    val varietyAndProcess = listOf(shot.coffeeVariety.trim(), shot.coffeeProcess.trim())
-                        .filter { it.isNotBlank() }
-                        .joinToString(" · ")
                     if (varietyAndProcess.isNotBlank()) {
                         Box(
                             modifier = Modifier
                                 .weight(1f, fill = false)
-                                .background(CoffeePrimary.copy(alpha = 0.10f), RoundedCornerShape(5.dp))
+                                .background(CoffeePrimary.copy(alpha = 0.10f), RoundedCornerShape(4.dp))
                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                                 .testTag("espresso_shot_meta_${shot.shotNumber}")
                         ) {
                             Text(
                                 text = varietyAndProcess,
-                                fontSize = 10.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = CoffeeTextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    if (shot.coffeeName.isNotBlank()) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .background(CoffeePrimary.copy(alpha = 0.08f), RoundedCornerShape(5.dp))
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = shot.coffeeName,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
                                 color = CoffeeTextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -303,20 +321,13 @@ private fun EspressoShotLogRow(
                 }
             }
             Text(
-                text = "${formatStopwatchSecondsDecimal(shot.totalMs)}$preTxt$qtyTxt$ratioTxt$grindTxt",
-                fontSize = 11.sp,
+                text = "${formatStopwatchSecondsDecimal(shot.totalMs)}$preTxt$qtyTxt$ratioTxt$grindTxt$grinderInline",
+                fontSize = 10.sp,
                 color = CoffeePrimary,
-                fontFamily = FontFamily.Monospace
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            if (shot.grinder.isNotBlank()) {
-                Text(
-                    text = "Grinder: ${shot.grinder}",
-                    fontSize = 9.5.sp,
-                    color = CoffeeTextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
         }
         IconButton(
             onClick = onDelete,
@@ -328,7 +339,7 @@ private fun EspressoShotLogRow(
                 imageVector = Icons.Default.DeleteOutline,
                 contentDescription = "Delete shot ${shot.shotNumber}",
                 tint = CoffeeTextMuted,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
         }
     }

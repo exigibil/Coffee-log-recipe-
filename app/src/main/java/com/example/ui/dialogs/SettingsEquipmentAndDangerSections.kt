@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +22,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -76,22 +78,24 @@ internal fun DefaultEquipmentDialog(
                 ?: UserGrinderEntity.MIGNON_SPECIALITA_NAME
         }
     }
-    var grinderDraft by remember(preferredGrinder) { mutableStateOf(defaultGrinderSeed) }
-    var machineDraft by remember(preferredMachine) { mutableStateOf(preferredMachine) }
+    var grinderDraft by remember { mutableStateOf(defaultGrinderSeed) }
+    var machineDraft by remember { mutableStateOf(preferredMachine) }
     var isGrinderWheelModalOpen by remember { mutableStateOf(false) }
 
     val activeKeyForInit = GrindTimeLearner.resolveGrinderKey(grinderDraft, defaultGrinderSeed)
     val initialSpec = userGrinders.firstOrNull { it.grinderKey == activeKeyForInit }
         ?: UserGrinderEntity.mignonSpecialitaDefault()
 
-    var linesDraft by remember(preferredGrinder) { mutableStateOf(initialSpec.linesBetweenWholeNumbers.toString()) }
-    var stepSizeDraft by remember(preferredGrinder) {
+    var lastLoadedGrinderKey by remember { mutableStateOf(activeKeyForInit) }
+    var linesDraft by remember { mutableStateOf(initialSpec.linesBetweenWholeNumbers.toString()) }
+    var stepSizeDraft by remember {
         mutableStateOf(GrindTimeLearner.formatCompactDecimal(initialSpec.stepSize, 3))
     }
-    var wheelStepsDraft by remember(preferredGrinder) { mutableStateOf(initialSpec.totalWheelSteps.toString()) }
-    var directionOverrideDraft by remember(preferredGrinder) { mutableStateOf(initialSpec.directionOverride) }
+    var wheelStepsDraft by remember { mutableStateOf(initialSpec.totalWheelSteps.toString()) }
+    var directionOverrideDraft by remember { mutableStateOf(initialSpec.directionOverride) }
 
     fun applyUserGrinderSpec(match: UserGrinderEntity) {
+        lastLoadedGrinderKey = match.grinderKey
         linesDraft = match.linesBetweenWholeNumbers.toString()
         stepSizeDraft = GrindTimeLearner.formatCompactDecimal(match.stepSize, 3)
         wheelStepsDraft = match.totalWheelSteps.toString()
@@ -100,9 +104,11 @@ internal fun DefaultEquipmentDialog(
 
     LaunchedEffect(userGrinders, grinderDraft) {
         val k = GrindTimeLearner.normalizeKey(grinderDraft)
-        val match = userGrinders.firstOrNull { it.grinderKey == k }
-        if (match != null) {
-            applyUserGrinderSpec(match)
+        if (k != lastLoadedGrinderKey) {
+            val match = userGrinders.firstOrNull { it.grinderKey == k }
+            if (match != null) {
+                applyUserGrinderSpec(match)
+            }
         }
     }
 
@@ -113,7 +119,9 @@ internal fun DefaultEquipmentDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CoffeeSurface,
-        modifier = Modifier.testTag("dialog_settings_equipment"),
+        modifier = Modifier
+            .imePadding()
+            .testTag("dialog_settings_equipment"),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -135,8 +143,9 @@ internal fun DefaultEquipmentDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 310.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = "Pre-fills Stopwatch & Scan forms and shows 1-tap chips on recipes. Tap × to remove wrong items.",
@@ -152,6 +161,21 @@ internal fun DefaultEquipmentDialog(
                     placeholder = { Text("e.g. Mignon Specialita", fontSize = 12.sp, color = CoffeeTextMuted) },
                     singleLine = true,
                     textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { isGrinderWheelModalOpen = true },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("btn_open_grinder_wheel_modal")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Build,
+                                contentDescription = "Configure Grinder Wheel",
+                                tint = CoffeePrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = CoffeePrimary,
                         unfocusedBorderColor = CoffeeBorder,
@@ -183,21 +207,6 @@ internal fun DefaultEquipmentDialog(
                     },
                     chipTagPrefix = "chip_settings_grinder"
                 )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = { isGrinderWheelModalOpen = true },
-                        modifier = Modifier.testTag("btn_open_grinder_wheel_modal")
-                    ) {
-                        Icon(Icons.Default.Build, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Configure Grinder Wheel & Steps", fontSize = 11.sp, color = CoffeePrimary, fontWeight = FontWeight.SemiBold)
-                    }
-                }
 
                 OutlinedTextField(
                     value = machineDraft,
@@ -318,16 +327,19 @@ internal fun DefaultEquipmentDialog(
         AlertDialog(
             onDismissRequest = { isGrinderWheelModalOpen = false },
             containerColor = CoffeeSurface,
-            modifier = Modifier.testTag("dialog_grinder_wheel_spec"),
+            modifier = Modifier
+                .imePadding()
+                .testTag("dialog_grinder_wheel_spec"),
             title = {
-                Text("Grinder Wheel & Steps", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = CoffeeText)
+                Text("Grinder Wheel & Steps", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CoffeeText)
             },
             text = {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(max = 260.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     SettingsGrinderWheelSpecSection(
                         linesBetweenWholeDraft = linesDraft,
@@ -360,6 +372,7 @@ internal fun DefaultEquipmentDialog(
                             ?: UserGrinderEntity.roundToSubSteps(step)
                         val minVal = UserGrinderEntity.DEFAULT_MIN_GRIND
                         val maxVal = UserGrinderEntity.DEFAULT_MAX_GRIND
+                        lastLoadedGrinderKey = GrindTimeLearner.normalizeKey(grinderDraft)
                         when {
                             onSaveGrinderSpec != null -> onSaveGrinderSpec(
                                 grinderDraft, step, wheel, lines, minVal, maxVal, directionOverrideDraft
@@ -372,12 +385,12 @@ internal fun DefaultEquipmentDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = 36.dp)
                         .testTag("btn_close_grinder_wheel_modal")
                 ) {
-                    Icon(Icons.Default.Check, contentDescription = null, tint = CoffeeOnPrimary, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Save Grinder", color = CoffeeOnPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Icon(Icons.Default.Check, contentDescription = null, tint = CoffeeOnPrimary, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Save Grinder", color = CoffeeOnPrimary, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 }
             }
         )

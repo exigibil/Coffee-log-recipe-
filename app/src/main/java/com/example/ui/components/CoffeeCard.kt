@@ -108,9 +108,12 @@ fun CoffeeCard(
 
             if (showDeleteConfirm) {
                 DeleteCoffeeConfirmBar(
+                    coffeeId = coffee.id,
                     coffeeName = coffee.name,
+                    recipeCount = coffeeWithRecipes.recipes.size,
                     onConfirmDelete = {
                         showDeleteConfirm = false
+                        recipeToDelete = null
                         onDeleteCoffee(coffee.id)
                     },
                     onCancel = { showDeleteConfirm = false }

@@ -25,8 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.isBrewRecipe
-import com.example.data.local.entity.originCountry
-import com.example.data.local.entity.region
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.CoffeeMatchingUtils
 import com.example.ui.BrewStopwatchState
@@ -86,7 +84,7 @@ internal fun StopwatchSaveSection(
     onUpdateShotContext: (grinder: String, coffeeKey: String, coffeeName: String) -> Unit = { _, _, _ -> }
 ) {
     val isEspressoMode = state.brewType.isEspresso
-    var selectedSaveMode by remember { mutableStateOf(StopwatchSaveMode.UPDATE_EXISTING) }
+    var selectedSaveMode by remember { mutableStateOf(StopwatchSaveMode.ADD_NEW_COFFEE) }
 
     var selectedUpdateCoffeeId by remember { mutableStateOf<String?>(null) }
     val selectedUpdateCoffee = remember(allCoffees, selectedUpdateCoffeeId, isEspressoMode) {
@@ -205,24 +203,47 @@ internal fun StopwatchSaveSection(
     var newCoffeeProcess by remember { mutableStateOf("") }
     var newCoffeeVariety by remember { mutableStateOf("") }
 
-    val matchedExistingCoffee = remember(allCoffees, newCoffeeRoaster, newCoffeeName, newCoffeeOriginCountry) {
-        if (newCoffeeName.isBlank()) {
-            null
-        } else {
-            allCoffees.firstOrNull { cwr ->
-                CoffeeMatchingUtils.isSameCoffee(
-                    roasterA = cwr.coffee.roaster,
-                    nameA = cwr.coffee.name,
-                    originA = CoffeeMatchingUtils.effectiveOrigin(cwr.coffee),
-                    roasterB = newCoffeeRoaster,
-                    nameB = newCoffeeName,
-                    originB = newCoffeeOriginCountry,
-                    countryA = cwr.coffee.originCountry,
-                    zoneA = cwr.coffee.region,
-                    countryB = newCoffeeOriginCountry
-                )
-            }
+    var lastSyncedOrigin by remember { mutableStateOf("") }
+    var lastSyncedProcess by remember { mutableStateOf("") }
+    var lastSyncedVariety by remember { mutableStateOf("") }
+    var lastSyncedName by remember { mutableStateOf("") }
+    var lastSyncedRoaster by remember { mutableStateOf("") }
+
+    val pickedKpiCoffee = remember(allCoffees, state.activeCoffeeKey) {
+        state.activeCoffeeKey.takeIf { it.isNotBlank() }?.let { key ->
+            allCoffees.firstOrNull { it.coffee.id == key }?.coffee
         }
+    }
+    LaunchedEffect(state.espressoOrigin, state.espressoProcess, state.espressoVariety, state.activeCoffeeName, pickedKpiCoffee?.id) {
+        val rawOrigin = state.espressoOrigin.trim()
+        if (rawOrigin != lastSyncedOrigin) {
+            val (prevC, prevZ) = splitKpiOriginToCountryAndZone(lastSyncedOrigin)
+            val (nextC, nextZ) = splitKpiOriginToCountryAndZone(rawOrigin)
+            if (newCoffeeOriginCountry.isBlank() || newCoffeeOriginCountry == prevC) newCoffeeOriginCountry = nextC
+            if (newCoffeeOriginZone.isBlank() || newCoffeeOriginZone == prevZ) newCoffeeOriginZone = nextZ
+            lastSyncedOrigin = rawOrigin
+        }
+        val rawProcess = state.espressoProcess.trim()
+        if (rawProcess != lastSyncedProcess) {
+            if (newCoffeeProcess.isBlank() || newCoffeeProcess == lastSyncedProcess) newCoffeeProcess = rawProcess
+            lastSyncedProcess = rawProcess
+        }
+        val rawVariety = state.espressoVariety.trim()
+        if (rawVariety != lastSyncedVariety) {
+            if (newCoffeeVariety.isBlank() || newCoffeeVariety == lastSyncedVariety) newCoffeeVariety = rawVariety
+            lastSyncedVariety = rawVariety
+        }
+        val (nextRoaster, nextName) = resolveKpiSyncedCoffeeIdentity(state.activeCoffeeName, pickedKpiCoffee)
+        if (nextName != lastSyncedName || nextRoaster != lastSyncedRoaster) {
+            if (newCoffeeName.isBlank() || newCoffeeName == lastSyncedName) newCoffeeName = nextName
+            if (newCoffeeRoaster.isBlank() || newCoffeeRoaster == lastSyncedRoaster) newCoffeeRoaster = nextRoaster
+            lastSyncedName = nextName
+            lastSyncedRoaster = nextRoaster
+        }
+    }
+
+    val matchedExistingCoffee = remember(allCoffees, newCoffeeRoaster, newCoffeeName, newCoffeeOriginCountry) {
+        findMatchedStopwatchCoffee(allCoffees, newCoffeeRoaster, newCoffeeName, newCoffeeOriginCountry)
     }
 
     var lastAutoSwitchedMatchKey by remember { mutableStateOf<String?>(null) }
@@ -239,37 +260,16 @@ internal fun StopwatchSaveSection(
         }
     }
 
-    val contextGrinder: String
-    val contextCoffeeKey: String
-    val contextCoffeeName: String
-    when (selectedSaveMode) {
-        StopwatchSaveMode.UPDATE_EXISTING -> {
-            contextGrinder = grinderInput.trim()
-                .ifBlank { selectedUpdateRecipe?.grinder?.trim().orEmpty() }
-                .ifBlank { preferredGrinder.trim() }
-            contextCoffeeKey = selectedUpdateCoffee?.coffee?.id.orEmpty()
-            contextCoffeeName = selectedUpdateCoffee?.coffee?.let {
-                formatStopwatchCoffeeDisplayName(it.roaster, it.name)
-            }.orEmpty()
-        }
-        StopwatchSaveMode.ADD_RECIPE_TO_COFFEE -> {
-            contextGrinder = grinderInput.trim().ifBlank { preferredGrinder.trim() }
-            contextCoffeeKey = selectedCoffee?.coffee?.id.orEmpty()
-            contextCoffeeName = selectedCoffee?.coffee?.let {
-                formatStopwatchCoffeeDisplayName(it.roaster, it.name)
-            }.orEmpty()
-        }
-        StopwatchSaveMode.ADD_NEW_COFFEE -> {
-            contextGrinder = grinderInput.trim().ifBlank { preferredGrinder.trim() }
-            val normRoaster = CoffeeMatchingUtils.normalizeMatchToken(newCoffeeRoaster)
-            val normName = CoffeeMatchingUtils.normalizeMatchToken(newCoffeeName)
-            contextCoffeeKey = matchedExistingCoffee?.coffee?.id
-                ?: if (normName.isNotBlank()) "new:$normRoaster|$normName" else ""
-            contextCoffeeName = formatStopwatchCoffeeDisplayName(newCoffeeRoaster, newCoffeeName)
-        }
+    val contextGrinder = when (selectedSaveMode) {
+        StopwatchSaveMode.UPDATE_EXISTING -> grinderInput.trim()
+            .ifBlank { selectedUpdateRecipe?.grinder?.trim().orEmpty() }
+            .ifBlank { preferredGrinder.trim() }
+        else -> grinderInput.trim().ifBlank { preferredGrinder.trim() }
     }
-    LaunchedEffect(contextGrinder, contextCoffeeKey, contextCoffeeName) {
-        onUpdateShotContext(contextGrinder, contextCoffeeKey, contextCoffeeName)
+    LaunchedEffect(contextGrinder, state.activeCoffeeKey, state.activeCoffeeName) {
+        if (state.activeGrinder != contextGrinder) {
+            onUpdateShotContext(contextGrinder, state.activeCoffeeKey, state.activeCoffeeName)
+        }
     }
 
     val totalRoundedSec = ((state.elapsedMs + 500L) / 1000L).toInt().coerceAtLeast(0)

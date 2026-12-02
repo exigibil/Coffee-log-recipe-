@@ -47,6 +47,15 @@ interface CoffeeDao {
     @Query("DELETE FROM coffees WHERE id = :id")
     suspend fun deleteCoffeeById(id: String)
 
+    @Query("DELETE FROM recipes WHERE coffeeId = :coffeeId")
+    suspend fun deleteRecipesForCoffeeId(coffeeId: String)
+
+    @Transaction
+    suspend fun deleteCoffeeWithRecipesAtomic(coffeeId: String) {
+        deleteRecipesForCoffeeId(coffeeId)
+        deleteCoffeeById(coffeeId)
+    }
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRecipe(recipe: RecipeEntity)
 

@@ -259,12 +259,12 @@ internal class CoffeeCrudController(
         env.scope.launch {
             env.saveState.value = "saving…"
             val childRecipeIds = env.database.coffeeDao().getRecipesForCoffee(coffeeId).map { it.id }
+            val cachedChildIds = env.cachedRemoteRecipes?.filter { it.coffeeId == coffeeId }?.map { it.id }.orEmpty()
+            val allChildRecipeIds = (childRecipeIds + cachedChildIds).distinct()
+            CoffeeDeleteTombstones.recordDeletedCoffee(env, coffeeId, allChildRecipeIds)
             env.repository.deleteCoffee(coffeeId)
             env.executeFirebaseSync { uid ->
-                childRecipeIds.forEach { recipeId ->
-                    env.firestoreRepo?.deleteRecipe(uid, recipeId)
-                }
-                env.firestoreRepo?.deleteCoffee(uid, coffeeId)
+                CoffeeDeleteTombstones.deleteRemoteCoffeeAndRecipes(env, uid, coffeeId, allChildRecipeIds)
             }
             env.saveState.value = "saved"
         }
@@ -426,9 +426,10 @@ internal class CoffeeCrudController(
     fun deleteRecipe(coffeeId: String, recipeId: String) {
         env.scope.launch {
             env.saveState.value = "saving…"
+            CoffeeDeleteTombstones.recordDeletedRecipe(env, recipeId)
             env.repository.deleteRecipe(coffeeId, recipeId)
             env.executeFirebaseSync { uid ->
-                env.firestoreRepo?.deleteRecipe(uid, recipeId)
+                CoffeeDeleteTombstones.deleteRemoteRecipe(env, uid, recipeId)
             }
             env.saveState.value = "saved"
         }

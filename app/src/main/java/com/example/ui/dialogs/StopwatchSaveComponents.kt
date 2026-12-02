@@ -40,6 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.entity.originCountry
+import com.example.data.local.entity.region
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.components.SavedEquipmentPairRow
 import com.example.ui.components.SearchableSelectorDropdownMenu
@@ -49,6 +51,48 @@ import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
+
+internal fun splitKpiOriginToCountryAndZone(rawOrigin: String): Pair<String, String> {
+    val trimmed = rawOrigin.trim()
+    if (trimmed.isBlank()) return "" to ""
+    val parts = trimmed.split("·", limit = 2).map { it.trim() }
+    return if (parts.size == 2) parts[0] to parts[1] else trimmed to ""
+}
+
+internal fun resolveKpiSyncedCoffeeIdentity(
+    activeCoffeeName: String,
+    pickedCoffee: com.example.data.local.entity.CoffeeEntity?
+): Pair<String, String> {
+    val trimmedName = activeCoffeeName.trim()
+    val pickedDisplay = pickedCoffee?.let { formatStopwatchCoffeeDisplayName(it.roaster, it.name) }
+    return if (pickedCoffee != null && trimmedName == pickedDisplay) {
+        pickedCoffee.roaster.trim() to pickedCoffee.name.trim()
+    } else {
+        "" to trimmedName
+    }
+}
+
+internal fun findMatchedStopwatchCoffee(
+    allCoffees: List<CoffeeWithRecipes>,
+    roaster: String,
+    name: String,
+    originCountry: String
+): CoffeeWithRecipes? {
+    if (name.isBlank()) return null
+    return allCoffees.firstOrNull { cwr ->
+        com.example.data.repository.CoffeeMatchingUtils.isSameCoffee(
+            roasterA = cwr.coffee.roaster,
+            nameA = cwr.coffee.name,
+            originA = com.example.data.repository.CoffeeMatchingUtils.effectiveOrigin(cwr.coffee),
+            roasterB = roaster,
+            nameB = name,
+            originB = originCountry,
+            countryA = cwr.coffee.originCountry,
+            zoneA = cwr.coffee.region,
+            countryB = originCountry
+        )
+    }
+}
 
 internal enum class StopwatchSaveMode(val label: String, val subtitle: String) {
     UPDATE_EXISTING("Update Recipe", "Overwrite timing & grind on a recipe"),

@@ -1481,6 +1481,71 @@ class GrindTimeLearnerTest {
     }
 
     @Test
+    fun testTwoGrindersDifferentLinesSaveIndependentlyUi() {
+        val mignon = UserGrinderEntity.mignonSpecialitaDefault() // 3 lines
+        val grindersState = androidx.compose.runtime.mutableStateOf(listOf(mignon))
+        val preferredState = androidx.compose.runtime.mutableStateOf("Mignon Specialita")
+        val savedList = mutableListOf<Triple<String, Double, Int>>()
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                DefaultEquipmentDialog(
+                    preferredGrinder = preferredState.value,
+                    preferredMachine = "Lelit Anna",
+                    rememberedGrinders = listOf("Mignon Specialita"),
+                    rememberedMachines = listOf("Lelit Anna"),
+                    onSavePreferredGrinder = { preferredState.value = it },
+                    onSavePreferredMachine = {},
+                    userGrinders = grindersState.value,
+                    onSaveGrinderSpec = { name, step, wheel, lines, minG, maxG, dir ->
+                        savedList.add(Triple(name, step, lines))
+                        preferredState.value = name
+                        val key = GrindTimeLearner.normalizeKey(name)
+                        val updated = UserGrinderEntity(
+                            grinderKey = key,
+                            name = name,
+                            stepSize = step,
+                            totalWheelSteps = wheel,
+                            linesBetweenWholeNumbers = lines,
+                            minGrind = minG,
+                            maxGrind = maxG,
+                            directionOverride = dir
+                        )
+                        grindersState.value = grindersState.value.filterNot { it.grinderKey == key } + updated
+                    },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        // Switch name to a 2nd grinder, configure 4 lines (step 0.2), and save from wheel modal
+        composeRule.onNodeWithTag("input_settings_preferred_grinder").performScrollTo().performTextReplacement("DF64 Gen 2")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_open_grinder_wheel_modal").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_settings_grinder_lines").performScrollTo().performTextReplacement("4")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_close_grinder_wheel_modal").performClick()
+        composeRule.waitForIdle()
+
+        // Confirm DF64 Gen 2 was saved with step=0.2 and lines=4, and Mignon Specialita keeps lines=3
+        val df64 = grindersState.value.firstOrNull { it.name == "DF64 Gen 2" }
+        val mignonStored = grindersState.value.firstOrNull { it.name == "Mignon Specialita" }
+        assertNotNull(df64)
+        assertNotNull(mignonStored)
+        assertEquals(4, df64!!.linesBetweenWholeNumbers)
+        assertEquals(0.2, df64.stepSize, 0.0001)
+        assertEquals(3, mignonStored!!.linesBetweenWholeNumbers)
+        assertEquals(0.25, mignonStored.stepSize, 0.0001)
+
+        // Pressing main Save keeps 4 lines (not reverted to 3 lines)
+        composeRule.onNodeWithTag("btn_save_settings_equipment").performClick()
+        composeRule.waitForIdle()
+        assertEquals(4, grindersState.value.first { it.name == "DF64 Gen 2" }.linesBetweenWholeNumbers)
+        assertEquals(0.2, grindersState.value.first { it.name == "DF64 Gen 2" }.stepSize, 0.0001)
+    }
+
+    @Test
     fun testOffStepStopwatchWarningSnapAndWheelDisplayUi() {
         val mignon = UserGrinderEntity.mignonSpecialitaDefault()
         val grindState = androidx.compose.runtime.mutableStateOf("2.3")

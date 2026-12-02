@@ -48,6 +48,10 @@ internal class CoffeeVmEnv(
     val copyModalText: MutableStateFlow<String?>
 ) {
     val dirtyRecipeIds = mutableSetOf<String>()
+    val pendingDeletedCoffeeIds: MutableSet<String> = prefs.getStringSet("pending_deleted_coffee_ids", emptySet())
+        ?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
+    val pendingDeletedRecipeIds: MutableSet<String> = prefs.getStringSet("pending_deleted_recipe_ids", emptySet())
+        ?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
     var cachedRemoteCoffees: List<CoffeeEntity>? = null
     var cachedRemoteRecipes: List<RecipeEntity>? = null
     var cachedRemoteRoasters: List<RoasterEntity>? = null

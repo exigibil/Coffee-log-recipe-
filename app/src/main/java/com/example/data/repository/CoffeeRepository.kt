@@ -225,7 +225,7 @@ class CoffeeRepository(
     }
 
     suspend fun deleteCoffee(coffeeId: String) = withContext(Dispatchers.IO) {
-        coffeeDao.deleteCoffeeById(coffeeId)
+        coffeeDao.deleteCoffeeWithRecipesAtomic(coffeeId)
     }
 
     suspend fun createRecipe(coffeeId: String, recipe: RecipeEntity? = null): RecipeEntity =

@@ -2136,4 +2136,193 @@ class UserReportedFixesTest {
 
         assertEquals("Dropshot", updatedRoaster)
     }
+
+    @Test
+    fun testDeleteCoffeeCardConfirmBarShowsRecipeCountAndDeletesCoffeeWithAllRecipesLocally() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, CoffeeDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val repo = com.example.data.repository.CoffeeRepository(
+            db.coffeeDao(),
+            db.roasterDao(),
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job().apply { cancel() })
+        )
+
+        val coffee = CoffeeEntity(
+            id = "c-delete-card-ui",
+            roaster = "Guido",
+            name = "Ethiopia Worka",
+            origin = "Ethiopia · Gedeb",
+            process = "Washed",
+            variety = "Heirloom",
+            notes = "Bergamot"
+        )
+        val espressoRecipe = RecipeEntity(
+            id = "r-del-esp",
+            coffeeId = coffee.id,
+            grinder = "Mignon Specialita",
+            dose = "18.5",
+            yieldMl = "40",
+            time = "28s",
+            grindSetting = "2.5"
+        )
+        val brewRecipe = RecipeEntity(
+            id = "r-del-brew",
+            coffeeId = coffee.id,
+            grinder = "Comandante C40",
+            dose = "15",
+            targetWaterMl = "250",
+            yieldMl = "225",
+            time = "150s",
+            recipeType = RECIPE_TYPE_BREW,
+            brewMethod = "V60"
+        )
+        db.coffeeDao().insertCoffee(coffee)
+        db.coffeeDao().insertRecipes(listOf(espressoRecipe, brewRecipe))
+
+        var deletedCoffeeId: String? = null
+        composeRule.setContent {
+            CoffeeLogTheme {
+                Box(modifier = Modifier.width(androidx.compose.ui.unit.Dp(360f))) {
+                    com.example.ui.components.CoffeeCard(
+                        coffeeWithRecipes = CoffeeWithRecipes(coffee, listOf(espressoRecipe, brewRecipe)),
+                        roasterEntity = null,
+                        allRoasters = emptyList(),
+                        onUpdateCoffeeField = { _, _, _ -> },
+                        onUpdateRecipeField = { _, _, _, _ -> },
+                        onAddRecipe = {},
+                        onDeleteRecipe = { _, _ -> },
+                        onDeleteCoffee = { deletedCoffeeId = it },
+                        onCopyCoffee = { _, _ -> }
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("btn_delete_c-delete-card-ui").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("confirm_delete_coffee_bar_c-delete-card-ui").assertIsDisplayed()
+        composeRule.onNodeWithText("Delete \"Ethiopia Worka\" and 2 recipes?").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("btn_confirm_delete_coffee_c-delete-card-ui").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("c-delete-card-ui", deletedCoffeeId)
+        repo.deleteCoffee(deletedCoffeeId!!)
+
+        assertNull(db.coffeeDao().getCoffeeById("c-delete-card-ui"))
+        assertTrue(db.coffeeDao().getRecipesForCoffee("c-delete-card-ui").isEmpty())
+        assertNull(db.coffeeDao().getRecipeById("r-del-esp"))
+        assertNull(db.coffeeDao().getRecipeById("r-del-brew"))
+        db.close()
+    }
+
+    @Test
+    fun testDeleteCoffeeWithRecipesPersistsAcrossOfflineAndCloudSyncWithoutResurrection() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = CoffeeDatabase.getDatabase(context)
+        context.getSharedPreferences("coffee_settings_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+
+        val coffee = CoffeeEntity(
+            id = "c-cloud-del-1",
+            roaster = "Guido",
+            name = "Kirinyaga AA",
+            origin = "Kenya · Kirinyaga",
+            process = "Washed",
+            variety = "SL28",
+            notes = "Blackcurrant"
+        )
+        val r1 = RecipeEntity(
+            id = "r-cloud-del-1",
+            coffeeId = coffee.id,
+            grinder = "Mignon Specialita",
+            dose = "18.2",
+            yieldMl = "40",
+            time = "28s",
+            grindSetting = "2.2"
+        )
+        val r2 = RecipeEntity(
+            id = "r-cloud-del-2",
+            coffeeId = coffee.id,
+            grinder = "Comandante C40",
+            dose = "15",
+            targetWaterMl = "250",
+            yieldMl = "225",
+            time = "140s",
+            recipeType = RECIPE_TYPE_BREW,
+            brewMethod = "V60"
+        )
+
+        db.coffeeDao().insertCoffee(coffee)
+        db.coffeeDao().insertRecipes(listOf(r1, r2))
+
+        val remoteCoffeesMap = linkedMapOf(coffee.id to coffee)
+        val remoteRecipesMap = linkedMapOf(r1.id to r1, r2.id to r2)
+        val remoteRoastersMap = linkedMapOf<String, com.example.data.local.entity.RoasterEntity>()
+        val deletedRemoteCoffees = mutableListOf<String>()
+        val deletedRemoteRecipes = mutableListOf<String>()
+
+        val viewModel = CoffeeViewModel(context.applicationContext as android.app.Application)
+        viewModel.toggleAutoSync(false)
+        viewModel.syncDelegateOverride = object : CoffeeViewModel.FirestoreSyncDelegate {
+            override suspend fun fetchAllUserData(userId: String) =
+                Triple(remoteCoffeesMap.values.toList(), remoteRecipesMap.values.toList(), remoteRoastersMap.values.toList())
+
+            override suspend fun fetchCustomRegions(userId: String) =
+                emptyList<com.example.data.local.entity.CustomRegionEntity>()
+
+            override suspend fun syncAllLocalToFirebase(
+                userId: String,
+                coffees: List<CoffeeEntity>,
+                recipes: List<RecipeEntity>,
+                roasters: List<com.example.data.local.entity.RoasterEntity>,
+                authorName: String,
+                customRegions: List<com.example.data.local.entity.CustomRegionEntity>
+            ) {
+                coffees.forEach { remoteCoffeesMap[it.id] = it }
+                recipes.forEach { remoteRecipesMap[it.id] = it }
+                roasters.forEach { remoteRoastersMap[it.name] = it }
+            }
+
+            override suspend fun deleteCoffee(userId: String, coffeeId: String) {
+                deletedRemoteCoffees.add(coffeeId)
+                remoteCoffeesMap.remove(coffeeId)
+            }
+
+            override suspend fun deleteRecipe(userId: String, recipeId: String) {
+                deletedRemoteRecipes.add(recipeId)
+                remoteRecipesMap.remove(recipeId)
+            }
+        }
+        viewModel.setStorageLocation(StorageLocation.FIREBASE, userId = "test-del-uid", databaseId = "")
+
+        // Delete coffee while auto-sync is off (remote still contains the coffee & both recipes)
+        viewModel.deleteCoffee(coffee.id)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            runBlocking { db.coffeeDao().getCoffeeById(coffee.id) == null }
+        }
+        assertTrue(db.coffeeDao().getRecipesForCoffee(coffee.id).isEmpty())
+
+        // Now run full sync: stale remote coffee & recipes MUST be deleted remotely and MUST NOT reappear locally
+        viewModel.triggerFullDatabaseSync()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            coffee.id in deletedRemoteCoffees &&
+                r1.id in deletedRemoteRecipes &&
+                r2.id in deletedRemoteRecipes
+        }
+
+        assertNull("Deleted coffee must not be resurrected by cloud sync", db.coffeeDao().getCoffeeById(coffee.id))
+        assertTrue("Deleted child recipes must not be resurrected by cloud sync", db.coffeeDao().getRecipesForCoffee(coffee.id).isEmpty())
+        assertFalse(remoteCoffeesMap.containsKey(coffee.id))
+        assertFalse(remoteRecipesMap.containsKey(r1.id))
+        assertFalse(remoteRecipesMap.containsKey(r2.id))
+    }
 }

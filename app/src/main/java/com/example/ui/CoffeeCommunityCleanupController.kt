@@ -141,6 +141,7 @@ internal class CoffeeCommunityCleanupController(
         env.scope.launch {
             env.saveState.value = "saving…"
             env.prefs.edit().putBoolean(KEY_FRESH_EMPTY_DATABASE, false).commit()
+            CoffeeDeleteTombstones.clearAll(env)
             env.repository.resetToSeedData()
             env.selectedRoasterFilter.value = "All"
             env.searchQuery.value = ""
@@ -162,6 +163,7 @@ internal class CoffeeCommunityCleanupController(
         env.scope.launch {
             env.saveState.value = "saving…"
             env.prefs.edit().putBoolean(KEY_FRESH_EMPTY_DATABASE, true).commit()
+            CoffeeDeleteTombstones.clearAll(env)
             env.repository.clearLocalDatabase()
             env.database.coffeeBeanDao().deleteAllCoffeeBeans()
             shotHistoryRepository.clearHistory()
@@ -237,6 +239,9 @@ internal class CoffeeCommunityCleanupController(
 
         env.scope.launch {
             val results = env.repository.mergeDuplicateCoffeeGroups(groups)
+            val removedCoffeeIds = results.flatMap { it.deletedCoffeeIds }
+            val removedRecipeIds = results.flatMap { it.deletedRecipeIds }
+            CoffeeDeleteTombstones.recordDeletedIds(env, removedCoffeeIds, removedRecipeIds)
             env.executeFirebaseSync { uid ->
                 results.forEach { res ->
                     res.updatedKeeper?.let { keeper ->
@@ -246,9 +251,10 @@ internal class CoffeeCommunityCleanupController(
                             env.firestoreRepo?.saveRecipe(uid, r, keeper, env.currentAuthorName)
                         }
                     }
-                    res.deletedRecipeIds.forEach { rid -> env.firestoreRepo?.deleteRecipe(uid, rid) }
                     res.deletedCoffeeIds.forEach { cid -> env.firestoreRepo?.deleteCoffee(uid, cid) }
+                    res.deletedRecipeIds.forEach { rid -> env.firestoreRepo?.deleteRecipe(uid, rid) }
                 }
+                CoffeeDeleteTombstones.markRemoteDeleted(env, removedCoffeeIds, removedRecipeIds)
             }
             val mergedCopies = results.sumOf { it.deletedCoffeeIds.size }
             val msg = "Merged $mergedCopies duplicate coffee record(s)."

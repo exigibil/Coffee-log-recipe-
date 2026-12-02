@@ -100,7 +100,8 @@ internal fun StopwatchEspressoAdviceCard(
                 learnedFooterLine = evaluation.learnedFooterLine,
                 noLearningHint = evaluation.noLearningHint,
                 basisText = evaluation.basisText,
-                coffeeInfoHint = evaluation.coffeeInfoHint
+                coffeeInfoHint = evaluation.coffeeInfoHint,
+                clickStep = if (isValidTarget) evaluation.grindSuggestion?.clickStep else null
             )
         }
     }
@@ -244,7 +245,8 @@ private fun AdviceLearnedFooter(
     learnedFooterLine: String?,
     noLearningHint: String?,
     basisText: String?,
-    coffeeInfoHint: String?
+    coffeeInfoHint: String?,
+    clickStep: Double? = null
 ) {
     if (basisText != null) {
         Spacer(modifier = Modifier.height(6.dp))
@@ -268,6 +270,18 @@ private fun AdviceLearnedFooter(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("text_kpi_coffee_info_hint")
+        )
+    }
+    if (clickStep != null && clickStep > 0.0) {
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = "1 click = ${GrindTimeLearner.formatCompactDecimal(clickStep, 3)}",
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CoffeePrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("text_kpi_click_definition")
         )
     }
     if (learnedFooterLine != null) {

@@ -808,8 +808,22 @@ class StopwatchAndDeduplicationTest {
         }
         composeRule.waitForIdle()
 
-        // SESSION SHOT LOG shows shots from different coffees with coffee names
+        // SESSION SHOT LOG shows shots from different coffees with coffee names on same row as Shot #2, and Export/Share/Reset on one row
+        val exportBounds = composeRule.onNodeWithTag("btn_export_shot_session").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+        val shareBounds = composeRule.onNodeWithTag("btn_share_shot_session").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val resetBounds = composeRule.onNodeWithTag("btn_stopwatch_reset_shots").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Export, Share, Reset must share one horizontal row (exportTop=${exportBounds.top}, shareTop=${shareBounds.top}, resetTop=${resetBounds.top})",
+            kotlin.math.abs(exportBounds.top.value - shareBounds.top.value) < 6f &&
+                kotlin.math.abs(exportBounds.top.value - resetBounds.top.value) < 6f
+        )
         composeRule.onNodeWithTag("espresso_shot_row_2").performScrollTo().assertIsDisplayed()
+        val shot2NameBounds = composeRule.onNodeWithTag("espresso_shot_name_2").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+        val shot2TitleBounds = composeRule.onNodeWithText("Shot #2", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(
+            "Coffee name pill must sit on same row as Shot #2 (shotTop=${shot2TitleBounds.top}, nameTop=${shot2NameBounds.top})",
+            kotlin.math.abs(shot2TitleBounds.top.value - shot2NameBounds.top.value) < 8f
+        )
         composeRule.onNodeWithTag("espresso_shot_row_1").performScrollTo().assertIsDisplayed()
 
         // Espresso KPI Targets section no longer duplicates "Add from history"; access it via button at end of modal
@@ -974,11 +988,18 @@ class StopwatchAndDeduplicationTest {
         composeRule.onNodeWithTag("btn_espresso_coffee_selector").assertDoesNotExist()
         composeRule.onNodeWithTag("input_stopwatch_espresso_origin").performScrollTo().assertIsDisplayed()
 
-        // 1. Unified save mode dropdown defaults to Update Recipe and lists all 3 save modes cleanly
+        // 1. Unified save mode dropdown defaults to "+ New Coffee" and lists all 3 save modes cleanly
         composeRule.onNodeWithTag("dropdown_save_mode")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertTextContains("Update Recipe")
+            .assertTextContains("+ New Coffee")
+
+        // Switch to Update Recipe to verify two-step Update Recipe picker
+        composeRule.onNodeWithTag("dropdown_save_mode").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_save_mode_update_recipe").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dropdown_save_mode").assertTextContains("Update Recipe")
 
         // 2. Two-step Update Recipe picker: choose Coffee first in bounded popup with fixed top search bar
         composeRule.onNodeWithTag("dropdown_stopwatch_update_coffee").performScrollTo().performClick()
@@ -1252,6 +1273,134 @@ class StopwatchAndDeduplicationTest {
 
         collectorJob.cancel()
         vm.setStorageLocation(com.example.ui.auth.StorageLocation.LOCAL)
+    }
+
+    @Test
+    fun testStopwatchKpiCoffeeInfoDoesNotAutocompleteSyncsToNewCoffeeAndTargetMetDefinesOneClick() {
+        val sampleCoffee = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c_uga_sample",
+                roaster = "Morra",
+                name = "Uganda Bukonzo",
+                originCountry = "Uganda",
+                process = "Natural",
+                variety = "SL14",
+                notes = ""
+            ),
+            recipes = listOf(
+                RecipeEntity(
+                    id = "r_uga_1",
+                    coffeeId = "c_uga_sample",
+                    grinder = "Mignon Specialita",
+                    dose = "18",
+                    yieldMl = "36",
+                    time = "28s",
+                    grindSetting = "2.5"
+                )
+            )
+        )
+        val shot1 = EspressoShotRecord(
+            shotNumber = 1, totalMs = 35_000L, doseGrams = "18", yieldGrams = "36",
+            grindSize = "2.25", targetYieldGrams = "36", targetTimeSec = "28",
+            grinder = "Mignon Specialita", coffeeOrigin = "Uganda", timestamp = 1_000L, id = 1L
+        )
+        val shot2 = EspressoShotRecord(
+            shotNumber = 2, totalMs = 30_500L, doseGrams = "18", yieldGrams = "36",
+            grindSize = "2.5", targetYieldGrams = "36", targetTimeSec = "28",
+            grinder = "Mignon Specialita", coffeeOrigin = "Uganda", timestamp = 2_000L, id = 2L
+        )
+        val shot3 = EspressoShotRecord(
+            shotNumber = 3, totalMs = 28_200L, doseGrams = "18", yieldGrams = "36",
+            grindSize = "2.75", targetYieldGrams = "36", targetTimeSec = "28",
+            grinder = "Mignon Specialita", coffeeOrigin = "Uganda", timestamp = 3_000L, id = 3L
+        )
+
+        var savedNewCoffeeTuple: List<String>? = null
+        var currentState = mutableStateOf(
+            BrewStopwatchState(
+                mode = BrewStopwatchMode.ESPRESSO,
+                brewType = StopwatchBrewType.ESPRESSO,
+                elapsedMs = 28_200L,
+                doseGrams = "18",
+                espressoYieldGrams = "36",
+                espressoGrindSize = "2.75",
+                espressoTargetTimeSec = "28",
+                espressoShots = listOf(shot3, shot2, shot1),
+                activeGrinder = "Mignon Specialita"
+            )
+        )
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                val st = currentState.value
+                BrewStopwatchDialog(
+                    state = st,
+                    allCoffees = listOf(sampleCoffee),
+                    onToggleRunning = {},
+                    onReset = {},
+                    onSelectMode = {},
+                    onSelectBrewType = {},
+                    onSetPourCount = {},
+                    onUpdateStageWaterMl = { _, _ -> },
+                    onSelectActiveStage = {},
+                    onAdvancePourStage = {},
+                    onRemovePourSplit = {},
+                    onMarkFirstDrip = {},
+                    onRecordEspressoShot = {},
+                    onUpdateDose = {},
+                    onUpdateYieldGrams = {},
+                    onUpdateTargetTimeSec = {},
+                    onUpdateGrindSize = {},
+                    onUpdateActualYieldGrams = {},
+                    onUpdateEspressoOrigin = { currentState.value = currentState.value.copy(espressoOrigin = it) },
+                    onUpdateEspressoVariety = { currentState.value = currentState.value.copy(espressoVariety = it) },
+                    onUpdateEspressoProcess = { currentState.value = currentState.value.copy(espressoProcess = it) },
+                    onUpdateEspressoCoffeeName = { currentState.value = currentState.value.copy(activeCoffeeName = it) },
+                    onUpdateShotContext = { g, k, n ->
+                        currentState.value = currentState.value.copy(activeGrinder = g, activeCoffeeKey = k, activeCoffeeName = n)
+                    },
+                    onApplyToRecipe = { _, _ -> },
+                    onSaveAsNewRecipe = { _, _, _, _ -> },
+                    onSaveAsNewCoffeeWithRecipe = { roaster, name, country, zone, process, variety, _, _, _ ->
+                        savedNewCoffeeTuple = listOf(roaster, name, country, zone, process, variety)
+                    },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Coffee name in Coffee info+ MUST stay blank (not auto-completed from Save Brew dropdowns)
+        assertEquals("", currentState.value.activeCoffeeName)
+        composeRule.onNodeWithTag("btn_toggle_coffee_info").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_stopwatch_espresso_coffee_name").performScrollTo().assertIsDisplayed()
+        assertEquals("", currentState.value.activeCoffeeName)
+
+        // 2. Target met card clearly defines 1 click step size
+        composeRule.onNodeWithTag("text_kpi_click_definition").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("text_kpi_click_definition").assertTextContains("1 click = 0.25")
+
+        // 3. Completing KPI coffee info automatically pastes into + New Coffee (which is the default save mode)
+        composeRule.onNodeWithTag("input_stopwatch_espresso_origin").performScrollTo().performTextReplacement("Ethiopia · Guji")
+        composeRule.onNodeWithTag("input_stopwatch_espresso_variety").performScrollTo().performTextReplacement("Heirloom")
+        composeRule.onNodeWithTag("input_stopwatch_espresso_process").performScrollTo().performTextReplacement("Washed")
+        composeRule.onNodeWithTag("input_stopwatch_espresso_coffee_name").performScrollTo().performTextReplacement("Worka Sakaro")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().assertTextContains("+ New Coffee")
+        composeRule.onNodeWithTag("input_stopwatch_new_coffee_name").performScrollTo().assertTextContains("Worka Sakaro")
+        composeRule.onNodeWithTag("input_stopwatch_new_coffee_origin").performScrollTo().assertTextContains("Ethiopia")
+        composeRule.onNodeWithTag("input_stopwatch_new_coffee_process").performScrollTo().assertTextContains("Washed")
+
+        composeRule.onNodeWithTag("btn_stopwatch_save_new_coffee").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertNotNull(savedNewCoffeeTuple)
+        assertEquals("Worka Sakaro", savedNewCoffeeTuple!![1])
+        assertEquals("Ethiopia", savedNewCoffeeTuple!![2])
+        assertEquals("Guji", savedNewCoffeeTuple!![3])
+        assertEquals("Washed", savedNewCoffeeTuple!![4])
+        assertEquals("Heirloom", savedNewCoffeeTuple!![5])
     }
 }
 

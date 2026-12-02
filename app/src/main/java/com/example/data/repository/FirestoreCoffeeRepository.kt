@@ -154,8 +154,19 @@ class FirestoreCoffeeRepository(
     }
 
     suspend fun deleteCoffee(userId: String, coffeeId: String) {
-        db.collection("users").document(userId)
-            .collection("coffees").document(coffeeId).delete().await()
+        val userDoc = db.collection("users").document(userId)
+        userDoc.collection("coffees").document(coffeeId).delete().await()
+        try {
+            val childRecipes = userDoc.collection("recipes")
+                .whereEqualTo("coffeeId", coffeeId)
+                .get()
+                .await()
+            childRecipes.documents.forEach { doc ->
+                deleteRecipe(userId, doc.id)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to sweep child recipes for deleted coffee $coffeeId", e)
+        }
     }
 
     suspend fun saveRecipe(
