@@ -526,7 +526,7 @@ class BrewAnalysisExportAndModelTrainingTest {
         assertTrue(exported.contains("Shot #1"))
         assertTrue(exported.contains("28.4s"))
         assertTrue(exported.contains("Pre-infusion 6.2s"))
-        assertTrue(exported.contains("18.0g → 36.0g"))
+        assertTrue(exported.contains("18.0g → 36.0ml"))
         assertTrue(exported.contains("Shot #2"))
         assertTrue(exported.contains("Grind 11.0"))
     }

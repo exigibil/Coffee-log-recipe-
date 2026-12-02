@@ -1,7 +1,6 @@
 package com.example.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,11 +22,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -55,12 +52,9 @@ import com.example.ui.components.CoffeeActionSnackbarVisuals
 import com.example.ui.components.CoffeeMultiActionSnackbarHost
 import com.example.ui.dialogs.KnowledgeTab
 import com.example.ui.theme.CoffeeBackground
-import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeeLogTheme
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
-import com.example.ui.theme.CoffeeText
-import com.example.ui.theme.CoffeeTextSecondary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -185,7 +179,8 @@ fun CoffeeApp(
                                 undoLabel = "Undo",
                                 onUndo = { viewModel.undoAddedStopwatchRecipe(fb.addedRecipeId, fb.coffeeBefore) },
                                 openLabel = "Open",
-                                onOpen = { viewModel.openCoffeeFromSnackbar(fb.coffeeId) }
+                                onOpen = { viewModel.openCoffeeFromSnackbar(fb.coffeeId) },
+                                autoDismissMillis = 3200L
                             )
                         )
                     }
@@ -194,7 +189,8 @@ fun CoffeeApp(
                             CoffeeActionSnackbarVisuals(
                                 message = fb.message,
                                 openLabel = if (fb.coffeeId != null) "Open" else null,
-                                onOpen = fb.coffeeId?.let { cid -> { viewModel.openCoffeeFromSnackbar(cid) } }
+                                onOpen = fb.coffeeId?.let { cid -> { viewModel.openCoffeeFromSnackbar(cid) } },
+                                autoDismissMillis = 2200L
                             )
                         )
                     }
@@ -208,13 +204,22 @@ fun CoffeeApp(
                                         shot = fb.shot,
                                         restoreToSessionLog = fb.restoreToSessionLog
                                     )
-                                }
+                                },
+                                autoDismissMillis = 3000L
                             )
                         )
                     }
                 }
             }
         }
+    }
+
+    var wasStopwatchOpen by remember { mutableStateOf(isStopwatchOpen) }
+    LaunchedEffect(isStopwatchOpen) {
+        if (wasStopwatchOpen && !isStopwatchOpen) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+        }
+        wasStopwatchOpen = isStopwatchOpen
     }
 
     LaunchedEffect(viewModel) {
@@ -324,35 +329,10 @@ fun CoffeeApp(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 if (!startupWarning.isNullOrBlank()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .background(CoffeeDanger.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
-                            .border(1.dp, CoffeeDanger.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                            .testTag("startup_warning_banner"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = startupWarning ?: "",
-                            color = CoffeeText,
-                            fontSize = 11.sp,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(
-                            onClick = { viewModel.dismissStartupWarning() },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Dismiss warning",
-                                tint = CoffeeTextSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
+                    CoffeeStartupWarningBanner(
+                        warning = startupWarning ?: "",
+                        onDismiss = { viewModel.dismissStartupWarning() }
+                    )
                 }
 
                 when {

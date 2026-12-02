@@ -215,7 +215,7 @@ internal fun EditEspressoShotDialog(
                     StopwatchCompactNumberField(
                         value = yieldDraft,
                         onValueChange = { yieldDraft = it },
-                        label = "Yield (g)",
+                        label = "Yield (ml)",
                         placeholder = "36",
                         modifier = Modifier.weight(1f),
                         fieldTestTag = "input_edit_shot_yield"

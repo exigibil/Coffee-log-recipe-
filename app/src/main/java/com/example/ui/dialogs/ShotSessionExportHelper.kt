@@ -66,7 +66,7 @@ fun buildEspressoShotSessionExportText(
         summaryParts.add(String.format(Locale.US, "Avg Pre-infusion: %.1fs", preInfusionList.average()))
     }
     if (yieldList.isNotEmpty()) {
-        summaryParts.add(String.format(Locale.US, "Avg Yield: %.1fg", yieldList.average()))
+        summaryParts.add(String.format(Locale.US, "Avg Yield: %.1fml", yieldList.average()))
     }
     sb.appendLine("Session Summary: ${summaryParts.joinToString(" · ")}")
     sb.appendLine()
@@ -87,13 +87,13 @@ fun buildEspressoShotSessionExportText(
 
         if (shot.doseGrams.isNotBlank() || shot.yieldGrams.isNotBlank()) {
             val dose = shot.doseGrams.ifBlank { "?" }
-            val yieldG = shot.yieldGrams.ifBlank { "?" }
+            val yieldMl = shot.yieldGrams.ifBlank { "?" }
             val ratioSuffix = if (shot.ratio.isNotBlank()) " (${shot.ratio})" else ""
-            lineParts.add("${dose}g → ${yieldG}g$ratioSuffix")
+            lineParts.add("${dose}g → ${yieldMl}ml$ratioSuffix")
         }
         val yieldNum = shot.yieldGrams.trim().replace(',', '.').toDoubleOrNull()
         if (yieldNum != null && totalSec > 0.0) {
-            lineParts.add(String.format(Locale.US, "%.2f g/s", yieldNum / totalSec))
+            lineParts.add(String.format(Locale.US, "%.2f ml/s", yieldNum / totalSec))
         }
         if (shot.grindSize.isNotBlank()) {
             lineParts.add("Grind ${shot.grindSize}")

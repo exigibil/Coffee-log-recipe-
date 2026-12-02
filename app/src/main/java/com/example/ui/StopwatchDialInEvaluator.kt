@@ -56,16 +56,16 @@ fun evaluateEspressoDialIn(
 
     val metricsTokens = buildList {
         if (actualYield != null && targetYield != null) {
-            add("${GrindTimeLearner.formatCompactDecimal(actualYield, 1)}/${GrindTimeLearner.formatCompactDecimal(targetYield, 1)}\u00A0g")
+            add("${GrindTimeLearner.formatCompactDecimal(actualYield, 1)}/${GrindTimeLearner.formatCompactDecimal(targetYield, 1)}\u00A0ml")
         } else if (actualYield != null) {
-            add("${GrindTimeLearner.formatCompactDecimal(actualYield, 1)}\u00A0g")
+            add("${GrindTimeLearner.formatCompactDecimal(actualYield, 1)}\u00A0ml")
         }
         if (dose != null && actualYield != null && dose > 0.0 && actualYield > 0.0) {
             val ratioRounded = GrindTimeLearner.formatCompactDecimal(actualYield / dose, 1)
             add("1:$ratioRounded")
         }
         if (actualYield != null && actualSec >= 1.0) {
-            add(String.format(Locale.US, "%.1f\u00A0g/s", actualYield / actualSec))
+            add(String.format(Locale.US, "%.1f\u00A0ml/s", actualYield / actualSec))
         }
         firstDripMs?.let { preMs ->
             add(String.format(Locale.US, "pre\u00A0%.1f\u00A0s", preMs / 1000.0))
@@ -75,16 +75,16 @@ fun evaluateEspressoDialIn(
     if (dose != null && explicitTargetYield != null && explicitTargetYield < dose) {
         val targetG = GrindTimeLearner.formatCompactDecimal(explicitTargetYield, 1)
         val doseG = GrindTimeLearner.formatCompactDecimal(dose, 1)
-        val warning = "Target yield (${targetG}g) is lower than dose (${doseG}g). Increase target yield before adjusting grind."
+        val warning = "Target yield (${targetG}ml) is lower than dose (${doseG}g). Increase target yield before adjusting grind."
         return EspressoDialInEvaluation(
             verdictTitle = "Invalid Target Yield",
             isOnTarget = false,
-            summaryLine = "Target ${targetG}g < Dose ${doseG}g",
+            summaryLine = "Target ${targetG}ml < Dose ${doseG}g",
             suggestions = emptyList(),
             grindSuggestion = null,
             noLearningHint = null,
             primaryGrindLine = "Invalid target yield",
-            verdictLine = "Target ${targetG}g < Dose ${doseG}g",
+            verdictLine = "Target ${targetG}ml < Dose ${doseG}g",
             metricsTokens = metricsTokens,
             structuredTips = emptyList(),
             learnedFooterLine = null,
@@ -208,7 +208,7 @@ fun evaluateEspressoDialIn(
 
     val ratioText = CoffeeMatchingUtils.formatBrewRatio(dose, actualYield)
     val flowRateText = if (actualYield != null && actualSec >= 1.0) {
-        String.format(Locale.US, "%.1f g/s", actualYield / actualSec)
+        String.format(Locale.US, "%.1f ml/s", actualYield / actualSec)
     } else null
 
     val primaryGrindLine = when {
@@ -292,7 +292,7 @@ fun evaluateEspressoDialIn(
     val summaryParts = buildList {
         add("Time ${String.format(Locale.US, "%.1fs", actualSec)} / ${String.format(Locale.US, "%.0fs", targetSec)} target")
         if (actualYield != null && targetYield != null) {
-            add("Yield ${actualYield.toInt()}g / ${targetYield.toInt()}g")
+            add("Yield ${actualYield.toInt()}ml / ${targetYield.toInt()}ml")
         }
         if (ratioText != null) add("Ratio $ratioText")
         if (flowRateText != null) add(flowRateText)

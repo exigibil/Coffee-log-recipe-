@@ -109,7 +109,7 @@ internal fun StopwatchEspressoSection(
                 val secs = state.elapsedMs / 1000.0
                 val ratioStr = CoffeeMatchingUtils.formatBrewRatio(doseVal, actualYieldVal)
                 val flowRateStr = if (actualYieldVal != null && actualYieldVal > 0 && secs >= 1.0) {
-                    "${String.format(Locale.US, "%.1f", actualYieldVal / secs)} g/s"
+                    "${String.format(Locale.US, "%.1f", actualYieldVal / secs)} ml/s"
                 } else null
 
                 Row(
@@ -171,7 +171,7 @@ internal fun StopwatchEspressoSection(
                     StopwatchCompactNumberField(
                         value = state.espressoYieldGrams,
                         onValueChange = onUpdateYieldGrams,
-                        label = "Target (g)",
+                        label = "Target (ml)",
                         placeholder = "36",
                         modifier = Modifier.weight(1f),
                         fieldTestTag = "input_stopwatch_espresso_yield"
@@ -197,7 +197,7 @@ internal fun StopwatchEspressoSection(
                 if (doseVal != null && targetYieldVal != null && doseVal > 0.0 && targetYieldVal > 0.0 && targetYieldVal < doseVal) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Warning: Target yield (${state.espressoYieldGrams.trim()}g) is lower than dose (${state.doseGrams.trim()}g)",
+                        text = "Warning: Target yield (${state.espressoYieldGrams.trim()}ml) is lower than dose (${state.doseGrams.trim()}g)",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = CoffeeWarning,
@@ -217,7 +217,7 @@ internal fun StopwatchEspressoSection(
                     StopwatchNumberField(
                         value = state.espressoActualYieldGrams,
                         onValueChange = onUpdateActualYieldGrams,
-                        label = "Actual Yield Obtained (g/ml) — complete after stopping",
+                        label = "Actual Yield Obtained (ml) — complete after stopping",
                         placeholder = state.espressoYieldGrams.ifBlank { "36" },
                         modifier = Modifier.fillMaxWidth(),
                         fieldTestTag = "input_stopwatch_espresso_actual_yield"

@@ -719,7 +719,7 @@ class GrindTimeLearnerTest {
         assertEquals(3.75, eval.grindSuggestion!!.suggestedGrind, 0.001)
         assertTrue(eval.grindSuggestion!!.suggestedGrind < 4.0)
         assertTrue(eval.verdictLine.startsWith("Too fast: 22.3 s / 28 s"))
-        assertEquals(listOf("43/40\u00A0g", "1:2.4", "1.9\u00A0g/s", "pre\u00A02.7\u00A0s"), eval.metricsTokens)
+        assertEquals(listOf("43/40\u00A0ml", "1:2.4", "1.9\u00A0ml/s", "pre\u00A02.7\u00A0s"), eval.metricsTokens)
 
         // Too-slow shot at grind 4.0 -> suggestion must be ABOVE 4.0 (coarser)
         val slowSuggestion = GrindTimeLearner.suggestGrindAdjustment(

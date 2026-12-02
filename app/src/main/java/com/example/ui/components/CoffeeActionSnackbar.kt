@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -35,16 +36,18 @@ import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
+import kotlinx.coroutines.delay
 
 data class CoffeeActionSnackbarVisuals(
     override val message: String,
     override val actionLabel: String? = null,
     override val withDismissAction: Boolean = true,
-    override val duration: SnackbarDuration = SnackbarDuration.Long,
+    override val duration: SnackbarDuration = SnackbarDuration.Short,
     val undoLabel: String? = null,
     val onUndo: (() -> Unit)? = null,
     val openLabel: String? = null,
-    val onOpen: (() -> Unit)? = null
+    val onOpen: (() -> Unit)? = null,
+    val autoDismissMillis: Long? = null
 ) : SnackbarVisuals
 
 @Composable
@@ -57,6 +60,13 @@ fun CoffeeMultiActionSnackbarHost(
         modifier = modifier.fillMaxWidth()
     ) { data ->
         val custom = data.visuals as? CoffeeActionSnackbarVisuals
+        LaunchedEffect(data) {
+            val autoMs = custom?.autoDismissMillis
+            if (autoMs != null && autoMs > 0L) {
+                delay(autoMs)
+                data.dismiss()
+            }
+        }
         Surface(
             color = CoffeeSurfaceVariant,
             contentColor = CoffeeText,

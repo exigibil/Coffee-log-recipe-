@@ -133,6 +133,11 @@ fun BrewStopwatchDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        DisposableEffect(snackbarHostState) {
+            onDispose {
+                snackbarHostState?.currentSnackbarData?.dismiss()
+            }
+        }
         val dialogView = LocalView.current
         val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
         val activityWindow = (context as? Activity)?.window

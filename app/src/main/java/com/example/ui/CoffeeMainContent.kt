@@ -21,10 +21,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,11 +50,13 @@ import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.components.CoffeeCard
 import com.example.ui.components.CoffeeTableView
 import com.example.ui.components.FastScroller
+import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
+import com.example.ui.theme.CoffeeTextSecondary
 
 @Composable
 internal fun CoffeeEmptyState(
@@ -325,6 +329,42 @@ internal fun CoffeeTableListContent(
                     fontSize = 12.sp
                 )
             }
+        }
+    }
+}
+
+@Composable
+internal fun CoffeeStartupWarningBanner(
+    warning: String,
+    onDismiss: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .background(CoffeeDanger.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+            .border(1.dp, CoffeeDanger.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .testTag("startup_warning_banner"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = warning,
+            color = CoffeeText,
+            fontSize = 11.sp,
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(
+            onClick = onDismiss,
+            modifier = Modifier.size(28.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Dismiss warning",
+                tint = CoffeeTextSecondary,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }

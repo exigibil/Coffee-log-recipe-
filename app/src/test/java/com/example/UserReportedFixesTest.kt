@@ -2325,4 +2325,216 @@ class UserReportedFixesTest {
         assertFalse(remoteRecipesMap.containsKey(r1.id))
         assertFalse(remoteRecipesMap.containsKey(r2.id))
     }
+
+    @Test
+    fun testTimerPopupsDismissImmediatelyOnSwitchToHomeAndAutoDismissQuickly() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = CoffeeViewModel(app)
+        runBlocking { viewModel.repository.awaitInitialSeed() }
+
+        composeRule.setContent {
+            CoffeeApp(viewModel = viewModel)
+        }
+        composeRule.waitForIdle()
+
+        // Open Brew Timer modal from Home
+        composeRule.onNodeWithContentDescription("Brew Stopwatch").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_brew_stopwatch").assertIsDisplayed()
+
+        // Record & delete a shot inside Timer -> Undo popup appears inside Timer
+        viewModel.setStopwatchBrewType(com.example.ui.StopwatchBrewType.ESPRESSO)
+        viewModel.setStopwatchElapsedForTest(28_000L)
+        viewModel.recordEspressoShot()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            viewModel.stopwatchState.value.espressoShots.isNotEmpty()
+        }
+        val recorded = viewModel.stopwatchState.value.espressoShots.first()
+        viewModel.deleteEspressoShot(recorded.id, recorded.shotNumber)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            composeRule.onAllNodesWithTag("coffee_action_snackbar").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("btn_snackbar_undo").assertIsDisplayed()
+
+        // Switch back to Home -> delete popup MUST NOT remain on Home screen
+        composeRule.onNodeWithTag("btn_close_stopwatch").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            composeRule.onAllNodesWithTag("dialog_brew_stopwatch").fetchSemanticsNodes().isEmpty() &&
+                composeRule.onAllNodesWithTag("coffee_action_snackbar").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onAllNodesWithTag("coffee_action_snackbar").assertCountEquals(0)
+
+        // Re-open Timer, trigger update confirmation popup, then switch to Home -> MUST NOT stay on Home
+        composeRule.onNodeWithContentDescription("Brew Stopwatch").performClick()
+        composeRule.waitForIdle()
+        val firstCoffee = viewModel.allCoffees.value.first()
+        val firstRecipe = firstCoffee.recipes.first()
+        viewModel.applyStopwatchToRecipe(firstCoffee.coffee.id, firstRecipe.id)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            composeRule.onAllNodesWithTag("coffee_action_snackbar").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("btn_close_stopwatch").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            composeRule.onAllNodesWithTag("dialog_brew_stopwatch").fetchSemanticsNodes().isEmpty() &&
+                composeRule.onAllNodesWithTag("coffee_action_snackbar").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onAllNodesWithTag("coffee_action_snackbar").assertCountEquals(0)
+    }
+
+    @Test
+    fun testRedesignedShotCardInSessionLogHistoryPickerAndEditDialog() {
+        val shot = com.example.ui.EspressoShotRecord(
+            id = 42L,
+            shotNumber = 1,
+            totalMs = 29_400L,
+            firstDripMs = 5_200L,
+            doseGrams = "18",
+            yieldGrams = "38",
+            grindSize = "2.5",
+            targetYieldGrams = "36",
+            ratio = "1 : 2.1",
+            targetTimeSec = "28",
+            waterPpm = "110",
+            grinder = "Lagom P64",
+            coffeeKey = "c_worka",
+            coffeeName = "Worka",
+            coffeeOrigin = "Ethiopia",
+            coffeeVariety = "Heirloom",
+            coffeeProcess = "Washed",
+            timestamp = 1_700_000_000_000L
+        )
+        val state = BrewStopwatchState(
+            mode = com.example.ui.BrewStopwatchMode.ESPRESSO,
+            brewType = com.example.ui.StopwatchBrewType.ESPRESSO,
+            elapsedMs = 29_400L,
+            doseGrams = "18",
+            espressoYieldGrams = "36",
+            espressoActualYieldGrams = "38",
+            espressoTargetTimeSec = "28",
+            espressoGrindSize = "2.5",
+            activeGrinder = "Lagom P64",
+            espressoShots = listOf(shot),
+            shotHistory = listOf(shot)
+        )
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                BrewStopwatchDialog(
+                    state = state,
+                    allCoffees = emptyList(),
+                    onToggleRunning = {},
+                    onReset = {},
+                    onSelectMode = {},
+                    onSelectBrewType = {},
+                    onSetPourCount = {},
+                    onUpdateStageWaterMl = { _, _ -> },
+                    onSelectActiveStage = {},
+                    onAdvancePourStage = {},
+                    onRemovePourSplit = {},
+                    onMarkFirstDrip = {},
+                    onRecordEspressoShot = {},
+                    onUpdateDose = {},
+                    onUpdateYieldGrams = {},
+                    onUpdateTargetTimeSec = {},
+                    onUpdateGrindSize = {},
+                    onUpdateActualYieldGrams = {},
+                    onApplyToRecipe = { _, _ -> },
+                    onSaveAsNewRecipe = { _, _, _, _ -> },
+                    onSaveAsNewCoffeeWithRecipe = { _, _, _, _, _, _, _, _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Espresso KPI Target label uses ml
+        composeRule.onNodeWithText("Target (ml)").performScrollTo().assertIsDisplayed()
+
+        // Session Shot Log card verification
+        composeRule.onNodeWithTag("espresso_shot_row_1").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("espresso_shot_grinder_1").performScrollTo().assertIsDisplayed()
+        val logTitleBounds = composeRule.onNodeWithText("Shot #1", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val logNameBounds = composeRule.onNodeWithTag("espresso_shot_name_1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val logOriginBounds = composeRule.onNodeWithTag("espresso_shot_origin_1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val logMetaBounds = composeRule.onNodeWithTag("espresso_shot_meta_1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Coffee name, origin, and meta must share top row with Shot #1",
+            kotlin.math.abs(logTitleBounds.top.value - logNameBounds.top.value) < 8f &&
+                kotlin.math.abs(logTitleBounds.top.value - logOriginBounds.top.value) < 8f &&
+                kotlin.math.abs(logTitleBounds.top.value - logMetaBounds.top.value) < 8f
+        )
+
+        val logParamsBounds = composeRule.onNodeWithTag("espresso_shot_params_1").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+        val logGrinderBounds = composeRule.onNodeWithTag("espresso_shot_grinder_1").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Grinder name (${logGrinderBounds.top}) must sit below extraction params (${logParamsBounds.bottom})",
+            logGrinderBounds.top.value >= logParamsBounds.bottom.value - 1f
+        )
+        composeRule.onNodeWithText("38ml", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("29.4s", useUnmergedTree = true).assertIsDisplayed()
+
+        val logEditBounds = composeRule.onNodeWithTag("btn_edit_espresso_shot_0").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+        val logDeleteBounds = composeRule.onNodeWithTag("btn_delete_espresso_shot_0").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+        val logEditH = logEditBounds.bottom.value - logEditBounds.top.value
+        val logDeleteH = logDeleteBounds.bottom.value - logDeleteBounds.top.value
+        assertTrue(
+            "Edit must be stacked vertically above Delete on the right (editBottom=${logEditBounds.bottom}, deleteTop=${logDeleteBounds.top})",
+            logEditBounds.bottom.value <= logDeleteBounds.top.value + 2f &&
+                kotlin.math.abs(logEditBounds.left.value - logDeleteBounds.left.value) < 2f &&
+                logEditBounds.left.value >= logParamsBounds.right.value - 2f
+        )
+        assertTrue(
+            "Edit ($logEditH dp) and Delete ($logDeleteH dp) must split vertical height 50% each",
+            kotlin.math.abs(logEditH - logDeleteH) <= 3f
+        )
+
+        // Clicking Edit opens EditEspressoShotDialog with Yield (ml) label
+        composeRule.onNodeWithTag("btn_edit_espresso_shot_0").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_edit_espresso_shot").assertIsDisplayed()
+        composeRule.onNodeWithText("Yield (ml)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_edit_shot_cancel").performClick()
+        composeRule.waitForIdle()
+
+        // Open Add from Shot History and verify identical redesigned ShotHistoryPickerRow
+        composeRule.onNodeWithTag("btn_add_from_history").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_shot_history_picker").assertIsDisplayed()
+
+        val histNameBounds = composeRule.onNodeWithTag("shot_history_name_0").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val histOriginBounds = composeRule.onNodeWithTag("shot_history_origin_0").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+        val histMetaBounds = composeRule.onNodeWithTag("shot_history_meta_0").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "History card coffee name, origin, and meta must align on the top row",
+            kotlin.math.abs(histNameBounds.top.value - histOriginBounds.top.value) < 6f &&
+                kotlin.math.abs(histNameBounds.top.value - histMetaBounds.top.value) < 6f
+        )
+
+        val histParamsBounds = composeRule.onNodeWithTag("shot_history_params_0").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val histGrinderBounds = composeRule.onNodeWithTag("shot_history_grinder_0").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "History card grinder (${histGrinderBounds.top}) must sit below params (${histParamsBounds.bottom})",
+            histGrinderBounds.top.value >= histParamsBounds.bottom.value - 1f
+        )
+
+        val histEditBounds = composeRule.onNodeWithTag("btn_history_picker_edit_0").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val histDeleteBounds = composeRule.onNodeWithTag("btn_history_picker_delete_0").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val histEditH = histEditBounds.bottom.value - histEditBounds.top.value
+        val histDeleteH = histDeleteBounds.bottom.value - histDeleteBounds.top.value
+        assertTrue(
+            "History card Edit must be stacked vertically above Delete on the right",
+            histEditBounds.bottom.value <= histDeleteBounds.top.value + 2f &&
+                kotlin.math.abs(histEditBounds.left.value - histDeleteBounds.left.value) < 2f &&
+                histEditBounds.left.value >= histParamsBounds.right.value - 2f
+        )
+        assertTrue(
+            "History card Edit ($histEditH dp) and Delete ($histDeleteH dp) must split vertical height 50% each",
+            kotlin.math.abs(histEditH - histDeleteH) <= 3f
+        )
+    }
 }
