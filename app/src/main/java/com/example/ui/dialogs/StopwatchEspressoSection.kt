@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -300,6 +301,7 @@ private fun GrindWheelAndStepStatusRow(
 
     val wheelReading = GrindTimeLearner.formatWheelReading(entered, numbersPerTurn)
     val isValidStep = GrindTimeLearner.isValidGrindInput(entered, step, minGrind, maxGrind)
+    val isHalfStep = GrindTimeLearner.isHalfClickGrindInput(entered, step, minGrind, maxGrind)
 
     if (wheelReading != null) {
         Spacer(modifier = Modifier.height(5.dp))
@@ -312,7 +314,17 @@ private fun GrindWheelAndStepStatusRow(
         )
     }
 
-    if (!isValidStep) {
+    if (isHalfStep) {
+        Spacer(modifier = Modifier.height(3.dp))
+        val stepText = GrindTimeLearner.formatCompactDecimal(step, 3)
+        Text(
+            text = "Half-click position (step $stepText)",
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            color = CoffeeTextSecondary,
+            modifier = Modifier.testTag("text_espresso_grind_half_step")
+        )
+    } else if (!isValidStep) {
         val nearest = GrindTimeLearner.nearestValidGrind(entered, step, minGrind, maxGrind)
         val nearestText = GrindTimeLearner.formatCompactDecimal(nearest, 3)
         val stepText = GrindTimeLearner.formatCompactDecimal(step, 3)
@@ -394,14 +406,16 @@ private fun DoseWithLockNumberField(
                 .background(CoffeeSurfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                 .border(1.dp, if (isLocked) CoffeePrimary else CoffeeBorder, RoundedCornerShape(8.dp))
                 .padding(horizontal = 8.dp, vertical = 9.dp),
-            contentAlignment = Alignment.CenterStart
+            contentAlignment = Alignment.Center
         ) {
             if (value.isEmpty()) {
                 Text(
                     text = "18",
                     fontSize = 13.sp,
                     color = CoffeeTextMuted,
-                    maxLines = 1
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
             BasicTextField(
@@ -411,7 +425,8 @@ private fun DoseWithLockNumberField(
                 textStyle = TextStyle(
                     fontSize = 13.sp,
                     color = CoffeeText,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
                 ),
                 cursorBrush = SolidColor(CoffeePrimary),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

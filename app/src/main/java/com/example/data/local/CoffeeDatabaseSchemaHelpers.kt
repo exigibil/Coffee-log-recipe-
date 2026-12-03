@@ -411,5 +411,10 @@ internal object CoffeeDatabaseSchemaHelpers {
         ensureColumn(db, "espresso_shot_history", "coffeeVariety", "TEXT NOT NULL DEFAULT ''")
         ensureColumn(db, "espresso_shot_history", "coffeeProcess", "TEXT NOT NULL DEFAULT ''")
     }
+
+    fun migrate22To23(db: SupportSQLiteDatabase) {
+        ensureEspressoShotHistoryTable(db)
+        ensureColumn(db, "espresso_shot_history", "waterTemp", "TEXT NOT NULL DEFAULT ''")
+    }
 }
 

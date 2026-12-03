@@ -37,7 +37,7 @@ import com.example.data.local.entity.UserTokenAccountEntity
         UserTokenAccountEntity::class,
         UserGrinderEntity::class
     ],
-    version = 22,
+    version = 23,
     exportSchema = false
 )
 abstract class CoffeeDatabase : RoomDatabase() {
@@ -75,6 +75,7 @@ abstract class CoffeeDatabase : RoomDatabase() {
         val MIGRATION_19_20: Migration get() = CoffeeDatabaseMigrations.MIGRATION_19_20
         val MIGRATION_20_21: Migration get() = CoffeeDatabaseMigrations.MIGRATION_20_21
         val MIGRATION_21_22: Migration get() = CoffeeDatabaseMigrations.MIGRATION_21_22
+        val MIGRATION_22_23: Migration get() = CoffeeDatabaseMigrations.MIGRATION_22_23
 
         val ALL_MIGRATIONS: Array<Migration>
             get() = CoffeeDatabaseMigrations.ALL_MIGRATIONS

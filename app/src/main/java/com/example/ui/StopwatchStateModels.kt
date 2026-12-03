@@ -122,7 +122,8 @@ data class EspressoShotRecord(
     val id: Long = 0L,
     val excludedFromLearning: Boolean = false,
     val coffeeVariety: String = "",
-    val coffeeProcess: String = ""
+    val coffeeProcess: String = "",
+    val waterTemp: String = ""
 )
 
 sealed class StopwatchSaveFeedback {
@@ -161,7 +162,7 @@ data class BrewStopwatchState(
     val pourSplits: List<PourOverSplit> = emptyList(),
     val espressoFirstDripMs: Long? = null,
     val espressoShots: List<EspressoShotRecord> = emptyList(),
-    val shotHistory: List<EspressoShotRecord> = espressoShots,
+    val shotHistory: List<EspressoShotRecord> = emptyList(),
     val doseGrams: String = "15",
     val targetWaterGrams: String = "250",
     val nextPourGrams: String = "50",
@@ -170,6 +171,7 @@ data class BrewStopwatchState(
     val espressoGrindSize: String = "2.5",
     val espressoActualYieldGrams: String = "",
     val brewActualYieldMl: String = "",
+    val waterTemp: String = "",
     val waterPpm: String = "",
     val activeGrinder: String = "",
     val activeCoffeeKey: String = "",

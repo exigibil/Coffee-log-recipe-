@@ -341,6 +341,10 @@ internal class CoffeePourStageController(
         }
     }
 
+    fun updateStopwatchWaterTemp(value: String) {
+        env.stopwatchState.update { it.copy(waterTemp = value) }
+    }
+
     fun updateStopwatchWaterPpm(value: String) {
         env.stopwatchState.update { it.copy(waterPpm = WaterPpmHelper.sanitizeInput(value)) }
     }

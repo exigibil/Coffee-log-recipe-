@@ -80,6 +80,7 @@ internal fun StopwatchSaveSection(
     rememberedMachines: List<String> = emptyList(),
     onRemoveRememberedGrinder: (String) -> Unit = {},
     onRemoveRememberedMachine: (String) -> Unit = {},
+    onUpdateWaterTemp: (String) -> Unit = {},
     onUpdateWaterPpm: (String) -> Unit = {},
     onUpdateShotContext: (grinder: String, coffeeKey: String, coffeeName: String) -> Unit = { _, _, _ -> }
 ) {
@@ -149,7 +150,12 @@ internal fun StopwatchSaveSection(
     var machineInput by remember { mutableStateOf(defaultMachineForMode) }
     var grinderTouched by remember { mutableStateOf(false) }
     var machineTouched by remember { mutableStateOf(false) }
-    var waterTempInput by remember { mutableStateOf("") }
+    var waterTempInput by remember { mutableStateOf(state.waterTemp) }
+    LaunchedEffect(state.waterTemp) {
+        if (state.waterTemp != waterTempInput) {
+            waterTempInput = state.waterTemp
+        }
+    }
     var saveValidationError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(preferredGrinder) {
@@ -181,7 +187,9 @@ internal fun StopwatchSaveSection(
             lastPrefilledRecipeId = rec.id
             grinderInput = rec.grinder
             machineInput = rec.machine
-            waterTempInput = TempUnitHelper.formatEditableValue(rec.waterTemp, TempDisplayUnit.CELSIUS)
+            val prefilledTemp = TempUnitHelper.formatEditableValue(rec.waterTemp, TempDisplayUnit.CELSIUS)
+            waterTempInput = prefilledTemp
+            onUpdateWaterTemp(prefilledTemp)
             if (rec.waterPpm.isNotBlank() && state.waterPpm.isBlank()) {
                 onUpdateWaterPpm(rec.waterPpm)
             }
@@ -401,7 +409,10 @@ internal fun StopwatchSaveSection(
 
             StopwatchTempAndWaterRow(
                 waterTemp = waterTempInput,
-                onWaterTempChange = { waterTempInput = it },
+                onWaterTempChange = {
+                    waterTempInput = it
+                    onUpdateWaterTemp(it)
+                },
                 waterPpm = state.waterPpm,
                 isEspresso = isEspressoMode,
                 onWaterPpmChange = onUpdateWaterPpm

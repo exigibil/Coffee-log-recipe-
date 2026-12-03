@@ -70,6 +70,7 @@ fun EspressoShotHistoryEntity.toRecord(): EspressoShotRecord {
         targetYieldGrams = targetYieldGrams,
         ratio = ratio,
         targetTimeSec = targetTimeSec,
+        waterTemp = waterTemp,
         waterPpm = waterPpm,
         grinder = grinder,
         coffeeKey = coffeeKey,

@@ -2399,6 +2399,7 @@ class UserReportedFixesTest {
             targetYieldGrams = "36",
             ratio = "1 : 2.1",
             targetTimeSec = "28",
+            waterTemp = "93°C",
             waterPpm = "110",
             grinder = "Lagom P64",
             coffeeKey = "c_worka",
@@ -2417,6 +2418,7 @@ class UserReportedFixesTest {
             espressoActualYieldGrams = "38",
             espressoTargetTimeSec = "28",
             espressoGrindSize = "2.5",
+            waterTemp = "93",
             activeGrinder = "Lagom P64",
             espressoShots = listOf(shot),
             shotHistory = listOf(shot)
@@ -2472,11 +2474,33 @@ class UserReportedFixesTest {
         val logParamsBounds = composeRule.onNodeWithTag("espresso_shot_params_1").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
         val logGrinderBounds = composeRule.onNodeWithTag("espresso_shot_grinder_1").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue(
-            "Grinder name (${logGrinderBounds.top}) must sit below extraction params (${logParamsBounds.bottom})",
+            "Grinder row (${logGrinderBounds.top}) must sit below extraction params (${logParamsBounds.bottom})",
             logGrinderBounds.top.value >= logParamsBounds.bottom.value - 1f
         )
         composeRule.onNodeWithText("38ml", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("29.4s", useUnmergedTree = true).assertIsDisplayed()
+
+        // Row 2 includes TEMP in place of Ratio/Pre, and Row 3 holds Grinder -> RATIO -> PRE
+        val tempBounds = composeRule.onNodeWithText("93°C", useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val grinderLabelBounds = composeRule.onNodeWithText("Lagom P64", useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val ratioBounds = composeRule.onNode(
+            androidx.compose.ui.test.hasText("1:2.1") and
+                androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("espresso_shot_grinder_1")),
+            useUnmergedTree = true
+        ).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val preBounds = composeRule.onNodeWithText("5.2s", useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "TEMP must be in Row 2 (within params bounds top..bottom)",
+            tempBounds.top.value >= logParamsBounds.top.value - 2f &&
+                tempBounds.bottom.value <= logParamsBounds.bottom.value + 2f
+        )
+        assertTrue(
+            "RATIO and PRE must follow Grinder on Row 3",
+            grinderLabelBounds.right.value <= ratioBounds.left.value + 16f &&
+                ratioBounds.right.value <= preBounds.left.value + 16f &&
+                kotlin.math.abs(ratioBounds.top.value - grinderLabelBounds.top.value) < 10f &&
+                kotlin.math.abs(preBounds.top.value - ratioBounds.top.value) < 6f
+        )
 
         val logEditBounds = composeRule.onNodeWithTag("btn_edit_espresso_shot_0").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
         val logDeleteBounds = composeRule.onNodeWithTag("btn_delete_espresso_shot_0").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
@@ -2493,11 +2517,12 @@ class UserReportedFixesTest {
             kotlin.math.abs(logEditH - logDeleteH) <= 3f
         )
 
-        // Clicking Edit opens EditEspressoShotDialog with Yield (ml) label
+        // Clicking Edit opens EditEspressoShotDialog with Yield (ml) and Temp (°C) fields
         composeRule.onNodeWithTag("btn_edit_espresso_shot_0").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("dialog_edit_espresso_shot").assertIsDisplayed()
         composeRule.onNodeWithText("Yield (ml)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("input_edit_shot_temp").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("btn_edit_shot_cancel").performClick()
         composeRule.waitForIdle()
 

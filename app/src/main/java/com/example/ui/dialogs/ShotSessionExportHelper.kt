@@ -101,6 +101,9 @@ fun buildEspressoShotSessionExportText(
         if (shot.targetTimeSec.isNotBlank()) {
             lineParts.add("Target ${shot.targetTimeSec}s")
         }
+        if (shot.waterTemp.isNotBlank()) {
+            lineParts.add("Temp ${shot.waterTemp}")
+        }
         if (shot.waterPpm.isNotBlank()) {
             lineParts.add("Water ${shot.waterPpm} ppm")
         }

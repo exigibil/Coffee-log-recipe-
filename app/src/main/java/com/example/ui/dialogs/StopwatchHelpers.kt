@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,14 +49,19 @@ internal fun StopwatchCompactNumberField(
     modifier: Modifier = Modifier,
     fieldTestTag: String? = null
 ) {
-    Column(modifier = modifier) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Text(
             text = label,
             fontSize = 9.5.sp,
             fontWeight = FontWeight.SemiBold,
             color = CoffeeTextMuted,
+            textAlign = TextAlign.Center,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(3.dp))
         Box(
@@ -65,14 +71,16 @@ internal fun StopwatchCompactNumberField(
                 .background(CoffeeSurfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                 .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
                 .padding(horizontal = 8.dp, vertical = 9.dp),
-            contentAlignment = Alignment.CenterStart
+            contentAlignment = Alignment.Center
         ) {
             if (value.isEmpty()) {
                 Text(
                     text = placeholder,
                     fontSize = 13.sp,
                     color = CoffeeTextMuted,
-                    maxLines = 1
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
             BasicTextField(
@@ -82,7 +90,8 @@ internal fun StopwatchCompactNumberField(
                 textStyle = TextStyle(
                     fontSize = 13.sp,
                     color = CoffeeText,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
                 ),
                 cursorBrush = SolidColor(CoffeePrimary),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -117,8 +126,21 @@ internal fun StopwatchNumberField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            placeholder = { Text(placeholder, fontSize = 12.sp, color = CoffeeTextMuted) },
-            textStyle = TextStyle(fontSize = 13.sp, color = CoffeeText, fontWeight = FontWeight.SemiBold),
+            placeholder = {
+                Text(
+                    text = placeholder,
+                    fontSize = 12.sp,
+                    color = CoffeeTextMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            textStyle = TextStyle(
+                fontSize = 13.sp,
+                color = CoffeeText,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
+            ),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = CoffeePrimary,

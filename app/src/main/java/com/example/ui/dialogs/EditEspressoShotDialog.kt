@@ -42,6 +42,8 @@ import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
+import com.example.util.TempDisplayUnit
+import com.example.util.TempUnitHelper
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -66,6 +68,9 @@ internal fun EditEspressoShotDialog(
     var targetTimeDraft by remember(shot) { mutableStateOf(shot.targetTimeSec) }
     var doseDraft by remember(shot) { mutableStateOf(shot.doseGrams) }
     var yieldDraft by remember(shot) { mutableStateOf(shot.yieldGrams.ifBlank { shot.targetYieldGrams }) }
+    var tempDraft by remember(shot) {
+        mutableStateOf(TempUnitHelper.formatEditableValue(shot.waterTemp, TempDisplayUnit.CELSIUS))
+    }
     var preInfusionDraft by remember(shot) {
         mutableStateOf(
             shot.firstDripMs?.let { String.format(Locale.US, "%.1f", it.coerceAtLeast(0L) / 1000.0) }.orEmpty()
@@ -221,6 +226,14 @@ internal fun EditEspressoShotDialog(
                         fieldTestTag = "input_edit_shot_yield"
                     )
                     StopwatchCompactNumberField(
+                        value = tempDraft,
+                        onValueChange = { tempDraft = it },
+                        label = "Temp (°C)",
+                        placeholder = "93",
+                        modifier = Modifier.weight(1f),
+                        fieldTestTag = "input_edit_shot_temp"
+                    )
+                    StopwatchCompactNumberField(
                         value = preInfusionDraft,
                         onValueChange = { preInfusionDraft = it },
                         label = "Pre (s)",
@@ -279,6 +292,14 @@ internal fun EditEspressoShotDialog(
                             ?.let { (it * 1000.0).roundToLong() }
                             ?: shot.firstDripMs
                     }
+                    val trimmedTemp = tempDraft.trim()
+                    val normalizedTemp = if (trimmedTemp.isBlank()) {
+                        ""
+                    } else {
+                        TempUnitHelper.parseNumericCelsius(trimmedTemp)
+                            ?.let { TempUnitHelper.formatCelsiusStorage(it) }
+                            ?: trimmedTemp
+                    }
                     onSave(
                         shot.copy(
                             grindSize = grindDraft.trim(),
@@ -286,6 +307,7 @@ internal fun EditEspressoShotDialog(
                             targetTimeSec = targetTimeDraft.trim(),
                             doseGrams = doseDraft.trim(),
                             yieldGrams = yieldDraft.trim(),
+                            waterTemp = normalizedTemp,
                             firstDripMs = parsedPreMs,
                             excludedFromLearning = excludedFromLearning,
                             coffeeKey = coffeeKeyDraft.trim(),

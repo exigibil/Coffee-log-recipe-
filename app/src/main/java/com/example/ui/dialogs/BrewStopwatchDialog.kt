@@ -107,6 +107,7 @@ fun BrewStopwatchDialog(
     rememberedMachines: List<String> = emptyList(),
     onRemoveRememberedGrinder: (String) -> Unit = {},
     onRemoveRememberedMachine: (String) -> Unit = {},
+    onUpdateWaterTemp: (String) -> Unit = {},
     onUpdateWaterPpm: (String) -> Unit = {},
     onUpdateEspressoOrigin: (String) -> Unit = {},
     onUpdateEspressoVariety: (String) -> Unit = {},
@@ -319,6 +320,7 @@ fun BrewStopwatchDialog(
                             rememberedMachines = rememberedMachines,
                             onRemoveRememberedGrinder = onRemoveRememberedGrinder,
                             onRemoveRememberedMachine = onRemoveRememberedMachine,
+                            onUpdateWaterTemp = onUpdateWaterTemp,
                             onUpdateWaterPpm = onUpdateWaterPpm,
                             onUpdateShotContext = onUpdateShotContext
                         )
@@ -359,7 +361,7 @@ fun BrewStopwatchDialog(
 
             if (showShotHistoryPicker) {
                 ShotHistoryPickerDialog(
-                    shots = state.shotHistory,
+                    shots = state.shotHistory.ifEmpty { state.espressoShots },
                     onSelectShot = { shot ->
                         onLoadShotFromHistory(shot)
                         if (shot.coffeeKey.isNotBlank()) {

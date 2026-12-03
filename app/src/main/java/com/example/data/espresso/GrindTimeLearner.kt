@@ -158,6 +158,19 @@ object GrindTimeLearner {
         return abs(value - nearest) < 1e-4
     }
 
+    fun isHalfClickGrindInput(
+        value: Double,
+        step: Double,
+        minGrind: Double = 0.0,
+        maxGrind: Double? = null
+    ): Boolean {
+        if (!value.isFinite()) return false
+        if (isValidGrindInput(value, step, minGrind, maxGrind)) return false
+        val halfStep = effectiveGrindStep(step) * 0.5
+        val nearestHalf = nearestValidGrind(value, halfStep, minGrind, maxGrind)
+        return abs(value - nearestHalf) < 1e-4
+    }
+
     fun formatDirectionLabel(
         slopeSecondsPerUnit: Double?,
         directionOverride: String = ""
@@ -247,21 +260,24 @@ object GrindTimeLearner {
             )
         }
 
+        val halfStep = clickStep * 0.5
         val direction = if (neededTimeChange > 0.0) GrindDirection.FINER else GrindDirection.COARSER
         val rawNeededChange = neededTimeChange / slope
         val expectedMoveSign = sign(rawNeededChange)
         if (expectedMoveSign == 0.0) return null
 
-        var rawClicksSigned = (neededTimeChange / (slope * clickStep)).roundToLong().toInt()
-        if (rawClicksSigned == 0) {
-            rawClicksSigned = if (expectedMoveSign < 0.0) -1 else 1
+        val rawClicksExact = neededTimeChange / (slope * clickStep)
+        var rawHalfClicksSigned = (rawClicksExact * 2.0).roundToLong().toInt()
+        if (rawHalfClicksSigned == 0) {
+            rawHalfClicksSigned = if (expectedMoveSign < 0.0) -1 else 1
         }
         val safeMaxClicks = maxClicks.coerceAtLeast(1)
-        val isCapped = abs(rawClicksSigned) > safeMaxClicks
-        val appliedClicksSigned = rawClicksSigned.coerceIn(-safeMaxClicks, safeMaxClicks)
+        val safeMaxHalfClicks = safeMaxClicks * 2
+        val isCapped = abs(rawHalfClicksSigned) > safeMaxHalfClicks
+        val appliedHalfClicksSigned = rawHalfClicksSigned.coerceIn(-safeMaxHalfClicks, safeMaxHalfClicks)
 
-        val snappedRaw = roundToStep(currentGrind + appliedClicksSigned * clickStep, clickStep)
-        val roundedTarget = clampAndSnap(snappedRaw, clickStep, profile.minGrind, profile.maxGrind)
+        val snappedRaw = roundToStep(currentGrind + appliedHalfClicksSigned * halfStep, halfStep)
+        val roundedTarget = clampAndSnap(snappedRaw, halfStep, profile.minGrind, profile.maxGrind)
         val actualDelta = BigDecimal.valueOf(roundedTarget - currentGrind)
             .setScale(4, RoundingMode.HALF_UP)
             .toDouble()
@@ -318,18 +334,21 @@ object GrindTimeLearner {
             return null
         }
 
-        val actualClicks = abs(actualDelta / clickStep).roundToLong().toInt().coerceAtLeast(1)
+        val halfClickUnits = ((abs(actualDelta / clickStep) * 2.0).roundToLong().toInt()).coerceAtLeast(1)
+        val clickCount = halfClickUnits / 2.0
+        val actualClicksInt = clickCount.roundToLong().toInt().coerceAtLeast(1)
+        val clicksDisplayText = formatCompactDecimal(clickCount, 1)
         val capNoticeText = if (isCapped) "Capped at $safeMaxClicks clicks, repeat after the next shot" else null
         val expectedTimeSec = if (isCapped) null else (effectiveTimeSec + expectedTimeChange).coerceAtLeast(1.0)
         val directionWord = if (direction == GrindDirection.FINER) "finer" else "coarser"
-        val clickWord = if (actualClicks == 1) "click" else "clicks"
+        val clickWord = if (abs(clickCount - 1.0) < 1e-6 || abs(clickCount - 0.5) < 1e-6) "click" else "clicks"
         val deltaSign = if (actualDelta < 0.0) "\u2212" else "+"
         val deltaMagText = formatCompactDecimal(abs(actualDelta), 3)
         val newGrindText = formatCompactDecimal(roundedTarget, 3)
         val wheelDisplay = formatWheelReading(roundedTarget, profile.numbersPerTurn)
-        val summaryText = "Grind $directionWord $actualClicks $clickWord ($deltaSign$deltaMagText) → $newGrindText"
+        val summaryText = "Grind $directionWord $clicksDisplayText $clickWord ($deltaSign$deltaMagText) → $newGrindText"
         val copyLogText = buildString {
-            append("Suggestion: $directionWord $actualClicks $clickWord ($deltaSign$deltaMagText) → $newGrindText")
+            append("Suggestion: $directionWord $clicksDisplayText $clickWord ($deltaSign$deltaMagText) → $newGrindText")
             if (wheelDisplay != null) append(" [$wheelDisplay]")
             if (capNoticeText != null) append(" · $capNoticeText")
             append(" ($slopeDisplay)")
@@ -355,13 +374,17 @@ object GrindTimeLearner {
             copyLogText = copyLogText,
             effectiveTimeSec = effectiveTimeSec,
             neededTimeChangeSec = neededTimeChange,
-            clicks = actualClicks,
+            clicks = actualClicksInt,
             isCapped = isCapped,
             capNoticeText = capNoticeText,
             yieldScalingApplied = yieldScalingApplied,
             clickStep = clickStep,
             wheelDisplayText = wheelDisplay,
-            isMixedCoffeeFallback = isMixedCoffeeFallback
+            isMixedCoffeeFallback = isMixedCoffeeFallback,
+            clickCount = clickCount,
+            clicksDisplayText = clicksDisplayText,
+            stepTimeImpactSec = abs(slope * clickStep),
+            halfStepTimeImpactSec = abs(slope * halfStep)
         )
     }
 

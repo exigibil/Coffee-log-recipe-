@@ -91,5 +91,11 @@ data class GrindSuggestion(
     val yieldScalingApplied: Boolean = false,
     val clickStep: Double = UserGrinderEntity.DEFAULT_STEP_SIZE,
     val wheelDisplayText: String? = null,
-    val isMixedCoffeeFallback: Boolean = false
+    val isMixedCoffeeFallback: Boolean = false,
+    val clickCount: Double = clicks.toDouble(),
+    val clicksDisplayText: String = clicks.toString(),
+    val stepTimeImpactSec: Double = abs(secondsPerGrindUnit) * clickStep,
+    val halfStepTimeImpactSec: Double = stepTimeImpactSec * 0.5,
+    val sessionLearningLine: String? = null,
+    val combinedLearningLine: String? = null
 )

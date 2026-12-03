@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +49,8 @@ import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
+import com.example.util.TempDisplayUnit
+import com.example.util.TempUnitHelper
 import kotlin.math.abs
 
 @Composable
@@ -77,11 +80,14 @@ internal fun EspressoShotSummaryCard(
     val computedRatio = shot.ratio.ifBlank {
         CoffeeMatchingUtils.formatBrewRatio(shot.doseGrams, actualYield).orEmpty()
     }.replace(" : ", ":")
+    val formattedTemp = shot.waterTemp.trim().takeIf { it.isNotBlank() }?.let { rawTemp ->
+        TempUnitHelper.formatForDisplay(rawTemp, TempDisplayUnit.CELSIUS).ifBlank { rawTemp }
+    }.orEmpty()
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 76.dp)
+            .heightIn(min = 68.dp)
             .height(IntrinsicSize.Min)
             .clip(RoundedCornerShape(10.dp))
             .background(CoffeeSurfaceVariant, RoundedCornerShape(10.dp))
@@ -92,8 +98,8 @@ internal fun EspressoShotSummaryCard(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+                .padding(start = 8.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(3.5.dp)
         ) {
             // Row 1: Shot #N + coffee name, origin, variety/process + time + excluded
             Row(
@@ -177,14 +183,14 @@ internal fun EspressoShotSummaryCard(
                 }
             }
 
-            // Row 2: Single-row grouped Extraction Params (Target vs Result for Yield ml & Time s)
+            // Row 2: Single-row Extraction Params (Yield, Time, Dose, Grind, Temp, optional TDS)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .semantics(mergeDescendants = true) {}
                     .testTag(paramsTag),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (targetYield.isNotBlank() || actualYield.isNotBlank()) {
@@ -244,21 +250,11 @@ internal fun EspressoShotSummaryCard(
                     )
                 }
 
-                if (computedRatio.isNotBlank()) {
-                    ShotSingleParamChip(
-                        label = "RATIO",
-                        valueText = computedRatio,
-                        valueColor = CoffeeTextSecondary
-                    )
-                }
-
-                shot.firstDripMs?.let { preMs ->
-                    ShotSingleParamChip(
-                        label = "PRE",
-                        valueText = formatStopwatchSecondsDecimal(preMs),
-                        valueColor = CoffeeTextSecondary
-                    )
-                }
+                ShotSingleParamChip(
+                    label = "TEMP",
+                    valueText = formattedTemp.ifBlank { "—" },
+                    valueColor = if (formattedTemp.isNotBlank()) CoffeeText else CoffeeTextMuted
+                )
 
                 if (shot.waterPpm.isNotBlank()) {
                     ShotSingleParamChip(
@@ -269,32 +265,56 @@ internal fun EspressoShotSummaryCard(
                 }
             }
 
-            // Row 3: Grinder name directly under extraction params
-            if (shot.grinder.isNotBlank()) {
+            // Row 3: Grinder name + Ratio + Pre on the same row directly under extraction params
+            if (shot.grinder.isNotBlank() || computedRatio.isNotBlank() || shot.firstDripMs != null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                         .semantics(mergeDescendants = true) {}
                         .testTag(grinderTag),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text(
-                        text = "Grinder:",
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = CoffeeTextMuted,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Text(
-                        text = shot.grinder,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = CoffeeTextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (shot.grinder.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = "Grinder:",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = CoffeeTextMuted,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Text(
+                                text = shot.grinder,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CoffeeTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (computedRatio.isNotBlank()) {
+                        ShotCompactInlineChip(
+                            label = "RATIO",
+                            valueText = computedRatio,
+                            valueColor = CoffeeTextSecondary
+                        )
+                    }
+
+                    shot.firstDripMs?.let { preMs ->
+                        ShotCompactInlineChip(
+                            label = "PRE",
+                            valueText = formatStopwatchSecondsDecimal(preMs),
+                            valueColor = CoffeeTextSecondary
+                        )
+                    }
                 }
             }
         }
@@ -306,11 +326,11 @@ internal fun EspressoShotSummaryCard(
                 .background(CoffeeBorder.copy(alpha = 0.65f))
         )
 
-        // Right-side vertical action column: 50% Edit (top), 50% Delete (bottom)
+        // Right-side vertical action column: 50% Edit (top), 50% Delete (bottom), compact width so param rows fit cleanly
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(48.dp)
+                .width(38.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -324,7 +344,7 @@ internal fun EspressoShotSummaryCard(
                     imageVector = Icons.Default.Edit,
                     contentDescription = "Edit shot ${shot.shotNumber}",
                     tint = CoffeePrimary,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(15.dp)
                 )
             }
             HorizontalDivider(thickness = 1.dp, color = CoffeeBorder.copy(alpha = 0.65f))
@@ -340,129 +360,10 @@ internal fun EspressoShotSummaryCard(
                     imageVector = Icons.Default.DeleteOutline,
                     contentDescription = "Delete shot ${shot.shotNumber}",
                     tint = CoffeeDanger.copy(alpha = 0.9f),
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(15.dp)
                 )
             }
         }
     }
 }
 
-@Composable
-private fun ShotHeaderPill(
-    text: String,
-    backgroundColor: Color,
-    textColor: Color,
-    fontWeight: FontWeight,
-    tag: String
-) {
-    Box(
-        modifier = Modifier
-            .background(backgroundColor, RoundedCornerShape(4.dp))
-            .padding(horizontal = 5.dp, vertical = 1.dp)
-            .semantics(mergeDescendants = true) {}
-            .testTag(tag)
-    ) {
-        Text(
-            text = text,
-            fontSize = 9.5.sp,
-            fontWeight = fontWeight,
-            color = textColor,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun ShotPairedParamChip(
-    label: String,
-    targetText: String,
-    resultText: String,
-    resultColor: Color
-) {
-    Column(
-        modifier = Modifier
-            .background(CoffeeSurface.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
-            .border(0.75.dp, CoffeeBorder.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 6.dp, vertical = 3.dp)
-    ) {
-        Text(
-            text = label,
-            fontSize = 7.5.sp,
-            lineHeight = 9.sp,
-            fontWeight = FontWeight.Bold,
-            color = CoffeeTextMuted,
-            letterSpacing = 0.3.sp,
-            maxLines = 1,
-            softWrap = false
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = targetText,
-                fontSize = 9.5.sp,
-                lineHeight = 12.sp,
-                fontFamily = FontFamily.Monospace,
-                color = CoffeeTextMuted,
-                maxLines = 1,
-                softWrap = false
-            )
-            Text(
-                text = "→",
-                fontSize = 9.sp,
-                lineHeight = 12.sp,
-                color = CoffeeTextMuted,
-                maxLines = 1,
-                softWrap = false
-            )
-            Text(
-                text = resultText,
-                fontSize = 10.5.sp,
-                lineHeight = 12.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                color = resultColor,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-    }
-}
-
-@Composable
-private fun ShotSingleParamChip(
-    label: String,
-    valueText: String,
-    valueColor: Color
-) {
-    Column(
-        modifier = Modifier
-            .background(CoffeeSurface.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
-            .border(0.75.dp, CoffeeBorder.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 6.dp, vertical = 3.dp)
-    ) {
-        Text(
-            text = label,
-            fontSize = 7.5.sp,
-            lineHeight = 9.sp,
-            fontWeight = FontWeight.Bold,
-            color = CoffeeTextMuted,
-            letterSpacing = 0.3.sp,
-            maxLines = 1,
-            softWrap = false
-        )
-        Text(
-            text = valueText,
-            fontSize = 10.5.sp,
-            lineHeight = 12.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            color = valueColor,
-            maxLines = 1,
-            softWrap = false
-        )
-    }
-}

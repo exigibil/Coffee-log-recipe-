@@ -16,6 +16,7 @@ data class EspressoShotHistoryEntity(
     val grindSize: String = "",
     val ratio: String = "",
     val targetTimeSec: String = "",
+    val waterTemp: String = "",
     val waterPpm: String = "",
     val grinder: String = "",
     val coffeeKey: String = "",

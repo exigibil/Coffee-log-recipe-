@@ -337,6 +337,7 @@ internal fun CoffeeDialogHost(
             rememberedMachines = equipmentState.rememberedMachines,
             onRemoveRememberedGrinder = { viewModel.removeRememberedGrinder(it) },
             onRemoveRememberedMachine = { viewModel.removeRememberedMachine(it) },
+            onUpdateWaterTemp = { viewModel.updateStopwatchWaterTemp(it) },
             onUpdateWaterPpm = { viewModel.updateStopwatchWaterPpm(it) },
             onUpdateEspressoOrigin = { viewModel.updateStopwatchEspressoOrigin(it) },
             onUpdateEspressoVariety = { viewModel.updateStopwatchEspressoVariety(it) },

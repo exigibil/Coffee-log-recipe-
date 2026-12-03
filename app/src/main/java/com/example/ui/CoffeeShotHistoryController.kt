@@ -9,6 +9,8 @@ import com.example.data.local.entity.toDomain
 import com.example.data.local.entity.toEntity
 import com.example.data.repository.CoffeeMatchingUtils
 import com.example.data.repository.EspressoShotHistoryRepository
+import com.example.util.TempDisplayUnit
+import com.example.util.TempUnitHelper
 import com.example.util.WaterPpmHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -54,7 +56,7 @@ internal class CoffeeShotHistoryController(
     }
 
     fun applySuggestedGrind(suggestedGrind: Double) {
-        val formatted = GrindTimeLearner.formatCompactDecimal(suggestedGrind, 2)
+        val formatted = GrindTimeLearner.formatCompactDecimal(suggestedGrind, 3)
         env.stopwatchState.update { it.copy(espressoGrindSize = formatted) }
     }
 
@@ -76,44 +78,7 @@ internal class CoffeeShotHistoryController(
         env.stopwatchState.update { it.copy(isDoseLocked = next) }
     }
 
-    private fun EspressoShotRecord.toLearnerShot(): LearnerShot = LearnerShot(
-        grindSetting = GrindTimeLearner.parseNumber(grindSize),
-        timeSec = totalMs / 1000.0,
-        doseGrams = GrindTimeLearner.parseNumber(doseGrams),
-        yieldGrams = GrindTimeLearner.parseNumber(yieldGrams.ifBlank { targetYieldGrams }),
-        targetTimeSec = GrindTimeLearner.parseNumber(targetTimeSec),
-        timestamp = timestamp,
-        coffeeKey = coffeeKey,
-        grinder = grinder,
-        coffeeOrigin = coffeeOrigin,
-        excludedFromLearning = excludedFromLearning,
-        coffeeName = coffeeName,
-        coffeeVariety = coffeeVariety,
-        coffeeProcess = coffeeProcess
-    )
-
-    private fun EspressoShotRecord.toEntity(explicitId: Long = id.coerceAtLeast(0L)): EspressoShotHistoryEntity =
-        EspressoShotHistoryEntity(
-            id = explicitId,
-            shotNumber = shotNumber,
-            totalMs = totalMs,
-            firstDripMs = firstDripMs,
-            doseGrams = doseGrams,
-            targetYieldGrams = targetYieldGrams,
-            actualYieldGrams = yieldGrams,
-            grindSize = grindSize,
-            ratio = ratio,
-            targetTimeSec = targetTimeSec,
-            waterPpm = waterPpm,
-            grinder = grinder,
-            coffeeKey = coffeeKey,
-            coffeeName = coffeeName,
-            coffeeOrigin = coffeeOrigin,
-            coffeeVariety = coffeeVariety,
-            coffeeProcess = coffeeProcess,
-            timestamp = timestamp,
-            excludedFromLearning = excludedFromLearning
-        )
+    // Mappers moved to ShotHistoryRecordMappers.kt
 
     private suspend fun recomputeAndPersistGrinderProfile(
         grinderName: String,
@@ -197,6 +162,12 @@ internal class CoffeeShotHistoryController(
         val nextNumber = (stateSnapshot.espressoShots.maxOfOrNull { it.shotNumber } ?: 0) + 1
         val targetTime = stateSnapshot.espressoTargetTimeSec.trim()
         val ppm = WaterPpmHelper.normalizeForStorage(stateSnapshot.waterPpm)
+        val rawTemp = stateSnapshot.waterTemp.trim()
+        val normalizedTemp = if (rawTemp.isBlank()) {
+            ""
+        } else {
+            TempUnitHelper.parseNumericCelsius(rawTemp)?.let { TempUnitHelper.formatCelsiusStorage(it) } ?: rawTemp
+        }
         val defaultGrinder = env.equipmentState.value.preferredGrinder
         val resolvedGrinder = GrindTimeLearner.resolveGrinderName(stateSnapshot.activeGrinder, defaultGrinder)
         val shotCoffeeKey = stateSnapshot.activeCoffeeKey.trim()
@@ -222,7 +193,8 @@ internal class CoffeeShotHistoryController(
             coffeeOrigin = shotCoffeeOrigin,
             timestamp = now,
             coffeeVariety = shotCoffeeVariety,
-            coffeeProcess = shotCoffeeProcess
+            coffeeProcess = shotCoffeeProcess,
+            waterTemp = normalizedTemp
         )
         env.stopwatchState.update { state ->
             val updatedList = (listOf(immediateRecord) + state.espressoShots)
@@ -235,25 +207,7 @@ internal class CoffeeShotHistoryController(
             shotHistoryMutex.withLock {
                 if (shotHistoryResetGen.get() != genAtCapture) return@withLock
                 val insertedId = shotHistoryRepository.recordShot(
-                    EspressoShotHistoryEntity(
-                        shotNumber = nextNumber,
-                        totalMs = elapsed,
-                        firstDripMs = stateSnapshot.espressoFirstDripMs,
-                        doseGrams = dose,
-                        targetYieldGrams = targetYield,
-                        actualYieldGrams = actualYield,
-                        grindSize = grind,
-                        ratio = ratio,
-                        targetTimeSec = targetTime,
-                        waterPpm = ppm,
-                        grinder = resolvedGrinder,
-                        coffeeKey = shotCoffeeKey,
-                        coffeeName = shotCoffeeName,
-                        coffeeOrigin = shotCoffeeOrigin,
-                        coffeeVariety = shotCoffeeVariety,
-                        coffeeProcess = shotCoffeeProcess,
-                        timestamp = now
-                    ),
+                    immediateRecord.toHistoryEntity(explicitId = 0L),
                     maxCount = EspressoShotHistoryRepository.MAX_SHOT_HISTORY_COUNT
                 )
                 env.stopwatchState.update { st ->
@@ -322,7 +276,10 @@ internal class CoffeeShotHistoryController(
                 activeCoffeeName = if (shouldSyncActiveStopwatch) normalized.coffeeName else st.activeCoffeeName,
                 espressoOrigin = if (shouldSyncActiveStopwatch) normalized.coffeeOrigin else st.espressoOrigin,
                 espressoVariety = if (shouldSyncActiveStopwatch) normalized.coffeeVariety else st.espressoVariety,
-                espressoProcess = if (shouldSyncActiveStopwatch) normalized.coffeeProcess else st.espressoProcess
+                espressoProcess = if (shouldSyncActiveStopwatch) normalized.coffeeProcess else st.espressoProcess,
+                waterTemp = if (shouldSyncActiveStopwatch) {
+                    TempUnitHelper.formatEditableValue(normalized.waterTemp, TempDisplayUnit.CELSIUS)
+                } else st.waterTemp
             )
         }
         val genAtCapture = shotHistoryResetGen.get()
@@ -335,7 +292,7 @@ internal class CoffeeShotHistoryController(
                     shotHistoryRepository.getRecentShots().firstOrNull { matchesShot(it) }?.id ?: 0L
                 }
                 if (targetId > 0L) {
-                    shotHistoryRepository.updateShot(normalized.copy(id = targetId).toEntity(targetId))
+                    shotHistoryRepository.updateShot(normalized.copy(id = targetId).toHistoryEntity(targetId))
                 }
                 val now = System.currentTimeMillis()
                 recomputeAndPersistGrinderProfile(
@@ -408,7 +365,7 @@ internal class CoffeeShotHistoryController(
             shotHistoryMutex.withLock {
                 if (shotHistoryResetGen.get() != genAtCapture) return@withLock
                 val insertedId = shotHistoryRepository.recordShot(
-                    shot.toEntity(explicitId = 0L),
+                    shot.toHistoryEntity(explicitId = 0L),
                     maxCount = EspressoShotHistoryRepository.MAX_SHOT_HISTORY_COUNT
                 )
                 if (restoreToSessionLog) {
@@ -467,6 +424,7 @@ internal class CoffeeShotHistoryController(
                 espressoActualYieldGrams = "",
                 espressoGrindSize = shot.grindSize.trim(),
                 espressoTargetTimeSec = targetTimeToFill,
+                waterTemp = TempUnitHelper.formatEditableValue(shot.waterTemp, TempDisplayUnit.CELSIUS),
                 waterPpm = shot.waterPpm.trim(),
                 activeGrinder = shot.grinder.ifBlank { st.activeGrinder },
                 activeCoffeeKey = shot.coffeeKey.ifBlank { st.activeCoffeeKey },

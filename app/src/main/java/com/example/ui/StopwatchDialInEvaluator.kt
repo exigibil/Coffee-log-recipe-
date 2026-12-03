@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.data.espresso.GrindLearningSourceBreakdown
 import com.example.data.espresso.GrindSuggestion
 import com.example.data.espresso.GrindTimeLearner
 import com.example.data.espresso.LearnedGrinderProfile
@@ -29,7 +30,9 @@ data class EspressoDialInEvaluation(
     val validationWarning: String? = null,
     val basisText: String? = null,
     val coffeeInfoHint: String? = null,
-    val isMixedCoffeeFallback: Boolean = false
+    val isMixedCoffeeFallback: Boolean = false,
+    val sessionLearningLine: String? = null,
+    val combinedLearningLine: String? = null
 )
 
 fun evaluateEspressoDialIn(
@@ -126,17 +129,36 @@ fun evaluateEspressoDialIn(
         coffeeVariety = latestShot.coffeeVariety,
         coffeeProcess = latestShot.coffeeProcess
     )
+    val historyLearnerShots = state.shotHistory.sortedBy { it.timestamp }.map { s ->
+        LearnerShot(
+            grindSetting = GrindTimeLearner.parseNumber(s.grindSize),
+            timeSec = s.totalMs / 1000.0,
+            doseGrams = GrindTimeLearner.parseNumber(s.doseGrams),
+            yieldGrams = GrindTimeLearner.parseNumber(s.yieldGrams.ifBlank { s.targetYieldGrams }),
+            targetTimeSec = GrindTimeLearner.parseNumber(s.targetTimeSec),
+            timestamp = s.timestamp,
+            coffeeKey = s.coffeeKey,
+            grinder = s.grinder,
+            coffeeOrigin = s.coffeeOrigin,
+            excludedFromLearning = s.excludedFromLearning,
+            coffeeName = s.coffeeName,
+            coffeeVariety = s.coffeeVariety,
+            coffeeProcess = s.coffeeProcess
+        )
+    }
     val configuredStep = grinderSpec?.stepSize?.takeIf { it > 0.0 }
         ?: learnedProfile?.grindStep?.takeIf { it > 0.0 }
         ?: 0.0
-    val sessionEstimate = GrindTimeLearner.computeSessionSlope(
-        rawShots = learnerShots,
+    val sourceAnalysis = GrindLearningSourceBreakdown.analyze(
+        sessionShots = learnerShots,
+        historyShots = historyLearnerShots,
         defaultGrinder = latestGrinder,
         targetCoffeeKey = latestCoffeeKey,
         targetGrinder = latestGrinder,
-        grindStep = configuredStep,
+        configuredStep = configuredStep,
         targetShot = targetLearnerShot
     )
+    val sessionEstimate = sourceAnalysis.activeEstimate
     val isMixedFallback = sessionEstimate?.isMixedCoffeeFallback == true
     val sessionProfile = sessionEstimate?.let { est ->
         val resolvedStep = configuredStep.takeIf { it > 0.0 }
@@ -175,6 +197,9 @@ fun evaluateEspressoDialIn(
             targetYieldGrams = targetYield,
             doseGrams = dose,
             isMixedCoffeeFallback = isMixedFallback
+        )?.copy(
+            sessionLearningLine = sourceAnalysis.sessionLearningLine,
+            combinedLearningLine = sourceAnalysis.combinedLearningLine
         )
     } else null
 
@@ -313,6 +338,8 @@ fun evaluateEspressoDialIn(
         validationWarning = null,
         basisText = basisText,
         coffeeInfoHint = coffeeInfoHint,
-        isMixedCoffeeFallback = isMixedFallback
+        isMixedCoffeeFallback = isMixedFallback,
+        sessionLearningLine = sourceAnalysis.sessionLearningLine,
+        combinedLearningLine = sourceAnalysis.combinedLearningLine
     )
 }

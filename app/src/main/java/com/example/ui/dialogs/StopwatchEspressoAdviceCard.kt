@@ -1,8 +1,11 @@
 package com.example.ui.dialogs
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -31,18 +34,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.espresso.GrindDirection
 import com.example.data.espresso.GrindSuggestion
 import com.example.data.espresso.GrindTimeLearner
 import com.example.ui.EspressoAdviceTip
 import com.example.ui.EspressoDialInEvaluation
+import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSuccess
+import com.example.ui.theme.CoffeeSurface
+import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
@@ -55,20 +65,22 @@ internal fun StopwatchEspressoAdviceCard(
     onApplySuggestedGrind: (Double) -> Unit = {}
 ) {
     val isValidTarget = evaluation.validationWarning == null
-    val isMet = isValidTarget && (evaluation.isOnTarget || evaluation.grindSuggestion?.targetMet == true)
-    val accent = if (isMet) CoffeeSuccess else CoffeeWarning
+    val suggestion = if (isValidTarget) evaluation.grindSuggestion else null
+    val isMet = isValidTarget && (evaluation.isOnTarget || suggestion?.targetMet == true)
+    val accent = if (isMet) CoffeeSuccess else CoffeePrimary
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("card_espresso_kpi_advice"),
-        colors = CardDefaults.cardColors(containerColor = accent.copy(alpha = 0.10f)),
+        colors = CardDefaults.cardColors(containerColor = CoffeeSurfaceVariant),
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.65f))
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp)) {
             AdvicePrimaryGrindRow(
                 primaryLine = evaluation.primaryGrindLine.ifBlank { evaluation.verdictTitle },
-                suggestion = if (isValidTarget) evaluation.grindSuggestion else null,
+                suggestion = suggestion,
                 isTargetMet = isMet,
                 onApplySuggestedGrind = onApplySuggestedGrind
             )
@@ -76,21 +88,24 @@ internal fun StopwatchEspressoAdviceCard(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = evaluation.verdictLine.ifBlank { evaluation.verdictTitle },
-                fontSize = 12.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = CoffeeText,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("text_kpi_verdict")
             )
 
-            if (evaluation.metricsTokens.isNotEmpty()) {
+            if (evaluation.metricsTokens.isNotEmpty() || suggestion != null) {
                 Spacer(modifier = Modifier.height(4.dp))
-                AdviceMetricsRow(tokens = evaluation.metricsTokens)
+                AdviceMetricAndClickChipsRow(
+                    tokens = evaluation.metricsTokens,
+                    suggestion = suggestion
+                )
             }
 
             if (evaluation.structuredTips.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 AdviceTipsSection(tips = evaluation.structuredTips)
             }
 
@@ -100,8 +115,7 @@ internal fun StopwatchEspressoAdviceCard(
                 learnedFooterLine = evaluation.learnedFooterLine,
                 noLearningHint = evaluation.noLearningHint,
                 basisText = evaluation.basisText,
-                coffeeInfoHint = evaluation.coffeeInfoHint,
-                clickStep = if (isValidTarget) evaluation.grindSuggestion?.clickStep else null
+                coffeeInfoHint = evaluation.coffeeInfoHint
             )
         }
     }
@@ -114,6 +128,15 @@ private fun AdvicePrimaryGrindRow(
     isTargetMet: Boolean,
     onApplySuggestedGrind: (Double) -> Unit
 ) {
+    val badgeText = when {
+        suggestion == null -> if (isTargetMet) "TARGET MET" else "DIAL-IN"
+        suggestion.targetMet -> "TARGET MET ✓"
+        suggestion.direction == GrindDirection.FINER -> "GRIND FINER"
+        suggestion.direction == GrindDirection.COARSER -> "GRIND COARSER"
+        else -> "KEEP GRIND"
+    }
+    val badgeColor = if (isTargetMet) CoffeeSuccess else CoffeePrimary
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -121,20 +144,57 @@ private fun AdvicePrimaryGrindRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .background(badgeColor.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = badgeText,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeColor,
+                        letterSpacing = 0.4.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                if (suggestion != null && suggestion.clickStep > 0.0) {
+                    Text(
+                        text = "1 click = ${GrindTimeLearner.formatCompactDecimal(suggestion.clickStep, 3)}",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CoffeeTextSecondary,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.testTag("text_kpi_click_definition")
+                    )
+                }
+            }
+
             Text(
                 text = primaryLine,
-                fontSize = 16.sp,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (isTargetMet) CoffeeSuccess else CoffeePrimary,
-                maxLines = 1,
+                color = if (isTargetMet) CoffeeSuccess else CoffeeText,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("text_kpi_grind_suggestion")
             )
+
             suggestion?.wheelDisplayText?.let { wheelText ->
                 Text(
                     text = wheelText,
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Medium,
                     color = CoffeePrimary,
                     maxLines = 1,
@@ -146,7 +206,7 @@ private fun AdvicePrimaryGrindRow(
 
         if (suggestion != null && !suggestion.targetMet && abs(suggestion.deltaGrind) >= 1e-6) {
             Spacer(modifier = Modifier.width(8.dp))
-            val grindLabel = GrindTimeLearner.formatCompactDecimal(suggestion.suggestedGrind, 2)
+            val grindLabel = GrindTimeLearner.formatCompactDecimal(suggestion.suggestedGrind, 3)
             Button(
                 onClick = { onApplySuggestedGrind(suggestion.suggestedGrind) },
                 colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
@@ -178,33 +238,100 @@ private fun AdvicePrimaryGrindRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AdviceMetricsRow(tokens: List<String>) {
+private fun AdviceMetricAndClickChipsRow(
+    tokens: List<String>,
+    suggestion: GrindSuggestion?
+) {
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("row_kpi_metrics"),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        tokens.forEachIndexed { idx, token ->
-            if (idx > 0) {
-                Text(
-                    text = "·",
-                    fontSize = 11.sp,
-                    color = CoffeeTextMuted,
-                    maxLines = 1,
-                    softWrap = false
+        if (suggestion != null && suggestion.stepTimeImpactSec > 0.0) {
+            val stepText = GrindTimeLearner.formatCompactDecimal(suggestion.clickStep, 3)
+            val secPerClickText = GrindTimeLearner.formatCompactDecimal(suggestion.stepTimeImpactSec, 1)
+            val secPerHalfText = GrindTimeLearner.formatCompactDecimal(suggestion.halfStepTimeImpactSec, 1)
+            if (!suggestion.targetMet && abs(suggestion.deltaGrind) >= 1e-6) {
+                val deltaText = "${if (suggestion.deltaGrind < 0) "\u2212" else "+"}${
+                    GrindTimeLearner.formatCompactDecimal(abs(suggestion.deltaGrind), 3)
+                }"
+                val expectedDeltaText = GrindTimeLearner.formatExpectedTimeChange(suggestion.expectedTimeChangeSec)
+                AdviceChip(
+                    label = "MOVE ($deltaText)",
+                    value = expectedDeltaText,
+                    valueColor = CoffeePrimary,
+                    tag = "chip_kpi_move_impact"
                 )
             }
-            Text(
-                text = token,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                color = CoffeeTextSecondary,
-                maxLines = 1,
-                softWrap = false
+            AdviceChip(
+                label = "±$stepText CLICK",
+                value = "≈ $secPerClickText s · ½ $secPerHalfText s",
+                valueColor = CoffeeText,
+                tag = "text_kpi_click_seconds_impact"
             )
         }
+
+        tokens.forEach { token ->
+            val (label, value) = parseMetricTokenToChip(token)
+            AdviceChip(
+                label = label,
+                value = value,
+                valueColor = CoffeeTextSecondary
+            )
+        }
+    }
+}
+
+private fun parseMetricTokenToChip(raw: String): Pair<String, String> {
+    val clean = raw.replace('\u00A0', ' ').trim()
+    return when {
+        clean.startsWith("1:") -> "RATIO" to clean
+        clean.startsWith("pre ", ignoreCase = true) -> "PRE" to clean.removePrefix("pre ").trim()
+        clean.endsWith("ml/s", ignoreCase = true) -> "FLOW" to clean
+        clean.endsWith("ml", ignoreCase = true) -> "YIELD" to clean
+        else -> "SHOT" to clean
+    }
+}
+
+@Composable
+private fun AdviceChip(
+    label: String,
+    value: String,
+    valueColor: Color,
+    tag: String? = null
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .background(CoffeeSurface.copy(alpha = 0.78f), RoundedCornerShape(6.dp))
+            .border(0.75.dp, CoffeeBorder.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 5.dp, vertical = 2.dp)
+            .let { if (tag != null) it.testTag(tag) else it }
+    ) {
+        Text(
+            text = label,
+            fontSize = 7.sp,
+            lineHeight = 9.sp,
+            fontWeight = FontWeight.Bold,
+            color = CoffeeTextMuted,
+            letterSpacing = 0.3.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = value,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            color = valueColor,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
@@ -212,13 +339,19 @@ private fun AdviceMetricsRow(tokens: List<String>) {
 private fun AdviceTipsSection(tips: List<EspressoAdviceTip>) {
     var expanded by remember(tips) { mutableStateOf(false) }
     val visibleTips = if (expanded) tips else tips.take(2)
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(CoffeeSurface.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+            .border(0.75.dp, CoffeeBorder.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    ) {
         visibleTips.forEachIndexed { idx, tip ->
             Text(
                 text = "• ${tip.text}",
                 fontSize = 11.sp,
                 color = if (tip.isDimmed) CoffeeTextMuted.copy(alpha = 0.65f) else CoffeeTextSecondary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .padding(vertical = 1.dp)
@@ -233,7 +366,7 @@ private fun AdviceTipsSection(tips: List<EspressoAdviceTip>) {
                 color = CoffeePrimary,
                 modifier = Modifier
                     .clickable { expanded = !expanded }
-                    .padding(vertical = 4.dp)
+                    .padding(top = 3.dp)
                     .testTag("btn_toggle_more_tips")
             )
         }
@@ -245,14 +378,13 @@ private fun AdviceLearnedFooter(
     learnedFooterLine: String?,
     noLearningHint: String?,
     basisText: String?,
-    coffeeInfoHint: String?,
-    clickStep: Double? = null
+    coffeeInfoHint: String?
 ) {
     if (basisText != null) {
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = basisText,
-            fontSize = 10.5.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             color = CoffeeTextSecondary,
             maxLines = 2,
@@ -261,10 +393,10 @@ private fun AdviceLearnedFooter(
         )
     }
     if (coffeeInfoHint != null) {
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = coffeeInfoHint,
-            fontSize = 10.sp,
+            fontSize = 9.5.sp,
             fontWeight = FontWeight.Medium,
             color = CoffeeWarning,
             maxLines = 2,
@@ -272,33 +404,21 @@ private fun AdviceLearnedFooter(
             modifier = Modifier.testTag("text_kpi_coffee_info_hint")
         )
     }
-    if (clickStep != null && clickStep > 0.0) {
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = "1 click = ${GrindTimeLearner.formatCompactDecimal(clickStep, 3)}",
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = CoffeePrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("text_kpi_click_definition")
-        )
-    }
     if (learnedFooterLine != null) {
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = learnedFooterLine,
-            fontSize = 10.sp,
+            fontSize = 9.5.sp,
             color = CoffeeTextMuted,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.testTag("text_kpi_grind_confidence")
         )
     } else if (noLearningHint != null) {
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = noLearningHint,
-            fontSize = 10.sp,
+            fontSize = 9.5.sp,
             color = CoffeeTextMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
