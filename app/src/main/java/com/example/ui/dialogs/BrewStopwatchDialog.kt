@@ -236,6 +236,7 @@ fun BrewStopwatchDialog(
                                 onUpdateTargetTimeSec = onUpdateTargetTimeSec,
                                 onUpdateGrindSize = onUpdateGrindSize,
                                 onUpdateActualYieldGrams = onUpdateActualYieldGrams,
+                                onUpdateWaterTemp = onUpdateWaterTemp,
                                 onRecordEspressoShot = onRecordEspressoShot,
                                 onResetEspressoShots = onResetEspressoShots,
                                 onDeleteEspressoShot = onDeleteEspressoShot,

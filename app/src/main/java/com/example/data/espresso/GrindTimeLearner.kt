@@ -256,7 +256,9 @@ object GrindTimeLearner {
                 yieldScalingApplied = yieldScalingApplied,
                 clickStep = clickStep,
                 wheelDisplayText = formatWheelReading(currentGrind, profile.numbersPerTurn),
-                isMixedCoffeeFallback = isMixedCoffeeFallback
+                isMixedCoffeeFallback = isMixedCoffeeFallback,
+                stepTimeImpactSec = abs(slope * clickStep),
+                halfStepTimeImpactSec = abs(slope * clickStep * 0.5)
             )
         }
 

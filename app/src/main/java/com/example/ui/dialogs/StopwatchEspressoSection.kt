@@ -82,6 +82,7 @@ internal fun StopwatchEspressoSection(
     onUpdateTargetTimeSec: (String) -> Unit,
     onUpdateGrindSize: (String) -> Unit,
     onUpdateActualYieldGrams: (String) -> Unit,
+    onUpdateWaterTemp: (String) -> Unit = {},
     onRecordEspressoShot: () -> Unit,
     onResetEspressoShots: () -> Unit,
     onDeleteEspressoShot: (Long, Int) -> Unit,
@@ -154,12 +155,12 @@ internal fun StopwatchEspressoSection(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // All 4 Espresso KPI Targets in ONE single row, with compact dose lock toggle
+                // All 5 Espresso KPI Targets in ONE single row, with compact dose lock toggle
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("row_espresso_kpi_targets"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.Bottom
                 ) {
                     DoseWithLockNumberField(
@@ -167,14 +168,14 @@ internal fun StopwatchEspressoSection(
                         onValueChange = onUpdateDose,
                         isLocked = state.isDoseLocked,
                         onToggleLocked = onToggleDoseLocked,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1.08f)
                     )
                     StopwatchCompactNumberField(
                         value = state.espressoYieldGrams,
                         onValueChange = onUpdateYieldGrams,
                         label = "Target (ml)",
                         placeholder = "36",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1.04f),
                         fieldTestTag = "input_stopwatch_espresso_yield"
                     )
                     StopwatchCompactNumberField(
@@ -182,7 +183,7 @@ internal fun StopwatchEspressoSection(
                         onValueChange = onUpdateTargetTimeSec,
                         label = "Time (s)",
                         placeholder = "28",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(0.94f),
                         fieldTestTag = "input_stopwatch_espresso_target_time"
                     )
                     StopwatchCompactNumberField(
@@ -190,8 +191,16 @@ internal fun StopwatchEspressoSection(
                         onValueChange = onUpdateGrindSize,
                         label = "Grind",
                         placeholder = "2.5",
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(0.92f),
                         fieldTestTag = "input_stopwatch_espresso_grind"
+                    )
+                    StopwatchCompactNumberField(
+                        value = state.waterTemp,
+                        onValueChange = onUpdateWaterTemp,
+                        label = "Temp (°C)",
+                        placeholder = "93",
+                        modifier = Modifier.weight(1.02f),
+                        fieldTestTag = "input_stopwatch_espresso_temp"
                     )
                 }
 
@@ -384,7 +393,7 @@ private fun DoseWithLockNumberField(
         ) {
             Text(
                 text = "Dose (g)",
-                fontSize = 9.5.sp,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = if (isLocked) CoffeePrimary else CoffeeTextMuted,
                 maxLines = 1,
@@ -395,7 +404,7 @@ private fun DoseWithLockNumberField(
                 imageVector = if (isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
                 contentDescription = if (isLocked) "Unlock dose" else "Lock dose",
                 tint = if (isLocked) CoffeePrimary else CoffeeTextMuted,
-                modifier = Modifier.size(12.dp)
+                modifier = Modifier.size(11.dp)
             )
         }
         Spacer(modifier = Modifier.height(3.dp))
@@ -405,7 +414,7 @@ private fun DoseWithLockNumberField(
                 .heightIn(min = 40.dp)
                 .background(CoffeeSurfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                 .border(1.dp, if (isLocked) CoffeePrimary else CoffeeBorder, RoundedCornerShape(8.dp))
-                .padding(horizontal = 8.dp, vertical = 9.dp),
+                .padding(horizontal = 4.dp, vertical = 9.dp),
             contentAlignment = Alignment.Center
         ) {
             if (value.isEmpty()) {

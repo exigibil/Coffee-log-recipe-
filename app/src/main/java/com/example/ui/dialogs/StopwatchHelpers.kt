@@ -55,7 +55,7 @@ internal fun StopwatchCompactNumberField(
     ) {
         Text(
             text = label,
-            fontSize = 9.5.sp,
+            fontSize = 9.sp,
             fontWeight = FontWeight.SemiBold,
             color = CoffeeTextMuted,
             textAlign = TextAlign.Center,
@@ -70,7 +70,7 @@ internal fun StopwatchCompactNumberField(
                 .heightIn(min = 40.dp)
                 .background(CoffeeSurfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                 .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
-                .padding(horizontal = 8.dp, vertical = 9.dp),
+                .padding(horizontal = 4.dp, vertical = 9.dp),
             contentAlignment = Alignment.Center
         ) {
             if (value.isEmpty()) {

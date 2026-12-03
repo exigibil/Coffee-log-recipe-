@@ -849,7 +849,7 @@ class UserReportedFixesTest {
         assertEquals(espressoOnlyInitialCount, refreshedAfterNotice.recipes.size)
         assertEquals(RECIPE_TYPE_ESPRESSO, refreshedAfterNotice.recipes.first { it.id == espressoOnlyExistingId }.recipeType)
 
-        // 4. Switch to Espresso: verify all 4 KPI target fields sit in ONE row
+        // 4. Switch to Espresso: verify all 5 KPI target fields (including Temp °C) sit in ONE row
         composeRule.onNodeWithTag("tab_stopwatch_espresso").performClick()
         composeRule.waitForIdle()
         viewModel.resetStopwatch()
@@ -858,12 +858,14 @@ class UserReportedFixesTest {
         val kpiYieldBounds = composeRule.onNodeWithTag("input_stopwatch_espresso_yield").getUnclippedBoundsInRoot()
         val kpiTimeBounds = composeRule.onNodeWithTag("input_stopwatch_espresso_target_time").getUnclippedBoundsInRoot()
         val kpiGrindBounds = composeRule.onNodeWithTag("input_stopwatch_espresso_grind").getUnclippedBoundsInRoot()
+        val kpiTempBounds = composeRule.onNodeWithTag("input_stopwatch_espresso_temp").getUnclippedBoundsInRoot()
         assertTrue(
-            "All 4 Espresso KPI target inputs must share one row",
-            kotlin.math.abs(kpiDoseBounds.top.value - kpiGrindBounds.top.value) < 6f &&
+            "All 5 Espresso KPI target inputs (including Temp) must share one row",
+            kotlin.math.abs(kpiDoseBounds.top.value - kpiTempBounds.top.value) < 6f &&
                 kpiDoseBounds.right <= kpiYieldBounds.left + androidx.compose.ui.unit.Dp(4f) &&
                 kpiYieldBounds.right <= kpiTimeBounds.left + androidx.compose.ui.unit.Dp(4f) &&
-                kpiTimeBounds.right <= kpiGrindBounds.left + androidx.compose.ui.unit.Dp(4f)
+                kpiTimeBounds.right <= kpiGrindBounds.left + androidx.compose.ui.unit.Dp(4f) &&
+                kpiGrindBounds.right <= kpiTempBounds.left + androidx.compose.ui.unit.Dp(4f)
         )
 
         composeRule.onNodeWithTag("input_stopwatch_espresso_dose").performScrollTo().performTextReplacement("18")

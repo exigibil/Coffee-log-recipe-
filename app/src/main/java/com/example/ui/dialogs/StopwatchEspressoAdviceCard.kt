@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -78,23 +79,27 @@ internal fun StopwatchEspressoAdviceCard(
         border = BorderStroke(1.dp, accent.copy(alpha = 0.65f))
     ) {
         Column(modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp)) {
+            val rawVerdict = evaluation.verdictLine.ifBlank { evaluation.verdictTitle }
             AdvicePrimaryGrindRow(
                 primaryLine = evaluation.primaryGrindLine.ifBlank { evaluation.verdictTitle },
+                verdictLine = rawVerdict,
                 suggestion = suggestion,
                 isTargetMet = isMet,
                 onApplySuggestedGrind = onApplySuggestedGrind
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = evaluation.verdictLine.ifBlank { evaluation.verdictTitle },
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = CoffeeText,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("text_kpi_verdict")
-            )
+            if (!isMet) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = rawVerdict,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = CoffeeText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("text_kpi_verdict")
+                )
+            }
 
             if (evaluation.metricsTokens.isNotEmpty() || suggestion != null) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -121,21 +126,39 @@ internal fun StopwatchEspressoAdviceCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AdvicePrimaryGrindRow(
     primaryLine: String,
+    verdictLine: String,
     suggestion: GrindSuggestion?,
     isTargetMet: Boolean,
     onApplySuggestedGrind: (Double) -> Unit
 ) {
     val badgeText = when {
-        suggestion == null -> if (isTargetMet) "TARGET MET" else "DIAL-IN"
-        suggestion.targetMet -> "TARGET MET ✓"
+        isTargetMet -> "TARGET MET"
+        suggestion == null -> "DIAL-IN"
         suggestion.direction == GrindDirection.FINER -> "GRIND FINER"
         suggestion.direction == GrindDirection.COARSER -> "GRIND COARSER"
         else -> "KEEP GRIND"
     }
     val badgeColor = if (isTargetMet) CoffeeSuccess else CoffeePrimary
+    val targetMetSecondsText = if (isTargetMet) {
+        verdictLine
+            .removePrefix("Target met:")
+            .removePrefix("Target met")
+            .trim()
+            .ifBlank { verdictLine }
+    } else ""
+    val displayPrimaryLine = if (isTargetMet) {
+        primaryLine
+            .removePrefix("Target met ✓")
+            .removePrefix("Target met")
+            .trim()
+            .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+    } else {
+        primaryLine
+    }
 
     Row(
         modifier = Modifier
@@ -148,15 +171,26 @@ private fun AdvicePrimaryGrindRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
+                verticalArrangement = Arrangement.spacedBy(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                     modifier = Modifier
                         .background(badgeColor.copy(alpha = 0.16f), RoundedCornerShape(4.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .testTag(if (isTargetMet) "badge_kpi_target_met" else "badge_kpi_direction")
                 ) {
+                    if (isTargetMet) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Target met",
+                            tint = badgeColor,
+                            modifier = Modifier.size(11.dp)
+                        )
+                    }
                     Text(
                         text = badgeText,
                         fontSize = 9.sp,
@@ -167,6 +201,19 @@ private fun AdvicePrimaryGrindRow(
                         softWrap = false
                     )
                 }
+                if (isTargetMet && targetMetSecondsText.isNotBlank()) {
+                    Text(
+                        text = targetMetSecondsText,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeText,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .testTag("text_kpi_verdict")
+                    )
+                }
                 if (suggestion != null && suggestion.clickStep > 0.0) {
                     Text(
                         text = "1 click = ${GrindTimeLearner.formatCompactDecimal(suggestion.clickStep, 3)}",
@@ -175,21 +222,25 @@ private fun AdvicePrimaryGrindRow(
                         color = CoffeeTextSecondary,
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.testTag("text_kpi_click_definition")
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .testTag("text_kpi_click_definition")
                     )
                 }
             }
 
-            Text(
-                text = primaryLine,
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (isTargetMet) CoffeeSuccess else CoffeeText,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("text_kpi_grind_suggestion")
-            )
+            if (displayPrimaryLine.isNotBlank()) {
+                Text(
+                    text = displayPrimaryLine,
+                    fontSize = if (isTargetMet) 12.5.sp else 14.sp,
+                    lineHeight = if (isTargetMet) 16.sp else 18.sp,
+                    fontWeight = if (isTargetMet) FontWeight.SemiBold else FontWeight.Bold,
+                    color = CoffeeText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("text_kpi_grind_suggestion")
+                )
+            }
 
             suggestion?.wheelDisplayText?.let { wheelText ->
                 Text(
@@ -266,8 +317,8 @@ private fun AdviceMetricAndClickChipsRow(
                 )
             }
             AdviceChip(
-                label = "±$stepText CLICK",
-                value = "≈ $secPerClickText s · ½ $secPerHalfText s",
+                label = "TIME / CLICK (±$stepText)",
+                value = "1 click ≈ ${secPerClickText}s · ½ click ≈ ${secPerHalfText}s",
                 valueColor = CoffeeText,
                 tag = "text_kpi_click_seconds_impact"
             )
@@ -308,6 +359,7 @@ private fun AdviceChip(
             .background(CoffeeSurface.copy(alpha = 0.78f), RoundedCornerShape(6.dp))
             .border(0.75.dp, CoffeeBorder.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
             .padding(horizontal = 5.dp, vertical = 2.dp)
+            .semantics(mergeDescendants = true) {}
             .let { if (tag != null) it.testTag(tag) else it }
     ) {
         Text(

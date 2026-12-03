@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -1377,9 +1378,22 @@ class StopwatchAndDeduplicationTest {
         composeRule.onNodeWithTag("input_stopwatch_espresso_coffee_name").performScrollTo().assertIsDisplayed()
         assertEquals("", currentState.value.activeCoffeeName)
 
-        // 2. Target met card clearly defines 1 click step size
+        // 2. Target met card shows "TARGET MET" once with check badge + seconds result right beside it + 1 click definition
+        composeRule.onAllNodesWithText("Target met", substring = true, ignoreCase = true).assertCountEquals(1)
+        val badgeBounds = composeRule.onNodeWithTag("badge_kpi_target_met").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+        val verdictBounds = composeRule.onNodeWithTag("text_kpi_verdict").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("text_kpi_verdict").assertTextContains("28.2 s / 28 s")
+        assertTrue(
+            "Seconds result should follow TARGET MET badge on the top row",
+            verdictBounds.left.value >= badgeBounds.right.value - 2f &&
+                kotlin.math.abs(verdictBounds.top.value - badgeBounds.top.value) < 10f
+        )
+        composeRule.onNodeWithTag("text_kpi_grind_suggestion").performScrollTo().assertTextContains("Keep grind 2.75")
         composeRule.onNodeWithTag("text_kpi_click_definition").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("text_kpi_click_definition").assertTextContains("1 click = 0.25")
+        composeRule.onNodeWithTag("text_kpi_click_seconds_impact").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("text_kpi_click_seconds_impact").assertTextContains("1 click ≈", substring = true)
+        composeRule.onNodeWithTag("text_kpi_click_seconds_impact").assertTextContains("½ click ≈", substring = true)
 
         // 3. Completing KPI coffee info automatically pastes into + New Coffee (which is the default save mode)
         composeRule.onNodeWithTag("input_stopwatch_espresso_origin").performScrollTo().performTextReplacement("Ethiopia · Guji")
