@@ -16,8 +16,8 @@ android {
         applicationId = "com.aistudio.applet.wclhpi"
         minSdk = 24
         targetSdk = 36
-        versionCode = 96
-        versionName = "96.0"
+        versionCode = 97
+        versionName = "97.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
