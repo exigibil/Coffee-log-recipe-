@@ -37,16 +37,35 @@ internal object CoffeeSeedAndRoasterHelper {
         }
         if (staticMatch) return null
 
-        val registered = CoffeeCountries.registerCustomRegion(country.canonicalName, cleaned)
-            ?: return null
         val entity = CustomRegionEntity(
-            id = buildCustomRegionId(registered.first, registered.second),
-            countryCanonical = registered.first,
-            regionCanonical = registered.second,
+            id = buildCustomRegionId(country.canonicalName, cleaned),
+            countryCanonical = country.canonicalName,
+            regionCanonical = cleaned,
             isCustom = true
         )
         customRegionDao?.upsertCustomRegion(entity)
-        return entity
+        val registered = CoffeeCountries.registerCustomRegion(country.canonicalName, cleaned)
+            ?: return entity
+        return entity.copy(
+            id = buildCustomRegionId(registered.first, registered.second),
+            countryCanonical = registered.first,
+            regionCanonical = registered.second
+        )
+    }
+
+    suspend fun deleteCustomRegion(
+        customRegionDao: CustomRegionDao?,
+        countryName: String,
+        regionName: String
+    ): String? {
+        val canonicalCountry = CoffeeCountries.findCountry(countryName)?.canonicalName ?: return null
+        val cleanRegion = CoffeeCountries.cleanTitleCasePlace(regionName)
+        if (cleanRegion.isBlank()) return null
+        val id = buildCustomRegionId(canonicalCountry, cleanRegion)
+        customRegionDao?.deleteCustomRegionById(id)
+        customRegionDao?.deleteCustomRegionByName(canonicalCountry, cleanRegion)
+        val removed = CoffeeCountries.unregisterCustomRegion(canonicalCountry, cleanRegion)
+        return if (removed != null) buildCustomRegionId(removed.first, removed.second) else id
     }
 
     suspend fun mergeCustomRegions(

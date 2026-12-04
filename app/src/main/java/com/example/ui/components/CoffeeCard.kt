@@ -68,6 +68,7 @@ fun CoffeeCard(
     onUpdateCoffeeOrigin: ((coffeeId: String, country: String, region: String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null,
+    onCustomRegionDeleted: ((country: String, region: String) -> Unit)? = null,
     onAddBrewRecipe: (coffeeId: String) -> Unit = {},
     onUpdateBrewPourStages: (coffeeId: String, recipeId: String, stages: List<BrewPourStageRecord>) -> Unit = { _, _, _ -> },
     rememberedGrinders: List<String> = emptyList(),
@@ -317,7 +318,8 @@ fun CoffeeCard(
                     onUpdateCoffeeField(coffee.id, "originZone", newRegion)
                 }
             },
-            onCustomRegionAdded = onCustomRegionAdded
+            onCustomRegionAdded = onCustomRegionAdded,
+            onCustomRegionDeleted = onCustomRegionDeleted
         )
     }
 }

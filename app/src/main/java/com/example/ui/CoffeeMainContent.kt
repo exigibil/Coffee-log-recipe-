@@ -140,6 +140,7 @@ internal fun CoffeeCardsListContent(
     onOpenKnowledge: (CoffeeWithRecipes) -> Unit,
     onUpdateCoffeeOrigin: (String, String, String) -> Unit,
     onCustomRegionAdded: (String, String) -> Unit,
+    onCustomRegionDeleted: (String, String) -> Unit = { _, _ -> },
     onAddBrewRecipe: (String) -> Unit,
     onUpdateBrewPourStages: (String, String, List<BrewPourStageRecord>) -> Unit,
     onRemoveRememberedGrinder: (String) -> Unit,
@@ -223,6 +224,7 @@ internal fun CoffeeCardsListContent(
                             onOpenKnowledge = onOpenKnowledge,
                             onUpdateCoffeeOrigin = onUpdateCoffeeOrigin,
                             onCustomRegionAdded = onCustomRegionAdded,
+                            onCustomRegionDeleted = onCustomRegionDeleted,
                             onAddBrewRecipe = onAddBrewRecipe,
                             onUpdateBrewPourStages = onUpdateBrewPourStages,
                             rememberedGrinders = equipmentState.rememberedGrinders,
@@ -274,6 +276,7 @@ internal fun CoffeeTableListContent(
     onCopyCoffee: (CoffeeWithRecipes, RecipeEntity?) -> Unit,
     onUpdateCoffeeOrigin: (String, String, String) -> Unit,
     onCustomRegionAdded: (String, String) -> Unit,
+    onCustomRegionDeleted: (String, String) -> Unit = { _, _ -> },
     onOpenCsvExport: () -> Unit
 ) {
     Column(
@@ -295,7 +298,8 @@ internal fun CoffeeTableListContent(
                 onDeleteRecipe = onDeleteRecipe,
                 onCopyCoffee = onCopyCoffee,
                 onUpdateCoffeeOrigin = onUpdateCoffeeOrigin,
-                onCustomRegionAdded = onCustomRegionAdded
+                onCustomRegionAdded = onCustomRegionAdded,
+                onCustomRegionDeleted = onCustomRegionDeleted
             )
         }
 

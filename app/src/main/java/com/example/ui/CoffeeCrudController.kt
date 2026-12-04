@@ -126,15 +126,11 @@ internal class CoffeeCrudController(
         }
     }
 
-    fun addCustomRegion(country: String, region: String) {
-        if (country.isBlank() || region.isBlank()) return
-        env.scope.launch {
-            val saved = env.repository.addCustomRegion(country, region) ?: return@launch
-            env.executeFirebaseSync { uid ->
-                env.firestoreRepo?.saveCustomRegion(uid, saved)
-            }
-        }
-    }
+    fun addCustomRegion(country: String, region: String) =
+        CoffeeOriginCrudHelper.addCustomRegion(env, country, region)
+
+    fun deleteCustomRegion(country: String, region: String) =
+        CoffeeOriginCrudHelper.deleteCustomRegion(env, country, region)
 
     fun updateCoffeeOrigin(coffeeId: String, country: String, zone: String) {
         env.scope.launch {

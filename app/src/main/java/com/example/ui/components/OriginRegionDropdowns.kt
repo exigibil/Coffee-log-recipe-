@@ -205,7 +205,8 @@ fun CountryRegionEditorDialog(
     initialRegion: String,
     onDismiss: () -> Unit,
     onConfirm: (country: String, region: String) -> Unit,
-    onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null
+    onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null,
+    onCustomRegionDeleted: ((country: String, region: String) -> Unit)? = null
 ) {
     var country by remember { mutableStateOf(initialCountry) }
     var region by remember { mutableStateOf(initialRegion) }
@@ -269,8 +270,17 @@ fun CountryRegionEditorDialog(
                     },
                     modifier = Modifier.fillMaxWidth(),
                     testTag = "dialog_region_dropdown",
-                    onCustomRegionAdded = onCustomRegionAdded
+                    onCustomRegionAdded = onCustomRegionAdded,
+                    onCustomRegionDeleted = onCustomRegionDeleted
                 )
+                if (country.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Tip: Open the region list to add a custom place or delete a wrong custom region.",
+                        fontSize = 10.sp,
+                        color = CoffeeTextMuted
+                    )
+                }
             }
         },
         confirmButton = {

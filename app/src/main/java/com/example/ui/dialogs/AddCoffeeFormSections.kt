@@ -147,7 +147,8 @@ internal fun AddCoffeeOriginRow(
     altitude: String,
     onOriginChange: (country: String, zone: String) -> Unit,
     onAltitudeChange: (String) -> Unit,
-    onCustomRegionAdded: ((country: String, region: String) -> Unit)?
+    onCustomRegionAdded: ((country: String, region: String) -> Unit)?,
+    onCustomRegionDeleted: ((country: String, region: String) -> Unit)? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -192,7 +193,8 @@ internal fun AddCoffeeOriginRow(
                 modifier = Modifier.fillMaxWidth(),
                 testTag = "input_origin_zone",
                 placeholder = "Region",
-                onCustomRegionAdded = onCustomRegionAdded
+                onCustomRegionAdded = onCustomRegionAdded,
+                onCustomRegionDeleted = onCustomRegionDeleted
             )
         }
         Column(modifier = Modifier.weight(0.9f)) {

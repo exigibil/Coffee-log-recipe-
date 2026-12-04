@@ -63,7 +63,8 @@ fun CoffeeTableView(
     onCopyCoffee: (coffee: CoffeeWithRecipes, recipe: RecipeEntity?) -> Unit,
     modifier: Modifier = Modifier,
     onUpdateCoffeeOrigin: ((coffeeId: String, country: String, region: String) -> Unit)? = null,
-    onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null
+    onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null,
+    onCustomRegionDeleted: ((country: String, region: String) -> Unit)? = null
 ) {
     val tableRows = coffees.flatMap { cwr ->
         cwr.recipes.map { recipe -> TableRowItem(cwr, recipe) }
@@ -197,7 +198,8 @@ fun CoffeeTableView(
                     onUpdateCoffeeField(target.id, "originZone", newRegion)
                 }
             },
-            onCustomRegionAdded = onCustomRegionAdded
+            onCustomRegionAdded = onCustomRegionAdded,
+            onCustomRegionDeleted = onCustomRegionDeleted
         )
     }
 }

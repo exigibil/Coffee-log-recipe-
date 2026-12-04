@@ -156,7 +156,8 @@ internal class CoffeeSyncController(
             val (remoteCoffees, remoteRecipes) = CoffeeDeleteTombstones.filterRemoteForMerge(
                 env, rawRemoteCoffees, rawRemoteRecipes
             )
-            val remoteCustomRegions = delegate.fetchCustomRegions(userId)
+            val rawRemoteCustomRegions = delegate.fetchCustomRegions(userId)
+            val remoteCustomRegions = CoffeeDeleteTombstones.filterRemoteCustomRegions(env, rawRemoteCustomRegions)
             if (remoteCustomRegions.isNotEmpty()) {
                 env.repository.mergeCustomRegions(remoteCustomRegions)
             }
@@ -216,6 +217,7 @@ internal class CoffeeSyncController(
                 } catch (_: Exception) {}
             }
             CoffeeDeleteTombstones.markRemoteDeleted(env, deletedRemoteCoffeeIds, deletedRemoteRecipeIds)
+            CoffeeDeleteTombstones.sweepTombstonedRemoteCustomRegions(env, userId, delegate, rawRemoteCustomRegions)
 
             env.cachedRemoteCoffees = postMergeCoffeeEntities
             env.cachedRemoteRecipes = postMergeRecipeEntities
@@ -250,7 +252,8 @@ internal class CoffeeSyncController(
                 dispatchRemoteMergeIfReady()
             },
             onCustomRegionsUpdated = { remoteRegions ->
-                env.scope.launch { env.repository.mergeCustomRegions(remoteRegions) }
+                val filtered = CoffeeDeleteTombstones.filterRemoteCustomRegions(env, remoteRegions)
+                env.scope.launch { env.repository.mergeCustomRegions(filtered) }
             },
             onGrinderProfilesUpdated = { remoteProfiles ->
                 env.scope.launch { mergeRemoteGrinderProfilesIntoDb(env, remoteProfiles) }

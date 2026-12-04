@@ -69,6 +69,7 @@ internal fun CoffeeLensDialogBody(
     onRescanLoaded: () -> Unit,
     onSaveAction: () -> Unit,
     onCustomRegionAdded: ((country: String, region: String) -> Unit)?,
+    onCustomRegionDeleted: ((country: String, region: String) -> Unit)? = null,
     onRemoveRememberedGrinder: (String) -> Unit,
     onRemoveRememberedMachine: (String) -> Unit
 ) {
@@ -208,6 +209,7 @@ internal fun CoffeeLensDialogBody(
                 if (viewModel != null) viewModel.clearAllLensState() else onResetLocalPhotosAndFields()
             },
             onCustomRegionAdded = onCustomRegionAdded ?: if (viewModel != null) { c, r -> viewModel.addCustomRegion(c, r) } else null,
+            onCustomRegionDeleted = onCustomRegionDeleted ?: if (viewModel != null) { c, r -> viewModel.deleteCustomRegion(c, r) } else null,
             rememberedGrinders = equipmentState.rememberedGrinders,
             rememberedMachines = equipmentState.rememberedMachines,
             preferredGrinder = equipmentState.preferredGrinder,

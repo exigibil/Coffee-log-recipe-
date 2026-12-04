@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,9 +67,11 @@ class CoffeeRepository(
                     CoffeeCountries.syncCustomRegions(customRegionDao.getAllCustomRegions())
                     launch {
                         try {
-                            customRegionDao.observeAllCustomRegions().collectLatest { list ->
-                                CoffeeCountries.syncCustomRegions(list)
-                            }
+                            customRegionDao.observeAllCustomRegions()
+                                .drop(1)
+                                .collectLatest { list ->
+                                    CoffeeCountries.syncCustomRegions(list)
+                                }
                         } catch (ce: CancellationException) {
                             throw ce
                         } catch (t: Throwable) {
@@ -90,6 +93,9 @@ class CoffeeRepository(
 
     suspend fun addCustomRegion(countryName: String, regionName: String): CustomRegionEntity? =
         withContext(Dispatchers.IO) { CoffeeSeedAndRoasterHelper.addCustomRegion(customRegionDao, countryName, regionName) }
+
+    suspend fun deleteCustomRegion(countryName: String, regionName: String): String? =
+        withContext(Dispatchers.IO) { CoffeeSeedAndRoasterHelper.deleteCustomRegion(customRegionDao, countryName, regionName) }
 
     suspend fun mergeCustomRegions(incoming: List<CustomRegionEntity>) =
         withContext(Dispatchers.IO) { CoffeeSeedAndRoasterHelper.mergeCustomRegions(customRegionDao, incoming) }

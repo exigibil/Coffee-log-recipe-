@@ -72,7 +72,8 @@ fun AddCoffeeDialog(
         notes: String,
         roastLevel: String
     ) -> Unit)? = null,
-    onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null
+    onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null,
+    onCustomRegionDeleted: ((country: String, region: String) -> Unit)? = null
 ) {
     var selectedRoaster by remember {
         mutableStateOf(
@@ -204,7 +205,8 @@ fun AddCoffeeDialog(
                         originZone = nextZone
                     },
                     onAltitudeChange = { altitude = it },
-                    onCustomRegionAdded = onCustomRegionAdded
+                    onCustomRegionAdded = onCustomRegionAdded,
+                    onCustomRegionDeleted = onCustomRegionDeleted
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))

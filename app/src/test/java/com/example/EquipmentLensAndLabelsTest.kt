@@ -1178,7 +1178,7 @@ class EquipmentLensAndLabelsTest {
             "Bourbon", "Yellow Bourbon", "Red Bourbon", "Orange Bourbon", "Pink Bourbon",
             "Abyssinia AB1–AB7", "Rambung", "USDA 762", "Rume Sudan", "Pache Colis",
             "Kartika", "Kent", "Onan Ganjang", "Blawan Pasumah", "Djember", "Sidikalang",
-            "Bergendal", "Blue Mountain", "Arusha", "Villa Sarchi", "Mibirizi", "Jackson",
+            "Bergendal", "Blue Mountain", "Arusha", "Nyasaland", "Villa Sarchi", "Mibirizi", "Jackson",
             "Typica Mejorado", "Hibrido de Timor (Tim Tim)", "Ateng", "Andungsari",
             "Komasti", "P88", "Lempira", "IHCAFE 90", "Anacafe 14", "Rasuna / Lasuna",
             "Sarchimor", "T5296", "Tupi", "IAPAR 59", "Cuscatleco", "Limani", "San Isidro",

@@ -190,6 +190,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         )
         suspend fun deleteCoffee(userId: String, coffeeId: String)
         suspend fun deleteRecipe(userId: String, recipeId: String)
+        suspend fun deleteCustomRegion(userId: String, regionId: String) {}
         suspend fun fetchGrinderProfiles(userId: String): List<GrinderLearningEntity> = emptyList()
         suspend fun syncGrinderProfiles(userId: String, profiles: List<GrinderLearningEntity>) {}
         suspend fun syncEquipmentDefaults(userId: String, preferredGrinder: String, preferredMachine: String) {}
@@ -338,6 +339,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updateCoffeeField(coffeeId: String, field: String, value: String) = crudController.updateCoffeeField(coffeeId, field, value)
     fun addCustomRegion(country: String, region: String) = crudController.addCustomRegion(country, region)
+    fun deleteCustomRegion(country: String, region: String) = crudController.deleteCustomRegion(country, region)
     fun updateCoffeeOrigin(coffeeId: String, country: String, zone: String) = crudController.updateCoffeeOrigin(coffeeId, country, zone)
     fun updateCoffeeRoaster(coffeeId: String, newRoaster: String) = crudController.updateCoffeeRoaster(coffeeId, newRoaster)
     fun updateRecipeField(coffeeId: String, recipeId: String, field: String, value: String) =

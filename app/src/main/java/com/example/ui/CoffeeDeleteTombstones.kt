@@ -1,11 +1,13 @@
 package com.example.ui
 
 import com.example.data.local.entity.CoffeeEntity
+import com.example.data.local.entity.CustomRegionEntity
 import com.example.data.local.entity.RecipeEntity
 
 internal object CoffeeDeleteTombstones {
     private const val KEY_DELETED_COFFEE_IDS = "pending_deleted_coffee_ids"
     private const val KEY_DELETED_RECIPE_IDS = "pending_deleted_recipe_ids"
+    private const val KEY_DELETED_CUSTOM_REGION_IDS = "pending_deleted_custom_region_ids"
 
     fun recordDeletedCoffee(env: CoffeeVmEnv, coffeeId: String, recipeIds: Collection<String>) {
         val remoteChildIds = env.cachedRemoteRecipes
@@ -69,8 +71,80 @@ internal object CoffeeDeleteTombstones {
         synchronized(env.dirtyRecipeIds) {
             env.pendingDeletedCoffeeIds.clear()
             env.pendingDeletedRecipeIds.clear()
+            env.pendingDeletedCustomRegionIds.clear()
             persistLocked(env)
         }
+    }
+
+    fun recordDeletedCustomRegion(env: CoffeeVmEnv, regionId: String) {
+        if (regionId.isBlank()) return
+        synchronized(env.dirtyRecipeIds) {
+            env.pendingDeletedCustomRegionIds.add(regionId)
+            persistLocked(env)
+        }
+    }
+
+    fun clearCustomRegionTombstone(env: CoffeeVmEnv, regionId: String) {
+        if (regionId.isBlank()) return
+        synchronized(env.dirtyRecipeIds) {
+            if (env.pendingDeletedCustomRegionIds.remove(regionId)) {
+                persistLocked(env)
+            }
+        }
+    }
+
+    fun filterRemoteCustomRegions(
+        env: CoffeeVmEnv,
+        regions: List<CustomRegionEntity>
+    ): List<CustomRegionEntity> {
+        val deleted = synchronized(env.dirtyRecipeIds) { env.pendingDeletedCustomRegionIds.toSet() }
+        if (deleted.isEmpty()) return regions
+        return regions.filterNot { it.id in deleted }
+    }
+
+    suspend fun sweepTombstonedRemoteCustomRegions(
+        env: CoffeeVmEnv,
+        userId: String,
+        delegate: CoffeeViewModel.FirestoreSyncDelegate,
+        remoteRegions: List<CustomRegionEntity>
+    ) {
+        val tombstones = synchronized(env.dirtyRecipeIds) { env.pendingDeletedCustomRegionIds.toSet() }
+        if (tombstones.isEmpty()) return
+        val remoteIds = remoteRegions.map { it.id }.toSet()
+        val deleted = mutableListOf<String>()
+        tombstones.forEach { regionId ->
+            if (regionId in remoteIds) {
+                try {
+                    delegate.deleteCustomRegion(userId, regionId)
+                    deleted.add(regionId)
+                } catch (_: Exception) {
+                }
+            } else {
+                deleted.add(regionId)
+            }
+        }
+        if (deleted.isNotEmpty()) {
+            synchronized(env.dirtyRecipeIds) {
+                if (env.pendingDeletedCustomRegionIds.removeAll(deleted.toSet())) {
+                    persistLocked(env)
+                }
+            }
+        }
+    }
+
+    suspend fun deleteRemoteCustomRegion(
+        env: CoffeeVmEnv,
+        userId: String,
+        regionId: String
+    ) {
+        if (regionId.isBlank()) return
+        val delegate = env.syncDelegateOverride
+        if (delegate != null) {
+            delegate.deleteCustomRegion(userId, regionId)
+        } else {
+            env.firestoreRepo?.deleteCustomRegion(userId, regionId)
+        }
+        clearCustomRegionTombstone(env, regionId)
     }
 
     fun snapshotCoffees(env: CoffeeVmEnv): Set<String> =
@@ -132,6 +206,7 @@ internal object CoffeeDeleteTombstones {
         env.prefs.edit()
             .putStringSet(KEY_DELETED_COFFEE_IDS, HashSet(env.pendingDeletedCoffeeIds))
             .putStringSet(KEY_DELETED_RECIPE_IDS, HashSet(env.pendingDeletedRecipeIds))
+            .putStringSet(KEY_DELETED_CUSTOM_REGION_IDS, HashSet(env.pendingDeletedCustomRegionIds))
             .apply()
     }
 }

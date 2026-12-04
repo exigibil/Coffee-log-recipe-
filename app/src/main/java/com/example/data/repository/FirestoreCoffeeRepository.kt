@@ -147,6 +147,12 @@ class FirestoreCoffeeRepository(
         docRef.set(FirestoreDocumentMappers.customRegionToMap(docId, region)).await()
     }
 
+    suspend fun deleteCustomRegion(userId: String, regionId: String) {
+        if (regionId.isBlank()) return
+        db.collection("users").document(userId)
+            .collection("custom_regions").document(regionId).delete().await()
+    }
+
     suspend fun saveCoffee(userId: String, coffee: CoffeeEntity) {
         val docRef = db.collection("users").document(userId)
             .collection("coffees").document(coffee.id)

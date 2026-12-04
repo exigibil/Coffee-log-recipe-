@@ -368,6 +368,7 @@ fun CoffeeApp(
                         },
                         onUpdateCoffeeOrigin = { id, country, zone -> viewModel.updateCoffeeOrigin(id, country, zone) },
                         onCustomRegionAdded = { country, region -> viewModel.addCustomRegion(country, region) },
+                        onCustomRegionDeleted = { country, region -> viewModel.deleteCustomRegion(country, region) },
                         onAddBrewRecipe = { viewModel.addBrewRecipe(it) },
                         onUpdateBrewPourStages = { cId, rId, stages -> viewModel.updateBrewPourStages(cId, rId, stages) },
                         onRemoveRememberedGrinder = { viewModel.removeRememberedGrinder(it) },
@@ -384,6 +385,7 @@ fun CoffeeApp(
                         onCopyCoffee = { coffee, recipe -> viewModel.openCopyModal(coffee, recipe) },
                         onUpdateCoffeeOrigin = { id, country, zone -> viewModel.updateCoffeeOrigin(id, country, zone) },
                         onCustomRegionAdded = { country, region -> viewModel.addCustomRegion(country, region) },
+                        onCustomRegionDeleted = { country, region -> viewModel.deleteCustomRegion(country, region) },
                         onOpenCsvExport = {
                             exportInitialFormat = "CSV"
                             viewModel.isExportViewerOpen.value = true

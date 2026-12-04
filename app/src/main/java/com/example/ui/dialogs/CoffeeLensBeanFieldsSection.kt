@@ -180,7 +180,8 @@ internal fun LensRoasterAndNameRow(
 internal fun LensOriginAndAltitudeRow(
     parsedResult: ParsedLensResult,
     onUpdateParsed: ((ParsedLensResult) -> ParsedLensResult) -> Unit,
-    onCustomRegionAdded: ((country: String, region: String) -> Unit)?
+    onCustomRegionAdded: ((country: String, region: String) -> Unit)?,
+    onCustomRegionDeleted: ((country: String, region: String) -> Unit)? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -237,6 +238,7 @@ internal fun LensOriginAndAltitudeRow(
                 testTag = "input_lens_origin_zone",
                 placeholder = "Region",
                 onCustomRegionAdded = onCustomRegionAdded,
+                onCustomRegionDeleted = onCustomRegionDeleted,
                 compact = true
             )
         }

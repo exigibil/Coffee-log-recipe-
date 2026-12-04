@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -25,11 +26,13 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.origin.CoffeeCountries
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
+import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
@@ -61,14 +65,16 @@ fun RegionDropdownField(
     placeholder: String = "Select region",
     onRequireCountryFirst: (() -> Unit)? = null,
     onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null,
+    onCustomRegionDeleted: ((country: String, region: String) -> Unit)? = null,
     compact: Boolean = false
 ) {
     var expanded by remember { mutableStateOf(false) }
     var showCustomRegionDialog by remember { mutableStateOf(false) }
     var customRegionText by remember(selectedRegion) { mutableStateOf(selectedRegion) }
     var customRegionVersion by remember { mutableStateOf(0) }
+    val customRegionsMap by CoffeeCountries.customRegionsFlow.collectAsState()
 
-    val regionInfos = remember(selectedCountry, expanded, customRegionVersion) {
+    val regionInfos = remember(selectedCountry, expanded, customRegionVersion, customRegionsMap) {
         CoffeeCountries.regionsForCountry(selectedCountry)
     }
     val hasCountry = selectedCountry.isNotBlank()
@@ -171,6 +177,7 @@ fun RegionDropdownField(
                 } else {
                     regionInfos.forEach { info ->
                         val isSelected = info.canonicalName.equals(selectedRegion, ignoreCase = true)
+                        val regionSlug = info.canonicalName.lowercase().replace(" ", "_")
                         DropdownMenuItem(
                             text = {
                                 Column {
@@ -211,11 +218,41 @@ fun RegionDropdownField(
                                     }
                                 }
                             },
+                            trailingIcon = if (info.isCustom) {
+                                {
+                                    IconButton(
+                                        onClick = {
+                                            val canonicalCountry = CoffeeCountries.findCountry(selectedCountry)?.canonicalName
+                                                ?: selectedCountry
+                                            val removed = CoffeeCountries.unregisterCustomRegion(
+                                                canonicalCountry,
+                                                info.canonicalName
+                                            )
+                                            customRegionVersion++
+                                            if (selectedRegion.equals(info.canonicalName, ignoreCase = true)) {
+                                                onRegionSelected("")
+                                            }
+                                            onCustomRegionDeleted?.invoke(
+                                                removed?.first ?: canonicalCountry,
+                                                removed?.second ?: info.canonicalName
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("btn_delete_region_$regionSlug")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DeleteOutline,
+                                            contentDescription = "Delete region ${info.canonicalName}",
+                                            tint = CoffeeDanger,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            } else null,
                             onClick = {
                                 expanded = false
                                 onRegionSelected(info.canonicalName)
                             },
-                            modifier = Modifier.testTag("region_option_${info.canonicalName.lowercase().replace(" ", "_")}")
+                            modifier = Modifier.testTag("region_option_$regionSlug")
                         )
                     }
                 }

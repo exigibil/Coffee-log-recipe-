@@ -24,6 +24,9 @@ interface CustomRegionDao {
     @Query("DELETE FROM custom_regions WHERE id = :id")
     suspend fun deleteCustomRegionById(id: String)
 
+    @Query("DELETE FROM custom_regions WHERE LOWER(countryCanonical) = LOWER(:countryCanonical) AND LOWER(regionCanonical) = LOWER(:regionCanonical)")
+    suspend fun deleteCustomRegionByName(countryCanonical: String, regionCanonical: String)
+
     @Query("DELETE FROM custom_regions")
     suspend fun deleteAllCustomRegions()
 }

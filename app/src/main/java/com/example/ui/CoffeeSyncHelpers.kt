@@ -36,6 +36,9 @@ internal fun FirestoreCoffeeRepository.toSyncDelegate(): CoffeeViewModel.Firesto
         override suspend fun deleteRecipe(userId: String, recipeId: String) =
             this@toSyncDelegate.deleteRecipe(userId, recipeId)
 
+        override suspend fun deleteCustomRegion(userId: String, regionId: String) =
+            this@toSyncDelegate.deleteCustomRegion(userId, regionId)
+
         override suspend fun fetchGrinderProfiles(userId: String) =
             this@toSyncDelegate.fetchGrinderProfiles(userId)
 

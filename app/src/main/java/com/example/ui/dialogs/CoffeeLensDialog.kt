@@ -59,6 +59,7 @@ fun CoffeeLensDialog(
     onSave: ((ParsedLensResult) -> Unit)? = null,
     viewModel: CoffeeViewModel? = null,
     onCustomRegionAdded: ((country: String, region: String) -> Unit)? = null,
+    onCustomRegionDeleted: ((country: String, region: String) -> Unit)? = null,
     rememberedGrinders: List<String> = emptyList(),
     rememberedMachines: List<String> = emptyList(),
     preferredGrinder: String = "",
@@ -384,6 +385,7 @@ fun CoffeeLensDialog(
                 },
                 onSaveAction = onSaveAction,
                 onCustomRegionAdded = onCustomRegionAdded,
+                onCustomRegionDeleted = onCustomRegionDeleted,
                 onRemoveRememberedGrinder = onRemoveRememberedGrinder,
                 onRemoveRememberedMachine = onRemoveRememberedMachine
             )

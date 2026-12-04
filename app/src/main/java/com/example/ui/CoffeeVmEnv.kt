@@ -52,6 +52,8 @@ internal class CoffeeVmEnv(
         ?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
     val pendingDeletedRecipeIds: MutableSet<String> = prefs.getStringSet("pending_deleted_recipe_ids", emptySet())
         ?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
+    val pendingDeletedCustomRegionIds: MutableSet<String> = prefs.getStringSet("pending_deleted_custom_region_ids", emptySet())
+        ?.filter { it.isNotBlank() }?.toMutableSet() ?: mutableSetOf()
     var cachedRemoteCoffees: List<CoffeeEntity>? = null
     var cachedRemoteRecipes: List<RecipeEntity>? = null
     var cachedRemoteRoasters: List<RoasterEntity>? = null

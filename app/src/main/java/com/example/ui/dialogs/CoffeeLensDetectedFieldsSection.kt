@@ -62,6 +62,7 @@ internal fun LensDetectedFieldsSection(
     onUpdateParsed: ((ParsedLensResult) -> ParsedLensResult) -> Unit,
     onClearAllFields: () -> Unit,
     onCustomRegionAdded: ((country: String, region: String) -> Unit)?,
+    onCustomRegionDeleted: ((country: String, region: String) -> Unit)? = null,
     onSwapAmbiguousRecipeOrder: () -> Unit,
     rememberedGrinders: List<String> = emptyList(),
     rememberedMachines: List<String> = emptyList(),
@@ -93,7 +94,8 @@ internal fun LensDetectedFieldsSection(
     LensOriginAndAltitudeRow(
         parsedResult = parsedResult,
         onUpdateParsed = onUpdateParsed,
-        onCustomRegionAdded = onCustomRegionAdded
+        onCustomRegionAdded = onCustomRegionAdded,
+        onCustomRegionDeleted = onCustomRegionDeleted
     )
     Spacer(modifier = Modifier.height(5.dp))
 

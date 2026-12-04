@@ -59,6 +59,7 @@ object CoffeeVarietyManager {
         "Milenio",
         "Moka (Mocha)",
         "Mundo Novo",
+        "Nyasaland",
         "Obatã",
         "Onan Ganjang",
         "Orange Bourbon",
@@ -192,7 +193,10 @@ object CoffeeVarietyManager {
         "mundonovo" to "Mundo Novo",
         "maragogipe" to "Maragogype",
         "heirloom varieties" to "Heirloom",
-        "ethiopian heirloom" to "Heirloom"
+        "ethiopian heirloom" to "Heirloom",
+        "nyasaland" to "Nyasaland",
+        "nyasaland bugisu" to "Nyasaland",
+        "bugisu local" to "Nyasaland"
     )
 
     fun standardizeVariety(raw: String, context: Context? = null): String {

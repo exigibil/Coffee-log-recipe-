@@ -118,6 +118,9 @@ internal fun CoffeeDialogHost(
             },
             onCustomRegionAdded = { country, region ->
                 viewModel.addCustomRegion(country, region)
+            },
+            onCustomRegionDeleted = { country, region ->
+                viewModel.deleteCustomRegion(country, region)
             }
         )
     }
@@ -192,7 +195,8 @@ internal fun CoffeeDialogHost(
             onSaveNew = { result -> viewModel.addCoffeeFromLens(result) },
             onUpdateExisting = { coffeeId, result -> viewModel.updateCoffeeFromLens(coffeeId, result) },
             viewModel = viewModel,
-            onCustomRegionAdded = { country, region -> viewModel.addCustomRegion(country, region) }
+            onCustomRegionAdded = { country, region -> viewModel.addCustomRegion(country, region) },
+            onCustomRegionDeleted = { country, region -> viewModel.deleteCustomRegion(country, region) }
         )
     }
 
