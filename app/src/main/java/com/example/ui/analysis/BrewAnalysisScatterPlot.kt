@@ -69,6 +69,67 @@ data class IndexedPlotDot(
     val cy: Float
 )
 
+data class ScatterAxisBounds(
+    val xMin: Double,
+    val xMax: Double,
+    val yMin: Double,
+    val yMax: Double,
+    val xSteps: Int = 4,
+    val ySteps: Int = 4
+)
+
+internal fun resolveScatterAxisBounds(
+    points: List<BrewAnalysisPoint>,
+    axisMode: ScatterAxisMode,
+    filter: BrewAnalysisFilter
+): ScatterAxisBounds {
+    val xValues = points.map { xMetric(it, axisMode) }
+    val yValues = points.map { yMetric(it, axisMode) }
+
+    fun autoRange(values: List<Double>, fallbackMax: Double, minPad: Double): Pair<Double, Double> {
+        val minRaw = values.minOrNull() ?: 0.0
+        val maxRaw = values.maxOrNull() ?: fallbackMax
+        val pad = ((maxRaw - minRaw) * 0.14).coerceAtLeast(minPad)
+        return (minRaw - pad).coerceAtLeast(0.0) to (maxRaw + pad)
+    }
+
+    val (xMin, xMax, xSteps) = when {
+        filter == BrewAnalysisFilter.ESPRESSO &&
+            (axisMode == ScatterAxisMode.TIME_VS_YIELD || axisMode == ScatterAxisMode.TIME_VS_TDS) ->
+            Triple(0.0, 45.0, 3)
+        filter == BrewAnalysisFilter.BREW &&
+            (axisMode == ScatterAxisMode.TIME_VS_YIELD || axisMode == ScatterAxisMode.TIME_VS_TDS) ->
+            Triple(0.0, 180.0, 3)
+        else -> {
+            val minPad = if (axisMode == ScatterAxisMode.TDS_VS_YIELD) 15.0 else 4.0
+            val (minV, maxV) = autoRange(xValues, fallbackMax = 60.0, minPad = minPad)
+            Triple(minV, maxV, 4)
+        }
+    }
+
+    val (yMin, yMax, ySteps) = when {
+        filter == BrewAnalysisFilter.ESPRESSO &&
+            (axisMode == ScatterAxisMode.TIME_VS_YIELD || axisMode == ScatterAxisMode.TDS_VS_YIELD) ->
+            Triple(0.0, 60.0, 4)
+        filter == BrewAnalysisFilter.BREW &&
+            (axisMode == ScatterAxisMode.TIME_VS_YIELD || axisMode == ScatterAxisMode.TDS_VS_YIELD) ->
+            Triple(0.0, 300.0, 3)
+        else -> {
+            val (minV, maxV) = autoRange(yValues, fallbackMax = 100.0, minPad = 10.0)
+            Triple(minV, maxV, 4)
+        }
+    }
+
+    return ScatterAxisBounds(
+        xMin = xMin,
+        xMax = xMax,
+        yMin = yMin,
+        yMax = yMax,
+        xSteps = xSteps,
+        ySteps = ySteps
+    )
+}
+
 internal fun filterPointsForAxis(
     points: List<BrewAnalysisPoint>,
     axisMode: ScatterAxisMode
@@ -191,8 +252,10 @@ internal fun computeIndexedPlotDots(
 ): List<IndexedPlotDot> {
     val placed = mutableListOf<IndexedPlotDot>()
     points.forEachIndexed { idx, pt ->
-        val rawX = padLeft + (((xMetric(pt, axisMode) - xMin) / xSpan) * plotW).toFloat()
-        val rawY = padTop + plotH - (((yMetric(pt, axisMode) - yMin) / ySpan) * plotH).toFloat()
+        val rawX = (padLeft + (((xMetric(pt, axisMode) - xMin) / xSpan) * plotW).toFloat())
+            .coerceIn(padLeft, padLeft + plotW)
+        val rawY = (padTop + plotH - (((yMetric(pt, axisMode) - yMin) / ySpan) * plotH).toFloat())
+            .coerceIn(padTop, padTop + plotH)
         val nearbyCount = placed.count { existing ->
             hypot(existing.cx - rawX, existing.cy - rawY) < collisionThresholdPx
         }
@@ -214,6 +277,7 @@ internal fun computeIndexedPlotDots(
 internal fun BrewAnalysisScatterPlotCard(
     points: List<BrewAnalysisPoint>,
     axisMode: ScatterAxisMode,
+    filter: BrewAnalysisFilter = BrewAnalysisFilter.ALL,
     selectedPointId: String?,
     onSelectPoint: (BrewAnalysisPoint) -> Unit,
     onExportChart: (() -> Unit)? = null
@@ -305,6 +369,7 @@ internal fun BrewAnalysisScatterPlotCard(
             ScatterPlotCanvas(
                 points = plottedPoints,
                 axisMode = axisMode,
+                filter = filter,
                 selectedPointId = selectedPointId,
                 onSelectPoint = onSelectPoint
             )

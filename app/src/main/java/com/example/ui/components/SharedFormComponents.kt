@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -134,7 +135,8 @@ fun <T> SearchableSelectorDropdownMenu(
     showSearchBar: Boolean = true,
     searchBarModifier: Modifier = Modifier,
     clearSearchTestTag: String? = null,
-    itemTestTag: ((T) -> String)? = null
+    itemTestTag: ((T) -> String)? = null,
+    footerContent: (@Composable () -> Unit)? = null
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -230,6 +232,10 @@ fun <T> SearchableSelectorDropdownMenu(
                 }
             }
         }
+        if (footerContent != null) {
+            HorizontalDivider(color = CoffeeBorder.copy(alpha = 0.5f))
+            footerContent()
+        }
     }
 }
 
@@ -315,10 +321,12 @@ fun CompactLabeledField(
         Text(
             text = label,
             fontSize = labelFontSize,
+            lineHeight = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = CoffeeTextMuted,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
         )
         Spacer(modifier = Modifier.height(2.dp))
         CompactInputBox(

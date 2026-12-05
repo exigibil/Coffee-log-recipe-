@@ -52,24 +52,20 @@ import kotlin.math.roundToInt
 internal fun ScatterPlotCanvas(
     points: List<BrewAnalysisPoint>,
     axisMode: ScatterAxisMode,
+    filter: BrewAnalysisFilter = BrewAnalysisFilter.ALL,
     selectedPointId: String?,
     onSelectPoint: (BrewAnalysisPoint) -> Unit
 ) {
     val textMeasurer = rememberTextMeasurer()
-    val xValues = remember(points, axisMode) { points.map { xMetric(it, axisMode) } }
-    val yValues = remember(points, axisMode) { points.map { yMetric(it, axisMode) } }
-
-    val minXRaw = xValues.minOrNull() ?: 0.0
-    val maxXRaw = xValues.maxOrNull() ?: 60.0
-    val minYRaw = yValues.minOrNull() ?: 0.0
-    val maxYRaw = yValues.maxOrNull() ?: 100.0
-
-    val xPad = ((maxXRaw - minXRaw) * 0.14).coerceAtLeast(if (axisMode == ScatterAxisMode.TDS_VS_YIELD) 15.0 else 4.0)
-    val yPad = ((maxYRaw - minYRaw) * 0.14).coerceAtLeast(10.0)
-    val xMin = (minXRaw - xPad).coerceAtLeast(0.0)
-    val xMax = maxXRaw + xPad
-    val yMin = (minYRaw - yPad).coerceAtLeast(0.0)
-    val yMax = maxYRaw + yPad
+    val bounds = remember(points, axisMode, filter) {
+        resolveScatterAxisBounds(points, axisMode, filter)
+    }
+    val xMin = bounds.xMin
+    val xMax = bounds.xMax
+    val yMin = bounds.yMin
+    val yMax = bounds.yMax
+    val xSteps = bounds.xSteps
+    val ySteps = bounds.ySteps
 
     val labelTextStyle = TextStyle(color = CoffeeTextMuted, fontSize = 9.sp, fontWeight = FontWeight.Medium)
     val axisTitleStyle = TextStyle(color = CoffeeTextSecondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
@@ -166,9 +162,8 @@ internal fun ScatterPlotCanvas(
                 )
             }
 
-            val gridSteps = 4
-            for (i in 0..gridSteps) {
-                val frac = i / gridSteps.toFloat()
+            for (i in 0..ySteps) {
+                val frac = i / ySteps.toFloat()
                 val y = padTop + plotH - frac * plotH
                 drawLine(
                     color = gridColor,
@@ -188,8 +183,8 @@ internal fun ScatterPlotCanvas(
                 )
             }
 
-            for (i in 0..gridSteps) {
-                val frac = i / gridSteps.toFloat()
+            for (i in 0..xSteps) {
+                val frac = i / xSteps.toFloat()
                 val x = padLeft + frac * plotW
                 drawLine(
                     color = gridColor,

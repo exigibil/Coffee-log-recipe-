@@ -9,10 +9,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface RoasterDao {
-    @Query("SELECT * FROM roasters ORDER BY CASE WHEN name = 'Unlabeled' THEN 0 ELSE 1 END, orderIndex ASC, name ASC")
+    @Query("SELECT * FROM roasters ORDER BY CASE WHEN LOWER(TRIM(name)) = 'unlabeled' THEN 0 ELSE 1 END, LOWER(TRIM(name)) ASC, name ASC")
     fun getAllRoasters(): Flow<List<RoasterEntity>>
 
-    @Query("SELECT * FROM roasters ORDER BY CASE WHEN name = 'Unlabeled' THEN 0 ELSE 1 END, orderIndex ASC, name ASC")
+    @Query("SELECT * FROM roasters ORDER BY CASE WHEN LOWER(TRIM(name)) = 'unlabeled' THEN 0 ELSE 1 END, LOWER(TRIM(name)) ASC, name ASC")
     suspend fun getRoastersList(): List<RoasterEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

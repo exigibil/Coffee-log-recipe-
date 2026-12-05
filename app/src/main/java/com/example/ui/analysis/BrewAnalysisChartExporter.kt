@@ -127,18 +127,11 @@ object BrewAnalysisChartExporter {
         val plotW = (padRight - padLeft).coerceAtLeast(1f)
         val plotH = (padBottom - padTop).coerceAtLeast(1f)
 
-        val xValues = plottedPoints.map { xMetric(it, axisMode) }
-        val yValues = plottedPoints.map { yMetric(it, axisMode) }
-        val minXRaw = xValues.minOrNull() ?: 0.0
-        val maxXRaw = xValues.maxOrNull() ?: 60.0
-        val minYRaw = yValues.minOrNull() ?: 0.0
-        val maxYRaw = yValues.maxOrNull() ?: 100.0
-        val xPad = ((maxXRaw - minXRaw) * 0.14).coerceAtLeast(if (axisMode == ScatterAxisMode.TDS_VS_YIELD) 15.0 else 4.0)
-        val yPad = ((maxYRaw - minYRaw) * 0.14).coerceAtLeast(10.0)
-        val xMin = (minXRaw - xPad).coerceAtLeast(0.0)
-        val xMax = maxXRaw + xPad
-        val yMin = (minYRaw - yPad).coerceAtLeast(0.0)
-        val yMax = maxYRaw + yPad
+        val bounds = resolveScatterAxisBounds(plottedPoints, axisMode, filter)
+        val xMin = bounds.xMin
+        val xMax = bounds.xMax
+        val yMin = bounds.yMin
+        val yMax = bounds.yMax
         val xSpan = (xMax - xMin).coerceAtLeast(1.0)
         val ySpan = (yMax - yMin).coerceAtLeast(1.0)
 
@@ -178,15 +171,16 @@ object BrewAnalysisChartExporter {
             textAlign = Paint.Align.CENTER
         }
 
-        val steps = 4
-        for (i in 0..steps) {
-            val frac = i / steps.toFloat()
+        for (i in 0..bounds.ySteps) {
+            val frac = i / bounds.ySteps.toFloat()
             val y = padBottom - frac * plotH
             canvas.drawLine(padLeft, y, padRight, y, if (i == 0) solidGridPaint else dashedGridPaint)
             val yLabel = (yMin + frac * ySpan).roundToInt().toString()
             tickPaint.textAlign = Paint.Align.RIGHT
             canvas.drawText(yLabel, padLeft - 12f, y + 7f, tickPaint)
-
+        }
+        for (i in 0..bounds.xSteps) {
+            val frac = i / bounds.xSteps.toFloat()
             val x = padLeft + frac * plotW
             canvas.drawLine(x, padTop, x, padBottom, if (i == 0) solidGridPaint else dashedGridPaint)
             val xLabel = (xMin + frac * xSpan).roundToInt().toString()

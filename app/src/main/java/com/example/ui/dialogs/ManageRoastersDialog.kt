@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.RoasterEntity
+import com.example.data.local.entity.sortedUnlabeledFirst
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.components.RoasterChip
 import com.example.ui.theme.CoffeeBackground
@@ -73,8 +74,9 @@ fun ManageRoastersDialog(
     var confirmDeleteRoaster by remember { mutableStateOf<String?>(null) }
 
     val filteredRoasters = remember(roasters, roasterSearch) {
-        if (roasterSearch.isBlank()) roasters
-        else roasters.filter { SearchUtils.matches(it.name, roasterSearch) }
+        val sorted = roasters.sortedUnlabeledFirst()
+        if (roasterSearch.isBlank()) sorted
+        else sorted.filter { SearchUtils.matches(it.name, roasterSearch) }
     }
 
     AlertDialog(

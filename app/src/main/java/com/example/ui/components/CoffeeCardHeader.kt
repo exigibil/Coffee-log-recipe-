@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
+import com.example.data.local.entity.sortedUnlabeledFirst
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
@@ -103,9 +104,10 @@ internal fun CoffeeCardHeaderRow(
             }
 
             val filteredRoasters = remember(allRoasters, roasterSearchQuery) {
+                val sorted = allRoasters.sortedUnlabeledFirst()
                 val q = roasterSearchQuery.trim()
-                if (q.isEmpty()) allRoasters
-                else allRoasters.filter { it.name.contains(q, ignoreCase = true) }
+                if (q.isEmpty()) sorted
+                else sorted.filter { it.name.contains(q, ignoreCase = true) }
             }
             SearchableSelectorDropdownMenu(
                 expanded = roasterDropdownExpanded,

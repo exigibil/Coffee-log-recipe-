@@ -151,6 +151,7 @@ fun BrewAnalysisDialog(
                     BrewAnalysisScatterPlotCard(
                         points = points,
                         axisMode = axisMode,
+                        filter = filter,
                         selectedPointId = selectedPoint?.recipeId,
                         onSelectPoint = { selectedPointId = it.recipeId },
                         onExportChart = { showExportChartDialog = true }

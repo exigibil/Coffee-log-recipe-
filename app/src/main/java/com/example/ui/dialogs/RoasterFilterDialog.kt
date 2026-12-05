@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.util.SearchUtils
 import com.example.data.local.entity.RoasterEntity
+import com.example.data.local.entity.sortedRoasterNamesUnlabeledFirst
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.components.RoasterChip
 import com.example.ui.theme.CoffeeBackground
@@ -72,10 +73,7 @@ fun RoasterFilterDialog(
     val combinedRoasterNames = remember(allRoasters, allCoffees) {
         val entityNames = allRoasters.map { it.name.trim() }
         val coffeeRoasterNames = allCoffees.map { it.coffee.roaster.trim() }.filter { it.isNotBlank() }
-        val combined = (entityNames + coffeeRoasterNames).distinct()
-        val unlabeled = combined.filter { it.equals("Unlabeled", ignoreCase = true) }
-        val others = combined.filter { !it.equals("Unlabeled", ignoreCase = true) }.sortedWith(String.CASE_INSENSITIVE_ORDER)
-        unlabeled + others
+        (entityNames + coffeeRoasterNames).distinct().sortedRoasterNamesUnlabeledFirst()
     }
 
     val filteredRoasterNames = remember(combinedRoasterNames, searchQuery) {
