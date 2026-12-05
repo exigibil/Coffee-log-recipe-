@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -27,8 +26,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +44,7 @@ import com.example.util.SearchUtils
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.entity.sortedRoasterNamesUnlabeledFirst
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.ui.components.CoffeeSearchBar
 import com.example.ui.components.RoasterChip
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
@@ -103,43 +100,16 @@ fun RoasterFilterDialog(
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // FIXED ON TOP: Search bar is completely outside the LazyColumn scroll container
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = {
-                        Text(
-                            text = "Search roasters…",
-                            fontSize = 11.sp,
-                            color = CoffeeTextMuted,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    },
-                    singleLine = true,
-                    leadingIcon = {
-                        Icon(Icons.Default.Search, contentDescription = null, tint = CoffeeTextSecondary, modifier = Modifier.size(16.dp))
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotBlank()) {
-                            IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(20.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear", tint = CoffeeTextSecondary, modifier = Modifier.size(14.dp))
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("roaster_filter_search_input"),
-                    textStyle = TextStyle(fontSize = 13.sp, color = CoffeeText),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CoffeePrimary,
-                        unfocusedBorderColor = CoffeeBorder,
-                        focusedContainerColor = CoffeeBackground,
-                        unfocusedContainerColor = CoffeeBackground,
-                        cursorColor = CoffeePrimary
-                    ),
-                    shape = RoundedCornerShape(8.dp)
+                CoffeeSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = "Search roasters…",
+                    inputTestTag = "roaster_filter_search_input",
+                    containerColor = CoffeeBackground,
+                    height = 48.dp,
+                    centeredPlaceholder = true,
+                    placeholderFontSize = 11.sp,
+                    clearContentDescription = "Clear"
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))

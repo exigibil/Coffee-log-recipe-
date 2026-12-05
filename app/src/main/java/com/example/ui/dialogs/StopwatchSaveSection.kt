@@ -1,29 +1,23 @@
 package com.example.ui.dialogs
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.isBrewRecipe
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.CoffeeMatchingUtils
@@ -85,6 +79,7 @@ internal fun StopwatchSaveSection(
     onUpdateShotContext: (grinder: String, coffeeKey: String, coffeeName: String) -> Unit = { _, _, _ -> }
 ) {
     val isEspressoMode = state.brewType.isEspresso
+    var isSaveExpanded by remember(isEspressoMode) { mutableStateOf(false) }
     var selectedSaveMode by remember { mutableStateOf(StopwatchSaveMode.ADD_NEW_COFFEE) }
 
     var selectedUpdateCoffeeId by remember { mutableStateOf<String?>(null) }
@@ -289,29 +284,18 @@ internal fun StopwatchSaveSection(
         border = BorderStroke(1.dp, CoffeeBorder)
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "SAVE BREW TO DATABASE",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeePrimary,
-                    letterSpacing = 0.6.sp,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                StopwatchSaveModeDropdown(
-                    selectedSaveMode = selectedSaveMode,
-                    onSelectMode = { selectedSaveMode = it }
-                )
-            }
+            StopwatchSaveCardHeader(
+                isExpanded = isSaveExpanded,
+                onToggleExpanded = { isSaveExpanded = !isSaveExpanded },
+                selectedSaveMode = selectedSaveMode,
+                onSelectMode = { selectedSaveMode = it }
+            )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            AnimatedVisibility(visible = isSaveExpanded) {
+                Column {
+                    Spacer(modifier = Modifier.height(8.dp))
 
-            when (selectedSaveMode) {
+                    when (selectedSaveMode) {
                 StopwatchSaveMode.UPDATE_EXISTING -> StopwatchUpdateRecipeForm(
                     allCoffees = allCoffees,
                     selectedCoffee = selectedUpdateCoffee,
@@ -491,6 +475,8 @@ internal fun StopwatchSaveSection(
                     )
                 }
             )
+                }
+            }
         }
     }
 }

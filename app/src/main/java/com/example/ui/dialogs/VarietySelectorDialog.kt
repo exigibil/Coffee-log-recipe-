@@ -23,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -33,7 +32,6 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.util.SearchUtils
 import com.example.data.variety.CoffeeVarietyManager
+import com.example.ui.components.CoffeeSearchBar
+import com.example.ui.components.coffeeTextFieldColors
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
@@ -169,42 +169,16 @@ fun VarietySelectorDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                // Search box
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = {
-                        Text(
-                            text = "Search variety (e.g. Geisha, Bourbon…)",
-                            color = CoffeeTextMuted,
-                            fontSize = 11.sp,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Default.Search, contentDescription = null, tint = CoffeeTextMuted, modifier = Modifier.size(16.dp))
-                    },
-                    trailingIcon = if (searchQuery.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear", tint = CoffeeTextMuted, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    } else null,
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("search_variety_input"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = CoffeeBackground,
-                        unfocusedContainerColor = CoffeeBackground,
-                        focusedBorderColor = CoffeePrimary,
-                        unfocusedBorderColor = CoffeeBorder,
-                        focusedTextColor = CoffeeText,
-                        unfocusedTextColor = CoffeeText
-                    ),
-                    shape = RoundedCornerShape(8.dp)
+                CoffeeSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = "Search variety (e.g. Geisha, Bourbon…)",
+                    inputTestTag = "search_variety_input",
+                    containerColor = CoffeeBackground,
+                    height = 46.dp,
+                    centeredPlaceholder = true,
+                    placeholderFontSize = 11.sp,
+                    clearContentDescription = "Clear"
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -224,14 +198,7 @@ fun VarietySelectorDialog(
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("input_custom_variety"),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = CoffeeBackground,
-                                unfocusedContainerColor = CoffeeBackground,
-                                focusedBorderColor = CoffeePrimary,
-                                unfocusedBorderColor = CoffeeBorder,
-                                focusedTextColor = CoffeeText,
-                                unfocusedTextColor = CoffeeText
-                            ),
+                            colors = coffeeTextFieldColors(containerColor = CoffeeBackground),
                             shape = RoundedCornerShape(8.dp)
                         )
                         Button(

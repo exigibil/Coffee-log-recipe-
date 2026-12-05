@@ -27,10 +27,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -153,48 +150,20 @@ fun CountryDropdownField(
     }
 
     if (showCustomCountryDialog) {
-        AlertDialog(
-            onDismissRequest = { showCustomCountryDialog = false },
-            containerColor = CoffeeSurface,
-            title = {
-                Text("Custom Country", color = CoffeeText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        SingleFieldInputDialog(
+            title = "Custom Country",
+            value = customCountryText,
+            onValueChange = { customCountryText = it },
+            placeholder = "Enter country name",
+            confirmLabel = "Apply",
+            onConfirm = {
+                showCustomCountryDialog = false
+                val trimmed = customCountryText.trim()
+                val canonical = CoffeeCountries.findCountry(trimmed)?.canonicalName ?: trimmed
+                onCountrySelected(canonical)
             },
-            text = {
-                OutlinedTextField(
-                    value = customCountryText,
-                    onValueChange = { customCountryText = it },
-                    placeholder = { Text("Enter country name", color = CoffeeTextMuted) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_custom_country"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CoffeePrimary,
-                        unfocusedBorderColor = CoffeeBorder,
-                        focusedTextColor = CoffeeText,
-                        unfocusedTextColor = CoffeeText,
-                        cursorColor = CoffeePrimary
-                    )
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showCustomCountryDialog = false
-                        val trimmed = customCountryText.trim()
-                        val canonical = CoffeeCountries.findCountry(trimmed)?.canonicalName ?: trimmed
-                        onCountrySelected(canonical)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary)
-                ) {
-                    Text("Apply", color = CoffeeBackground, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCustomCountryDialog = false }) {
-                    Text("Cancel", color = CoffeeTextSecondary)
-                }
-            }
+            onDismiss = { showCustomCountryDialog = false },
+            inputTestTag = "input_custom_country"
         )
     }
 }

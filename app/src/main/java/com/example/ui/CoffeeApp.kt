@@ -17,17 +17,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material3.FabPosition
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,13 +34,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.entity.originCountry
 import com.example.data.local.entity.region
@@ -256,22 +251,20 @@ fun CoffeeApp(
             },
             floatingActionButtonPosition = FabPosition.End,
             floatingActionButton = {
-                FloatingActionButton(
+                SmallFloatingActionButton(
                     onClick = { viewModel.isLensOpen.value = true },
                     containerColor = CoffeePrimary,
                     contentColor = CoffeeOnPrimary,
+                    shape = CircleShape,
                     modifier = Modifier
-                        .padding(end = 12.dp, bottom = navBarPadding.coerceAtLeast(8.dp) + 8.dp)
+                        .padding(end = 10.dp, bottom = navBarPadding.coerceAtLeast(8.dp) + 6.dp)
                         .testTag("fab_lens_scanner")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(imageVector = Icons.Default.CameraAlt, contentDescription = "Lens Scan")
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Lens Scan", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
+                    Icon(
+                        imageVector = Icons.Default.CameraAlt,
+                        contentDescription = "Lens Scan",
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         ) { _ ->

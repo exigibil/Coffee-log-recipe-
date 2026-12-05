@@ -24,7 +24,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +44,7 @@ import com.example.data.espresso.GrindTimeLearner
 import com.example.data.espresso.LearnedGrinderProfile
 import com.example.data.local.entity.UserGrinderEntity
 import com.example.ui.components.EquipmentQuickChipsRow
+import com.example.ui.components.coffeeTextFieldColors
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeeOnPrimary
@@ -176,13 +177,7 @@ internal fun DefaultEquipmentDialog(
                             )
                         }
                     },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CoffeePrimary,
-                        unfocusedBorderColor = CoffeeBorder,
-                        focusedTextColor = CoffeeText,
-                        unfocusedTextColor = CoffeeText,
-                        cursorColor = CoffeePrimary
-                    ),
+                    colors = coffeeTextFieldColors(containerColor = Color.Transparent),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("input_settings_preferred_grinder")
@@ -215,13 +210,7 @@ internal fun DefaultEquipmentDialog(
                     placeholder = { Text("e.g. La Marzocco Linea Micra", fontSize = 12.sp, color = CoffeeTextMuted) },
                     singleLine = true,
                     textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CoffeePrimary,
-                        unfocusedBorderColor = CoffeeBorder,
-                        focusedTextColor = CoffeeText,
-                        unfocusedTextColor = CoffeeText,
-                        cursorColor = CoffeePrimary
-                    ),
+                    colors = coffeeTextFieldColors(containerColor = Color.Transparent),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("input_settings_preferred_machine")

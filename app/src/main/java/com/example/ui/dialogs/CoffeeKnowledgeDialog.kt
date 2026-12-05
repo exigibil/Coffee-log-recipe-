@@ -10,29 +10,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,9 +41,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.ui.components.CoffeeModalDialog
+import com.example.ui.components.CoffeeModalHeader
+import com.example.ui.components.CoffeeSearchBar
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
@@ -89,111 +81,27 @@ fun CoffeeKnowledgeDialog(
         targetCoffee?.coffee?.variety?.trim().orEmpty()
     }
 
-    Dialog(
+    CoffeeModalDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        dialogTestTag = "coffee_knowledge_dialog",
+        widthFraction = 0.96f,
+        heightFraction = 0.90f
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.96f)
-                .fillMaxHeight(0.90f)
-                .testTag("coffee_knowledge_dialog"),
-            shape = RoundedCornerShape(16.dp),
-            color = CoffeeBackground,
-            border = BorderStroke(1.dp, CoffeeBorder)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        if (onBackToInfo != null) {
-                            IconButton(
-                                onClick = onBackToInfo,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("btn_back_to_info")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Back to Info Menu",
-                                    tint = CoffeeText,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(4.dp))
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(CoffeePrimary.copy(alpha = 0.2f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.LocalCafe,
-                                    contentDescription = null,
-                                    tint = CoffeePrimary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                        }
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "Coffee Knowledge",
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = CoffeeText
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .background(CoffeePrimary.copy(alpha = 0.2f), RoundedCornerShape(4.dp))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = "ENCYCLOPEDIA",
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = CoffeePrimary
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "Origins, Varieties & Processing",
-                                fontSize = 11.sp,
-                                color = CoffeeTextMuted
-                            )
-                        }
-                    }
+        CoffeeModalHeader(
+            title = "Coffee Knowledge",
+            titleBadge = "ENCYCLOPEDIA",
+            subtitle = "Origins, Varieties & Processing",
+            titleFontSize = 17.sp,
+            icon = Icons.Default.LocalCafe,
+            iconBgAlpha = 0.2f,
+            onBack = onBackToInfo,
+            closeButtonSize = 32.dp,
+            closeContentDescription = "Close Coffee Knowledge",
+            closeTestTag = "btn_close_coffee_knowledge",
+            onDismiss = onDismiss
+        )
 
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .testTag("btn_close_coffee_knowledge")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close Coffee Knowledge",
-                            tint = CoffeeTextSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
                 Surface(
                     modifier = Modifier
@@ -331,8 +239,6 @@ fun CoffeeKnowledgeDialog(
                             initialVarietyQuery = matchedVariety
                         )
                         KnowledgeTab.PROCESSING -> ProcessingTabContent()
-                    }
-                }
             }
         }
     }
@@ -349,31 +255,12 @@ internal fun KnowledgeSearchAndFilterBar(
     selectedFilter: String,
     onSelectFilter: (String) -> Unit
 ) {
-    OutlinedTextField(
-        value = searchQuery,
-        onValueChange = onSearchQueryChange,
-        placeholder = { Text(placeholder, fontSize = 12.sp, color = CoffeeTextMuted) },
-        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = CoffeeTextMuted, modifier = Modifier.size(16.dp)) },
-        trailingIcon = {
-            if (searchQuery.isNotEmpty()) {
-                IconButton(onClick = { onSearchQueryChange("") }) {
-                    Icon(Icons.Default.Close, contentDescription = clearContentDescription, tint = CoffeeTextMuted, modifier = Modifier.size(16.dp))
-                }
-            }
-        },
-        singleLine = true,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(searchTestTag),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = CoffeeSurface,
-            unfocusedContainerColor = CoffeeSurface,
-            focusedBorderColor = CoffeePrimary,
-            unfocusedBorderColor = CoffeeBorder,
-            focusedTextColor = CoffeeText,
-            unfocusedTextColor = CoffeeText
-        ),
-        shape = RoundedCornerShape(10.dp)
+    CoffeeSearchBar(
+        query = searchQuery,
+        onQueryChange = onSearchQueryChange,
+        placeholder = placeholder,
+        inputTestTag = searchTestTag,
+        clearContentDescription = clearContentDescription
     )
 
     Spacer(modifier = Modifier.height(8.dp))

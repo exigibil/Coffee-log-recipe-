@@ -1,9 +1,7 @@
 package com.example.ui.dialogs
 
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,24 +15,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,21 +33,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.PublicRecipe
+import com.example.ui.components.CoffeeModalDialog
+import com.example.ui.components.CoffeeModalHeader
+import com.example.ui.components.CoffeeSearchBar
 import com.example.ui.components.FastScroller
 import com.example.ui.theme.CoffeeBackground
-import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSuccess
 import com.example.ui.theme.CoffeeSurface
@@ -83,141 +69,40 @@ fun CommunityRecipesDialog(
     var importedRecipeId by remember { mutableStateOf<String?>(null) }
     var pendingDeleteRecipe by remember { mutableStateOf<PublicRecipe?>(null) }
 
-    Dialog(
+    CoffeeModalDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        dialogTestTag = "dialog_community_recipes",
+        widthFraction = 0.96f,
+        heightFraction = 0.92f,
+        cornerRadius = 18.dp,
+        surfaceModifier = Modifier
+            .navigationBarsPadding()
+            .imePadding(),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.96f)
-                .fillMaxHeight(0.92f)
-                .navigationBarsPadding()
-                .imePadding()
-                .testTag("dialog_community_recipes"),
-            shape = RoundedCornerShape(18.dp),
-            color = CoffeeBackground,
-            border = BorderStroke(1.dp, CoffeeBorder)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(CoffeePrimary.copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Public,
-                                contentDescription = "Community",
-                                tint = CoffeePrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "Community Recipes",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CoffeeText
-                            )
-                            Text(
-                                text = "Discover public brew dial-ins from other users",
-                                fontSize = 11.sp,
-                                color = CoffeeTextMuted
-                            )
-                        }
-                    }
+        CoffeeModalHeader(
+            title = "Community Recipes",
+            subtitle = "Discover public brew dial-ins from other users",
+            titleFontSize = 17.sp,
+            icon = Icons.Default.Public,
+            iconBgAlpha = 0.15f,
+            closeButtonSize = 32.dp,
+            closeTestTag = "btn_close_community_dialog",
+            onDismiss = onDismiss
+        )
 
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .testTag("btn_close_community_dialog")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = CoffeeTextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+        Spacer(modifier = Modifier.height(10.dp))
 
-                Spacer(modifier = Modifier.height(10.dp))
+        CoffeeSearchBar(
+            query = searchQuery,
+            onQueryChange = onSearchQueryChange,
+            placeholder = "Search roaster, coffee, machine, grinder, author…",
+            inputTestTag = "community_search_input",
+            height = 46.dp,
+            clearContentDescription = "Clear"
+        )
 
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        fontSize = 13.sp,
-                        color = CoffeeText,
-                        textAlign = TextAlign.Start
-                    ),
-                    cursorBrush = SolidColor(CoffeePrimary),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                        .testTag("community_search_input"),
-                    decorationBox = { innerTextField ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(CoffeeSurface, RoundedCornerShape(10.dp))
-                                .border(1.dp, if (searchQuery.isNotBlank()) CoffeePrimary else CoffeeBorder, RoundedCornerShape(10.dp))
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = "Search",
-                                tint = if (searchQuery.isNotBlank()) CoffeePrimary else CoffeeTextSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (searchQuery.isEmpty()) {
-                                    Text(
-                                        text = "Search roaster, coffee, machine, grinder, author…",
-                                        color = CoffeeTextMuted,
-                                        fontSize = 12.sp,
-                                        maxLines = 1
-                                    )
-                                }
-                                innerTextField()
-                            }
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(
-                                    onClick = { onSearchQueryChange("") },
-                                    modifier = Modifier.size(24.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Clear,
-                                        contentDescription = "Clear",
-                                        tint = CoffeeTextMuted,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
                 val cleanRecipes = remember(publicRecipes) {
                     publicRecipes.filter { r ->
@@ -346,8 +231,6 @@ fun CommunityRecipesDialog(
                     }
                 }
             }
-        }
-    }
 
     pendingDeleteRecipe?.let { target ->
         AlertDialog(

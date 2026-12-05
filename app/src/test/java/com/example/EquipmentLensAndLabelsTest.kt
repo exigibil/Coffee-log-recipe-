@@ -330,6 +330,8 @@ class EquipmentLensAndLabelsTest {
             }
         }
 
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_save_mode_new_coffee").performClick()
@@ -546,6 +548,8 @@ class EquipmentLensAndLabelsTest {
             }
         }
 
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_save_mode_new_recipe").performClick()
@@ -709,6 +713,8 @@ class EquipmentLensAndLabelsTest {
             }
         }
 
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_save_mode_new_recipe").performClick()
@@ -733,6 +739,8 @@ class EquipmentLensAndLabelsTest {
 
         // Switch to Espresso tab -> label becomes Machine and uses preferredMachine ("Linea Micra")
         composeRule.onNodeWithTag("tab_stopwatch_espresso").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Machine").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("input_stopwatch_recipe_machine").assertTextContains("Linea Micra")

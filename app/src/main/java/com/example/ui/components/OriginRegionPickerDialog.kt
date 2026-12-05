@@ -19,18 +19,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -49,7 +43,6 @@ import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeePrimary
-import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
@@ -278,78 +271,38 @@ fun RegionDropdownField(
     }
 
     if (showCustomRegionDialog) {
-        AlertDialog(
-            onDismissRequest = { showCustomRegionDialog = false },
-            containerColor = CoffeeSurface,
-            title = {
-                Text(
-                    text = if (selectedCountry.isNotBlank()) "Custom Region in $selectedCountry" else "Custom Region",
-                    color = CoffeeText,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = customRegionText,
-                        onValueChange = { customRegionText = it },
-                        placeholder = { Text("Enter region name", color = CoffeeTextMuted) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("input_custom_region"),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CoffeePrimary,
-                            unfocusedBorderColor = CoffeeBorder,
-                            focusedTextColor = CoffeeText,
-                            unfocusedTextColor = CoffeeText,
-                            cursorColor = CoffeePrimary
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Tip: Atlas aliases (e.g. Sidamo → Sidama) normalize automatically.",
-                        color = CoffeeTextMuted,
-                        fontSize = 11.sp
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showCustomRegionDialog = false
-                        val trimmed = customRegionText.trim()
-                        if (trimmed.isBlank()) {
-                            onRegionSelected("")
-                        } else if (selectedCountry.isNotBlank()) {
-                            val existingMatch = CoffeeCountries.resolveCanonicalRegionForCountry(selectedCountry, trimmed)
-                            if (existingMatch.isNotBlank()) {
-                                onRegionSelected(existingMatch)
-                            } else {
-                                val registered = CoffeeCountries.registerCustomRegion(selectedCountry, trimmed)
-                                val finalName = registered?.second ?: CoffeeCountries.cleanTitleCasePlace(trimmed)
-                                if (registered != null) {
-                                    customRegionVersion++
-                                    onCustomRegionAdded?.invoke(registered.first, registered.second)
-                                }
-                                onRegionSelected(finalName)
-                            }
-                        } else {
-                            onRegionSelected(CoffeeCountries.cleanTitleCasePlace(trimmed))
+        SingleFieldInputDialog(
+            title = if (selectedCountry.isNotBlank()) "Custom Region in $selectedCountry" else "Custom Region",
+            value = customRegionText,
+            onValueChange = { customRegionText = it },
+            placeholder = "Enter region name",
+            confirmLabel = "Save",
+            onConfirm = {
+                showCustomRegionDialog = false
+                val trimmed = customRegionText.trim()
+                if (trimmed.isBlank()) {
+                    onRegionSelected("")
+                } else if (selectedCountry.isNotBlank()) {
+                    val existingMatch = CoffeeCountries.resolveCanonicalRegionForCountry(selectedCountry, trimmed)
+                    if (existingMatch.isNotBlank()) {
+                        onRegionSelected(existingMatch)
+                    } else {
+                        val registered = CoffeeCountries.registerCustomRegion(selectedCountry, trimmed)
+                        val finalName = registered?.second ?: CoffeeCountries.cleanTitleCasePlace(trimmed)
+                        if (registered != null) {
+                            customRegionVersion++
+                            onCustomRegionAdded?.invoke(registered.first, registered.second)
                         }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
-                    modifier = Modifier.testTag("btn_confirm_custom_region")
-                ) {
-                    Text("Save", color = CoffeeBackground, fontWeight = FontWeight.Bold)
+                        onRegionSelected(finalName)
+                    }
+                } else {
+                    onRegionSelected(CoffeeCountries.cleanTitleCasePlace(trimmed))
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showCustomRegionDialog = false }) {
-                    Text("Cancel", color = CoffeeTextSecondary)
-                }
-            }
+            onDismiss = { showCustomRegionDialog = false },
+            inputTestTag = "input_custom_region",
+            confirmTestTag = "btn_confirm_custom_region",
+            helperText = "Tip: Atlas aliases (e.g. Sidamo → Sidama) normalize automatically."
         )
     }
 }

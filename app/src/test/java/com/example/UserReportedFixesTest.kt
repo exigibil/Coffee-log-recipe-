@@ -798,9 +798,11 @@ class UserReportedFixesTest {
         assertTrue("Total brew time must equal sum (~120s)", afterStage3.elapsedMs in 120_000L..124_000L)
         val expectedSumSec = ((afterStage3.elapsedMs + 500L) / 1000L).toInt()
 
-        // 3. Save brew result as a NEW RECIPE on an existing coffee
+        // 3. Save brew result as a NEW RECIPE on an existing coffee (expand Save Brew card first)
         val targetCoffee = viewModel.allCoffees.value.first { it.recipes.isNotEmpty() }
         val initialRecipeCount = targetCoffee.recipes.size
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_save_mode_new_recipe").performClick()
@@ -914,6 +916,8 @@ class UserReportedFixesTest {
         val currentTargetCoffee = viewModel.allCoffees.value.first { it.coffee.id == targetCoffee.coffee.id }
         val targetRecipe = currentTargetCoffee.recipes.first { it.recipeType != RECIPE_TYPE_BREW }
         val countBeforeUpdate = currentTargetCoffee.recipes.size
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_save_mode_update_recipe").performClick()
@@ -2529,6 +2533,8 @@ class UserReportedFixesTest {
         composeRule.waitForIdle()
 
         // Open Add from Shot History and verify identical redesigned ShotHistoryPickerRow
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_add_from_history").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("dialog_shot_history_picker").assertIsDisplayed()

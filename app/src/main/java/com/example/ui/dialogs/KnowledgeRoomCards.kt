@@ -24,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.KnowledgeRoomEntryEntity
 import com.example.data.local.entity.KnowledgeSourceType
 import com.example.data.local.entity.UserTokenAccountEntity
+import com.example.ui.components.coffeeTextFieldColors
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeeOnPrimary
@@ -162,12 +162,7 @@ internal fun TeachKnowledgeNoteCard(
                 onValueChange = onTitleChange,
                 singleLine = true,
                 placeholder = { Text("Title (e.g., Niche Zero Offset)", fontSize = 11.sp) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = CoffeePrimary,
-                    unfocusedBorderColor = CoffeeBorder,
-                    focusedTextColor = CoffeeText,
-                    unfocusedTextColor = CoffeeText
-                ),
+                colors = coffeeTextFieldColors(containerColor = Color.Transparent),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("input_knowledge_note_title")
@@ -177,12 +172,7 @@ internal fun TeachKnowledgeNoteCard(
                 onValueChange = onContentChange,
                 maxLines = 3,
                 placeholder = { Text("What should Gemini remember for your account?", fontSize = 11.sp) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = CoffeePrimary,
-                    unfocusedBorderColor = CoffeeBorder,
-                    focusedTextColor = CoffeeText,
-                    unfocusedTextColor = CoffeeText
-                ),
+                colors = coffeeTextFieldColors(containerColor = Color.Transparent),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("input_knowledge_note_content")

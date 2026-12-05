@@ -649,7 +649,9 @@ class StopwatchAndDeduplicationTest {
         }
         composeRule.waitForIdle()
 
-        // 1. Open "Add from history" and pick shot_history_item_0
+        // 1. Expand Save Brew card, open "Add from history" and pick shot_history_item_0
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_add_from_history").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("dialog_shot_history_picker").assertIsDisplayed()
@@ -827,8 +829,10 @@ class StopwatchAndDeduplicationTest {
         )
         composeRule.onNodeWithTag("espresso_shot_row_1").performScrollTo().assertIsDisplayed()
 
-        // Espresso KPI Targets section no longer duplicates "Add from history"; access it via button at end of modal
+        // Espresso KPI Targets section no longer duplicates "Add from history"; expand Save Brew card to access it
         composeRule.onAllNodesWithTag("btn_espresso_add_from_history").assertCountEquals(0)
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_add_from_history").performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -989,7 +993,9 @@ class StopwatchAndDeduplicationTest {
         composeRule.onNodeWithTag("btn_espresso_coffee_selector").assertDoesNotExist()
         composeRule.onNodeWithTag("input_stopwatch_espresso_origin").performScrollTo().assertIsDisplayed()
 
-        // 1. Unified save mode dropdown defaults to "+ New Coffee" and lists all 3 save modes cleanly
+        // 1. Expand Save Brew card -> unified save mode dropdown defaults to "+ New Coffee" and lists all 3 save modes cleanly
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("dropdown_save_mode")
             .performScrollTo()
             .assertIsDisplayed()
@@ -1141,7 +1147,9 @@ class StopwatchAndDeduplicationTest {
         composeRule.onNodeWithTag("espresso_shot_origin_1").performScrollTo().assertTextContains("Ethiopia Guji")
         composeRule.onNodeWithTag("espresso_shot_origin_2").performScrollTo().assertTextContains("Kenya Nyeri")
 
-        // Open Add from history picker -> shows Origin badges & Origin filter chips
+        // Expand Save Brew card & open Add from history picker -> shows Origin badges & Origin filter chips
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("btn_add_from_history").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("dialog_shot_history_picker").assertIsDisplayed()
@@ -1402,6 +1410,9 @@ class StopwatchAndDeduplicationTest {
         composeRule.onNodeWithTag("input_stopwatch_espresso_coffee_name").performScrollTo().performTextReplacement("Worka Sakaro")
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().assertTextContains("+ New Coffee")
         composeRule.onNodeWithTag("input_stopwatch_new_coffee_name").performScrollTo().assertTextContains("Worka Sakaro")
         composeRule.onNodeWithTag("input_stopwatch_new_coffee_origin").performScrollTo().assertTextContains("Ethiopia")
@@ -1415,6 +1426,93 @@ class StopwatchAndDeduplicationTest {
         assertEquals("Guji", savedNewCoffeeTuple!![3])
         assertEquals("Washed", savedNewCoffeeTuple!![4])
         assertEquals("Heirloom", savedNewCoffeeTuple!![5])
+    }
+
+    @Test
+    fun testSaveBrewToDatabaseCardStartsCollapsedInBothBrewAndEspressoTabsAndExpandsOnDemand() {
+        composeRule.setContent {
+            var state by androidx.compose.runtime.remember {
+                mutableStateOf(
+                    BrewStopwatchState(
+                        mode = BrewStopwatchMode.POUR_OVER,
+                        brewType = StopwatchBrewType.V60,
+                        elapsedMs = 150_000L
+                    )
+                )
+            }
+            CoffeeLogTheme(darkTheme = true) {
+                BrewStopwatchDialog(
+                    state = state,
+                    allCoffees = emptyList(),
+                    onToggleRunning = {},
+                    onReset = {},
+                    onSelectMode = { modeOption ->
+                        state = state.copy(
+                            mode = modeOption,
+                            brewType = if (modeOption == BrewStopwatchMode.ESPRESSO) {
+                                StopwatchBrewType.ESPRESSO
+                            } else {
+                                StopwatchBrewType.V60
+                            }
+                        )
+                    },
+                    onSelectBrewType = { type ->
+                        state = state.copy(
+                            brewType = type,
+                            mode = if (type.isEspresso) BrewStopwatchMode.ESPRESSO else BrewStopwatchMode.POUR_OVER
+                        )
+                    },
+                    onSetPourCount = {},
+                    onUpdateStageWaterMl = { _, _ -> },
+                    onSelectActiveStage = {},
+                    onAdvancePourStage = {},
+                    onRemovePourSplit = {},
+                    onMarkFirstDrip = {},
+                    onRecordEspressoShot = {},
+                    onUpdateDose = {},
+                    onUpdateYieldGrams = {},
+                    onUpdateTargetTimeSec = {},
+                    onUpdateGrindSize = {},
+                    onUpdateActualYieldGrams = {},
+                    onApplyToRecipe = { _, _ -> },
+                    onSaveAsNewRecipe = { _, _, _, _ -> },
+                    onSaveAsNewCoffeeWithRecipe = { _, _, _, _, _, _, _, _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Brew tab: Save Brew card starts collapsed
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("dropdown_save_mode").assertDoesNotExist()
+        composeRule.onNodeWithTag("btn_stopwatch_save_new_coffee").assertDoesNotExist()
+
+        // Tap to expand in Brew tab
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_stopwatch_save_new_coffee").performScrollTo().assertIsDisplayed()
+
+        // Tap to collapse again in Brew tab
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dropdown_save_mode").assertDoesNotExist()
+
+        // 2. Switch to Espresso tab: Save Brew card also starts collapsed
+        composeRule.onNodeWithTag("tab_stopwatch_espresso").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("dropdown_save_mode").assertDoesNotExist()
+        composeRule.onNodeWithTag("btn_add_from_history").assertDoesNotExist()
+        composeRule.onNodeWithTag("btn_stopwatch_save_new_coffee").assertDoesNotExist()
+
+        // Tap to expand in Espresso tab
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dropdown_save_mode").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_add_from_history").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_stopwatch_save_new_coffee").performScrollTo().assertIsDisplayed()
     }
 }
 

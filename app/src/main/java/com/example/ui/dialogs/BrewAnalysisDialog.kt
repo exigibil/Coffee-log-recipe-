@@ -1,7 +1,6 @@
 package com.example.ui.dialogs
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,24 +10,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,8 +35,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.analysis.BrewAnalysisCalculator
 import com.example.ui.analysis.BrewAnalysisFilter
@@ -53,7 +42,8 @@ import com.example.ui.analysis.BrewAnalysisScatterPlotCard
 import com.example.ui.analysis.BrewAnalysisSummary
 import com.example.ui.analysis.ScatterAxisMode
 import com.example.ui.analysis.filterPointsForAxis
-import com.example.ui.theme.CoffeeBackground
+import com.example.ui.components.CoffeeModalDialog
+import com.example.ui.components.CoffeeModalHeader
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
@@ -61,7 +51,6 @@ import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
-import com.example.ui.theme.CoffeeTextSecondary
 import java.util.Locale
 
 @Composable
@@ -106,31 +95,25 @@ fun BrewAnalysisDialog(
         }
     }
 
-    Dialog(
+    CoffeeModalDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        dialogTestTag = "dialog_brew_analysis",
+        widthFraction = 0.95f,
+        heightFraction = 0.92f
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.92f)
-                .testTag("dialog_brew_analysis"),
-            shape = RoundedCornerShape(16.dp),
-            color = CoffeeBackground,
-            border = BorderStroke(1.dp, CoffeeBorder)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp)
-            ) {
-                BrewAnalysisHeader(
-                    onBackToInfo = onBackToInfo,
-                    onDismiss = onDismiss
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = CoffeeBorder)
-                Spacer(modifier = Modifier.height(10.dp))
+        CoffeeModalHeader(
+            title = "Brew Analysis",
+            subtitle = "Brew Time · Water TDS (ppm) · Yield scatter plot",
+            titleFontSize = 18.sp,
+            icon = Icons.Default.Analytics,
+            onBack = onBackToInfo,
+            closeContentDescription = "Close Brew Analysis",
+            closeTestTag = "btn_close_brew_analysis",
+            onDismiss = onDismiss
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = CoffeeBorder)
+        Spacer(modifier = Modifier.height(10.dp))
 
                 Column(
                     modifier = Modifier
@@ -174,9 +157,7 @@ fun BrewAnalysisDialog(
                         )
                     }
 
-                    BrewAnalysisInsightCard(summary = summary)
-                }
-            }
+            BrewAnalysisInsightCard(summary = summary)
         }
     }
 
@@ -191,80 +172,6 @@ fun BrewAnalysisDialog(
     }
 }
 
-@Composable
-private fun BrewAnalysisHeader(
-    onBackToInfo: (() -> Unit)?,
-    onDismiss: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f)
-        ) {
-            if (onBackToInfo != null) {
-                IconButton(
-                    onClick = onBackToInfo,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("btn_back_to_info")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back to Info Menu",
-                        tint = CoffeeText,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(CoffeePrimary.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Analytics,
-                        contentDescription = null,
-                        tint = CoffeePrimary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-            }
-            Column {
-                Text(
-                    text = "Brew Analysis",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeeText
-                )
-                Text(
-                    text = "Brew Time · Water TDS (ppm) · Yield scatter plot",
-                    fontSize = 11.sp,
-                    color = CoffeeTextMuted
-                )
-            }
-        }
-        IconButton(
-            onClick = onDismiss,
-            modifier = Modifier
-                .size(48.dp)
-                .testTag("btn_close_brew_analysis")
-        ) {
-            Icon(
-                imageVector = Icons.Default.Close,
-                contentDescription = "Close Brew Analysis",
-                tint = CoffeeTextSecondary
-            )
-        }
-    }
-}
 
 @Composable
 private fun BrewAnalysisFilterAndAxisRow(

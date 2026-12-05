@@ -31,7 +31,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -54,6 +53,7 @@ import com.example.ui.analysis.ScatterAxisMode
 import com.example.ui.analysis.ScatterPointColorBucket
 import com.example.ui.analysis.bucketComposeColor
 import com.example.ui.analysis.classifyPointColorBucket
+import com.example.ui.components.coffeeTextFieldColors
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
@@ -213,12 +213,7 @@ internal fun ExportCoffeeRecipeSelectorSection(
                 )
             },
             textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = CoffeePrimary,
-                unfocusedBorderColor = CoffeeBorder,
-                focusedContainerColor = CoffeeBackground,
-                unfocusedContainerColor = CoffeeBackground
-            ),
+            colors = coffeeTextFieldColors(containerColor = CoffeeBackground),
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier
                 .fillMaxWidth()

@@ -23,11 +23,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,13 +33,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.ui.components.CompactLabeledField
+import com.example.ui.components.SearchableSelectorDropdownMenu
 import com.example.ui.components.WaterPpmInputSection
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
@@ -51,8 +49,8 @@ import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
-import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
+import com.example.util.SearchUtils
 import com.example.util.WaterPpmHelper
 
 @Composable
@@ -77,6 +75,7 @@ fun UseBrewGuideRecipeDialog(
     }
     var useNewCoffee by remember(allCoffees) { mutableStateOf(allCoffees.isEmpty()) }
     var coffeeMenuExpanded by remember { mutableStateOf(false) }
+    var coffeeSearchQuery by remember { mutableStateOf("") }
 
     var newCoffeeName by remember { mutableStateOf("") }
     var newCoffeeRoaster by remember { mutableStateOf("") }
@@ -131,6 +130,17 @@ fun UseBrewGuideRecipeDialog(
                 }
 
                 if (!useNewCoffee && allCoffees.isNotEmpty()) {
+                    val filteredCoffees = remember(allCoffees, coffeeSearchQuery) {
+                        if (coffeeSearchQuery.isBlank()) allCoffees
+                        else allCoffees.filter { cwr ->
+                            SearchUtils.matchesAny(
+                                coffeeSearchQuery,
+                                cwr.coffee.roaster,
+                                cwr.coffee.name,
+                                cwr.coffee.displayOrigin
+                            )
+                        }
+                    }
                     Box {
                         Row(
                             modifier = Modifier
@@ -154,21 +164,28 @@ fun UseBrewGuideRecipeDialog(
                             )
                             Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = CoffeeTextSecondary)
                         }
-                        DropdownMenu(
+                        SearchableSelectorDropdownMenu(
                             expanded = coffeeMenuExpanded,
                             onDismissRequest = { coffeeMenuExpanded = false },
-                            modifier = Modifier.background(CoffeeSurfaceVariant)
-                        ) {
-                            allCoffees.take(30).forEach { cwr ->
-                                DropdownMenuItem(
-                                    text = { Text("${cwr.coffee.roaster} – ${cwr.coffee.name}", fontSize = 12.sp, color = CoffeeText) },
-                                    onClick = {
-                                        selectedCoffee = cwr
-                                        coffeeMenuExpanded = false
-                                    }
-                                )
-                            }
-                        }
+                            items = filteredCoffees,
+                            searchQuery = coffeeSearchQuery,
+                            onSearchQueryChange = { coffeeSearchQuery = it },
+                            isItemSelected = { it.coffee.id == selectedCoffee?.coffee?.id },
+                            itemTitle = { cwr ->
+                                val roaster = cwr.coffee.roaster.trim()
+                                if (roaster.isNotBlank()) "$roaster – ${cwr.coffee.name}" else cwr.coffee.name
+                            },
+                            onSelectItem = { cwr ->
+                                selectedCoffee = cwr
+                                coffeeMenuExpanded = false
+                                coffeeSearchQuery = ""
+                            },
+                            emptyText = "No matching coffee",
+                            searchPlaceholder = "Search coffee or roaster…",
+                            searchInputTestTag = "input_brew_guide_coffee_search",
+                            listTestTag = "list_brew_guide_coffees",
+                            listMaxHeight = 200.dp
+                        )
                     }
                 } else {
                     GuideFormField("Coffee Name *", newCoffeeName, { newCoffeeName = it }, "input_guide_new_coffee_name")
@@ -275,24 +292,17 @@ private fun GuideFormField(
     tag: String,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier) {
-        Text(text = label, fontSize = 10.sp, color = CoffeeTextMuted, fontWeight = FontWeight.SemiBold)
-        Spacer(modifier = Modifier.height(2.dp))
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = TextStyle(fontSize = 12.sp, color = CoffeeText),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = CoffeePrimary,
-                unfocusedBorderColor = CoffeeBorder,
-                focusedTextColor = CoffeeText,
-                unfocusedTextColor = CoffeeText,
-                cursorColor = CoffeePrimary
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(tag)
-        )
-    }
+    CompactLabeledField(
+        label = label,
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = "",
+        fieldTestTag = tag,
+        containerColor = Color.Transparent,
+        labelFontSize = 10.sp,
+        fontSize = 12.sp,
+        minHeight = 38.dp,
+        verticalPadding = 8.dp,
+        modifier = modifier
+    )
 }

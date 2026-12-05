@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -98,6 +100,82 @@ internal enum class StopwatchSaveMode(val label: String, val subtitle: String) {
     UPDATE_EXISTING("Update Recipe", "Overwrite timing & grind on a recipe"),
     ADD_RECIPE_TO_COFFEE("+ Recipe on Coffee", "Add a new recipe to an existing coffee"),
     ADD_NEW_COFFEE("+ New Coffee", "Create a new coffee and recipe")
+}
+
+@Composable
+internal fun StopwatchSaveCardHeader(
+    isExpanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    selectedSaveMode: StopwatchSaveMode,
+    onSelectMode: (StopwatchSaveMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 40.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onToggleExpanded)
+                .padding(horizontal = 2.dp, vertical = 4.dp)
+                .testTag("btn_toggle_stopwatch_save_card"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "SAVE BREW TO DATABASE",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeePrimary,
+                    letterSpacing = 0.6.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!isExpanded) {
+                    Text(
+                        text = "Tap to expand & save or update recipe",
+                        fontSize = 10.sp,
+                        color = CoffeeTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (!isExpanded) {
+                Icon(
+                    imageVector = Icons.Default.ExpandMore,
+                    contentDescription = "Expand Save Brew to Database",
+                    tint = CoffeeTextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        if (isExpanded) {
+            StopwatchSaveModeDropdown(
+                selectedSaveMode = selectedSaveMode,
+                onSelectMode = onSelectMode
+            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onToggleExpanded),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ExpandLess,
+                    contentDescription = "Collapse Save Brew to Database",
+                    tint = CoffeeTextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
 }
 
 @Composable

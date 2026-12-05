@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,20 +20,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,9 +43,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.ui.components.CoffeeModalDialog
+import com.example.ui.components.CoffeeModalHeader
+import com.example.ui.components.CoffeeSearchBar
 import com.example.ui.components.lazyListScrollbar
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
@@ -93,141 +87,35 @@ fun SelectCoffeeToUpdateDialog(
         }
     }
 
-    Dialog(
+    CoffeeModalDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        dialogTestTag = "dialog_select_coffee_to_update",
+        widthFraction = 0.95f,
+        heightFraction = 0.90f
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.90f)
-                .testTag("dialog_select_coffee_to_update"),
-            shape = RoundedCornerShape(16.dp),
-            color = CoffeeBackground,
-            border = androidx.compose.foundation.BorderStroke(1.dp, CoffeeBorder)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(14.dp)
-            ) {
-                // ==========================================
-                // 1. FIXED TOP HEADER (Fixed at top of screen)
-                // ==========================================
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(CoffeePrimary.copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = null,
-                                tint = CoffeePrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "Select Coffee to Update",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CoffeeText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "Select the target coffee for this scan",
-                                fontSize = 11.sp,
-                                color = CoffeeTextMuted,
-                                maxLines = 1
-                            )
-                        }
-                    }
+        CoffeeModalHeader(
+            title = "Select Coffee to Update",
+            subtitle = "Select the target coffee for this scan",
+            icon = Icons.Default.Refresh,
+            iconBgAlpha = 0.15f,
+            closeButtonSize = 32.dp,
+            closeTestTag = "btn_close_select_coffee_dialog",
+            onDismiss = onDismiss
+        )
 
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .testTag("btn_close_select_coffee_dialog")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = CoffeeTextSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+        Spacer(modifier = Modifier.height(10.dp))
 
-                Spacer(modifier = Modifier.height(10.dp))
+        CoffeeSearchBar(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            placeholder = "Search roaster, coffee, origin, variety…",
+            inputTestTag = "input_search_coffee_to_update",
+            containerColor = CoffeeSurfaceVariant,
+            centeredPlaceholder = true,
+            searchIconTint = CoffeePrimary
+        )
 
-                // ==============================================================
-                // 2. FIXED SEARCH BAR AT TOP OF SCREEN (Stays fixed while scrolling!)
-                // ==============================================================
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = {
-                        Text(
-                            text = "Search roaster, coffee, origin, variety…",
-                            fontSize = 12.sp,
-                            color = CoffeeTextMuted,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Search",
-                            tint = CoffeePrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { searchQuery = "" },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Clear search",
-                                    tint = CoffeeTextMuted,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CoffeePrimary,
-                        unfocusedBorderColor = CoffeeBorder,
-                        focusedContainerColor = CoffeeSurfaceVariant,
-                        unfocusedContainerColor = CoffeeSurfaceVariant,
-                        cursorColor = CoffeePrimary,
-                        focusedTextColor = CoffeeText,
-                        unfocusedTextColor = CoffeeText
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("input_search_coffee_to_update")
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
                 // Status info row (Fixed)
                 Row(
@@ -317,8 +205,6 @@ fun SelectCoffeeToUpdateDialog(
                                     }
                                 )
                             }
-                        }
-                    }
                 }
             }
         }

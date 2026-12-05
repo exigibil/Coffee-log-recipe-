@@ -26,7 +26,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -293,13 +292,7 @@ fun WaterPpmInputSection(
                 color = CoffeeText,
                 fontWeight = FontWeight.Medium
             ),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = CoffeePrimary,
-                unfocusedBorderColor = CoffeeBorder,
-                focusedTextColor = CoffeeText,
-                unfocusedTextColor = CoffeeText,
-                cursorColor = CoffeePrimary
-            ),
+            colors = coffeeTextFieldColors(containerColor = Color.Transparent),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(fieldTestTag)

@@ -1,0 +1,283 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.ui.theme.CoffeeBackground
+import com.example.ui.theme.CoffeeBorder
+import com.example.ui.theme.CoffeePrimary
+import com.example.ui.theme.CoffeeSurface
+import com.example.ui.theme.CoffeeText
+import com.example.ui.theme.CoffeeTextMuted
+import com.example.ui.theme.CoffeeTextSecondary
+
+@Composable
+fun CoffeeModalDialog(
+    onDismissRequest: () -> Unit,
+    dialogTestTag: String,
+    widthFraction: Float = 0.95f,
+    heightFraction: Float = 0.92f,
+    containerColor: Color = CoffeeBackground,
+    cornerRadius: Dp = 16.dp,
+    surfaceModifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(14.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = surfaceModifier
+                .fillMaxWidth(widthFraction)
+                .fillMaxHeight(heightFraction)
+                .testTag(dialogTestTag),
+            shape = RoundedCornerShape(cornerRadius),
+            color = containerColor,
+            border = BorderStroke(1.dp, CoffeeBorder)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                content = content
+            )
+        }
+    }
+}
+
+@Composable
+fun CoffeeModalHeader(
+    title: String,
+    onDismiss: () -> Unit,
+    closeTestTag: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    titleFontSize: TextUnit = 16.sp,
+    subtitleFontSize: TextUnit = 11.sp,
+    titleBadge: String? = null,
+    icon: ImageVector? = null,
+    iconBgAlpha: Float = 0.16f,
+    onBack: (() -> Unit)? = null,
+    backTestTag: String = "btn_back_to_info",
+    backContentDescription: String = "Back to Info Menu",
+    closeContentDescription: String = "Close",
+    closeButtonSize: Dp = 48.dp,
+    trailingActions: (@Composable RowScope.() -> Unit)? = null
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            if (onBack != null) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag(backTestTag)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = backContentDescription,
+                        tint = CoffeeText,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+            } else if (icon != null) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(CoffeePrimary.copy(alpha = iconBgAlpha)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = CoffeePrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+            }
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = title,
+                        fontSize = titleFontSize,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (!titleBadge.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .background(CoffeePrimary.copy(alpha = 0.2f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = titleBadge,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CoffeePrimary
+                            )
+                        }
+                    }
+                }
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        fontSize = subtitleFontSize,
+                        color = CoffeeTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (trailingActions != null) {
+                trailingActions()
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .size(closeButtonSize)
+                    .testTag(closeTestTag)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = closeContentDescription,
+                    tint = CoffeeTextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SingleFieldInputDialog(
+    title: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    inputTestTag: String,
+    confirmTestTag: String? = null,
+    helperText: String? = null,
+    useOutlinedCancel: Boolean = false
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CoffeeSurface,
+        title = {
+            Text(
+                text = title,
+                color = CoffeeText,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    placeholder = { Text(placeholder, color = CoffeeTextMuted) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(inputTestTag),
+                    colors = coffeeTextFieldColors(containerColor = Color.Transparent)
+                )
+                if (!helperText.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = helperText,
+                        color = CoffeeTextMuted,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                modifier = if (confirmTestTag != null) Modifier.testTag(confirmTestTag) else Modifier
+            ) {
+                Text(confirmLabel, color = CoffeeBackground, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            if (useOutlinedCancel) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    border = BorderStroke(1.dp, CoffeeBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = CoffeeTextSecondary)
+                ) {
+                    Text("Cancel")
+                }
+            } else {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel", color = CoffeeTextSecondary)
+                }
+            }
+        }
+    )
+}

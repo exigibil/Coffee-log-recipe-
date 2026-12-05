@@ -1,24 +1,15 @@
 package com.example.ui.dialogs
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -32,9 +23,9 @@ import com.example.data.espresso.LearnedGrinderProfile
 import com.example.data.espresso.LearnerShot
 import com.example.ui.BrewStopwatchState
 import com.example.ui.StopwatchBrewType
+import com.example.ui.components.CompactLabeledField
+import com.example.ui.components.coffeeTextFieldColors
 import com.example.ui.evaluateEspressoDialIn
-import com.example.ui.theme.CoffeeBorder
-import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
@@ -49,58 +40,24 @@ internal fun StopwatchCompactNumberField(
     modifier: Modifier = Modifier,
     fieldTestTag: String? = null
 ) {
-    Column(
+    CompactLabeledField(
+        label = label,
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = placeholder,
         modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = label,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = CoffeeTextMuted,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 40.dp)
-                .background(CoffeeSurfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
-                .padding(horizontal = 4.dp, vertical = 9.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            if (value.isEmpty()) {
-                Text(
-                    text = placeholder,
-                    fontSize = 13.sp,
-                    color = CoffeeTextMuted,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = TextStyle(
-                    fontSize = 13.sp,
-                    color = CoffeeText,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center
-                ),
-                cursorBrush = SolidColor(CoffeePrimary),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (fieldTestTag != null) Modifier.testTag(fieldTestTag) else Modifier)
-            )
-        }
-    }
+        fieldTestTag = fieldTestTag,
+        containerColor = CoffeeSurfaceVariant.copy(alpha = 0.5f),
+        labelFontSize = 9.sp,
+        minHeight = 40.dp,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        placeholderFontSize = 13.sp,
+        horizontalPadding = 4.dp,
+        verticalPadding = 9.dp,
+        textAlign = TextAlign.Center,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+    )
 }
 
 @Composable
@@ -142,13 +99,7 @@ internal fun StopwatchNumberField(
                 textAlign = TextAlign.Center
             ),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = CoffeePrimary,
-                unfocusedBorderColor = CoffeeBorder,
-                focusedTextColor = CoffeeText,
-                unfocusedTextColor = CoffeeText,
-                cursorColor = CoffeePrimary
-            ),
+            colors = coffeeTextFieldColors(containerColor = Color.Transparent),
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (fieldTestTag != null) Modifier.testTag(fieldTestTag) else Modifier)

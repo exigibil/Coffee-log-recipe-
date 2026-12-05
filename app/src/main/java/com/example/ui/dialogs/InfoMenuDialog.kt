@@ -1,15 +1,14 @@
 package com.example.ui.dialogs
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,15 +22,12 @@ import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -44,9 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import com.example.ui.theme.CoffeeBackground
+import com.example.ui.components.CoffeeModalDialog
+import com.example.ui.components.CoffeeModalHeader
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
@@ -54,7 +49,6 @@ import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
-import com.example.ui.theme.CoffeeTextSecondary
 
 @Composable
 fun InfoMenuDialog(
@@ -66,29 +60,28 @@ fun InfoMenuDialog(
 ) {
     val scrollState = rememberScrollState()
 
-    Dialog(
+    CoffeeModalDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        dialogTestTag = "info_menu_dialog",
+        widthFraction = 0.92f,
+        heightFraction = 0.85f,
+        contentPadding = PaddingValues(16.dp)
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .fillMaxHeight(0.85f)
-                .testTag("info_menu_dialog"),
-            shape = RoundedCornerShape(16.dp),
-            color = CoffeeBackground,
-            border = BorderStroke(1.dp, CoffeeBorder)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-            ) {
-                InfoMenuHeader(onDismiss = onDismiss)
+        CoffeeModalHeader(
+            title = "Coffee & Dial-in Info",
+            subtitle = "Encyclopedia, origins & extraction guides",
+            titleFontSize = 17.sp,
+            subtitleFontSize = 12.sp,
+            icon = Icons.Default.Info,
+            iconBgAlpha = 0.15f,
+            closeContentDescription = "Close Info Menu",
+            closeTestTag = "btn_close_info_menu",
+            onDismiss = onDismiss
+        )
 
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = CoffeeBorder)
-                Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+        HorizontalDivider(color = CoffeeBorder)
+        Spacer(modifier = Modifier.height(12.dp))
 
                 Column(
                     modifier = Modifier
@@ -147,62 +140,6 @@ fun InfoMenuDialog(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun InfoMenuHeader(onDismiss: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(CoffeePrimary.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Info,
-                    contentDescription = null,
-                    tint = CoffeePrimary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = "Coffee & Dial-in Info",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeeText
-                )
-                Text(
-                    text = "Encyclopedia, origins & extraction guides",
-                    fontSize = 12.sp,
-                    color = CoffeeTextMuted
-                )
-            }
-        }
-
-        IconButton(
-            onClick = onDismiss,
-            modifier = Modifier
-                .size(48.dp)
-                .testTag("btn_close_info_menu")
-        ) {
-            Icon(
-                imageVector = Icons.Default.Close,
-                contentDescription = "Close Info Menu",
-                tint = CoffeeTextSecondary,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-}
 
 @Composable
 private fun InfoMenuCard(

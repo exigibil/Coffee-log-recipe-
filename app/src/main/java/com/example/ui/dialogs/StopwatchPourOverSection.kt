@@ -23,7 +23,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.repository.CoffeeMatchingUtils
 import com.example.ui.BrewStopwatchState
 import com.example.ui.StopwatchBrewType
+import com.example.ui.components.coffeeTextFieldColors
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
@@ -276,13 +276,7 @@ internal fun CustomWaitSecondsOverlay(
                     label = { Text("Seconds (0–600)", fontSize = 12.sp) },
                     suffix = { Text("s", fontSize = 12.sp, color = CoffeeTextMuted) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CoffeePrimary,
-                        unfocusedBorderColor = CoffeeBorder,
-                        focusedTextColor = CoffeeText,
-                        unfocusedTextColor = CoffeeText,
-                        cursorColor = CoffeePrimary
-                    ),
+                    colors = coffeeTextFieldColors(containerColor = Color.Transparent),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("input_custom_wait_$stepNumber")

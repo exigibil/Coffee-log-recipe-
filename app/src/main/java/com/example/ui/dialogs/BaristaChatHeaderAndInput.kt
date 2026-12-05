@@ -33,7 +33,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.local.entity.DEFAULT_DAILY_USER_TOKEN_QUOTA
 import com.example.data.local.entity.UserTokenAccountEntity
+import com.example.ui.components.coffeeTextFieldColors
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
@@ -338,14 +338,7 @@ internal fun AgentChatInputRow(
             },
             maxLines = 4,
             enabled = !isBusy,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = CoffeePrimary,
-                unfocusedBorderColor = CoffeeBorder,
-                focusedContainerColor = CoffeeSurface,
-                unfocusedContainerColor = CoffeeSurface,
-                focusedTextColor = CoffeeText,
-                unfocusedTextColor = CoffeeText
-            ),
+            colors = coffeeTextFieldColors(containerColor = CoffeeSurface),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .weight(1f)

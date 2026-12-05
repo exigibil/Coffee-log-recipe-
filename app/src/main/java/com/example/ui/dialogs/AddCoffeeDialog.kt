@@ -26,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -358,14 +357,3 @@ fun AddCoffeeDialog(
         )
     }
 }
-
-@Composable
-fun coffeeTextFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = CoffeePrimary,
-    unfocusedBorderColor = CoffeeBorder,
-    focusedTextColor = CoffeeText,
-    unfocusedTextColor = CoffeeText,
-    cursorColor = CoffeePrimary,
-    focusedContainerColor = CoffeeBackground,
-    unfocusedContainerColor = CoffeeBackground
-)

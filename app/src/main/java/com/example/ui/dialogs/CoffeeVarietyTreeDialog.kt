@@ -18,16 +18,12 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -37,18 +33,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountTree
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,16 +58,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.data.variety.CoffeeVarietyManager
+import com.example.ui.components.CoffeeModalDialog
+import com.example.ui.components.CoffeeModalHeader
+import com.example.ui.components.coffeeTextFieldColors
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
-import com.example.ui.theme.CoffeeTextSecondary
 import com.example.util.SearchUtils
 
 private const val VARIETY_TREE_ASSET_URL = "file:///android_asset/coffee-variety-tree.html"
@@ -140,92 +131,24 @@ fun CoffeeVarietyTreeDialog(
         }
     }
 
-    Dialog(
+    CoffeeModalDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        dialogTestTag = "dialog_coffee_variety_tree",
+        widthFraction = 0.96f,
+        heightFraction = 0.92f,
+        contentPadding = PaddingValues(0.dp)
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.96f)
-                .fillMaxHeight(0.92f)
-                .testTag("dialog_coffee_variety_tree"),
-            shape = RoundedCornerShape(16.dp),
-            color = CoffeeBackground,
-            border = BorderStroke(1.dp, CoffeeBorder)
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        if (onBackToInfo != null) {
-                            IconButton(
-                                onClick = onBackToInfo,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("btn_back_to_info")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Back to Info Menu",
-                                    tint = CoffeeText,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(4.dp))
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(CoffeePrimary.copy(alpha = 0.18f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AccountTree,
-                                    contentDescription = null,
-                                    tint = CoffeePrimary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                        }
-                        Column {
-                            Text(
-                                text = "Coffee Variety Family Tree",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CoffeeText
-                            )
-                            Text(
-                                text = "Interactive lineage, A–Z & origins",
-                                fontSize = 11.sp,
-                                color = CoffeeTextMuted
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("btn_close_variety_tree")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close Variety Tree",
-                            tint = CoffeeTextSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+        CoffeeModalHeader(
+            title = "Coffee Variety Family Tree",
+            subtitle = "Interactive lineage, A–Z & origins",
+            icon = Icons.Default.AccountTree,
+            iconBgAlpha = 0.18f,
+            onBack = onBackToInfo,
+            closeContentDescription = "Close Variety Tree",
+            closeTestTag = "btn_close_variety_tree",
+            onDismiss = onDismiss,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+        )
 
                 HorizontalDivider(color = CoffeeBorder.copy(alpha = 0.7f))
 
@@ -347,8 +270,6 @@ fun CoffeeVarietyTreeDialog(
                 }
             }
         }
-    }
-}
 
 @Composable
 private fun NativeVarietyTreeFallback(
@@ -402,14 +323,7 @@ private fun NativeVarietyTreeFallback(
             placeholder = { Text("Search varieties…", color = CoffeeTextMuted, fontSize = 12.sp) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = CoffeeSurfaceVariant,
-                unfocusedContainerColor = CoffeeSurfaceVariant,
-                focusedBorderColor = CoffeePrimary,
-                unfocusedBorderColor = CoffeeBorder,
-                focusedTextColor = CoffeeText,
-                unfocusedTextColor = CoffeeText
-            )
+            colors = coffeeTextFieldColors(containerColor = CoffeeSurfaceVariant)
         )
         Spacer(modifier = Modifier.height(8.dp))
         LazyColumn(

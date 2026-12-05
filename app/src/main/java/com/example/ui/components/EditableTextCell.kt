@@ -15,7 +15,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -102,13 +101,7 @@ fun EditableTextCell(
                             .fillMaxWidth()
                             .testTag("edit_input_$label"),
                         singleLine = singleLine,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CoffeePrimary,
-                            unfocusedBorderColor = CoffeeBorder,
-                            focusedTextColor = CoffeeText,
-                            unfocusedTextColor = CoffeeText,
-                            cursorColor = CoffeePrimary
-                        )
+                        colors = coffeeTextFieldColors(containerColor = Color.Transparent)
                     )
                     if (dialogExtraContent != null) {
                         Spacer(modifier = Modifier.height(8.dp))
