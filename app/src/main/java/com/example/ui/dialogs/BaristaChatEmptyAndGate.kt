@@ -2,15 +2,13 @@ package com.example.ui.dialogs
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -22,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -31,7 +28,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,9 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.data.equipment.EquipmentMemoryState
-import com.example.data.local.relation.CoffeeWithRecipes
-import com.example.ui.BrewStopwatchState
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeeOnPrimary
@@ -55,19 +48,11 @@ import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
-import java.util.Locale
 
 internal enum class GeminiAgentTab {
     CHAT,
     KNOWLEDGE_ROOM
 }
-
-private val DEFAULT_AGENT_PROMPTS = listOf(
-    "Dial in my last espresso shot",
-    "Suggest missing Espresso/Brew grind sizes (same grinder)",
-    "Scan my beans & suggest a brew",
-    "Explain the SNAP 029 pour & wait recipe"
-)
 
 @Composable
 internal fun GoogleSignInAgentGate(
@@ -247,190 +232,28 @@ internal fun AgentModeTabsBar(
 }
 
 @Composable
-internal fun BaristaFocusCoffeeStrip(
-    allCoffees: List<CoffeeWithRecipes>,
-    focusedCoffeeId: String?,
-    onSelectFocusedCoffee: (String?) -> Unit
-) {
-    Row(
+internal fun BaristaChatEmptyState() {
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .fillMaxSize()
+            .testTag("barista_empty_chat"),
+        contentAlignment = Alignment.Center
     ) {
-        val allSelected = focusedCoffeeId == null
-        Box(
-            modifier = Modifier
-                .heightIn(min = 34.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(if (allSelected) CoffeePrimary else CoffeeSurface)
-                .border(1.dp, if (allSelected) CoffeePrimary else CoffeeBorder, RoundedCornerShape(999.dp))
-                .clickable { onSelectFocusedCoffee(null) }
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-                .testTag("chip_barista_focus_all"),
-            contentAlignment = Alignment.Center
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "All Beans & Skills",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (allSelected) CoffeeOnPrimary else CoffeeText
+            Icon(
+                painter = painterResource(id = R.drawable.ic_gemini_barista),
+                contentDescription = null,
+                tint = CoffeePrimary.copy(alpha = 0.45f),
+                modifier = Modifier.size(32.dp)
             )
-        }
-
-        allCoffees.take(12).forEachIndexed { idx, cwr ->
-            val selected = focusedCoffeeId == cwr.coffee.id
-            val label = listOf(cwr.coffee.roaster, cwr.coffee.name)
-                .filter { it.isNotBlank() }
-                .joinToString(" · ")
-                .ifBlank { "Coffee #${idx + 1}" }
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 34.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (selected) CoffeePrimary else CoffeeSurface)
-                    .border(1.dp, if (selected) CoffeePrimary else CoffeeBorder, RoundedCornerShape(999.dp))
-                    .clickable { onSelectFocusedCoffee(cwr.coffee.id) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                    .testTag("chip_barista_focus_$idx"),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    fontSize = 11.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (selected) CoffeeOnPrimary else CoffeeText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun BaristaChatEmptyState(
-    userEmail: String,
-    knowledgeCount: Int,
-    equipment: EquipmentMemoryState,
-    stopwatch: BrewStopwatchState,
-    focusedCoffee: CoffeeWithRecipes?,
-    onOpenKnowledgeRoom: () -> Unit,
-    onSelectQuickPrompt: (String) -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, CoffeeBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_gemini_barista),
-                            contentDescription = null,
-                            tint = CoffeePrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "App Knowledge Agent",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CoffeeText
-                        )
-                    }
-                    TextButton(
-                        onClick = onOpenKnowledgeRoom,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                    ) {
-                        Text(
-                            text = "Room ($knowledgeCount)",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CoffeePrimary
-                        )
-                    }
-                }
-                Text(
-                    text = buildString {
-                        append("Signed in as $userEmail. Ask anything about Coffee Log screens, Espresso Compass, brew guides, water TDS, or your saved beans—plus tell me preferences to learn.")
-                        if (focusedCoffee != null) {
-                            append("\nFocused on: ${focusedCoffee.coffee.roaster} — ${focusedCoffee.coffee.name}")
-                        }
-                        if (equipment.preferredGrinder.isNotBlank() || equipment.preferredMachine.isNotBlank()) {
-                            val gear = listOf(equipment.preferredGrinder, equipment.preferredMachine)
-                                .filter { it.isNotBlank() }
-                                .joinToString(" · ")
-                            append("\nEquipment: $gear")
-                        }
-                        if (stopwatch.espressoShots.isNotEmpty()) {
-                            val last = stopwatch.espressoShots.first()
-                            append("\nLatest Timer Shot #${last.shotNumber}: ${last.doseGrams}g → ${last.yieldGrams}g in ${String.format(Locale.US, "%.1fs", last.totalMs / 1000.0)}")
-                        }
-                    },
-                    fontSize = 12.sp,
-                    color = CoffeeTextSecondary,
-                    lineHeight = 17.sp
-                )
-            }
-        }
-
-        Text(
-            text = "TRY AN APP SKILL PROMPT",
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = CoffeeTextMuted
-        )
-
-        DEFAULT_AGENT_PROMPTS.forEachIndexed { idx, prompt ->
-            Surface(
-                onClick = { onSelectQuickPrompt(prompt) },
-                shape = RoundedCornerShape(10.dp),
-                color = CoffeeSurface,
-                border = BorderStroke(1.dp, CoffeeBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("chip_barista_prompt_$idx")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = prompt,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = CoffeeText,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = null,
-                        tint = CoffeePrimary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-            }
+            Text(
+                text = "Ask below or tap Q&A",
+                fontSize = 12.sp,
+                color = CoffeeTextMuted
+            )
         }
     }
 }

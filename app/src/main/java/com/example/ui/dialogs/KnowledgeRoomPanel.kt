@@ -61,10 +61,9 @@ import java.text.NumberFormat
 import java.util.Locale
 
 private enum class KnowledgeFilter(val label: String) {
-    ALL("All"),
-    SKILLS("App Skills"),
-    COFFEES("My Coffees"),
-    GEAR_TIMER("Gear & Timer"),
+    SKILLS("Skills"),
+    COFFEES("Coffees"),
+    GEAR_TIMER("Gear"),
     LEARNED("Learned")
 }
 
@@ -79,14 +78,26 @@ fun KnowledgeRoomPanel(
     onDeleteEntry: (entryId: String) -> Unit,
     onAskAboutEntry: (KnowledgeRoomEntryEntity) -> Unit
 ) {
-    var selectedFilter by remember { mutableStateOf(KnowledgeFilter.ALL) }
+    var selectedFilter by remember { mutableStateOf(KnowledgeFilter.SKILLS) }
     var showAddComposer by remember { mutableStateOf(false) }
     var noteTitle by remember { mutableStateOf("") }
     var noteContent by remember { mutableStateOf("") }
 
+    val filterCounts = remember(entries) {
+        mapOf(
+            KnowledgeFilter.SKILLS to entries.count {
+                it.sourceType == KnowledgeSourceType.APP_SKILL || it.sourceType == KnowledgeSourceType.BREW_GUIDE
+            },
+            KnowledgeFilter.COFFEES to entries.count { it.sourceType == KnowledgeSourceType.COFFEE_LOG },
+            KnowledgeFilter.GEAR_TIMER to entries.count {
+                it.sourceType == KnowledgeSourceType.EQUIPMENT || it.sourceType == KnowledgeSourceType.TIMER_SHOT
+            },
+            KnowledgeFilter.LEARNED to entries.count { it.sourceType == KnowledgeSourceType.LEARNED_MEMORY }
+        )
+    }
+
     val filteredEntries = remember(entries, selectedFilter) {
         when (selectedFilter) {
-            KnowledgeFilter.ALL -> entries
             KnowledgeFilter.SKILLS -> entries.filter {
                 it.sourceType == KnowledgeSourceType.APP_SKILL || it.sourceType == KnowledgeSourceType.BREW_GUIDE
             }
@@ -113,8 +124,8 @@ fun KnowledgeRoomPanel(
         modifier = Modifier
             .fillMaxSize()
             .testTag("list_knowledge_room_entries"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(bottom = 8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(bottom = 6.dp)
     ) {
         item(key = "token_account") {
             KnowledgeTokenLedgerCard(
@@ -130,25 +141,25 @@ fun KnowledgeRoomPanel(
         }
 
         item(key = "actions_row") {
-            // Scan App + Teach Memory Actions
+            // Compact Scan App + Teach Memory Actions
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Button(
                     onClick = onScanApp,
                     enabled = !isScanning,
                     colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = 40.dp)
                         .testTag("btn_scan_app_knowledge")
                 ) {
                     if (isScanning) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(14.dp),
                             strokeWidth = 2.dp,
                             color = CoffeeOnPrimary
                         )
@@ -157,13 +168,13 @@ fun KnowledgeRoomPanel(
                             imageVector = Icons.Default.Sync,
                             contentDescription = null,
                             tint = CoffeeOnPrimary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = if (isScanning) "Scanning App…" else "Scan App (${entries.size})",
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = CoffeeOnPrimary,
                         maxLines = 1
@@ -172,23 +183,23 @@ fun KnowledgeRoomPanel(
 
                 OutlinedButton(
                     onClick = { showAddComposer = !showAddComposer },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, CoffeePrimary.copy(alpha = 0.6f)),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = 40.dp)
                         .testTag("btn_add_knowledge_note")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = null,
                         tint = CoffeePrimary,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "Teach",
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = CoffeePrimary
                     )
@@ -218,31 +229,32 @@ fun KnowledgeRoomPanel(
         }
 
         item(key = "filter_chips") {
-            // Filter Chips
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 KnowledgeFilter.values().forEach { filter ->
                     val selected = selectedFilter == filter
+                    val count = filterCounts[filter] ?: 0
                     Box(
                         modifier = Modifier
-                            .heightIn(min = 34.dp)
+                            .heightIn(min = 30.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(if (selected) CoffeePrimary else CoffeeSurface)
                             .border(1.dp, if (selected) CoffeePrimary else CoffeeBorder, RoundedCornerShape(999.dp))
                             .clickable { selectedFilter = filter }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
                             .testTag("chip_knowledge_filter_${filter.name.lowercase()}"),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = filter.label,
-                            fontSize = 11.sp,
+                            text = "${filter.label} ($count)",
+                            fontSize = 10.5.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) CoffeeOnPrimary else CoffeeText
+                            color = if (selected) CoffeeOnPrimary else CoffeeText,
+                            maxLines = 1
                         )
                     }
                 }

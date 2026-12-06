@@ -67,15 +67,15 @@ internal fun KnowledgeTokenLedgerCard(
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, CoffeeBorder),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("card_knowledge_token_account")
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -84,17 +84,19 @@ internal fun KnowledgeTokenLedgerCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Account Tokens · $userEmail",
-                        fontSize = 12.sp,
+                        text = "$userEmail · ${numFormat.format(remaining)} tok left",
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = CoffeeText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${numFormat.format(remaining)} remaining today (${numFormat.format(usedToday)} / ${numFormat.format(quota)})",
-                        fontSize = 11.sp,
-                        color = CoffeeTextSecondary
+                        text = "Used ${numFormat.format(usedToday)}/${numFormat.format(quota)} · Life ${numFormat.format(tokenAccount?.lifetimeTotalTokens ?: 0L)}",
+                        fontSize = 9.5.sp,
+                        color = CoffeeTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Surface(
@@ -103,11 +105,11 @@ internal fun KnowledgeTokenLedgerCard(
                     border = BorderStroke(1.dp, CoffeePrimary.copy(alpha = 0.4f))
                 ) {
                     Text(
-                        text = "${tokenAccount?.requestsToday ?: 0} reqs",
-                        fontSize = 10.sp,
+                        text = "${tokenAccount?.requestsToday ?: 0} req",
+                        fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = CoffeePrimary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                 }
             }
@@ -116,16 +118,10 @@ internal fun KnowledgeTokenLedgerCard(
                 progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
+                    .height(4.dp)
                     .clip(RoundedCornerShape(999.dp)),
                 color = progressColor,
                 trackColor = CoffeeSurfaceVariant
-            )
-
-            Text(
-                text = "In: ${numFormat.format(tokenAccount?.todayPromptTokens ?: 0L)} · Out: ${numFormat.format(tokenAccount?.todayCompletionTokens ?: 0L)} · Lifetime: ${numFormat.format(tokenAccount?.lifetimeTotalTokens ?: 0L)} tok",
-                fontSize = 10.sp,
-                color = CoffeeTextMuted
             )
         }
     }
@@ -212,15 +208,15 @@ internal fun KnowledgeEntryCard(
     }
     Card(
         colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(9.dp),
         border = BorderStroke(1.dp, CoffeeBorder),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("card_knowledge_entry_$index")
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -234,19 +230,19 @@ internal fun KnowledgeEntryCard(
                     Box(
                         modifier = Modifier
                             .background(badgeColor.copy(alpha = 0.14f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = entry.skillCategory,
-                            fontSize = 9.sp,
+                            fontSize = 8.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = badgeColor
                         )
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = entry.title,
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = CoffeeText,
                         maxLines = 1,
@@ -257,28 +253,28 @@ internal fun KnowledgeEntryCard(
                     IconButton(
                         onClick = onAskAbout,
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(30.dp)
                             .testTag("btn_ask_knowledge_$index")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
                             contentDescription = "Ask Agent about ${entry.title}",
                             tint = CoffeePrimary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                     if (onDelete != null) {
                         IconButton(
                             onClick = onDelete,
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(30.dp)
                                 .testTag("btn_delete_knowledge_$index")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
                                 contentDescription = "Delete learned memory ${entry.title}",
                                 tint = CoffeeDanger,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
@@ -286,10 +282,10 @@ internal fun KnowledgeEntryCard(
             }
             Text(
                 text = entry.content,
-                fontSize = 11.sp,
+                fontSize = 10.5.sp,
                 color = CoffeeTextSecondary,
-                lineHeight = 15.sp,
-                maxLines = 4,
+                lineHeight = 14.sp,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }

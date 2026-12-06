@@ -239,9 +239,37 @@ class BaristaChatTest {
     }
 
     @Test
-    fun testBaristaChatDialogEmptyStateQuickPromptFocusAndComposeInput() {
+    fun testBaristaChatContextBuilderIncludesFullDatabaseByVarietyAcrossAllBeans() {
+        val varietyCoffees = (1..14).map { idx ->
+            val coffee = CoffeeEntity(
+                id = "vc_$idx",
+                roaster = "Roaster $idx",
+                name = "Lot $idx",
+                origin = if (idx == 13) "Panama Boquete" else "Ethiopia $idx",
+                process = if (idx == 13) "Natural" else "Washed",
+                variety = if (idx == 13) "Geisha" else "Bourbon",
+                notes = if (idx == 13) "Bergamot, Peach, Honey" else "Chocolate"
+            )
+            CoffeeWithRecipes(coffee, emptyList())
+        }
+
+        val summary = BaristaChatContextBuilder.buildContextSummary(
+            allCoffees = varietyCoffees,
+            focusedCoffeeId = null,
+            equipment = EquipmentMemoryState(),
+            stopwatch = BrewStopwatchState(),
+            userQuery = "What is my best coffee by variety?"
+        )
+
+        assertTrue(summary.contains("FULL DATABASE BY VARIETY"))
+        assertTrue(summary.contains("across 14 coffees"))
+        assertTrue(summary.contains("Geisha (1): Roaster 13—Lot 13"))
+        assertTrue(summary.contains("Roaster 14 — Lot 14"))
+    }
+
+    @Test
+    fun testBaristaChatDialogCleanEmptyStateAndQaRoomPresets() {
         val coffees = sampleCoffees()
-        var selectedFocus: String? = null
         var sentPrompt: String? = null
 
         composeRule.setContent {
@@ -259,7 +287,7 @@ class BaristaChatTest {
                         dailyTokenQuota = 25_000L,
                         todayTotalTokens = 1_250L
                     ),
-                    onSelectFocusedCoffee = { selectedFocus = it },
+                    onSelectFocusedCoffee = {},
                     onSendMessage = { prompt, _ -> sentPrompt = prompt },
                     onRetryLast = {},
                     onClearChat = {},
@@ -271,11 +299,56 @@ class BaristaChatTest {
 
         composeRule.onNodeWithTag("dialog_barista_chat").assertIsDisplayed()
         composeRule.onNodeWithTag("pill_barista_tokens").assertIsDisplayed()
-        composeRule.onNodeWithTag("chip_barista_focus_0").performClick()
-        assertEquals("c1", selectedFocus)
+        // Carousel and inline prompt chips are hidden for a clean empty chat
+        composeRule.onNodeWithTag("chip_barista_focus_all").assertDoesNotExist()
+        composeRule.onNodeWithTag("chip_barista_focus_0").assertDoesNotExist()
+        composeRule.onNodeWithTag("chip_barista_prompt_0").assertDoesNotExist()
+        composeRule.onNodeWithTag("barista_empty_chat").assertIsDisplayed()
 
-        composeRule.onNodeWithTag("chip_barista_prompt_0").performScrollTo().performClick()
-        assertEquals("Dial in my last espresso shot", sentPrompt)
+        // Open Q&A Room from Q&A button
+        composeRule.onNodeWithTag("btn_barista_qa").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dialog_barista_qa_room").assertIsDisplayed()
+
+        // All 6 presets exist; tap #1 (Best coffee by variety)
+        composeRule.onNodeWithTag("btn_qa_preset_0").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_qa_preset_1").assertExists()
+        composeRule.onNodeWithTag("btn_qa_preset_2").assertExists()
+        composeRule.onNodeWithTag("btn_qa_preset_3").assertExists()
+        composeRule.onNodeWithTag("btn_qa_preset_4").assertExists()
+        composeRule.onNodeWithTag("btn_qa_preset_5").assertExists()
+
+        composeRule.onNodeWithTag("btn_qa_preset_0").performClick()
+        composeRule.waitForIdle()
+        assertTrue(sentPrompt?.contains("best coffee by variety", ignoreCase = true) == true)
+        composeRule.onNodeWithTag("dialog_barista_qa_room").assertDoesNotExist()
+
+        // Re-open Q&A and test #2 (Origin / Variety / Process form)
+        composeRule.onNodeWithTag("btn_barista_qa").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_qa_preset_1").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_qa_bean_origin").performScrollTo().performTextReplacement("Panama Boquete")
+        composeRule.onNodeWithTag("input_qa_bean_variety").performScrollTo().performTextReplacement("Geisha")
+        composeRule.onNodeWithTag("input_qa_bean_process").performScrollTo().performTextReplacement("Washed")
+        composeRule.onNodeWithTag("btn_qa_bean_submit").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(sentPrompt?.contains("Panama Boquete") == true)
+        assertTrue(sentPrompt?.contains("Geisha") == true)
+        assertTrue(sentPrompt?.contains("Washed") == true)
+
+        // Re-open Q&A and test #4 (SNAP 029) & #6 (Step-by-step Brew)
+        composeRule.onNodeWithTag("btn_barista_qa").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_qa_preset_3").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(sentPrompt?.contains("SNAP 029") == true)
+
+        composeRule.onNodeWithTag("btn_barista_qa").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_qa_step_brew").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(sentPrompt?.contains("step by step", ignoreCase = true) == true)
 
         composeRule.onNodeWithTag("input_barista_chat_message")
             .performTextReplacement("Should I grind finer for 22s sour shot?")
@@ -398,6 +471,12 @@ class BaristaChatTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("card_knowledge_token_account").assertIsDisplayed()
+        composeRule.onNodeWithTag("chip_knowledge_filter_all").assertDoesNotExist()
+        composeRule.onNodeWithTag("chip_knowledge_filter_skills").assertIsDisplayed()
+        composeRule.onNodeWithTag("chip_knowledge_filter_coffees").assertIsDisplayed()
+        composeRule.onNodeWithTag("chip_knowledge_filter_gear_timer").assertIsDisplayed()
+        composeRule.onNodeWithTag("chip_knowledge_filter_learned").assertIsDisplayed()
+
         composeRule.onNodeWithTag("btn_scan_app_knowledge").performClick()
         assertTrue(scanCalled)
 
@@ -420,6 +499,8 @@ class BaristaChatTest {
         assertEquals("Water Target", addedTitle)
         assertEquals("Use 85ppm remineralized water for washed Kenya", addedContent)
 
+        composeRule.onNodeWithTag("chip_knowledge_filter_learned").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("list_knowledge_room_entries")
             .performScrollToNode(hasTestTag("btn_delete_knowledge_0"))
         composeRule.onNodeWithTag("btn_delete_knowledge_0").performClick()

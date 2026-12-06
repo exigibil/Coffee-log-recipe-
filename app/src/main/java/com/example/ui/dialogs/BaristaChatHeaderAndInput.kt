@@ -14,12 +14,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -300,6 +302,7 @@ internal fun AgentChatInputRow(
     isBusy: Boolean,
     onInputChange: (String) -> Unit,
     onPickPhoto: () -> Unit,
+    onOpenQaRoom: () -> Unit,
     onSend: () -> Unit
 ) {
     Row(
@@ -326,12 +329,42 @@ internal fun AgentChatInputRow(
             )
         }
 
+        Surface(
+            onClick = onOpenQaRoom,
+            enabled = !isBusy,
+            shape = RoundedCornerShape(12.dp),
+            color = CoffeeSurface,
+            border = BorderStroke(1.dp, CoffeePrimary.copy(alpha = 0.65f)),
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("btn_barista_qa")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                    contentDescription = "Open Q&A Room presets",
+                    tint = CoffeePrimary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "Q&A",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeePrimary
+                )
+            }
+        }
+
         OutlinedTextField(
             value = inputText,
             onValueChange = onInputChange,
             placeholder = {
                 Text(
-                    text = "Ask about app skills, recipes, TDS, or teach me…",
+                    text = "Ask AI Barista…",
                     fontSize = 12.sp,
                     color = CoffeeTextMuted
                 )

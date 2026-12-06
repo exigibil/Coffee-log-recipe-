@@ -83,6 +83,7 @@ fun BaristaChatDialog(
     var activeTab by remember { mutableStateOf(GeminiAgentTab.CHAT) }
     var inputText by remember { mutableStateOf("") }
     var attachedBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var showQaRoom by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     val isSignedIn = !signedInUserEmail.isNullOrBlank()
@@ -200,33 +201,13 @@ fun BaristaChatDialog(
                             )
                         }
                     } else {
-                        if (!isImeVisible) {
-                            BaristaFocusCoffeeStrip(
-                                allCoffees = allCoffees,
-                                focusedCoffeeId = focusedCoffeeId,
-                                onSelectFocusedCoffee = onSelectFocusedCoffee
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-                        }
-
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
                         ) {
                             if (messages.isEmpty() && uiState is BaristaChatUiState.Idle) {
-                                BaristaChatEmptyState(
-                                    userEmail = signedInUserEmail.orEmpty(),
-                                    knowledgeCount = knowledgeEntries.size,
-                                    equipment = equipment,
-                                    stopwatch = stopwatch,
-                                    focusedCoffee = allCoffees.firstOrNull { it.coffee.id == focusedCoffeeId },
-                                    onOpenKnowledgeRoom = { activeTab = GeminiAgentTab.KNOWLEDGE_ROOM },
-                                    onSelectQuickPrompt = { prompt ->
-                                        onSendMessage(prompt, null)
-                                    }
-                                )
+                                BaristaChatEmptyState()
                             } else {
                                 LazyColumn(
                                     state = listState,
@@ -290,6 +271,7 @@ fun BaristaChatDialog(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },
+                            onOpenQaRoom = { showQaRoom = true },
                             onSend = {
                                 val prompt = inputText.trim().ifBlank {
                                     "Please diagnose this coffee/puck photo using my app skills and recipes."
@@ -303,6 +285,16 @@ fun BaristaChatDialog(
                     }
                 }
             }
+        }
+
+        if (showQaRoom) {
+            BaristaQaRoomDialog(
+                onSelectPrompt = { prompt ->
+                    showQaRoom = false
+                    onSendMessage(prompt, null)
+                },
+                onDismiss = { showQaRoom = false }
+            )
         }
     }
 }

@@ -225,11 +225,16 @@ object KnowledgeRoomRetriever {
         "suggest", "suggestion", "missing", "single", "other", "same", "size", "calibrate"
     )
 
+    private val BREW_GUIDE_BOOST_KEYWORDS = setOf(
+        "difference", "differences", "method", "methods", "brew", "snap",
+        "step", "guide", "pour", "v60", "chemex", "kalita", "aeropress"
+    )
+
     fun retrieveForQuery(
         entries: List<KnowledgeRoomEntryEntity>,
         userQuery: String,
         focusedCoffeeId: String? = null,
-        maxEntries: Int = 6
+        maxEntries: Int = 8
     ): KnowledgeRetrievalResult {
         if (entries.isEmpty()) {
             return KnowledgeRetrievalResult(
@@ -245,6 +250,7 @@ object KnowledgeRoomRetriever {
             .filter { it.length >= 2 && it !in STOP_WORDS }
             .distinct()
         val wantsGrindCross = queryTokens.any { it in GRIND_CROSS_KEYWORDS }
+        val wantsBrewGuide = queryTokens.any { it in BREW_GUIDE_BOOST_KEYWORDS }
 
         val focusedEntryKey = focusedCoffeeId?.takeIf { it.isNotBlank() }?.let { "coffee:$it" }
 
@@ -255,6 +261,9 @@ object KnowledgeRoomRetriever {
             }
             if (wantsGrindCross && entry.entryKey == "equipment:grinder_cross_calibration") {
                 score += 120
+            }
+            if (wantsBrewGuide && (entry.sourceType == KnowledgeSourceType.BREW_GUIDE || entry.entryKey == "skill:lens_and_pour_wait")) {
+                score += 45
             }
             when (entry.sourceType) {
                 KnowledgeSourceType.LEARNED_MEMORY -> score += 25

@@ -93,10 +93,22 @@ object BaristaChatContextBuilder {
             }
         }
 
+        val recentBrewRuns = (stopwatch.brewShots + stopwatch.brewHistory)
+            .distinctBy { "${it.id}_${it.brewNumber}_${it.timestamp}" }
+            .take(3)
+        if (recentBrewRuns.isNotEmpty()) {
+            sb.appendLine("- Recent Brew History (${stopwatch.brewHistory.size} saved):")
+            recentBrewRuns.forEach { b ->
+                val sec = String.format(Locale.US, "%.0fs", b.totalMs / 1000.0)
+                val beanTag = b.coffeeName.takeIf { it.isNotBlank() }?.let { " [$it]" } ?: ""
+                sb.appendLine("  * Brew #${b.brewNumber} (${b.brewMethod})$beanTag: ${b.doseGrams}g -> ${b.actualYieldMl.ifBlank { b.targetWaterMl }}ml in $sec (${b.pourCount} pours)")
+            }
+        }
+
         val crossReport = GrindCrossReferenceAnalyzer.analyze(allCoffees)
         if (crossReport.grinderStats.isNotEmpty()) {
             sb.appendLine("\n[SAME-GRINDER ESPRESSO <-> BREW CROSS-REFERENCE]")
-            sb.appendLine(crossReport.formatCompactSummary(maxSuggestions = 8))
+            sb.appendLine(crossReport.formatCompactSummary(maxSuggestions = 20))
         }
 
         val focusedCoffee = focusedCoffeeId?.let { id ->
@@ -109,7 +121,7 @@ object BaristaChatContextBuilder {
 
         val matchedCoffees = searchMatchingCoffees(allCoffees, userQuery)
             .filter { focusedCoffee == null || it.coffee.id != focusedCoffee.coffee.id }
-            .take(5)
+            .take(8)
         if (matchedCoffees.isNotEmpty()) {
             sb.appendLine("\nQUERY-MATCHED COFFEES & RECIPES FROM FULL LIBRARY (${matchedCoffees.size} match(es)):")
             matchedCoffees.forEach { cwr ->
@@ -117,15 +129,17 @@ object BaristaChatContextBuilder {
             }
         }
 
+        if (allCoffees.isNotEmpty()) {
+            appendVarietyDatabaseSummary(sb, allCoffees)
+        }
+
         val matchedIds = matchedCoffees.map { it.coffee.id }.toSet()
-        val otherCoffees = allCoffees
-            .filter { cwr ->
-                (focusedCoffee == null || cwr.coffee.id != focusedCoffee.coffee.id) &&
-                    cwr.coffee.id !in matchedIds
-            }
-            .take(8)
+        val otherCoffees = allCoffees.filter { cwr ->
+            (focusedCoffee == null || cwr.coffee.id != focusedCoffee.coffee.id) &&
+                cwr.coffee.id !in matchedIds
+        }
         if (otherCoffees.isNotEmpty()) {
-            sb.appendLine("\nUSER COFFEE LOG LIBRARY (${allCoffees.size} total coffees, compact index of ${otherCoffees.size}):")
+            sb.appendLine("\nUSER COFFEE LOG LIBRARY (${allCoffees.size} total coffees, complete database index of ${otherCoffees.size} additional bean(s)):")
             otherCoffees.forEach { cwr ->
                 appendCompactCoffeeLine(sb, cwr)
             }
@@ -166,6 +180,33 @@ object BaristaChatContextBuilder {
         "show", "give", "how", "can", "you", "have", "coffee", "recipe", "recipes",
         "my", "in", "on", "to", "of", "is", "are", "me", "please", "app"
     )
+
+    private fun appendVarietyDatabaseSummary(sb: StringBuilder, allCoffees: List<CoffeeWithRecipes>) {
+        val grouped = linkedMapOf<String, MutableList<CoffeeWithRecipes>>()
+        allCoffees.forEach { cwr ->
+            val rawVar = cwr.coffee.variety.trim().ifBlank { "Unspecified Variety" }
+            grouped.getOrPut(rawVar) { mutableListOf() }.add(cwr)
+        }
+        sb.appendLine("\nFULL DATABASE BY VARIETY (${grouped.size} distinct variety entries across ${allCoffees.size} coffees):")
+        grouped.entries
+            .sortedByDescending { it.value.size }
+            .forEach { (variety, list) ->
+                val beanBriefs = list.joinToString("; ") { cwr ->
+                    val c = cwr.coffee
+                    val origin = c.displayOrigin.ifBlank { c.origin }.trim()
+                    val details = listOfNotNull(
+                        origin.takeIf { it.isNotBlank() },
+                        c.process.trim().takeIf { it.isNotBlank() },
+                        c.roastLevel.trim().takeIf { it.isNotBlank() },
+                        c.notes.trim().takeIf { it.isNotBlank() }?.let { "notes='$it'" },
+                        if (cwr.recipes.isNotEmpty()) "${cwr.recipes.size}rec" else null
+                    ).joinToString(",")
+                    val title = listOf(c.roaster, c.name).filter { it.isNotBlank() }.joinToString("—")
+                    "$title($details)"
+                }
+                sb.appendLine("• $variety (${list.size}): $beanBriefs")
+            }
+    }
 
     private fun appendCompactCoffeeLine(sb: StringBuilder, cwr: CoffeeWithRecipes) {
         val c = cwr.coffee
