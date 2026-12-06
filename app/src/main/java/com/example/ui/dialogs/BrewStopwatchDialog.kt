@@ -38,6 +38,7 @@ import com.example.data.espresso.LearnedGrinderProfile
 import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.UserGrinderEntity
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.ui.BrewShotRecord
 import com.example.ui.BrewStopwatchMode
 import com.example.ui.BrewStopwatchState
 import com.example.ui.EspressoShotRecord
@@ -120,7 +121,13 @@ fun BrewStopwatchDialog(
     onToggleDoseLocked: () -> Unit = {},
     onEditEspressoShot: (EspressoShotRecord) -> Unit = {},
     onApplyToRecipeWithDetails: ((coffeeId: String, recipeId: String, grinder: String, machine: String, waterTemp: String, waterPpm: String) -> Unit)? = null,
-    activeGrinderSpec: UserGrinderEntity? = null
+    activeGrinderSpec: UserGrinderEntity? = null,
+    onRecordBrewShot: () -> Unit = {},
+    onResetBrewShots: () -> Unit = {},
+    onDeleteBrewShot: (brewId: Long, fallbackBrewNumber: Int) -> Unit = { _, _ -> },
+    onLoadBrewFromHistory: (BrewShotRecord) -> Unit = {},
+    onDeleteBrewFromHistory: ((brewId: Long, fallbackBrewNumber: Int) -> Unit)? = null,
+    onClearBrewHistory: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -207,6 +214,7 @@ fun BrewStopwatchDialog(
                         if (!state.brewType.isEspresso) {
                             StopwatchPourOverSection(
                                 state = state,
+                                allCoffees = allCoffees,
                                 onSetPourCount = onSetPourCount,
                                 onUpdateStageSnapCount = onUpdateStageSnapCount,
                                 onUpdateStageWaitSec = onUpdateStageWaitSec,
@@ -217,7 +225,16 @@ fun BrewStopwatchDialog(
                                 onUpdateBrewYieldMl = onUpdateBrewYieldMl,
                                 onUpdateStageWaterMl = onUpdateStageWaterMl,
                                 onSelectActiveStage = onSelectActiveStage,
-                                onRemovePourSplit = onRemovePourSplit
+                                onRemovePourSplit = onRemovePourSplit,
+                                onUpdateEspressoOrigin = onUpdateEspressoOrigin,
+                                onUpdateEspressoVariety = onUpdateEspressoVariety,
+                                onUpdateEspressoProcess = onUpdateEspressoProcess,
+                                onUpdateEspressoCoffeeName = onUpdateEspressoCoffeeName,
+                                onPickCoffeeForShot = onPickCoffeeForShot,
+                                onRecordBrewShot = onRecordBrewShot,
+                                onResetBrewShots = onResetBrewShots,
+                                onDeleteBrewShot = onDeleteBrewShot,
+                                onLoadBrewFromHistory = onLoadBrewFromHistory
                             )
                         } else {
                             StopwatchEspressoSection(
@@ -361,21 +378,34 @@ fun BrewStopwatchDialog(
             }
 
             if (showShotHistoryPicker) {
-                ShotHistoryPickerDialog(
-                    shots = state.shotHistory.ifEmpty { state.espressoShots },
-                    onSelectShot = { shot ->
-                        onLoadShotFromHistory(shot)
-                        if (shot.coffeeKey.isNotBlank()) {
-                            pendingSyncCoffeeKey = shot.coffeeKey
-                        }
-                    },
-                    onDeleteShot = { shot ->
-                        (onDeleteShotFromHistory ?: onDeleteEspressoShot).invoke(shot.id, shot.shotNumber)
-                    },
-                    onEditShot = { shot -> editingShot = shot },
-                    onClearHistory = onClearShotHistory ?: onResetEspressoShots,
-                    onDismiss = { showShotHistoryPicker = false }
-                )
+                if (state.brewType.isEspresso) {
+                    ShotHistoryPickerDialog(
+                        shots = state.shotHistory.ifEmpty { state.espressoShots },
+                        onSelectShot = { shot ->
+                            onLoadShotFromHistory(shot)
+                            if (shot.coffeeKey.isNotBlank()) pendingSyncCoffeeKey = shot.coffeeKey
+                        },
+                        onDeleteShot = { shot ->
+                            (onDeleteShotFromHistory ?: onDeleteEspressoShot).invoke(shot.id, shot.shotNumber)
+                        },
+                        onEditShot = { shot -> editingShot = shot },
+                        onClearHistory = onClearShotHistory ?: onResetEspressoShots,
+                        onDismiss = { showShotHistoryPicker = false }
+                    )
+                } else {
+                    BrewHistoryPickerDialog(
+                        brews = state.brewHistory.ifEmpty { state.brewShots },
+                        onSelectBrew = { brew ->
+                            onLoadBrewFromHistory(brew)
+                            if (brew.coffeeKey.isNotBlank()) pendingSyncCoffeeKey = brew.coffeeKey
+                        },
+                        onDeleteBrew = { brew ->
+                            (onDeleteBrewFromHistory ?: onDeleteBrewShot).invoke(brew.id, brew.brewNumber)
+                        },
+                        onClearHistory = onClearBrewHistory ?: onResetBrewShots,
+                        onDismiss = { showShotHistoryPicker = false }
+                    )
+                }
             }
 
             editingShot?.let { shot ->

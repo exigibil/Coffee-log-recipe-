@@ -1,6 +1,8 @@
 package com.example.ui
 
 import com.example.data.espresso.LearnerShot
+import com.example.data.local.entity.BrewRecipeCodec
+import com.example.data.local.entity.BrewShotHistoryEntity
 import com.example.data.local.entity.EspressoShotHistoryEntity
 
 internal fun EspressoShotRecord.toLearnerShot(): LearnerShot = LearnerShot(
@@ -41,4 +43,27 @@ internal fun EspressoShotRecord.toHistoryEntity(explicitId: Long = id.coerceAtLe
         coffeeProcess = coffeeProcess,
         timestamp = timestamp,
         excludedFromLearning = excludedFromLearning
+    )
+
+internal fun BrewShotRecord.toHistoryEntity(explicitId: Long = id.coerceAtLeast(0L)): BrewShotHistoryEntity =
+    BrewShotHistoryEntity(
+        id = explicitId,
+        brewNumber = brewNumber,
+        brewMethod = brewMethod,
+        totalMs = totalMs,
+        doseGrams = doseGrams,
+        targetWaterMl = targetWaterMl,
+        actualYieldMl = actualYieldMl,
+        ratio = ratio,
+        pourCount = pourCount,
+        pourStagesJson = BrewRecipeCodec.encodePourStages(pourStages),
+        waterTemp = waterTemp,
+        waterPpm = waterPpm,
+        grinder = grinder,
+        coffeeKey = coffeeKey,
+        coffeeName = coffeeName,
+        coffeeOrigin = coffeeOrigin,
+        coffeeVariety = coffeeVariety,
+        coffeeProcess = coffeeProcess,
+        timestamp = timestamp
     )

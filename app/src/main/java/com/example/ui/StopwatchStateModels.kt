@@ -126,6 +126,28 @@ data class EspressoShotRecord(
     val waterTemp: String = ""
 )
 
+data class BrewShotRecord(
+    val brewNumber: Int,
+    val brewMethod: String = "V60",
+    val totalMs: Long,
+    val doseGrams: String = "",
+    val targetWaterMl: String = "",
+    val actualYieldMl: String = "",
+    val ratio: String = "",
+    val pourCount: Int = 3,
+    val pourStages: List<com.example.data.local.entity.BrewPourStageRecord> = emptyList(),
+    val waterTemp: String = "",
+    val waterPpm: String = "",
+    val grinder: String = "",
+    val coffeeKey: String = "",
+    val coffeeName: String = "",
+    val coffeeOrigin: String = "",
+    val coffeeVariety: String = "",
+    val coffeeProcess: String = "",
+    val timestamp: Long = System.currentTimeMillis(),
+    val id: Long = 0L
+)
+
 sealed class StopwatchSaveFeedback {
     data class AddedRecipeToExistingCoffee(
         val message: String = "Coffee already in your log: added a new recipe",
@@ -143,6 +165,12 @@ sealed class StopwatchSaveFeedback {
         val shot: EspressoShotRecord,
         val restoreToSessionLog: Boolean,
         val message: String = "Deleted Shot #${shot.shotNumber}"
+    ) : StopwatchSaveFeedback()
+
+    data class BrewShotDeleted(
+        val brew: BrewShotRecord,
+        val restoreToSessionLog: Boolean,
+        val message: String = "Deleted Brew #${brew.brewNumber}"
     ) : StopwatchSaveFeedback()
 }
 
@@ -163,6 +191,8 @@ data class BrewStopwatchState(
     val espressoFirstDripMs: Long? = null,
     val espressoShots: List<EspressoShotRecord> = emptyList(),
     val shotHistory: List<EspressoShotRecord> = emptyList(),
+    val brewShots: List<BrewShotRecord> = emptyList(),
+    val brewHistory: List<BrewShotRecord> = emptyList(),
     val doseGrams: String = "15",
     val targetWaterGrams: String = "250",
     val nextPourGrams: String = "50",

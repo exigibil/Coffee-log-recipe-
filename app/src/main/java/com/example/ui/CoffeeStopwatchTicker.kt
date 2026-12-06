@@ -157,6 +157,15 @@ internal class CoffeeStopwatchTicker(
         stopwatchAnchorNano = 0L
     }
 
+    fun resetAnchorsForLoadedBrew(activeStageElapsedMs: Long) {
+        stopwatchTickerJob?.cancel()
+        stopwatchTickerJob = null
+        stageAccumulatedMs = activeStageElapsedMs.coerceAtLeast(0L)
+        stageAnchorNano = 0L
+        waitAccumulatedMs = 0L
+        waitAnchorNano = 0L
+    }
+
     fun toggleStopwatchRunning() {
         val state = env.stopwatchState.value
         val now = System.nanoTime()

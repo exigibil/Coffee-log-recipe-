@@ -428,5 +428,37 @@ internal object CoffeeDatabaseSchemaHelpers {
         ensureColumn(db, "grinder_learning", "grinderUpgrade", "TEXT NOT NULL DEFAULT ''")
         ensureColumn(db, "grinder_learning", "zeroPointOffset", "REAL NOT NULL DEFAULT 0.0")
     }
+
+    fun ensureBrewShotHistoryTable(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `brew_shot_history` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `brewNumber` INTEGER NOT NULL,
+                `brewMethod` TEXT NOT NULL,
+                `totalMs` INTEGER NOT NULL,
+                `doseGrams` TEXT NOT NULL,
+                `targetWaterMl` TEXT NOT NULL,
+                `actualYieldMl` TEXT NOT NULL,
+                `ratio` TEXT NOT NULL,
+                `pourCount` INTEGER NOT NULL,
+                `pourStagesJson` TEXT NOT NULL,
+                `waterTemp` TEXT NOT NULL,
+                `waterPpm` TEXT NOT NULL,
+                `grinder` TEXT NOT NULL,
+                `coffeeKey` TEXT NOT NULL,
+                `coffeeName` TEXT NOT NULL,
+                `coffeeOrigin` TEXT NOT NULL,
+                `coffeeVariety` TEXT NOT NULL,
+                `coffeeProcess` TEXT NOT NULL,
+                `timestamp` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+    }
+
+    fun migrate24To25(db: SupportSQLiteDatabase) {
+        ensureBrewShotHistoryTable(db)
+    }
 }
 

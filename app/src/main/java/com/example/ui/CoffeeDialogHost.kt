@@ -359,6 +359,12 @@ internal fun CoffeeDialogHost(
             onUpdateShotContext = { g, k, n -> viewModel.updateStopwatchShotContext(g, k, n) },
             onToggleDoseLocked = { viewModel.toggleStopwatchDoseLocked() },
             onEditEspressoShot = { shot -> viewModel.editEspressoShot(shot) },
+            onRecordBrewShot = { viewModel.recordBrewShot() },
+            onResetBrewShots = { viewModel.resetBrewShots() },
+            onDeleteBrewShot = { brewId, brewNum -> viewModel.deleteBrewShot(brewId, brewNum) },
+            onLoadBrewFromHistory = { brew -> viewModel.loadStopwatchFromBrewHistory(brew) },
+            onDeleteBrewFromHistory = { brewId, brewNum -> viewModel.deleteBrewShot(brewId, brewNum) },
+            onClearBrewHistory = { viewModel.clearBrewShotHistory() },
             onDismiss = onDismissStopwatch
         )
     }

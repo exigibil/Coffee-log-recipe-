@@ -33,6 +33,7 @@ import com.example.data.local.entity.toDomain
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.model.PublicRecipe
 import com.example.data.repository.AutoNoteCleanupCandidate
+import com.example.data.repository.BrewShotHistoryRepository
 import com.example.data.repository.CoffeeRepository
 import com.example.data.repository.DuplicateCoffeeGroup
 import com.example.data.repository.DuplicateRecipeGroup
@@ -71,6 +72,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     )
 
     val shotHistoryRepository = EspressoShotHistoryRepository(database.espressoShotHistoryDao())
+    val brewHistoryRepository = BrewShotHistoryRepository(database.brewShotHistoryDao())
     val knowledgeRoomRepository = KnowledgeRoomRepository(database.knowledgeRoomDao())
 
     val allCoffees: StateFlow<List<CoffeeWithRecipes>> = repository.allCoffees
@@ -173,21 +175,15 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     private val stopwatchTicker = CoffeeStopwatchTicker(env)
     private val pourStageController = CoffeePourStageController(env, stopwatchTicker)
     private val shotHistoryController = CoffeeShotHistoryController(env, shotHistoryRepository, learnedGrinderProfiles, userGrinders, stopwatchTicker)
+    private val brewHistoryController = CoffeeBrewHistoryController(env, brewHistoryRepository, stopwatchTicker)
     private val stopwatchSaveController = CoffeeStopwatchSaveController(env) { stopwatchTicker.currentElapsedStopwatchMs() }
-    private val communityCleanupController = CoffeeCommunityCleanupController(env, shotHistoryRepository) { syncController.setSyncCheckIdle() }
+    private val communityCleanupController = CoffeeCommunityCleanupController(env, shotHistoryRepository, brewHistoryRepository) { syncController.setSyncCheckIdle() }
     private val baristaController = CoffeeBaristaController(env, knowledgeRoomRepository, learnedGrinderProfiles)
 
     internal interface FirestoreSyncDelegate {
         suspend fun fetchAllUserData(userId: String): Triple<List<CoffeeEntity>, List<RecipeEntity>, List<RoasterEntity>>
         suspend fun fetchCustomRegions(userId: String): List<CustomRegionEntity>
-        suspend fun syncAllLocalToFirebase(
-            userId: String,
-            coffees: List<CoffeeEntity>,
-            recipes: List<RecipeEntity>,
-            roasters: List<RoasterEntity>,
-            authorName: String,
-            customRegions: List<CustomRegionEntity>
-        )
+        suspend fun syncAllLocalToFirebase(userId: String, coffees: List<CoffeeEntity>, recipes: List<RecipeEntity>, roasters: List<RoasterEntity>, authorName: String, customRegions: List<CustomRegionEntity>)
         suspend fun deleteCoffee(userId: String, coffeeId: String)
         suspend fun deleteRecipe(userId: String, recipeId: String)
         suspend fun deleteCustomRegion(userId: String, regionId: String) {}
@@ -270,19 +266,15 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             _startupWarning.value = "Local storage warning: ${throwable.localizedMessage ?: "Startup error"}"
         }
         viewModelScope.launch {
-            try {
-                shotHistoryRepository.observeRecentShots().collect { mapped ->
-                    _stopwatchState.update { st -> st.copy(shotHistory = mapped) }
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Exception) {
-            }
+            try { shotHistoryRepository.observeRecentShots().collect { mapped -> _stopwatchState.update { st -> st.copy(shotHistory = mapped) } } }
+            catch (ce: CancellationException) { throw ce } catch (_: Exception) {}
         }
         viewModelScope.launch {
-            allCoffees.collect { coffees ->
-                _equipmentState.value = EquipmentPrefs.loadState(prefs, coffees)
-            }
+            try { brewHistoryRepository.observeRecentBrews().collect { mapped -> _stopwatchState.update { st -> st.copy(brewHistory = mapped) } } }
+            catch (ce: CancellationException) { throw ce } catch (_: Exception) {}
+        }
+        viewModelScope.launch {
+            allCoffees.collect { coffees -> _equipmentState.value = EquipmentPrefs.loadState(prefs, coffees) }
         }
         viewModelScope.launch(Dispatchers.IO + startupExceptionHandler) {
             try {
@@ -309,15 +301,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun addCustomVariety(name: String): String = CoffeeVarietyManager.addCustomVariety(getApplication(), name)
     fun setPreferredGrinder(value: String) = crudController.setPreferredGrinder(value)
     fun setPreferredGrinderWithWheel(
-        name: String, stepSize: Double, totalWheelSteps: Int, linesBetweenWholeNumbers: Int = 3,
-        minGrind: Double = 0.0, maxGrind: Double = 30.0, directionOverride: String = "",
-        grinderType: String = UserGrinderEntity.GRINDER_TYPE_ORIGINAL,
-        grinderUpgrade: String = "",
-        zeroPointOffset: Double = 0.0
-    ) = crudController.setPreferredGrinderWithWheel(
-        name, stepSize, totalWheelSteps, linesBetweenWholeNumbers, minGrind, maxGrind,
-        directionOverride, grinderType, grinderUpgrade, zeroPointOffset
-    )
+        name: String, stepSize: Double, totalWheelSteps: Int, linesBetweenWholeNumbers: Int = 3, minGrind: Double = 0.0, maxGrind: Double = 30.0,
+        directionOverride: String = "", grinderType: String = UserGrinderEntity.GRINDER_TYPE_ORIGINAL, grinderUpgrade: String = "", zeroPointOffset: Double = 0.0
+    ) = crudController.setPreferredGrinderWithWheel(name, stepSize, totalWheelSteps, linesBetweenWholeNumbers, minGrind, maxGrind, directionOverride, grinderType, grinderUpgrade, zeroPointOffset)
     fun deleteUserGrinder(grinderKey: String) = crudController.deleteUserGrinder(grinderKey)
     fun setPreferredMachine(value: String) = crudController.setPreferredMachine(value)
     fun removeRememberedGrinder(value: String) = crudController.removeRememberedGrinder(value)
@@ -351,12 +337,10 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun updateRecipeField(coffeeId: String, recipeId: String, field: String, value: String) =
         crudController.updateRecipeField(coffeeId, recipeId, field, value)
     fun addCoffee(
-        roaster: String, name: String, originCountry: String, originZone: String,
-        farm: String = "", altitude: String = "", process: String, variety: String, notes: String, roastLevel: String = ""
+        roaster: String, name: String, originCountry: String, originZone: String, farm: String = "", altitude: String = "", process: String, variety: String, notes: String, roastLevel: String = ""
     ) = crudController.addCoffee(roaster, name, originCountry, originZone, farm, altitude, process, variety, notes, roastLevel)
-    fun addCoffee(
-        roaster: String, name: String, originCountry: String, originZone: String, process: String, variety: String, notes: String
-    ) = addCoffee(roaster, name, originCountry, originZone, "", "", process, variety, notes, "")
+    fun addCoffee(roaster: String, name: String, originCountry: String, originZone: String, process: String, variety: String, notes: String) =
+        addCoffee(roaster, name, originCountry, originZone, "", "", process, variety, notes, "")
     fun addCoffee(roaster: String, name: String, origin: String, process: String, variety: String, notes: String) =
         crudController.addCoffee(roaster, name, origin, process, variety, notes)
     fun deleteCoffee(coffeeId: String) = crudController.deleteCoffee(coffeeId)
@@ -364,11 +348,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun updateRecipe(recipe: RecipeEntity) = crudController.updateRecipe(recipe)
     fun addRecipe(coffeeId: String) = crudController.createRecipe(coffeeId)
     fun addBrewRecipe(coffeeId: String, brewMethod: String = "V60") = crudController.addBrewRecipe(coffeeId, brewMethod)
-    fun createBrewRecipeFromPreset(
-        targetCoffeeId: String?, newCoffeeName: String, newCoffeeRoaster: String, preset: BrewGuidePreset, grinder: String = ""
-    ) = crudController.createBrewRecipeFromPreset(targetCoffeeId, newCoffeeName, newCoffeeRoaster, preset, grinder)
-    fun updateBrewPourStages(coffeeId: String, recipeId: String, stages: List<BrewPourStageRecord>) =
-        crudController.updateBrewPourStages(coffeeId, recipeId, stages)
+    fun createBrewRecipeFromPreset(targetCoffeeId: String?, newCoffeeName: String, newCoffeeRoaster: String, preset: BrewGuidePreset, grinder: String = "") =
+        crudController.createBrewRecipeFromPreset(targetCoffeeId, newCoffeeName, newCoffeeRoaster, preset, grinder)
+    fun updateBrewPourStages(coffeeId: String, recipeId: String, stages: List<BrewPourStageRecord>) = crudController.updateBrewPourStages(coffeeId, recipeId, stages)
     fun deleteRecipe(coffeeId: String, recipeId: String) = crudController.deleteRecipe(coffeeId, recipeId)
     fun addRoaster(name: String) = crudController.addRoaster(name)
     fun renameRoaster(oldName: String, newName: String) = crudController.renameRoaster(oldName, newName)
@@ -464,17 +446,19 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun clearEspressoShotHistory() = shotHistoryController.clearEspressoShotHistory()
     fun loadStopwatchFromShotHistory(shot: EspressoShotRecord) = shotHistoryController.loadStopwatchFromShotHistory(shot)
 
-    fun applyStopwatchToRecipe(
-        coffeeId: String, recipeId: String, grinder: String? = null, machine: String? = null, waterTemp: String? = null, waterPpm: String? = null
-    ) = stopwatchSaveController.applyStopwatchToRecipe(coffeeId, recipeId, grinder, machine, waterTemp, waterPpm)
-    fun saveStopwatchAsNewRecipe(
-        coffeeId: String, grinder: String = "", machine: String = "", waterTemp: String = "",
-        originCountry: String = "", originZone: String = "", process: String = "", variety: String = "", matchedFromExistingPrompt: Boolean = false
-    ) = stopwatchSaveController.saveStopwatchAsNewRecipe(coffeeId, grinder, machine, waterTemp, originCountry, originZone, process, variety, matchedFromExistingPrompt)
-    fun saveStopwatchAsNewCoffeeWithRecipe(
-        roaster: String, coffeeName: String, originCountry: String = "", originZone: String = "",
-        process: String = "", variety: String = "", grinder: String = "", machine: String = "", waterTemp: String = ""
-    ) = stopwatchSaveController.saveStopwatchAsNewCoffeeWithRecipe(roaster, coffeeName, originCountry, originZone, process, variety, grinder, machine, waterTemp)
+    fun recordBrewShot() = brewHistoryController.recordBrewShot()
+    fun deleteBrewShot(brewId: Long, fallbackBrewNumber: Int = -1) = brewHistoryController.deleteBrewShot(brewId, fallbackBrewNumber)
+    fun undoDeleteBrewShot(brew: BrewShotRecord, restoreToSessionLog: Boolean) = brewHistoryController.undoDeleteBrewShot(brew, restoreToSessionLog)
+    fun resetBrewShots() = brewHistoryController.resetBrewShots()
+    fun clearBrewShotHistory() = brewHistoryController.clearBrewShotHistory()
+    fun loadStopwatchFromBrewHistory(brew: BrewShotRecord) = brewHistoryController.loadStopwatchFromBrewHistory(brew)
+
+    fun applyStopwatchToRecipe(coffeeId: String, recipeId: String, grinder: String? = null, machine: String? = null, waterTemp: String? = null, waterPpm: String? = null) =
+        stopwatchSaveController.applyStopwatchToRecipe(coffeeId, recipeId, grinder, machine, waterTemp, waterPpm)
+    fun saveStopwatchAsNewRecipe(coffeeId: String, grinder: String = "", machine: String = "", waterTemp: String = "", originCountry: String = "", originZone: String = "", process: String = "", variety: String = "", matchedFromExistingPrompt: Boolean = false) =
+        stopwatchSaveController.saveStopwatchAsNewRecipe(coffeeId, grinder, machine, waterTemp, originCountry, originZone, process, variety, matchedFromExistingPrompt)
+    fun saveStopwatchAsNewCoffeeWithRecipe(roaster: String, coffeeName: String, originCountry: String = "", originZone: String = "", process: String = "", variety: String = "", grinder: String = "", machine: String = "", waterTemp: String = "") =
+        stopwatchSaveController.saveStopwatchAsNewCoffeeWithRecipe(roaster, coffeeName, originCountry, originZone, process, variety, grinder, machine, waterTemp)
     fun undoAddedStopwatchRecipe(addedRecipeId: String, coffeeBefore: CoffeeEntity) = stopwatchSaveController.undoAddedStopwatchRecipe(addedRecipeId, coffeeBefore)
     fun openCoffeeFromSnackbar(coffeeId: String) = stopwatchSaveController.openCoffeeFromSnackbar(coffeeId)
 

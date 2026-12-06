@@ -4,6 +4,7 @@ import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.model.PublicRecipe
 import com.example.data.repository.AutoNoteCleanupCandidate
+import com.example.data.repository.BrewShotHistoryRepository
 import com.example.data.repository.DuplicateCoffeeGroup
 import com.example.data.repository.DuplicateRecipeGroup
 import com.example.data.repository.EspressoShotHistoryRepository
@@ -16,6 +17,7 @@ import kotlinx.coroutines.launch
 internal class CoffeeCommunityCleanupController(
     private val env: CoffeeVmEnv,
     private val shotHistoryRepository: EspressoShotHistoryRepository,
+    private val brewHistoryRepository: BrewShotHistoryRepository? = null,
     private val onResetSyncCheckIdle: () -> Unit
 ) {
     private val _duplicateRecipeGroupsToConfirm = MutableStateFlow<List<DuplicateRecipeGroup>>(emptyList())
@@ -167,6 +169,7 @@ internal class CoffeeCommunityCleanupController(
             env.repository.clearLocalDatabase()
             env.database.coffeeBeanDao().deleteAllCoffeeBeans()
             shotHistoryRepository.clearHistory()
+            brewHistoryRepository?.clearHistory()
             env.selectedRoasterFilter.value = "All"
             env.searchQuery.value = ""
             onResetSyncCheckIdle()

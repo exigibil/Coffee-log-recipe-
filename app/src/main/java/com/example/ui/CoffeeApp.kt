@@ -204,6 +204,21 @@ fun CoffeeApp(
                             )
                         )
                     }
+                    is StopwatchSaveFeedback.BrewShotDeleted -> {
+                        snackbarHostState.showSnackbar(
+                            CoffeeActionSnackbarVisuals(
+                                message = fb.message,
+                                undoLabel = "Undo",
+                                onUndo = {
+                                    viewModel.undoDeleteBrewShot(
+                                        brew = fb.brew,
+                                        restoreToSessionLog = fb.restoreToSessionLog
+                                    )
+                                },
+                                autoDismissMillis = 3000L
+                            )
+                        )
+                    }
                 }
             }
         }

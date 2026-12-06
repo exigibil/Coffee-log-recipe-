@@ -14,14 +14,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,7 +45,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.entity.CoffeeEntity
+import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.CoffeeMatchingUtils
+import com.example.ui.BrewShotRecord
 import com.example.ui.BrewStopwatchState
 import com.example.ui.StopwatchBrewType
 import com.example.ui.components.coffeeTextFieldColors
@@ -58,6 +66,7 @@ import java.util.Locale
 @Composable
 internal fun StopwatchPourOverSection(
     state: BrewStopwatchState,
+    allCoffees: List<CoffeeWithRecipes> = emptyList(),
     onSetPourCount: (Int) -> Unit,
     onUpdateStageSnapCount: (Int, Int) -> Unit,
     onUpdateStageWaitSec: (Int, Int) -> Unit,
@@ -66,8 +75,20 @@ internal fun StopwatchPourOverSection(
     onUpdateBrewYieldMl: (String) -> Unit,
     onUpdateStageWaterMl: (Int, String) -> Unit,
     onSelectActiveStage: (Int) -> Unit,
-    onRemovePourSplit: (Int) -> Unit
+    onRemovePourSplit: (Int) -> Unit,
+    onUpdateEspressoOrigin: (String) -> Unit = {},
+    onUpdateEspressoVariety: (String) -> Unit = {},
+    onUpdateEspressoProcess: (String) -> Unit = {},
+    onUpdateEspressoCoffeeName: (String) -> Unit = {},
+    onPickCoffeeForShot: (CoffeeEntity?) -> Unit = {},
+    onRecordBrewShot: () -> Unit = {},
+    onResetBrewShots: () -> Unit = {},
+    onDeleteBrewShot: (Long, Int) -> Unit = { _, _ -> },
+    onLoadBrewFromHistory: (BrewShotRecord) -> Unit = {}
 ) {
+    var coffeeInfoExpanded by remember { mutableStateOf(false) }
+    var showPickCoffeeDialog by remember { mutableStateOf(false) }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = CoffeeSurface),
@@ -103,6 +124,22 @@ internal fun StopwatchPourOverSection(
                     modifier = Modifier.testTag("text_pourover_kpi_ratio")
                 )
             }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            CompactStopwatchCoffeeInfoBlock(
+                origin = state.espressoOrigin,
+                variety = state.espressoVariety,
+                process = state.espressoProcess,
+                coffeeName = state.activeCoffeeName,
+                expanded = coffeeInfoExpanded,
+                onToggleExpanded = { coffeeInfoExpanded = !coffeeInfoExpanded },
+                onOriginChange = onUpdateEspressoOrigin,
+                onVarietyChange = onUpdateEspressoVariety,
+                onProcessChange = onUpdateEspressoProcess,
+                onCoffeeNameChange = onUpdateEspressoCoffeeName,
+                onOpenPickCoffee = { showPickCoffeeDialog = true }
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -228,7 +265,50 @@ internal fun StopwatchPourOverSection(
                     onResetStage = { onRemovePourSplit(stage.stepNumber) }
                 )
             }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedButton(
+                onClick = onRecordBrewShot,
+                enabled = state.elapsedMs > 0L,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .testTag("btn_stopwatch_save_brew"),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, CoffeeBorder)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null,
+                    tint = CoffeePrimary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Log Brew to History",
+                    color = CoffeeText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            StopwatchSessionBrewLogSection(
+                brews = state.brewShots,
+                onResetBrewShots = onResetBrewShots,
+                onDeleteBrewShot = onDeleteBrewShot,
+                onSelectBrewForLoad = onLoadBrewFromHistory
+            )
         }
+    }
+
+    if (showPickCoffeeDialog) {
+        PickCoffeeForShotDialog(
+            coffees = allCoffees,
+            onSelectCoffee = { coffee -> onPickCoffeeForShot(coffee) },
+            onClearCoffee = { onPickCoffeeForShot(null) },
+            onDismiss = { showPickCoffeeDialog = false }
+        )
     }
 }
 

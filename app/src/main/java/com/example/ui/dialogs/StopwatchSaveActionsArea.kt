@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.repository.BrewShotHistoryRepository
 import com.example.data.repository.EspressoShotHistoryRepository
 import com.example.ui.BrewStopwatchState
 import com.example.ui.theme.CoffeeBorder
@@ -93,10 +94,16 @@ internal fun StopwatchSaveActionsArea(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (state.shotHistory.isNotEmpty()) {
+                val historyCount = if (state.brewType.isEspresso) state.shotHistory.size else state.brewHistory.size
+                val historyMax = if (state.brewType.isEspresso) {
+                    EspressoShotHistoryRepository.MAX_SHOT_HISTORY_COUNT
+                } else {
+                    BrewShotHistoryRepository.MAX_BREW_HISTORY_COUNT
+                }
+                if (historyCount > 0) {
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "${state.shotHistory.size}/${EspressoShotHistoryRepository.MAX_SHOT_HISTORY_COUNT}",
+                        text = "$historyCount/$historyMax",
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = CoffeePrimary
