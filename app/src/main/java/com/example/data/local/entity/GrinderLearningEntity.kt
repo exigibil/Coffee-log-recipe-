@@ -21,7 +21,10 @@ data class GrinderLearningEntity(
     val linesBetweenWholeNumbers: Int = UserGrinderEntity.DEFAULT_LINES_BETWEEN_WHOLE,
     val numbersPerTurn: Int = UserGrinderEntity.DEFAULT_WHEEL_STEPS,
     val maxGrind: Double = UserGrinderEntity.DEFAULT_MAX_GRIND,
-    val directionOverride: String = UserGrinderEntity.DIRECTION_AUTO
+    val directionOverride: String = UserGrinderEntity.DIRECTION_AUTO,
+    val grinderType: String = UserGrinderEntity.GRINDER_TYPE_ORIGINAL,
+    val grinderUpgrade: String = "",
+    val zeroPointOffset: Double = 0.0
 )
 
 fun GrinderLearningEntity.toDomain(): LearnedGrinderProfile = LearnedGrinderProfile(
@@ -39,7 +42,10 @@ fun GrinderLearningEntity.toDomain(): LearnedGrinderProfile = LearnedGrinderProf
     maxGrind = maxGrind,
     linesBetweenWholeNumbers = linesBetweenWholeNumbers,
     numbersPerTurn = numbersPerTurn,
-    directionOverride = directionOverride
+    directionOverride = directionOverride,
+    grinderType = grinderType,
+    grinderUpgrade = grinderUpgrade,
+    zeroPointOffset = zeroPointOffset
 )
 
 fun LearnedGrinderProfile.toEntity(): GrinderLearningEntity = GrinderLearningEntity(
@@ -57,5 +63,8 @@ fun LearnedGrinderProfile.toEntity(): GrinderLearningEntity = GrinderLearningEnt
     linesBetweenWholeNumbers = linesBetweenWholeNumbers,
     numbersPerTurn = numbersPerTurn,
     maxGrind = maxGrind ?: UserGrinderEntity.DEFAULT_MAX_GRIND,
-    directionOverride = directionOverride
+    directionOverride = directionOverride,
+    grinderType = grinderType,
+    grinderUpgrade = grinderUpgrade,
+    zeroPointOffset = zeroPointOffset
 )

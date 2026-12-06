@@ -22,7 +22,8 @@ internal object GrindLearningSourceBreakdown {
         targetCoffeeKey: String,
         targetGrinder: String,
         configuredStep: Double,
-        targetShot: LearnerShot
+        targetShot: LearnerShot,
+        directionOverride: String = UserGrinderEntity.DIRECTION_AUTO
     ): GrindLearningSourceAnalysis {
         val sessionEstimate = GrindTimeLearner.computeSessionSlope(
             rawShots = sessionShots,
@@ -30,7 +31,8 @@ internal object GrindLearningSourceBreakdown {
             targetCoffeeKey = targetCoffeeKey,
             targetGrinder = targetGrinder,
             grindStep = configuredStep,
-            targetShot = targetShot
+            targetShot = targetShot,
+            directionOverride = directionOverride
         )
 
         val resolvedTargetGrinderKey = GrindTimeLearner.resolveGrinderKey(targetGrinder, defaultGrinder)
@@ -67,7 +69,8 @@ internal object GrindLearningSourceBreakdown {
                 targetCoffeeKey = targetCoffeeKey,
                 targetGrinder = targetGrinder,
                 grindStep = configuredStep,
-                targetShot = targetShot
+                targetShot = targetShot,
+                directionOverride = directionOverride
             )
         } else {
             null

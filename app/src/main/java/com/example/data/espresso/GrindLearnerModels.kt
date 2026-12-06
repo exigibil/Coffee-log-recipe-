@@ -46,8 +46,21 @@ data class LearnedGrinderProfile(
     val maxGrind: Double? = UserGrinderEntity.DEFAULT_MAX_GRIND,
     val linesBetweenWholeNumbers: Int = UserGrinderEntity.DEFAULT_LINES_BETWEEN_WHOLE,
     val numbersPerTurn: Int = UserGrinderEntity.DEFAULT_WHEEL_STEPS,
-    val directionOverride: String = UserGrinderEntity.DIRECTION_AUTO
+    val directionOverride: String = UserGrinderEntity.DIRECTION_AUTO,
+    val grinderType: String = UserGrinderEntity.GRINDER_TYPE_ORIGINAL,
+    val grinderUpgrade: String = "",
+    val zeroPointOffset: Double = 0.0
 ) {
+    val isBurrUpgraded: Boolean
+        get() = grinderType.equals(UserGrinderEntity.GRINDER_TYPE_UPGRADE, ignoreCase = true) ||
+            grinderType.equals(UserGrinderEntity.GRINDER_TYPE_OTHER, ignoreCase = true)
+
+    val effectiveZeroPointOffset: Double
+        get() = if (isBurrUpgraded && zeroPointOffset.isFinite()) zeroPointOffset else 0.0
+
+    val effectiveMinGrind: Double
+        get() = if (effectiveZeroPointOffset > minGrind) effectiveZeroPointOffset else minGrind
+
     fun effectiveSlope(rawSlope: Double): Double = when (directionOverride) {
         UserGrinderEntity.DIRECTION_HIGHER_COARSER -> -abs(rawSlope)
         UserGrinderEntity.DIRECTION_HIGHER_FINER -> abs(rawSlope)

@@ -23,9 +23,11 @@ object BrewAnalysisChartExporter {
     private const val IMAGE_WIDTH = 1200
     private const val BASE_CHART_HEIGHT = 860
     private const val KEY_HEADER_HEIGHT = 52
-    private const val KEY_ROW_HEIGHT = 36
+    private const val KEY_COFFEE_HEADER_HEIGHT = 32
+    private const val KEY_ROW_HEIGHT = 34
+    private const val KEY_GROUP_GAP = 10
     private const val KEY_BOTTOM_PADDING = 28
-    private const val MAX_KEY_ITEMS = 24
+    private const val MAX_KEY_ITEMS = 60
 
     fun suggestFileName(axisMode: ScatterAxisMode, filter: BrewAnalysisFilter): String {
         val axisSlug = axisMode.name.lowercase(Locale.US)
@@ -43,13 +45,15 @@ object BrewAnalysisChartExporter {
     ): Bitmap {
         val palette = if (isDarkTheme) DarkCoffeePalette else LightCoffeePalette
         val plottedPoints = filterPointsForAxis(points, axisMode)
-        val keyItemCount = plottedPoints.size.coerceAtMost(MAX_KEY_ITEMS)
-        val hasOverflowNotice = plottedPoints.size > MAX_KEY_ITEMS
-        val keySectionHeight = if (keyItemCount == 0) {
-            0
-        } else {
-            KEY_HEADER_HEIGHT + keyItemCount * KEY_ROW_HEIGHT + (if (hasOverflowNotice) 28 else 0) + KEY_BOTTOM_PADDING
-        }
+        val keySectionHeight = computeGroupedKeySectionHeight(
+            points = plottedPoints,
+            maxKeyItems = MAX_KEY_ITEMS,
+            keyHeaderHeight = KEY_HEADER_HEIGHT,
+            coffeeHeaderHeight = KEY_COFFEE_HEADER_HEIGHT,
+            keyRowHeight = KEY_ROW_HEIGHT,
+            groupGap = KEY_GROUP_GAP,
+            bottomPadding = KEY_BOTTOM_PADDING
+        )
         val imageHeight = BASE_CHART_HEIGHT + keySectionHeight
 
         val bitmap = Bitmap.createBitmap(IMAGE_WIDTH, imageHeight, Bitmap.Config.ARGB_8888)
@@ -244,7 +248,9 @@ object BrewAnalysisChartExporter {
             imageWidth = IMAGE_WIDTH,
             maxKeyItems = MAX_KEY_ITEMS,
             keyHeaderHeight = KEY_HEADER_HEIGHT,
+            coffeeHeaderHeight = KEY_COFFEE_HEADER_HEIGHT,
             keyRowHeight = KEY_ROW_HEIGHT,
+            groupGap = KEY_GROUP_GAP,
             solidGridPaint = solidGridPaint,
             subtitlePaint = subtitlePaint,
             colors = paletteColors

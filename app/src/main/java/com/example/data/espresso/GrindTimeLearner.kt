@@ -28,6 +28,17 @@ object GrindTimeLearner {
         return cleaned.toDoubleOrNull()?.takeIf { it.isFinite() }
     }
 
+    fun parseSignedNumber(raw: String): Double? = GrindZeroOffsetHelper.parseSignedNumber(raw)
+
+    fun computeFromZeroSetting(dialValue: Double, zeroPointOffset: Double): Double =
+        GrindZeroOffsetHelper.computeFromZeroSetting(dialValue, zeroPointOffset)
+
+    fun formatSignedOffset(zeroPointOffset: Double): String =
+        GrindZeroOffsetHelper.formatSignedOffset(zeroPointOffset)
+
+    fun formatZeroOffsetBadge(zeroPointOffset: Double): String =
+        GrindZeroOffsetHelper.formatZeroOffsetBadge(zeroPointOffset)
+
     fun normalizeKey(raw: String): String {
         return raw.trim().lowercase(Locale.US).replace(Regex("""\s+"""), " ")
     }
@@ -102,14 +113,16 @@ object GrindTimeLearner {
         targetCoffeeKey: String? = null,
         targetGrinder: String? = null,
         grindStep: Double = 0.0,
-        targetShot: LearnerShot? = null
+        targetShot: LearnerShot? = null,
+        directionOverride: String = com.example.data.local.entity.UserGrinderEntity.DIRECTION_AUTO
     ): SessionSlopeEstimate? = GrindSlopeEstimator.computeSessionSlope(
         rawShots = rawShots,
         defaultGrinder = defaultGrinder,
         targetCoffeeKey = targetCoffeeKey,
         targetGrinder = targetGrinder,
         grindStep = grindStep,
-        targetShot = targetShot
+        targetShot = targetShot,
+        directionOverride = directionOverride
     )
 
     fun learnFromHistory(
@@ -132,13 +145,11 @@ object GrindTimeLearner {
         targetShot = targetShot
     )
 
-    fun formatWheelReading(value: Double, numbersPerTurn: Int = 20): String? {
-        if (!value.isFinite() || numbersPerTurn <= 0 || value < numbersPerTurn - 1e-6) return null
-        val turn = floor((value + 1e-9) / numbersPerTurn).toInt() + 1
-        val rawWheel = (value - (turn - 1) * numbersPerTurn.toDouble()).coerceAtLeast(0.0)
-        val cleanWheel = BigDecimal.valueOf(rawWheel).setScale(3, RoundingMode.HALF_UP).toDouble()
-        return "${formatCompactDecimal(value, 3)} → wheel ${formatCompactDecimal(cleanWheel, 3)}, turn $turn"
-    }
+    fun formatWheelReading(
+        value: Double,
+        numbersPerTurn: Int = 20,
+        zeroPointOffset: Double = 0.0
+    ): String? = GrindZeroOffsetHelper.formatWheelReading(value, numbersPerTurn, zeroPointOffset)
 
     fun nearestValidGrind(
         value: Double,
@@ -255,7 +266,7 @@ object GrindTimeLearner {
                 capNoticeText = null,
                 yieldScalingApplied = yieldScalingApplied,
                 clickStep = clickStep,
-                wheelDisplayText = formatWheelReading(currentGrind, profile.numbersPerTurn),
+                wheelDisplayText = formatWheelReading(currentGrind, profile.numbersPerTurn, profile.effectiveZeroPointOffset),
                 isMixedCoffeeFallback = isMixedCoffeeFallback,
                 stepTimeImpactSec = abs(slope * clickStep),
                 halfStepTimeImpactSec = abs(slope * clickStep * 0.5)
@@ -278,8 +289,9 @@ object GrindTimeLearner {
         val isCapped = abs(rawHalfClicksSigned) > safeMaxHalfClicks
         val appliedHalfClicksSigned = rawHalfClicksSigned.coerceIn(-safeMaxHalfClicks, safeMaxHalfClicks)
 
+        val effectiveMin = profile.effectiveMinGrind
         val snappedRaw = roundToStep(currentGrind + appliedHalfClicksSigned * halfStep, halfStep)
-        val roundedTarget = clampAndSnap(snappedRaw, halfStep, profile.minGrind, profile.maxGrind)
+        val roundedTarget = clampAndSnap(snappedRaw, halfStep, effectiveMin, profile.maxGrind)
         val actualDelta = BigDecimal.valueOf(roundedTarget - currentGrind)
             .setScale(4, RoundingMode.HALF_UP)
             .toDouble()
@@ -290,13 +302,13 @@ object GrindTimeLearner {
             actualDelta > 1e-6
         }
         if (!isDirectionValid) {
-            val wasMinClamped = snappedRaw < profile.minGrind - 1e-6 ||
-                (expectedMoveSign < 0.0 && currentGrind <= profile.minGrind + 1e-6)
+            val wasMinClamped = snappedRaw < effectiveMin - 1e-6 ||
+                (expectedMoveSign < 0.0 && currentGrind <= effectiveMin + 1e-6)
             val upper = profile.maxGrind?.takeIf { it.isFinite() }
             val wasMaxClamped = upper != null && (snappedRaw > upper + 1e-6 ||
                 (expectedMoveSign > 0.0 && currentGrind >= upper - 1e-6))
             if (wasMinClamped || wasMaxClamped) {
-                val boundValue = if (wasMinClamped) profile.minGrind else upper!!
+                val boundValue = if (wasMinClamped) effectiveMin else upper!!
                 val boundLabel = if (wasMinClamped) "min" else "max"
                 val boundText = formatCompactDecimal(boundValue, 3)
                 return GrindSuggestion(
@@ -324,7 +336,7 @@ object GrindTimeLearner {
                     capNoticeText = null,
                     yieldScalingApplied = yieldScalingApplied,
                     clickStep = clickStep,
-                    wheelDisplayText = formatWheelReading(boundValue, profile.numbersPerTurn),
+                    wheelDisplayText = formatWheelReading(boundValue, profile.numbersPerTurn, profile.effectiveZeroPointOffset),
                     isMixedCoffeeFallback = isMixedCoffeeFallback
                 )
             }
@@ -347,7 +359,7 @@ object GrindTimeLearner {
         val deltaSign = if (actualDelta < 0.0) "\u2212" else "+"
         val deltaMagText = formatCompactDecimal(abs(actualDelta), 3)
         val newGrindText = formatCompactDecimal(roundedTarget, 3)
-        val wheelDisplay = formatWheelReading(roundedTarget, profile.numbersPerTurn)
+        val wheelDisplay = formatWheelReading(roundedTarget, profile.numbersPerTurn, profile.effectiveZeroPointOffset)
         val summaryText = "Grind $directionWord $clicksDisplayText $clickWord ($deltaSign$deltaMagText) → $newGrindText"
         val copyLogText = buildString {
             append("Suggestion: $directionWord $clicksDisplayText $clickWord ($deltaSign$deltaMagText) → $newGrindText")

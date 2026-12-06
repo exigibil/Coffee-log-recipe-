@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -73,7 +75,7 @@ internal fun ExportChartPreviewBox(previewBitmap: Bitmap?) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(150.dp)
+                .height(140.dp)
                 .background(CoffeeBackground, RoundedCornerShape(10.dp))
                 .border(1.dp, CoffeeBorder, RoundedCornerShape(10.dp))
                 .padding(16.dp)
@@ -87,27 +89,61 @@ internal fun ExportChartPreviewBox(previewBitmap: Bitmap?) {
             )
         }
     } else {
-        val ratio = (previewBitmap.width.toFloat() / previewBitmap.height.coerceAtLeast(1).toFloat())
-            .coerceIn(0.4f, 2.0f)
-        Box(
+        val rawRatio = (previewBitmap.width.toFloat() / previewBitmap.height.coerceAtLeast(1).toFloat())
+            .coerceAtLeast(0.1f)
+        val previewScrollState = rememberScrollState()
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
                 .background(CoffeeBackground)
                 .border(1.dp, CoffeeBorder, RoundedCornerShape(10.dp))
-                .padding(4.dp),
-            contentAlignment = Alignment.Center
         ) {
-            Image(
-                bitmap = previewBitmap.asImageBitmap(),
-                contentDescription = "Exported Brew Analysis Chart Preview",
-                contentScale = ContentScale.Fit,
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 240.dp)
-                    .aspectRatio(ratio)
-                    .testTag("img_export_brew_chart_preview")
-            )
+                    .background(CoffeeSurfaceVariant.copy(alpha = 0.5f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "CHART PREVIEW",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeePrimary
+                )
+                Text(
+                    text = if (previewBitmap.height > previewBitmap.width) {
+                        "Scroll preview to see grouped legend ↕"
+                    } else {
+                        "Full export view"
+                    },
+                    fontSize = 10.sp,
+                    color = CoffeeTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("text_export_preview_scroll_hint")
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 185.dp, max = 260.dp)
+                    .verticalScroll(previewScrollState)
+                    .padding(4.dp)
+                    .testTag("scroll_export_chart_preview")
+            ) {
+                Image(
+                    bitmap = previewBitmap.asImageBitmap(),
+                    contentDescription = "Exported Brew Analysis Chart Preview",
+                    contentScale = ContentScale.FillWidth,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(rawRatio)
+                        .testTag("img_export_brew_chart_preview")
+                )
+            }
         }
     }
 }

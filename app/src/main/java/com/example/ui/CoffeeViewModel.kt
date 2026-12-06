@@ -310,8 +310,14 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun setPreferredGrinder(value: String) = crudController.setPreferredGrinder(value)
     fun setPreferredGrinderWithWheel(
         name: String, stepSize: Double, totalWheelSteps: Int, linesBetweenWholeNumbers: Int = 3,
-        minGrind: Double = 0.0, maxGrind: Double = 30.0, directionOverride: String = ""
-    ) = crudController.setPreferredGrinderWithWheel(name, stepSize, totalWheelSteps, linesBetweenWholeNumbers, minGrind, maxGrind, directionOverride)
+        minGrind: Double = 0.0, maxGrind: Double = 30.0, directionOverride: String = "",
+        grinderType: String = UserGrinderEntity.GRINDER_TYPE_ORIGINAL,
+        grinderUpgrade: String = "",
+        zeroPointOffset: Double = 0.0
+    ) = crudController.setPreferredGrinderWithWheel(
+        name, stepSize, totalWheelSteps, linesBetweenWholeNumbers, minGrind, maxGrind,
+        directionOverride, grinderType, grinderUpgrade, zeroPointOffset
+    )
     fun deleteUserGrinder(grinderKey: String) = crudController.deleteUserGrinder(grinderKey)
     fun setPreferredMachine(value: String) = crudController.setPreferredMachine(value)
     fun removeRememberedGrinder(value: String) = crudController.removeRememberedGrinder(value)

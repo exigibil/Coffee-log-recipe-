@@ -251,6 +251,11 @@ internal fun CoffeeDialogHost(
             onSaveGrinderSpec = { name, step, wheel, lines, minG, maxG, dir ->
                 viewModel.setPreferredGrinderWithWheel(name, step, wheel, lines, minG, maxG, dir)
             },
+            onSaveGrinderFullSpec = { name, step, wheel, lines, minG, maxG, dir, gType, gUpgrade, zeroOffset ->
+                viewModel.setPreferredGrinderWithWheel(
+                    name, step, wheel, lines, minG, maxG, dir, gType, gUpgrade, zeroOffset
+                )
+            },
             onDeleteUserGrinder = { viewModel.deleteUserGrinder(it) },
             onDismiss = {
                 viewModel.isSettingsOpen.value = false

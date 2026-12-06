@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -17,6 +18,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.lens.CoffeeLabelCustomModel
 import com.example.data.lens.CoffeeLensParser
@@ -39,6 +42,7 @@ import com.example.ui.analysis.ScatterPointColorBucket
 import com.example.ui.analysis.buildDotFullDescription
 import com.example.ui.analysis.buildDotShortLabel
 import com.example.ui.analysis.classifyPointColorBucket
+import com.example.ui.analysis.computeGroupedKeySectionHeight
 import com.example.ui.analysis.waterPpmColorBucket
 import com.example.ui.dialogs.BrewAnalysisDialog
 import com.example.ui.dialogs.BrewStopwatchDialog
@@ -451,7 +455,8 @@ class BrewAnalysisExportAndModelTrainingTest {
         composeRule.onNodeWithTag("btn_export_select_all_recipes").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("text_export_selection_count").performScrollTo().assertTextContains("5/5", substring = true)
-        composeRule.onNodeWithTag("img_export_brew_chart_preview").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("text_export_preview_scroll_hint").performScrollTo()
+        composeRule.onNodeWithTag("img_export_brew_chart_preview").assertIsDisplayed()
 
         // Search filter narrows list to matching coffee/recipe and clear button restores all 5
         composeRule.onNodeWithTag("input_export_chart_search")
@@ -920,5 +925,99 @@ class BrewAnalysisExportAndModelTrainingTest {
         composeRule.onNodeWithTag("input_lens_grind")
             .performScrollTo()
             .assertTextContains("12.5", substring = true)
+    }
+
+    @Test
+    fun testExportAllCoffeesSelectedGroupsLegendAndPreviewScrollsAtFullWidth() {
+        val manyCoffees = (1..12).map { idx ->
+            val coffee = CoffeeEntity(
+                id = "c_many_$idx",
+                roaster = "Roaster $idx",
+                name = "Lot $idx",
+                origin = "Ethiopia",
+                process = "Washed",
+                variety = "Bourbon",
+                notes = ""
+            )
+            val esp = RecipeEntity(
+                id = "r_esp_$idx",
+                coffeeId = coffee.id,
+                grinder = "DF64",
+                dose = "18",
+                yieldMl = "${34 + idx}",
+                time = "${25 + (idx % 6)}s",
+                grindSetting = "${10 + idx * 0.2}",
+                recipeType = RECIPE_TYPE_ESPRESSO,
+                waterPpm = "95"
+            )
+            val brew = RecipeEntity(
+                id = "r_brew_$idx",
+                coffeeId = coffee.id,
+                grinder = "Comandante",
+                dose = "15",
+                yieldMl = "${230 + idx * 3}",
+                time = "${135 + idx * 2}s",
+                grindSetting = "24",
+                recipeType = RECIPE_TYPE_BREW,
+                brewMethod = "V60",
+                waterPpm = "75"
+            )
+            CoffeeWithRecipes(coffee, listOf(esp, brew))
+        }
+
+        val (points, total) = BrewAnalysisCalculator.extractPoints(manyCoffees, BrewAnalysisFilter.ALL)
+        assertEquals(24, points.size)
+
+        val summary = BrewAnalysisCalculator.buildSummary(points, total)
+        val bmp = BrewAnalysisChartExporter.renderChartBitmap(
+            points = points,
+            axisMode = ScatterAxisMode.TIME_VS_YIELD,
+            filter = BrewAnalysisFilter.ALL,
+            summary = summary,
+            selectedPointId = points.first().recipeId,
+            isDarkTheme = true
+        )
+        assertEquals(1200, bmp.width)
+        val expectedKeyHeight = computeGroupedKeySectionHeight(
+            points = points,
+            maxKeyItems = 60,
+            keyHeaderHeight = 52,
+            coffeeHeaderHeight = 32,
+            keyRowHeight = 34,
+            groupGap = 10,
+            bottomPadding = 28
+        )
+        assertEquals(860 + expectedKeyHeight, bmp.height)
+
+        composeRule.setContent {
+            CoffeeLogTheme {
+                BrewAnalysisDialog(allCoffees = manyCoffees, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("btn_export_brew_chart").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("dialog_export_brew_chart").assertIsDisplayed()
+        composeRule.onNodeWithTag("text_export_selection_count").performScrollTo().assertTextContains("24/24", substring = true)
+        composeRule.onNodeWithTag("scroll_export_chart_preview").assertIsDisplayed()
+        composeRule.onNodeWithTag("text_export_preview_scroll_hint").assertTextContains("Scroll preview", substring = true)
+        composeRule.onNodeWithTag("img_export_brew_chart_preview").assertIsDisplayed()
+
+        val previewBounds = composeRule.onNodeWithTag("img_export_brew_chart_preview").getUnclippedBoundsInRoot()
+        val previewWidthDp = previewBounds.right.value - previewBounds.left.value
+        val previewHeightDp = previewBounds.bottom.value - previewBounds.top.value
+        assertTrue(
+            "Chart preview must stay full width instead of shrinking sideways (width=$previewWidthDp)",
+            previewWidthDp >= 240f
+        )
+        assertTrue(
+            "Tall grouped export image should expand vertically inside scrollable viewport (height=$previewHeightDp)",
+            previewHeightDp > 280f
+        )
+
+        composeRule.onNodeWithTag("scroll_export_chart_preview").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
     }
 }

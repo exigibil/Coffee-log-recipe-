@@ -90,6 +90,7 @@ fun SettingsDialog(
     userGrinders: List<UserGrinderEntity> = emptyList(),
     onSaveGrinderWithWheel: ((String, Double, Int) -> Unit)? = null,
     onSaveGrinderSpec: ((String, Double, Int, Int, Double, Double, String) -> Unit)? = null,
+    onSaveGrinderFullSpec: ((String, Double, Int, Int, Double, Double, String, String, String, Double) -> Unit)? = null,
     onDeleteUserGrinder: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
@@ -323,6 +324,7 @@ fun SettingsDialog(
             userGrinders = userGrinders,
             onSaveGrinderWithWheel = onSaveGrinderWithWheel,
             onSaveGrinderSpec = onSaveGrinderSpec,
+            onSaveGrinderFullSpec = onSaveGrinderFullSpec,
             onDeleteUserGrinder = onDeleteUserGrinder,
             onDismiss = { showEquipmentModal = false }
         )

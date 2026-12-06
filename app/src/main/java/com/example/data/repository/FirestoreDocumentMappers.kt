@@ -269,6 +269,14 @@ internal object FirestoreDocumentMappers {
                         it == com.example.data.local.entity.UserGrinderEntity.DIRECTION_HIGHER_COARSER ||
                         it == com.example.data.local.entity.UserGrinderEntity.DIRECTION_HIGHER_FINER
                 } ?: ""
+            val grinderType = com.example.data.local.entity.UserGrinderEntity.normalizeGrinderType(
+                doc.getString("grinderType") ?: com.example.data.local.entity.UserGrinderEntity.GRINDER_TYPE_ORIGINAL
+            )
+            val isUpgraded = grinderType != com.example.data.local.entity.UserGrinderEntity.GRINDER_TYPE_ORIGINAL
+            val grinderUpgrade = if (isUpgraded) (doc.getString("grinderUpgrade") ?: "").trim().take(200) else ""
+            val zeroPointOffset = if (isUpgraded) {
+                com.example.data.local.entity.UserGrinderEntity.clampZeroOffset(doc.getDouble("zeroPointOffset") ?: 0.0)
+            } else 0.0
             GrinderLearningEntity(
                 grinderKey = key,
                 grinderName = doc.getString("grinderName") ?: "",
@@ -284,7 +292,10 @@ internal object FirestoreDocumentMappers {
                 linesBetweenWholeNumbers = lines.coerceAtLeast(0),
                 numbersPerTurn = numbersPerTurn,
                 maxGrind = maxGrind,
-                directionOverride = directionOverride
+                directionOverride = directionOverride,
+                grinderType = grinderType,
+                grinderUpgrade = grinderUpgrade,
+                zeroPointOffset = zeroPointOffset
             )
         } catch (e: Exception) {
             if (tag != null) Log.w(tag, "Failed to parse grinder_settings doc: ${doc.id}", e)
@@ -292,21 +303,30 @@ internal object FirestoreDocumentMappers {
         }
     }
 
-    fun grinderProfileToMap(profile: GrinderLearningEntity): HashMap<String, Any?> = hashMapOf(
-        "grinderKey" to profile.grinderKey,
-        "grinderName" to profile.grinderName,
-        "secondsPerGrindUnit" to profile.secondsPerGrindUnit,
-        "sampleCount" to profile.sampleCount,
-        "grindStep" to profile.grindStep,
-        "minGrind" to profile.minGrind,
-        "lastUpdated" to profile.lastUpdated,
-        "baseSecondsPerGrindUnit" to profile.baseSecondsPerGrindUnit,
-        "baseSampleCount" to profile.baseSampleCount,
-        "activeSessionKey" to profile.activeSessionKey,
-        "activeSessionLastTimestamp" to profile.activeSessionLastTimestamp,
-        "linesBetweenWholeNumbers" to profile.linesBetweenWholeNumbers,
-        "numbersPerTurn" to profile.numbersPerTurn,
-        "maxGrind" to profile.maxGrind,
-        "directionOverride" to profile.directionOverride
-    )
+    fun grinderProfileToMap(profile: GrinderLearningEntity): HashMap<String, Any?> {
+        val safeType = com.example.data.local.entity.UserGrinderEntity.normalizeGrinderType(profile.grinderType)
+        val isUpgraded = safeType != com.example.data.local.entity.UserGrinderEntity.GRINDER_TYPE_ORIGINAL
+        return hashMapOf(
+            "grinderKey" to profile.grinderKey,
+            "grinderName" to profile.grinderName,
+            "secondsPerGrindUnit" to profile.secondsPerGrindUnit,
+            "sampleCount" to profile.sampleCount,
+            "grindStep" to profile.grindStep,
+            "minGrind" to profile.minGrind,
+            "lastUpdated" to profile.lastUpdated,
+            "baseSecondsPerGrindUnit" to profile.baseSecondsPerGrindUnit,
+            "baseSampleCount" to profile.baseSampleCount,
+            "activeSessionKey" to profile.activeSessionKey,
+            "activeSessionLastTimestamp" to profile.activeSessionLastTimestamp,
+            "linesBetweenWholeNumbers" to profile.linesBetweenWholeNumbers,
+            "numbersPerTurn" to profile.numbersPerTurn,
+            "maxGrind" to profile.maxGrind,
+            "directionOverride" to profile.directionOverride,
+            "grinderType" to safeType,
+            "grinderUpgrade" to if (isUpgraded) profile.grinderUpgrade.trim().take(200) else "",
+            "zeroPointOffset" to if (isUpgraded) {
+                com.example.data.local.entity.UserGrinderEntity.clampZeroOffset(profile.zeroPointOffset)
+            } else 0.0
+        )
+    }
 }

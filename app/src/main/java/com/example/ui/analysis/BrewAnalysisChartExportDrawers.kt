@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import kotlin.math.roundToInt
 
 internal data class ChartExportPaletteColors(
     val surfaceColor: Int,
@@ -134,6 +135,49 @@ internal fun drawChartPlotDots(
     }
 }
 
+internal fun computeGroupedKeySectionHeight(
+    points: List<BrewAnalysisPoint>,
+    maxKeyItems: Int,
+    keyHeaderHeight: Int,
+    coffeeHeaderHeight: Int,
+    keyRowHeight: Int,
+    groupGap: Int,
+    bottomPadding: Int
+): Int {
+    val shown = points.take(maxKeyItems)
+    if (shown.isEmpty()) return 0
+    val groups = shown.groupBy { it.coffeeId }
+    val groupsHeight = groups.values.sumOf { groupPoints ->
+        val rowCount = (groupPoints.size + 1) / 2
+        coffeeHeaderHeight + rowCount * keyRowHeight + groupGap
+    }
+    val overflowHeight = if (points.size > maxKeyItems) 28 else 0
+    return keyHeaderHeight + groupsHeight + overflowHeight + bottomPadding
+}
+
+internal fun buildGroupedDotRecipeSummary(pt: BrewAnalysisPoint): String {
+    val doseStr = pt.doseGrams?.let { d ->
+        val rounded = d.roundToInt().toDouble()
+        val num = if (kotlin.math.abs(d - rounded) < 0.05) {
+            rounded.roundToInt().toString()
+        } else {
+            String.format(java.util.Locale.US, "%.1f", d)
+        }
+        "${num}g→"
+    } ?: ""
+    val grindStr = pt.grindSetting.takeIf { it.isNotBlank() }?.let { " · G$it" } ?: ""
+    val tdsStr = pt.waterPpm?.let { " · ${it.roundToInt()}ppm" } ?: ""
+    return "${pt.brewMethod} · $doseStr${pt.yieldMl.roundToInt()}ml · ${pt.brewTimeSec.roundToInt()}s$grindStr$tdsStr"
+}
+
+private fun fitTextWithEllipsis(text: String, paint: Paint, maxWidthPx: Float): String {
+    if (paint.measureText(text) <= maxWidthPx) return text
+    val ellipsis = "…"
+    val available = (maxWidthPx - paint.measureText(ellipsis)).coerceAtLeast(10f)
+    val count = paint.breakText(text, true, available, null)
+    return if (count <= 0) ellipsis else text.substring(0, count).trimEnd() + ellipsis
+}
+
 internal fun drawChartLegendAndKeySection(
     canvas: Canvas,
     dots: List<IndexedPlotDot>,
@@ -143,7 +187,9 @@ internal fun drawChartLegendAndKeySection(
     imageWidth: Int,
     maxKeyItems: Int,
     keyHeaderHeight: Int,
+    coffeeHeaderHeight: Int,
     keyRowHeight: Int,
+    groupGap: Int,
     solidGridPaint: Paint,
     subtitlePaint: Paint,
     colors: ChartExportPaletteColors
@@ -177,73 +223,132 @@ internal fun drawChartLegendAndKeySection(
 
     canvas.drawText(summary.insightText.take(105), 52f, baseChartHeight - 44f, subtitlePaint)
 
-    val keyItemCount = dots.size.coerceAtMost(maxKeyItems)
+    val shownDots = dots.take(maxKeyItems)
     val hasOverflowNotice = dots.size > maxKeyItems
-    if (keyItemCount > 0) {
+    if (shownDots.isNotEmpty()) {
         val dividerY = baseChartHeight - 16f
         canvas.drawLine(52f, dividerY, imageWidth - 52f, dividerY, solidGridPaint)
 
+        val coffeeGroups = shownDots.groupBy { it.point.coffeeId }
         val keyHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = colors.primaryColor
             textSize = 20f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         canvas.drawText(
-            "DOTS / RECIPES KEY (${dots.size})",
+            "DOTS / RECIPES BY COFFEE (${coffeeGroups.size} coffees · ${dots.size} dots)",
             52f,
             dividerY + 34f,
             keyHeaderPaint
         )
 
-        val keyRowTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val coffeeTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = colors.textColor
             textSize = 19f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val coffeeCountPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors.primaryColor
+            textSize = 16f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val groupAccentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors.primaryColor
+            style = Paint.Style.FILL
+        }
+        val keyRowTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = colors.secondaryTextColor
+            textSize = 17.5f
         }
         val keyBulletNumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 13f
+            textSize = 12.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
 
-        dots.take(maxKeyItems).forEachIndexed { idx, dot ->
-            val rowCenterY = dividerY + keyHeaderHeight + idx * keyRowHeight + 12f
-            val bucket = classifyPointColorBucket(dot.point, axisMode)
-            val dotColor = resolveBucketPaintColor(bucket, colors)
-            val bulletX = 68f
-            if (bucket == ScatterPointColorBucket.MISSING_MUTED) {
-                val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = colors.surfaceColor
-                    style = Paint.Style.FILL
-                }
-                val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = colors.mutedTextColor
-                    style = Paint.Style.STROKE
-                    strokeWidth = 2.5f
-                }
-                canvas.drawCircle(bulletX, rowCenterY, 12f, fillPaint)
-                canvas.drawCircle(bulletX, rowCenterY, 12f, strokePaint)
-            } else {
-                val bulletPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = dotColor
-                    style = Paint.Style.FILL
-                }
-                canvas.drawCircle(bulletX, rowCenterY, 12f, bulletPaint)
-            }
-            keyBulletNumPaint.color = resolveBucketInkColor(bucket, colors)
-            val bulletBaseline = rowCenterY - (keyBulletNumPaint.ascent() + keyBulletNumPaint.descent()) / 2f
-            canvas.drawText(dot.number.toString(), bulletX, bulletBaseline, keyBulletNumPaint)
+        var cursorY = dividerY + keyHeaderHeight
+        val leftBulletX = 76f
+        val rightBulletX = 612f
+        val colTwoTextMaxW = (imageWidth - 56f) - (rightBulletX + 22f)
+        val colOneTextMaxW = (rightBulletX - 24f) - (leftBulletX + 22f)
+        val singleItemTextMaxW = (imageWidth - 56f) - (leftBulletX + 22f)
 
-            val fullDesc = buildDotFullDescription(dot.number, dot.point).take(96)
-            val textBaseline = rowCenterY - (keyRowTextPaint.ascent() + keyRowTextPaint.descent()) / 2f
-            canvas.drawText(fullDesc, bulletX + 24f, textBaseline, keyRowTextPaint)
+        coffeeGroups.values.forEach { groupDots ->
+            val firstPt = groupDots.first().point
+            val groupName = listOf(firstPt.roaster.trim(), firstPt.coffeeName.trim())
+                .filter { it.isNotBlank() }
+                .joinToString(" — ")
+                .ifBlank { "Coffee" }
+            val headerCenterY = cursorY + coffeeHeaderHeight / 2f
+            canvas.drawRoundRect(
+                RectF(52f, headerCenterY - 9f, 58f, headerCenterY + 9f),
+                3f,
+                3f,
+                groupAccentPaint
+            )
+            val fittedGroupName = fitTextWithEllipsis(groupName, coffeeTitlePaint, imageWidth - 190f)
+            val titleBaseline = headerCenterY - (coffeeTitlePaint.ascent() + coffeeTitlePaint.descent()) / 2f
+            canvas.drawText(fittedGroupName, 68f, titleBaseline, coffeeTitlePaint)
+
+            val countLabel = "${groupDots.size} recipe${if (groupDots.size == 1) "" else "s"}"
+            val countW = coffeeCountPaint.measureText(countLabel)
+            canvas.drawText(countLabel, imageWidth - 56f - countW, titleBaseline, coffeeCountPaint)
+
+            cursorY += coffeeHeaderHeight
+            val isSingleItemGroup = groupDots.size == 1
+
+            groupDots.chunked(2).forEach { rowPair ->
+                val rowCenterY = cursorY + keyRowHeight / 2f
+                rowPair.forEachIndexed { colIdx, dot ->
+                    val bulletX = if (colIdx == 0) leftBulletX else rightBulletX
+                    val maxTextW = when {
+                        isSingleItemGroup -> singleItemTextMaxW
+                        colIdx == 0 -> colOneTextMaxW
+                        else -> colTwoTextMaxW
+                    }
+                    val bucket = classifyPointColorBucket(dot.point, axisMode)
+                    val dotColor = resolveBucketPaintColor(bucket, colors)
+                    if (bucket == ScatterPointColorBucket.MISSING_MUTED) {
+                        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = colors.surfaceColor
+                            style = Paint.Style.FILL
+                        }
+                        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = colors.mutedTextColor
+                            style = Paint.Style.STROKE
+                            strokeWidth = 2.5f
+                        }
+                        canvas.drawCircle(bulletX, rowCenterY, 11.5f, fillPaint)
+                        canvas.drawCircle(bulletX, rowCenterY, 11.5f, strokePaint)
+                    } else {
+                        val bulletPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = dotColor
+                            style = Paint.Style.FILL
+                        }
+                        canvas.drawCircle(bulletX, rowCenterY, 11.5f, bulletPaint)
+                    }
+                    keyBulletNumPaint.color = resolveBucketInkColor(bucket, colors)
+                    val bulletBaseline = rowCenterY - (keyBulletNumPaint.ascent() + keyBulletNumPaint.descent()) / 2f
+                    canvas.drawText(dot.number.toString(), bulletX, bulletBaseline, keyBulletNumPaint)
+
+                    val recipeSummary = fitTextWithEllipsis(
+                        buildGroupedDotRecipeSummary(dot.point),
+                        keyRowTextPaint,
+                        maxTextW
+                    )
+                    val textBaseline = rowCenterY - (keyRowTextPaint.ascent() + keyRowTextPaint.descent()) / 2f
+                    canvas.drawText(recipeSummary, bulletX + 22f, textBaseline, keyRowTextPaint)
+                }
+                cursorY += keyRowHeight
+            }
+            cursorY += groupGap
         }
 
         if (hasOverflowNotice) {
-            val extraY = dividerY + keyHeaderHeight + maxKeyItems * keyRowHeight + 16f
             canvas.drawText(
                 "+ ${dots.size - maxKeyItems} more recipe(s) plotted above.",
                 60f,
-                extraY,
+                cursorY + 14f,
                 subtitlePaint
             )
         }

@@ -124,7 +124,10 @@ internal class CoffeeShotHistoryController(
                     linesBetweenWholeNumbers = userGrinder.linesBetweenWholeNumbers,
                     numbersPerTurn = userGrinder.totalWheelSteps,
                     maxGrind = userGrinder.maxGrind,
-                    directionOverride = userGrinder.directionOverride
+                    directionOverride = userGrinder.directionOverride,
+                    grinderType = userGrinder.grinderType,
+                    grinderUpgrade = userGrinder.grinderUpgrade,
+                    zeroPointOffset = userGrinder.zeroPointOffset
                 )
                 env.database.grinderLearningDao().upsert(clearedLearning)
                 env.executeFirebaseSync { uid ->
@@ -199,7 +202,13 @@ internal class CoffeeShotHistoryController(
         env.stopwatchState.update { state ->
             val updatedList = (listOf(immediateRecord) + state.espressoShots)
                 .take(EspressoShotHistoryRepository.MAX_SHOT_HISTORY_COUNT)
-            state.copy(elapsedMs = elapsed, espressoShots = updatedList)
+            val updatedHistory = (listOf(immediateRecord) + state.shotHistory)
+                .take(EspressoShotHistoryRepository.MAX_SHOT_HISTORY_COUNT)
+            state.copy(
+                elapsedMs = elapsed,
+                espressoShots = updatedList,
+                shotHistory = updatedHistory
+            )
         }
 
         val genAtCapture = shotHistoryResetGen.get()
@@ -213,6 +222,11 @@ internal class CoffeeShotHistoryController(
                 env.stopwatchState.update { st ->
                     st.copy(
                         espressoShots = st.espressoShots.map { rec ->
+                            if (rec.id == 0L && rec.shotNumber == nextNumber && rec.timestamp == now) {
+                                rec.copy(id = insertedId)
+                            } else rec
+                        },
+                        shotHistory = st.shotHistory.map { rec ->
                             if (rec.id == 0L && rec.shotNumber == nextNumber && rec.timestamp == now) {
                                 rec.copy(id = insertedId)
                             } else rec

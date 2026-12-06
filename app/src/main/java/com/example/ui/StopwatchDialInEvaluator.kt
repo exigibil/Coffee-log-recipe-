@@ -149,6 +149,9 @@ fun evaluateEspressoDialIn(
     val configuredStep = grinderSpec?.stepSize?.takeIf { it > 0.0 }
         ?: learnedProfile?.grindStep?.takeIf { it > 0.0 }
         ?: 0.0
+    val resolvedDirectionOverride = grinderSpec?.directionOverride?.takeIf { it.isNotBlank() }
+        ?: learnedProfile?.directionOverride?.takeIf { it.isNotBlank() }
+        ?: UserGrinderEntity.DIRECTION_AUTO
     val sourceAnalysis = GrindLearningSourceBreakdown.analyze(
         sessionShots = learnerShots,
         historyShots = historyLearnerShots,
@@ -156,7 +159,8 @@ fun evaluateEspressoDialIn(
         targetCoffeeKey = latestCoffeeKey,
         targetGrinder = latestGrinder,
         configuredStep = configuredStep,
-        targetShot = targetLearnerShot
+        targetShot = targetLearnerShot,
+        directionOverride = resolvedDirectionOverride
     )
     val sessionEstimate = sourceAnalysis.activeEstimate
     val isMixedFallback = sessionEstimate?.isMixedCoffeeFallback == true
@@ -181,7 +185,16 @@ fun evaluateEspressoDialIn(
                 ?: UserGrinderEntity.DEFAULT_WHEEL_STEPS,
             directionOverride = grinderSpec?.directionOverride?.takeIf { it.isNotBlank() }
                 ?: learnedProfile?.directionOverride
-                ?: UserGrinderEntity.DIRECTION_AUTO
+                ?: UserGrinderEntity.DIRECTION_AUTO,
+            grinderType = grinderSpec?.grinderType
+                ?: learnedProfile?.grinderType
+                ?: UserGrinderEntity.GRINDER_TYPE_ORIGINAL,
+            grinderUpgrade = grinderSpec?.grinderUpgrade
+                ?: learnedProfile?.grinderUpgrade
+                ?: "",
+            zeroPointOffset = grinderSpec?.zeroPointOffset
+                ?: learnedProfile?.zeroPointOffset
+                ?: 0.0
         )
     }
 

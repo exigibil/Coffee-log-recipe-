@@ -253,7 +253,7 @@ fun RecipeGrinderTypeAndField(
                     text = recipe.grinderType,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (recipe.grinderType == "Upgrade") CoffeePrimary else CoffeeTextSecondary,
+                    color = if (recipe.grinderType == "Upgrade" || recipe.grinderType == "Other") CoffeePrimary else CoffeeTextSecondary,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -281,6 +281,13 @@ fun RecipeGrinderTypeAndField(
                     onClick = {
                         grinderTypeMenuExpanded = false
                         onUpdateRecipeField(coffeeId, recipe.id, "grinderType", "Upgrade")
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Other", color = CoffeePrimary) },
+                    onClick = {
+                        grinderTypeMenuExpanded = false
+                        onUpdateRecipeField(coffeeId, recipe.id, "grinderType", "Other")
                     }
                 )
             }
@@ -324,7 +331,9 @@ fun RecipeUpgradeDetailSection(
     recipe: RecipeEntity,
     onUpdateRecipeField: (coffeeId: String, recipeId: String, field: String, value: String) -> Unit
 ) {
-    if (recipe.grinderType == "Upgrade") {
+    if (recipe.grinderType.equals("Upgrade", ignoreCase = true) ||
+        recipe.grinderType.equals("Other", ignoreCase = true)
+    ) {
         Spacer(modifier = Modifier.height(4.dp))
         Column {
             Text(

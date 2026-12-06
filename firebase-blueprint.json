@@ -129,7 +129,10 @@
         "baseSecondsPerGrindUnit": { "type": "number" },
         "baseSampleCount": { "type": "integer" },
         "activeSessionKey": { "type": "string" },
-        "activeSessionLastTimestamp": { "type": "integer" }
+        "activeSessionLastTimestamp": { "type": "integer" },
+        "grinderType": { "type": "string" },
+        "grinderUpgrade": { "type": "string" },
+        "zeroPointOffset": { "type": "number" }
       },
       "required": ["grinderKey", "grinderName", "sampleCount", "grindStep", "minGrind", "lastUpdated"]
     }

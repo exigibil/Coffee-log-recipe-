@@ -2200,4 +2200,395 @@ class GrindTimeLearnerTest {
         composeRule.onNodeWithTag("text_kpi_calc_session_line").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("text_kpi_calc_history_line").performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun testCrossDayShotHistoryNeverSuggestsCoarserWhenNeedingFiner() {
+        val dayMs = 24L * 60L * 60L * 1000L
+        val baseDec3 = 1_764_747_180_000L // Dec 3
+
+        val historyDec3 = EspressoShotRecord(
+            id = 1L, shotNumber = 1, totalMs = 30_400L, firstDripMs = 3_400L,
+            doseGrams = "18", yieldGrams = "40", grindSize = "3", targetYieldGrams = "40",
+            targetTimeSec = "29", grinder = "Mignon Specialita",
+            coffeeKey = "c-bugisu", coffeeName = "Morra Origini – Uganda Bugisu",
+            coffeeOrigin = "Uganda", coffeeVariety = "Bourbon, SL28", coffeeProcess = "Washed",
+            timestamp = baseDec3
+        )
+        val historyDec4a = EspressoShotRecord(
+            id = 2L, shotNumber = 1, totalMs = 30_000L, firstDripMs = 3_600L,
+            doseGrams = "18.2", yieldGrams = "41.2", grindSize = "2.9", targetYieldGrams = "40",
+            targetTimeSec = "29", grinder = "Mignon Specialita",
+            coffeeKey = "c-bugisu", coffeeName = "Morra Origini – Uganda Bugisu",
+            coffeeOrigin = "Uganda", coffeeVariety = "Bourbon, SL28", coffeeProcess = "Washed",
+            timestamp = baseDec3 + dayMs
+        )
+        val historyDec4b = historyDec4a.copy(
+            id = 3L, shotNumber = 2, totalMs = 29_800L, firstDripMs = 3_700L,
+            yieldGrams = "40.5", timestamp = baseDec3 + dayMs + 420_000L
+        )
+        val historyDec5 = EspressoShotRecord(
+            id = 4L, shotNumber = 1, totalMs = 32_300L, firstDripMs = 3_700L,
+            doseGrams = "18.2", yieldGrams = "40.4", grindSize = "2.9", targetYieldGrams = "40",
+            targetTimeSec = "30", grinder = "Mignon Specialita",
+            coffeeKey = "c-bugisu", coffeeName = "Morra Origini – Uganda Bugisu",
+            coffeeOrigin = "Uganda", coffeeVariety = "Bourbon, SL28", coffeeProcess = "Washed",
+            timestamp = baseDec3 + 2 * dayMs + 2_200_000L
+        )
+
+        // Today (Dec 6): shots ran faster (25.7s - 27.2s) than Dec 3-5 due to bean aging
+        val dec6Base = baseDec3 + 3 * dayMs + 3_000_000L
+        val session1 = EspressoShotRecord(
+            id = 5L, shotNumber = 1, totalMs = 27_000L, firstDripMs = 3_300L,
+            doseGrams = "18.2", yieldGrams = "40.3", grindSize = "3", targetYieldGrams = "40",
+            targetTimeSec = "30", grinder = "Mignon Specialita",
+            coffeeKey = "c-bugisu", coffeeName = "Morra Origini – Uganda Bugisu",
+            coffeeOrigin = "Uganda", coffeeVariety = "Bourbon, SL28", coffeeProcess = "Washed",
+            timestamp = dec6Base
+        )
+        val session2 = session1.copy(
+            id = 6L, shotNumber = 2, totalMs = 25_700L, firstDripMs = 3_700L,
+            yieldGrams = "41.9", grindSize = "2.9", timestamp = dec6Base + 480_000L
+        )
+        val session3 = session1.copy(
+            id = 7L, shotNumber = 3, totalMs = 27_200L, firstDripMs = 3_700L,
+            yieldGrams = "41", grindSize = "2.75", timestamp = dec6Base + 960_000L
+        )
+
+        val allShots = listOf(session3, session2, session1, historyDec5, historyDec4b, historyDec4a, historyDec3)
+        // Even with DIRECTION_AUTO (existing DB rows), cross-day drift must NEVER recommend 3 (coarser) when finer is needed
+        val autoSpec = UserGrinderEntity.mignonSpecialitaDefault().copy(directionOverride = UserGrinderEntity.DIRECTION_AUTO)
+        val evalAuto = evaluateEspressoDialIn(
+            state = BrewStopwatchState(
+                mode = BrewStopwatchMode.ESPRESSO,
+                brewType = StopwatchBrewType.ESPRESSO,
+                isRunning = false,
+                elapsedMs = 27_200L,
+                doseGrams = "18.2",
+                espressoYieldGrams = "40",
+                espressoActualYieldGrams = "41",
+                espressoTargetTimeSec = "30",
+                espressoGrindSize = "2.75",
+                activeGrinder = "Mignon Specialita",
+                activeCoffeeKey = "c-bugisu",
+                activeCoffeeName = "Morra Origini – Uganda Bugisu",
+                espressoOrigin = "Uganda",
+                espressoVariety = "Bourbon, SL28",
+                espressoProcess = "Washed",
+                espressoShots = listOf(session3, session2, session1),
+                shotHistory = allShots
+            ),
+            learnedProfile = null,
+            grinderSpec = autoSpec
+        )!!
+        assertEquals("Grind finer", evalAuto.primaryGrindLine)
+        assertNull(evalAuto.grindSuggestion)
+
+        // Default Mignon Specialita directionOverride is Higher = coarser
+        assertEquals(
+            UserGrinderEntity.DIRECTION_HIGHER_COARSER,
+            UserGrinderEntity.mignonSpecialitaDefault().directionOverride
+        )
+
+        // Single-shot today (2.75 @ 27.2s) vs yesterday (2.9 @ 32.3s) under DIRECTION_AUTO also must NOT invert to 3
+        val singleTodayEval = evaluateEspressoDialIn(
+            state = BrewStopwatchState(
+                mode = BrewStopwatchMode.ESPRESSO,
+                brewType = StopwatchBrewType.ESPRESSO,
+                isRunning = false,
+                elapsedMs = 27_200L,
+                doseGrams = "18.2",
+                espressoYieldGrams = "40",
+                espressoActualYieldGrams = "41",
+                espressoTargetTimeSec = "30",
+                espressoGrindSize = "2.75",
+                activeGrinder = "Mignon Specialita",
+                activeCoffeeKey = "c-bugisu",
+                activeCoffeeName = "Morra Origini – Uganda Bugisu",
+                espressoOrigin = "Uganda",
+                espressoVariety = "Bourbon, SL28",
+                espressoProcess = "Washed",
+                espressoShots = listOf(session3),
+                shotHistory = listOf(session3, historyDec5)
+            ),
+            learnedProfile = null,
+            grinderSpec = autoSpec
+        )!!
+        assertEquals("Grind finer", singleTodayEval.primaryGrindLine)
+        assertNull(singleTodayEval.grindSuggestion)
+
+        // When a 4th shot today at 2.5 pulls 31.0s, same-session learning kicks in cleanly and suggests finer < 2.75 if fast
+        val session4 = session1.copy(
+            id = 8L, shotNumber = 4, totalMs = 31_000L, firstDripMs = 4_200L,
+            yieldGrams = "40", grindSize = "2.5", timestamp = dec6Base + 1_440_000L
+        )
+        val afterFourthEval = evaluateEspressoDialIn(
+            state = BrewStopwatchState(
+                mode = BrewStopwatchMode.ESPRESSO,
+                brewType = StopwatchBrewType.ESPRESSO,
+                isRunning = false,
+                elapsedMs = 31_000L,
+                doseGrams = "18.2",
+                espressoYieldGrams = "40",
+                espressoActualYieldGrams = "40",
+                espressoTargetTimeSec = "30",
+                espressoGrindSize = "2.5",
+                activeGrinder = "Mignon Specialita",
+                activeCoffeeKey = "c-bugisu",
+                activeCoffeeName = "Morra Origini – Uganda Bugisu",
+                espressoOrigin = "Uganda",
+                espressoVariety = "Bourbon, SL28",
+                espressoProcess = "Washed",
+                espressoShots = listOf(session4, session3, session2, session1),
+                shotHistory = listOf(session4) + allShots
+            ),
+            learnedProfile = null,
+            grinderSpec = UserGrinderEntity.mignonSpecialitaDefault()
+        )!!
+        assertTrue(afterFourthEval.isOnTarget)
+        assertTrue(afterFourthEval.grindSuggestion!!.secondsPerGrindUnit < 0.0)
+    }
+
+    @Test
+    fun testRoomMigration23To24AddsZeroPointOffsetColumnsAndDefaults() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_23_24_test.db"
+        context.deleteDatabase(dbName)
+
+        val v23Helper = FrameworkSQLiteOpenHelperFactory().create(
+            androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(23) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `coffees` (`id` TEXT NOT NULL, `roaster` TEXT NOT NULL, `name` TEXT NOT NULL, `originCountry` TEXT NOT NULL, `originZone` TEXT NOT NULL, `farm` TEXT NOT NULL, `altitude` TEXT NOT NULL, `origin` TEXT NOT NULL, `process` TEXT NOT NULL, `variety` TEXT NOT NULL, `notes` TEXT NOT NULL, `digitalPassportUrl` TEXT NOT NULL, `roastLevel` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `recipes` (`id` TEXT NOT NULL, `coffeeId` TEXT NOT NULL, `grinder` TEXT NOT NULL, `grinderType` TEXT NOT NULL, `grinderUpgrade` TEXT NOT NULL, `machine` TEXT NOT NULL, `dose` TEXT NOT NULL, `yieldMl` TEXT NOT NULL, `time` TEXT NOT NULL, `grindSetting` TEXT NOT NULL, `waterTemp` TEXT NOT NULL, `roast` TEXT NOT NULL, `notes` TEXT NOT NULL, `isPublic` INTEGER NOT NULL, `orderIndex` INTEGER NOT NULL, `recipeType` TEXT NOT NULL, `brewMethod` TEXT NOT NULL, `targetWaterMl` TEXT NOT NULL, `pourStagesJson` TEXT NOT NULL, `waterPpm` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`coffeeId`) REFERENCES `coffees`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_recipes_coffeeId` ON `recipes` (`coffeeId`)")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `roasters` (`name` TEXT NOT NULL, `bgHex` TEXT NOT NULL, `textHex` TEXT NOT NULL, `chipHex` TEXT NOT NULL, `orderIndex` INTEGER NOT NULL, PRIMARY KEY(`name`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `custom_regions` (`id` TEXT NOT NULL, `countryCanonical` TEXT NOT NULL, `regionCanonical` TEXT NOT NULL, `isCustom` INTEGER NOT NULL DEFAULT 1, `createdAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_custom_regions_countryCanonical_regionCanonical` ON `custom_regions` (`countryCanonical`, `regionCanonical`)")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `coffee_beans` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `roaster` TEXT NOT NULL, `roastLevel` TEXT NOT NULL, `origin` TEXT NOT NULL, `processingMethod` TEXT NOT NULL, `variety` TEXT NOT NULL, `altitude` TEXT NOT NULL, `notes` TEXT NOT NULL, `coffeeId` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `espresso_shot_history` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `shotNumber` INTEGER NOT NULL, `totalMs` INTEGER NOT NULL, `firstDripMs` INTEGER, `doseGrams` TEXT NOT NULL, `targetYieldGrams` TEXT NOT NULL, `actualYieldGrams` TEXT NOT NULL, `grindSize` TEXT NOT NULL, `ratio` TEXT NOT NULL, `targetTimeSec` TEXT NOT NULL, `waterPpm` TEXT NOT NULL, `grinder` TEXT NOT NULL, `coffeeKey` TEXT NOT NULL, `coffeeName` TEXT NOT NULL, `coffeeOrigin` TEXT NOT NULL, `coffeeVariety` TEXT NOT NULL, `coffeeProcess` TEXT NOT NULL, `waterTemp` TEXT NOT NULL DEFAULT '', `timestamp` INTEGER NOT NULL, `excludedFromLearning` INTEGER NOT NULL DEFAULT 0)")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `grinder_learning` (`grinderKey` TEXT NOT NULL, `grinderName` TEXT NOT NULL, `secondsPerGrindUnit` REAL, `sampleCount` INTEGER NOT NULL, `grindStep` REAL NOT NULL, `minGrind` REAL NOT NULL, `lastUpdated` INTEGER NOT NULL, `baseSecondsPerGrindUnit` REAL, `baseSampleCount` INTEGER NOT NULL, `activeSessionKey` TEXT NOT NULL, `activeSessionLastTimestamp` INTEGER NOT NULL, `linesBetweenWholeNumbers` INTEGER NOT NULL DEFAULT 3, `numbersPerTurn` INTEGER NOT NULL DEFAULT 20, `maxGrind` REAL NOT NULL DEFAULT 30.0, `directionOverride` TEXT NOT NULL DEFAULT '', PRIMARY KEY(`grinderKey`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `knowledge_room_entries` (`id` TEXT NOT NULL, `userEmail` TEXT NOT NULL, `entryKey` TEXT NOT NULL, `sourceType` TEXT NOT NULL, `skillCategory` TEXT NOT NULL, `title` TEXT NOT NULL, `content` TEXT NOT NULL, `tags` TEXT NOT NULL DEFAULT '', `updatedAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_knowledge_room_entries_userEmail` ON `knowledge_room_entries` (`userEmail`)")
+                        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_knowledge_room_entries_userEmail_entryKey` ON `knowledge_room_entries` (`userEmail`, `entryKey`)")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `user_token_accounts` (`userEmail` TEXT NOT NULL, `userUid` TEXT NOT NULL DEFAULT '', `displayName` TEXT NOT NULL DEFAULT '', `dailyTokenQuota` INTEGER NOT NULL DEFAULT 25000, `todayDateKey` TEXT NOT NULL DEFAULT '', `todayPromptTokens` INTEGER NOT NULL DEFAULT 0, `todayCompletionTokens` INTEGER NOT NULL DEFAULT 0, `todayTotalTokens` INTEGER NOT NULL DEFAULT 0, `lifetimePromptTokens` INTEGER NOT NULL DEFAULT 0, `lifetimeCompletionTokens` INTEGER NOT NULL DEFAULT 0, `lifetimeTotalTokens` INTEGER NOT NULL DEFAULT 0, `requestsToday` INTEGER NOT NULL DEFAULT 0, `lifetimeRequests` INTEGER NOT NULL DEFAULT 0, `lastScanAt` INTEGER NOT NULL DEFAULT 0, `updatedAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`userEmail`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `user_grinders` (`grinderKey` TEXT NOT NULL, `name` TEXT NOT NULL, `stepSize` REAL NOT NULL, `totalWheelSteps` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `linesBetweenWholeNumbers` INTEGER NOT NULL DEFAULT 3, `minGrind` REAL NOT NULL DEFAULT 0.0, `maxGrind` REAL NOT NULL DEFAULT 30.0, `directionOverride` TEXT NOT NULL DEFAULT '', PRIMARY KEY(`grinderKey`))")
+
+                        db.execSQL("INSERT INTO `user_grinders` VALUES ('df64', 'DF64', 0.5, 90, 8000, 1, 0.0, 90.0, 'higher_coarser')")
+                        db.execSQL("INSERT INTO `grinder_learning` VALUES ('df64', 'DF64', -6.0, 4, 0.5, 0.0, 8000, NULL, 0, 'c1|df64', 8000, 1, 90, 90.0, 'higher_coarser')")
+                    }
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+                })
+                .build()
+        )
+        v23Helper.writableDatabase.close()
+        v23Helper.close()
+
+        val migratedDb = androidx.room.Room.databaseBuilder(context, CoffeeDatabase::class.java, dbName)
+            .addMigrations(*CoffeeDatabase.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+
+        runBlocking {
+            val df64 = migratedDb.userGrinderDao().getByKey("df64")
+            assertNotNull(df64)
+            assertEquals(UserGrinderEntity.GRINDER_TYPE_ORIGINAL, df64!!.grinderType)
+            assertEquals("", df64.grinderUpgrade)
+            assertEquals(0.0, df64.zeroPointOffset, 0.0001)
+
+            val df64Learning = migratedDb.grinderLearningDao().getByKey("df64")
+            assertNotNull(df64Learning)
+            assertEquals(UserGrinderEntity.GRINDER_TYPE_ORIGINAL, df64Learning!!.grinderType)
+            assertEquals("", df64Learning.grinderUpgrade)
+            assertEquals(0.0, df64Learning.zeroPointOffset, 0.0001)
+
+            migratedDb.userGrinderDao().upsert(
+                df64.copy(
+                    grinderType = UserGrinderEntity.GRINDER_TYPE_UPGRADE,
+                    grinderUpgrade = "SSP HU burrs",
+                    zeroPointOffset = 0.5
+                )
+            )
+            val upgraded = migratedDb.userGrinderDao().getByKey("df64")!!
+            assertTrue(upgraded.isBurrUpgraded)
+            assertEquals(0.5, upgraded.effectiveZeroPointOffset, 0.0001)
+            assertEquals(0.5, upgraded.effectiveMinGrind, 0.0001)
+        }
+        migratedDb.close()
+        context.deleteDatabase(dbName)
+    }
+
+    @Test
+    fun testGrinderZeroPointOffsetCalculationsAndSuggestionClamping() {
+        assertEquals(0.5, GrindTimeLearner.parseSignedNumber("+0,5")!!, 0.0001)
+        assertEquals(-0.25, GrindTimeLearner.parseSignedNumber("-0.25")!!, 0.0001)
+        assertNull(GrindTimeLearner.parseSignedNumber("-"))
+
+        assertEquals(2.0, GrindTimeLearner.computeFromZeroSetting(2.5, 0.5), 0.0001)
+        assertEquals(2.75, GrindTimeLearner.computeFromZeroSetting(2.5, -0.25), 0.0001)
+
+        // Legacy zero-offset behavior preserved when offset == 0
+        assertNull(GrindTimeLearner.formatWheelReading(2.5, 20, 0.0))
+        assertEquals(
+            "2.5 → 2 from zero (+0.5)",
+            GrindTimeLearner.formatWheelReading(2.5, 20, 0.5)
+        )
+        assertEquals(
+            "22.5 → wheel 2.5, turn 2 · 22 from zero (+0.5)",
+            GrindTimeLearner.formatWheelReading(22.5, 20, 0.5)
+        )
+
+        // Burr touch at +0.5 prevents suggestGrindAdjustment from recommending finer than 0.5
+        val upgradedProfile = LearnedGrinderProfile(
+            grinderKey = "mignon specialita",
+            grinderName = "Mignon Specialita",
+            secondsPerGrindUnit = -20.0,
+            sampleCount = 4,
+            lastUpdated = 10_000L,
+            grindStep = 0.25,
+            minGrind = 0.0,
+            maxGrind = 30.0,
+            grinderType = UserGrinderEntity.GRINDER_TYPE_UPGRADE,
+            grinderUpgrade = "SSP burrs",
+            zeroPointOffset = 0.5
+        )
+        val clampedSuggestion = GrindTimeLearner.suggestGrindAdjustment(
+            measuredTimeSec = 20.0,
+            targetTimeSec = 30.0,
+            currentGrind = 0.5,
+            profile = upgradedProfile
+        )!!
+        assertEquals("At grinder min (0.5)", clampedSuggestion.summaryText)
+        assertEquals(0.5, clampedSuggestion.suggestedGrind, 0.0001)
+
+        val normalSuggestion = GrindTimeLearner.suggestGrindAdjustment(
+            measuredTimeSec = 25.0,
+            targetTimeSec = 30.0,
+            currentGrind = 2.5,
+            profile = upgradedProfile
+        )!!
+        assertEquals(2.25, normalSuggestion.suggestedGrind, 0.0001)
+        assertEquals("2.25 → 1.75 from zero (+0.5)", normalSuggestion.wheelDisplayText)
+    }
+
+    @Test
+    fun testGrinderSettingsUpgradeZeroPointOffsetUi() {
+        val mignon = UserGrinderEntity.mignonSpecialitaDefault()
+        var savedType: String? = null
+        var savedUpgrade: String? = null
+        var savedOffset: Double? = null
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                DefaultEquipmentDialog(
+                    preferredGrinder = "Mignon Specialita",
+                    preferredMachine = "Lelit Anna",
+                    rememberedGrinders = listOf("Mignon Specialita"),
+                    rememberedMachines = listOf("Lelit Anna"),
+                    onSavePreferredGrinder = {},
+                    onSavePreferredMachine = {},
+                    userGrinders = listOf(mignon),
+                    onSaveGrinderFullSpec = { _, _, _, _, _, _, _, gType, gUpgrade, zeroOffset ->
+                        savedType = gType
+                        savedUpgrade = gUpgrade
+                        savedOffset = zeroOffset
+                    },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("btn_open_grinder_wheel_modal").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Original is default: upgrade detail and zero-point offset inputs are hidden
+        composeRule.onNodeWithTag("chip_settings_grinder_type_original").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("input_settings_grinder_zero_offset").assertDoesNotExist()
+
+        // Select Upgrade -> reveals upgrade detail, zero-point offset, and preview
+        composeRule.onNodeWithTag("chip_settings_grinder_type_upgrade").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_settings_grinder_upgrade_detail").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("input_settings_grinder_zero_offset").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("input_settings_grinder_upgrade_detail")
+            .performScrollTo()
+            .performTextReplacement("SSP HU burrs")
+        composeRule.onNodeWithTag("input_settings_grinder_zero_offset")
+            .performScrollTo()
+            .performTextReplacement("+0.5")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("text_grinder_zero_offset_preview").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Burr touch at +0.5 → dial 2.5 reads 2 from zero", substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithTag("btn_close_grinder_wheel_modal").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(UserGrinderEntity.GRINDER_TYPE_UPGRADE, savedType)
+        assertEquals("SSP HU burrs", savedUpgrade)
+        assertEquals(0.5, savedOffset!!, 0.0001)
+        composeRule.onNodeWithTag("text_settings_grinder_upgrade_summary").assertIsDisplayed()
+
+        // Switching back to Original clears upgrade detail & zero-point offset on save
+        composeRule.onNodeWithTag("btn_open_grinder_wheel_modal").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chip_settings_grinder_type_original").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_settings_grinder_zero_offset").assertDoesNotExist()
+        composeRule.onNodeWithTag("btn_close_grinder_wheel_modal").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(UserGrinderEntity.GRINDER_TYPE_ORIGINAL, savedType)
+        assertEquals("", savedUpgrade)
+        assertEquals(0.0, savedOffset!!, 0.0001)
+    }
+
+    @Test
+    fun testStopwatchZeroPointOffsetWheelReadoutAndBurrTouchWarningUi() {
+        val upgraded = UserGrinderEntity.mignonSpecialitaDefault().copy(
+            grinderType = UserGrinderEntity.GRINDER_TYPE_UPGRADE,
+            grinderUpgrade = "SSP HU burrs",
+            zeroPointOffset = 0.5
+        )
+        val grindState = androidx.compose.runtime.mutableStateOf("2.5")
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                StopwatchEspressoSection(
+                    state = BrewStopwatchState(
+                        mode = BrewStopwatchMode.ESPRESSO,
+                        brewType = StopwatchBrewType.ESPRESSO,
+                        isRunning = false,
+                        doseGrams = "18.2",
+                        espressoYieldGrams = "40",
+                        espressoTargetTimeSec = "30",
+                        espressoGrindSize = grindState.value,
+                        activeGrinder = "Mignon Specialita"
+                    ),
+                    activeGrinderSpec = upgraded,
+                    onUpdateDose = {},
+                    onUpdateYieldGrams = {},
+                    onUpdateTargetTimeSec = {},
+                    onUpdateGrindSize = { grindState.value = it },
+                    onUpdateActualYieldGrams = {},
+                    onRecordEspressoShot = {},
+                    onResetEspressoShots = {},
+                    onDeleteEspressoShot = { _, _ -> }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("text_stopwatch_grind_wheel_reading").assertIsDisplayed()
+        composeRule.onNodeWithText("2.5 → 2 from zero (+0.5)").assertIsDisplayed()
+
+        // Below burr touch (+0.5) shows burr-touch warning with snap to 0.5
+        composeRule.runOnUiThread { grindState.value = "0.25" }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("text_espresso_grind_step_warning").assertIsDisplayed()
+        composeRule.onNodeWithText("Below burr touch 0.5 (nearest: 0.5)").assertIsDisplayed()
+    }
 }

@@ -302,13 +302,16 @@ private fun GrindWheelAndStepStatusRow(
     val step = activeGrinderSpec?.stepSize?.takeIf { it > 0.0 }
         ?: learnedProfile?.grindStep?.takeIf { it > 0.0 }
         ?: UserGrinderEntity.DEFAULT_STEP_SIZE
-    val minGrind = activeGrinderSpec?.minGrind ?: learnedProfile?.minGrind ?: UserGrinderEntity.DEFAULT_MIN_GRIND
+    val minGrind = activeGrinderSpec?.effectiveMinGrind ?: learnedProfile?.effectiveMinGrind ?: UserGrinderEntity.DEFAULT_MIN_GRIND
     val maxGrind = activeGrinderSpec?.maxGrind ?: learnedProfile?.maxGrind ?: UserGrinderEntity.DEFAULT_MAX_GRIND
+    val zeroPointOffset = activeGrinderSpec?.effectiveZeroPointOffset
+        ?: learnedProfile?.effectiveZeroPointOffset
+        ?: 0.0
     val numbersPerTurn = activeGrinderSpec?.totalWheelSteps
         ?: learnedProfile?.numbersPerTurn
         ?: UserGrinderEntity.DEFAULT_WHEEL_STEPS
 
-    val wheelReading = GrindTimeLearner.formatWheelReading(entered, numbersPerTurn)
+    val wheelReading = GrindTimeLearner.formatWheelReading(entered, numbersPerTurn, zeroPointOffset)
     val isValidStep = GrindTimeLearner.isValidGrindInput(entered, step, minGrind, maxGrind)
     val isHalfStep = GrindTimeLearner.isHalfClickGrindInput(entered, step, minGrind, maxGrind)
 
@@ -341,7 +344,11 @@ private fun GrindWheelAndStepStatusRow(
         val warningMsg = if (outOfRange) {
             val minT = GrindTimeLearner.formatCompactDecimal(minGrind, 2)
             val maxT = GrindTimeLearner.formatCompactDecimal(maxGrind, 2)
-            "Outside range $minT–$maxT (nearest: $nearestText)"
+            if (zeroPointOffset > 0.0 && entered < minGrind - 1e-4) {
+                "Below burr touch $minT (nearest: $nearestText)"
+            } else {
+                "Outside range $minT–$maxT (nearest: $nearestText)"
+            }
         } else {
             "Off $stepText step grid (nearest: $nearestText)"
         }

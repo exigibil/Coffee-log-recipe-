@@ -349,6 +349,28 @@ test("Private grinder_settings enforces owner-only access, validates schema, and
     aliceDb.collection("users").doc(ALICE_UID).collection("grinder_settings").doc("niche zero").set(validGrinderDoc)
   );
 
+  // Valid upgraded burrs with signed zeroPointOffset
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("grinder_settings").doc("df64").set({
+      ...validGrinderDoc,
+      grinderKey: "df64",
+      grinderName: "DF64",
+      grinderType: "Upgrade",
+      grinderUpgrade: "SSP HU burrs",
+      zeroPointOffset: 0.5,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("grinder_settings").doc("df64_neg").set({
+      ...validGrinderDoc,
+      grinderKey: "df64_neg",
+      grinderName: "DF64",
+      grinderType: "Other",
+      grinderUpgrade: "Aligned DLC",
+      zeroPointOffset: -1.5,
+    })
+  );
+
   // Owner can read & delete
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("grinder_settings").doc("niche zero").get()
@@ -362,7 +384,7 @@ test("Private grinder_settings enforces owner-only access, validates schema, and
     bobDb.collection("users").doc(ALICE_UID).collection("grinder_settings").doc("niche zero").set(validGrinderDoc)
   );
 
-  // Invalid negative sampleCount and invalid directionOverride denied
+  // Invalid negative sampleCount, directionOverride, grinderType, and out-of-range zeroPointOffset denied
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).collection("grinder_settings").doc("bad").set({
       ...validGrinderDoc,
@@ -375,6 +397,19 @@ test("Private grinder_settings enforces owner-only access, validates schema, and
       directionOverride: "invalid_mode",
     })
   );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("grinder_settings").doc("bad_type").set({
+      ...validGrinderDoc,
+      grinderType: "CustomMod",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("grinder_settings").doc("bad_offset").set({
+      ...validGrinderDoc,
+      grinderType: "Upgrade",
+      zeroPointOffset: 75.0,
+    })
+  );
 
   // Learned grinder fields must never be published to public_recipes
   await assertFails(
@@ -385,6 +420,11 @@ test("Private grinder_settings enforces owner-only access, validates schema, and
   await assertFails(
     aliceDb.collection("public_recipes").doc("pub_leak_dir").set(
       samplePublicRecipe("pub_leak_dir", ALICE_UID, { directionOverride: "higher_coarser" })
+    )
+  );
+  await assertFails(
+    aliceDb.collection("public_recipes").doc("pub_leak_zero").set(
+      samplePublicRecipe("pub_leak_zero", ALICE_UID, { zeroPointOffset: 0.5 })
     )
   );
 });

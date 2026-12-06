@@ -59,6 +59,12 @@ internal fun SettingsGrinderWheelSpecSection(
     onStepSizeChange: (String) -> Unit,
     onWheelStepsChange: (String) -> Unit,
     onDirectionOverrideChange: (String) -> Unit,
+    grinderTypeDraft: String = UserGrinderEntity.GRINDER_TYPE_ORIGINAL,
+    grinderUpgradeDraft: String = "",
+    zeroPointOffsetDraft: String = "0",
+    onGrinderTypeChange: (String) -> Unit = {},
+    onGrinderUpgradeChange: (String) -> Unit = {},
+    onZeroPointOffsetChange: (String) -> Unit = {},
     userGrinders: List<UserGrinderEntity>,
     selectedGrinderKey: String,
     onSelectSavedGrinder: (UserGrinderEntity) -> Unit,
@@ -150,6 +156,16 @@ internal fun SettingsGrinderWheelSpecSection(
             onDirectionOverrideChange = onDirectionOverrideChange
         )
 
+        GrinderBurrUpgradeSection(
+            grinderTypeDraft = grinderTypeDraft,
+            grinderUpgradeDraft = grinderUpgradeDraft,
+            zeroPointOffsetDraft = zeroPointOffsetDraft,
+            learnedSlope = learnedSlope,
+            onGrinderTypeChange = onGrinderTypeChange,
+            onGrinderUpgradeChange = onGrinderUpgradeChange,
+            onZeroPointOffsetChange = onZeroPointOffsetChange
+        )
+
         if (userGrinders.isNotEmpty()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -211,12 +227,32 @@ internal fun SettingsGrinderWheelSpecSection(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Text(
-                                text = "${grinder.name} ($gStep step · ${grinder.totalWheelSteps}/turn)",
-                                fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) CoffeePrimary else CoffeeText
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${grinder.name} ($gStep step · ${grinder.totalWheelSteps}/turn)",
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) CoffeePrimary else CoffeeText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (grinder.isBurrUpgraded) {
+                                    val detailParts = buildList {
+                                        add(grinder.grinderType)
+                                        grinder.grinderUpgrade.trim().takeIf { it.isNotBlank() }?.let { add(it) }
+                                        if (kotlin.math.abs(grinder.effectiveZeroPointOffset) > 1e-6) {
+                                            add(GrindTimeLearner.formatZeroOffsetBadge(grinder.effectiveZeroPointOffset))
+                                        }
+                                    }
+                                    Text(
+                                        text = detailParts.joinToString(" · "),
+                                        fontSize = 9.5.sp,
+                                        color = CoffeeTextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     text = if (isSelected) "Active" else "Load",

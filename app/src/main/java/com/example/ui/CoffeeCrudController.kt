@@ -50,7 +50,10 @@ internal class CoffeeCrudController(
         linesBetweenWholeNumbers: Int = com.example.data.local.entity.UserGrinderEntity.DEFAULT_LINES_BETWEEN_WHOLE,
         minGrind: Double = com.example.data.local.entity.UserGrinderEntity.DEFAULT_MIN_GRIND,
         maxGrind: Double = com.example.data.local.entity.UserGrinderEntity.DEFAULT_MAX_GRIND,
-        directionOverride: String = com.example.data.local.entity.UserGrinderEntity.DIRECTION_AUTO
+        directionOverride: String = com.example.data.local.entity.UserGrinderEntity.DIRECTION_AUTO,
+        grinderType: String = com.example.data.local.entity.UserGrinderEntity.GRINDER_TYPE_ORIGINAL,
+        grinderUpgrade: String = "",
+        zeroPointOffset: Double = 0.0
     ) {
         val clean = name.trim()
         EquipmentPrefs.setPreferredGrinder(env.prefs, clean)
@@ -64,7 +67,10 @@ internal class CoffeeCrudController(
                 linesBetweenWholeNumbers = linesBetweenWholeNumbers,
                 minGrind = minGrind,
                 maxGrind = maxGrind,
-                directionOverride = directionOverride
+                directionOverride = directionOverride,
+                grinderType = grinderType,
+                grinderUpgrade = grinderUpgrade,
+                zeroPointOffset = zeroPointOffset
             )
             env.executeFirebaseSync { uid ->
                 val eq = env.equipmentState.value

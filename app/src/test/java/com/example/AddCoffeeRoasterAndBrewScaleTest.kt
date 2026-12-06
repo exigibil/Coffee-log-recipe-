@@ -141,6 +141,10 @@ class AddCoffeeRoasterAndBrewScaleTest {
         val contentHeight = saveBtnBounds.bottom.value - dialogBounds.top.value
         val formHeight = formBounds.bottom.value - formBounds.top.value
         assertTrue(
+            "Add Coffee dialog must be vertically centered instead of pushed to the bottom (top=${dialogBounds.top}, bottom=${dialogBounds.bottom})",
+            dialogBounds.top.value >= 20f && kotlin.math.abs(dialogBounds.top.value - (640f - dialogBounds.bottom.value)) <= 80f
+        )
+        assertTrue(
             "Add Coffee dialog must fit without scrolling (dialog=$dialogHeight, content=$contentHeight, form=$formHeight)",
             dialogHeight <= 600f && contentHeight <= 590f && formHeight <= 460f
         )

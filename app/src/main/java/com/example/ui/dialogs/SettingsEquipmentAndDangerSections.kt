@@ -70,6 +70,7 @@ internal fun DefaultEquipmentDialog(
     userGrinders: List<UserGrinderEntity> = emptyList(),
     onSaveGrinderWithWheel: ((String, Double, Int) -> Unit)? = null,
     onSaveGrinderSpec: ((String, Double, Int, Int, Double, Double, String) -> Unit)? = null,
+    onSaveGrinderFullSpec: ((String, Double, Int, Int, Double, Double, String, String, String, Double) -> Unit)? = null,
     onDeleteUserGrinder: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
@@ -94,6 +95,17 @@ internal fun DefaultEquipmentDialog(
     }
     var wheelStepsDraft by remember { mutableStateOf(initialSpec.totalWheelSteps.toString()) }
     var directionOverrideDraft by remember { mutableStateOf(initialSpec.directionOverride) }
+    var grinderTypeDraft by remember { mutableStateOf(UserGrinderEntity.normalizeGrinderType(initialSpec.grinderType)) }
+    var grinderUpgradeDraft by remember { mutableStateOf(initialSpec.grinderUpgrade) }
+    var zeroPointOffsetDraft by remember {
+        mutableStateOf(
+            if (kotlin.math.abs(initialSpec.effectiveZeroPointOffset) > 1e-6) {
+                GrindTimeLearner.formatSignedOffset(initialSpec.effectiveZeroPointOffset)
+            } else {
+                "0"
+            }
+        )
+    }
 
     fun applyUserGrinderSpec(match: UserGrinderEntity) {
         lastLoadedGrinderKey = match.grinderKey
@@ -101,6 +113,13 @@ internal fun DefaultEquipmentDialog(
         stepSizeDraft = GrindTimeLearner.formatCompactDecimal(match.stepSize, 3)
         wheelStepsDraft = match.totalWheelSteps.toString()
         directionOverrideDraft = match.directionOverride
+        grinderTypeDraft = UserGrinderEntity.normalizeGrinderType(match.grinderType)
+        grinderUpgradeDraft = match.grinderUpgrade
+        zeroPointOffsetDraft = if (kotlin.math.abs(match.effectiveZeroPointOffset) > 1e-6) {
+            GrindTimeLearner.formatSignedOffset(match.effectiveZeroPointOffset)
+        } else {
+            "0"
+        }
     }
 
     LaunchedEffect(userGrinders, grinderDraft) {
@@ -203,6 +222,27 @@ internal fun DefaultEquipmentDialog(
                     chipTagPrefix = "chip_settings_grinder"
                 )
 
+                val normalizedDraftType = UserGrinderEntity.normalizeGrinderType(grinderTypeDraft)
+                if (normalizedDraftType != UserGrinderEntity.GRINDER_TYPE_ORIGINAL) {
+                    val parsedOffset = UserGrinderEntity.clampZeroOffset(
+                        GrindTimeLearner.parseSignedNumber(zeroPointOffsetDraft) ?: 0.0
+                    )
+                    val summaryParts = buildList {
+                        add("Burrs: $normalizedDraftType")
+                        grinderUpgradeDraft.trim().takeIf { it.isNotBlank() }?.let { add(it) }
+                        if (kotlin.math.abs(parsedOffset) > 1e-6) {
+                            add(GrindTimeLearner.formatZeroOffsetBadge(parsedOffset))
+                        }
+                    }
+                    Text(
+                        text = summaryParts.joinToString(" · "),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CoffeePrimary,
+                        modifier = Modifier.testTag("text_settings_grinder_upgrade_summary")
+                    )
+                }
+
                 OutlinedTextField(
                     value = machineDraft,
                     onValueChange = { machineDraft = it },
@@ -280,7 +320,19 @@ internal fun DefaultEquipmentDialog(
                         ?: UserGrinderEntity.roundToSubSteps(step)
                     val minVal = UserGrinderEntity.DEFAULT_MIN_GRIND
                     val maxVal = UserGrinderEntity.DEFAULT_MAX_GRIND
+                    val safeType = UserGrinderEntity.normalizeGrinderType(grinderTypeDraft)
+                    val isUpgraded = safeType != UserGrinderEntity.GRINDER_TYPE_ORIGINAL
+                    val safeUpgrade = if (isUpgraded) grinderUpgradeDraft.trim().take(200) else ""
+                    val safeOffset = if (isUpgraded) {
+                        UserGrinderEntity.clampZeroOffset(
+                            GrindTimeLearner.parseSignedNumber(zeroPointOffsetDraft) ?: 0.0
+                        )
+                    } else 0.0
                     when {
+                        onSaveGrinderFullSpec != null -> onSaveGrinderFullSpec(
+                            grinderDraft, step, wheel, lines, minVal, maxVal, directionOverrideDraft,
+                            safeType, safeUpgrade, safeOffset
+                        )
                         onSaveGrinderSpec != null -> onSaveGrinderSpec(
                             grinderDraft, step, wheel, lines, minVal, maxVal, directionOverrideDraft
                         )
@@ -326,7 +378,7 @@ internal fun DefaultEquipmentDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 260.dp)
+                        .heightIn(max = 360.dp)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -340,6 +392,12 @@ internal fun DefaultEquipmentDialog(
                         onStepSizeChange = { stepSizeDraft = it },
                         onWheelStepsChange = { wheelStepsDraft = it },
                         onDirectionOverrideChange = { directionOverrideDraft = it },
+                        grinderTypeDraft = grinderTypeDraft,
+                        grinderUpgradeDraft = grinderUpgradeDraft,
+                        zeroPointOffsetDraft = zeroPointOffsetDraft,
+                        onGrinderTypeChange = { grinderTypeDraft = it },
+                        onGrinderUpgradeChange = { grinderUpgradeDraft = it },
+                        onZeroPointOffsetChange = { zeroPointOffsetDraft = it },
                         userGrinders = userGrinders,
                         selectedGrinderKey = selectedGrinderKey,
                         onSelectSavedGrinder = { saved ->
@@ -361,8 +419,20 @@ internal fun DefaultEquipmentDialog(
                             ?: UserGrinderEntity.roundToSubSteps(step)
                         val minVal = UserGrinderEntity.DEFAULT_MIN_GRIND
                         val maxVal = UserGrinderEntity.DEFAULT_MAX_GRIND
+                        val safeType = UserGrinderEntity.normalizeGrinderType(grinderTypeDraft)
+                        val isUpgraded = safeType != UserGrinderEntity.GRINDER_TYPE_ORIGINAL
+                        val safeUpgrade = if (isUpgraded) grinderUpgradeDraft.trim().take(200) else ""
+                        val safeOffset = if (isUpgraded) {
+                            UserGrinderEntity.clampZeroOffset(
+                                GrindTimeLearner.parseSignedNumber(zeroPointOffsetDraft) ?: 0.0
+                            )
+                        } else 0.0
                         lastLoadedGrinderKey = GrindTimeLearner.normalizeKey(grinderDraft)
                         when {
+                            onSaveGrinderFullSpec != null -> onSaveGrinderFullSpec(
+                                grinderDraft, step, wheel, lines, minVal, maxVal, directionOverrideDraft,
+                                safeType, safeUpgrade, safeOffset
+                            )
                             onSaveGrinderSpec != null -> onSaveGrinderSpec(
                                 grinderDraft, step, wheel, lines, minVal, maxVal, directionOverrideDraft
                             )

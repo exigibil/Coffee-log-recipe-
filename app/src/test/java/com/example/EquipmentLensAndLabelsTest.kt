@@ -879,13 +879,21 @@ class EquipmentLensAndLabelsTest {
             }
         }
 
-        fun assertCompactTempAndRoastOnSameRow() {
+        fun assertCompactMetricsAndGrinderUpgradeRoastRows() {
             composeRule.onNodeWithTag("input_lens_water_temp").performScrollTo()
             composeRule.onAllNodesWithText("WATER TEMP").assertCountEquals(0)
+            composeRule.onAllNodesWithText("GRINDER TYPE").assertCountEquals(0)
             composeRule.onNodeWithText("93°C").assertIsDisplayed()
+            composeRule.onNodeWithTag("select_lens_grinder_upgrade").performScrollTo()
+            composeRule.onNodeWithText("GRINDER UPGRADE").assertIsDisplayed()
 
+            val doseBounds = composeRule.onNodeWithTag("input_lens_dose").getUnclippedBoundsInRoot()
+            val yieldBounds = composeRule.onNodeWithTag("input_lens_yield").getUnclippedBoundsInRoot()
+            val timeBounds = composeRule.onNodeWithTag("input_lens_time").getUnclippedBoundsInRoot()
+            val grindBounds = composeRule.onNodeWithTag("input_lens_grind").getUnclippedBoundsInRoot()
             val toggleBounds = composeRule.onNodeWithTag("lens_toggle_temp_unit").getUnclippedBoundsInRoot()
             val fieldBounds = composeRule.onNodeWithTag("input_lens_water_temp").getUnclippedBoundsInRoot()
+            val grinderUpgradeBounds = composeRule.onNodeWithTag("select_lens_grinder_upgrade").getUnclippedBoundsInRoot()
             val roastRowBounds = composeRule.onNodeWithTag("lens_roast_profile_row").getUnclippedBoundsInRoot()
             val cBounds = composeRule.onNodeWithTag("lens_temp_unit_celsius").getUnclippedBoundsInRoot()
             val kBounds = composeRule.onNodeWithTag("lens_temp_unit_kelvin").getUnclippedBoundsInRoot()
@@ -894,18 +902,37 @@ class EquipmentLensAndLabelsTest {
                 "Lens °C|K toggle (${toggleBounds.right}) must sit directly left of temp field (${fieldBounds.left})",
                 toggleBounds.right <= fieldBounds.left + 1.dp
             )
-            assertTrue(
-                "Water temp field (${fieldBounds.right}) must sit left of Roast Profile (${roastRowBounds.left})",
-                fieldBounds.right <= roastRowBounds.left + 1.dp
-            )
             val fieldWidth = (fieldBounds.right - fieldBounds.left).value
             assertTrue("Water temp field must stay compact like cards (<= 56dp), was ${fieldWidth}dp", fieldWidth <= 56f)
 
-            val fieldCenterY = (fieldBounds.top + fieldBounds.bottom) / 2
-            val roastCenterY = (roastRowBounds.top + roastRowBounds.bottom) / 2
+            // Dose, Yield, Time, Grind, and Temp must all stay on the same row
+            val doseY = ((doseBounds.top + doseBounds.bottom) / 2).value
+            val yieldY = ((yieldBounds.top + yieldBounds.bottom) / 2).value
+            val timeY = ((timeBounds.top + timeBounds.bottom) / 2).value
+            val grindY = ((grindBounds.top + grindBounds.bottom) / 2).value
+            val tempY = ((fieldBounds.top + fieldBounds.bottom) / 2).value
+            assertTrue("Dose ($doseY) and Yield ($yieldY) must share row", abs(doseY - yieldY) <= 10f)
+            assertTrue("Yield ($yieldY) and Time ($timeY) must share row", abs(yieldY - timeY) <= 10f)
+            assertTrue("Time ($timeY) and Grind ($grindY) must share row", abs(timeY - grindY) <= 10f)
+            assertTrue("Grind ($grindY) and Temp ($tempY) must share row", abs(grindY - tempY) <= 10f)
             assertTrue(
-                "Water temp ($fieldCenterY) and Roast Profile ($roastCenterY) must share the same row",
-                abs(fieldCenterY.value - roastCenterY.value) <= 12f
+                "Fields must order Dose -> Yield -> Time -> Grind -> Temp",
+                doseBounds.right <= yieldBounds.left + 1.dp &&
+                    yieldBounds.right <= timeBounds.left + 1.dp &&
+                    timeBounds.right <= grindBounds.left + 1.dp &&
+                    grindBounds.right <= toggleBounds.left + 1.dp
+            )
+
+            // Grinder Upgrade select list and Roast Profile carousel must share the same row
+            assertTrue(
+                "Grinder Upgrade (${grinderUpgradeBounds.right}) must sit left of Roast Profile (${roastRowBounds.left})",
+                grinderUpgradeBounds.right <= roastRowBounds.left + 1.dp
+            )
+            val upgradeCenterY = ((grinderUpgradeBounds.top + grinderUpgradeBounds.bottom) / 2).value
+            val roastCenterY = ((roastRowBounds.top + roastRowBounds.bottom) / 2).value
+            assertTrue(
+                "Grinder Upgrade ($upgradeCenterY) and Roast Profile ($roastCenterY) must share the same row",
+                abs(upgradeCenterY - roastCenterY) <= 12f
             )
 
             val cW = (cBounds.right - cBounds.left).value
@@ -918,12 +945,36 @@ class EquipmentLensAndLabelsTest {
         }
 
         // Verify Add Coffee mode
-        assertCompactTempAndRoastOnSameRow()
+        assertCompactMetricsAndGrinderUpgradeRoastRows()
 
-        // Verify Update Coffee mode also uses the same compact temp + Roast Profile row
+        // Verify Update Coffee mode also uses the same compact metrics + Grinder Upgrade & Roast row
         composeRule.onNodeWithTag("tab_lens_update_existing").performScrollTo().performClick()
         composeRule.waitForIdle()
-        assertCompactTempAndRoastOnSameRow()
+        assertCompactMetricsAndGrinderUpgradeRoastRows()
+
+        // Verify Grinder Upgrade dropdown options (Original, Upgrade, Other) and upgrade detail field
+        composeRule.onAllNodesWithTag("input_lens_grinder_upgrade_detail").assertCountEquals(0)
+        composeRule.onNodeWithTag("select_lens_grinder_upgrade").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("option_lens_grinder_upgrade_original").assertIsDisplayed()
+        composeRule.onNodeWithTag("option_lens_grinder_upgrade_upgrade").assertIsDisplayed()
+        composeRule.onNodeWithTag("option_lens_grinder_upgrade_other").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("option_lens_grinder_upgrade_upgrade").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_lens_grinder_upgrade_detail").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("select_lens_grinder_upgrade").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("option_lens_grinder_upgrade_other").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_lens_grinder_upgrade_detail").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("select_lens_grinder_upgrade").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("option_lens_grinder_upgrade_original").performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("input_lens_grinder_upgrade_detail").assertCountEquals(0)
 
         // Verify Roast Profile chip on the same row is interactive
         composeRule.onNodeWithTag("chip_roast_espresso").performScrollTo().performClick()

@@ -416,5 +416,17 @@ internal object CoffeeDatabaseSchemaHelpers {
         ensureEspressoShotHistoryTable(db)
         ensureColumn(db, "espresso_shot_history", "waterTemp", "TEXT NOT NULL DEFAULT ''")
     }
+
+    fun migrate23To24(db: SupportSQLiteDatabase) {
+        ensureUserGrindersTable(db)
+        ensureColumn(db, "user_grinders", "grinderType", "TEXT NOT NULL DEFAULT 'Original'")
+        ensureColumn(db, "user_grinders", "grinderUpgrade", "TEXT NOT NULL DEFAULT ''")
+        ensureColumn(db, "user_grinders", "zeroPointOffset", "REAL NOT NULL DEFAULT 0.0")
+
+        ensureGrinderLearningTable(db)
+        ensureColumn(db, "grinder_learning", "grinderType", "TEXT NOT NULL DEFAULT 'Original'")
+        ensureColumn(db, "grinder_learning", "grinderUpgrade", "TEXT NOT NULL DEFAULT ''")
+        ensureColumn(db, "grinder_learning", "zeroPointOffset", "REAL NOT NULL DEFAULT 0.0")
+    }
 }
 

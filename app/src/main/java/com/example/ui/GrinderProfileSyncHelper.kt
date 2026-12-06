@@ -11,15 +11,26 @@ import kotlinx.coroutines.withContext
 
 internal object GrinderProfileSyncHelper {
     private const val KEY_MIGNON_SEEDED = "mignon_specialita_seeded_v1"
+    private const val KEY_MIGNON_DIRECTION_V2 = "mignon_specialita_direction_v2"
 
     suspend fun ensureMignonSpecialitaSeeded(env: CoffeeVmEnv) {
         withContext(Dispatchers.IO) {
-            if (env.prefs.getBoolean(KEY_MIGNON_SEEDED, false)) return@withContext
             val dao = env.database.userGrinderDao()
-            if (dao.getByKey(UserGrinderEntity.MIGNON_SPECIALITA_KEY) == null) {
-                dao.upsert(UserGrinderEntity.mignonSpecialitaDefault())
+            if (!env.prefs.getBoolean(KEY_MIGNON_SEEDED, false)) {
+                if (dao.getByKey(UserGrinderEntity.MIGNON_SPECIALITA_KEY) == null) {
+                    dao.upsert(UserGrinderEntity.mignonSpecialitaDefault())
+                }
+                env.prefs.edit().putBoolean(KEY_MIGNON_SEEDED, true).apply()
             }
-            env.prefs.edit().putBoolean(KEY_MIGNON_SEEDED, true).apply()
+            if (!env.prefs.getBoolean(KEY_MIGNON_DIRECTION_V2, false)) {
+                val existing = dao.getByKey(UserGrinderEntity.MIGNON_SPECIALITA_KEY)
+                if (existing != null && existing.directionOverride == UserGrinderEntity.DIRECTION_AUTO) {
+                    dao.upsert(
+                        existing.copy(directionOverride = UserGrinderEntity.DIRECTION_HIGHER_COARSER)
+                    )
+                }
+                env.prefs.edit().putBoolean(KEY_MIGNON_DIRECTION_V2, true).apply()
+            }
         }
     }
 
@@ -31,7 +42,10 @@ internal object GrinderProfileSyncHelper {
         linesBetweenWholeNumbers: Int,
         minGrind: Double,
         maxGrind: Double,
-        directionOverride: String
+        directionOverride: String,
+        grinderType: String = UserGrinderEntity.GRINDER_TYPE_ORIGINAL,
+        grinderUpgrade: String = "",
+        zeroPointOffset: Double = 0.0
     ): GrinderLearningEntity? {
         val clean = name.trim()
         if (clean.isBlank()) return null
@@ -46,6 +60,10 @@ internal object GrinderProfileSyncHelper {
             UserGrinderEntity.DIRECTION_HIGHER_FINER -> directionOverride
             else -> UserGrinderEntity.DIRECTION_AUTO
         }
+        val safeType = UserGrinderEntity.normalizeGrinderType(grinderType)
+        val isUpgraded = safeType != UserGrinderEntity.GRINDER_TYPE_ORIGINAL
+        val safeUpgrade = if (isUpgraded) grinderUpgrade.trim().take(200) else ""
+        val safeZeroOffset = if (isUpgraded) UserGrinderEntity.clampZeroOffset(zeroPointOffset) else 0.0
         val key = GrindTimeLearner.normalizeKey(clean)
         val now = System.currentTimeMillis()
         val userGrinder = UserGrinderEntity(
@@ -57,7 +75,10 @@ internal object GrinderProfileSyncHelper {
             linesBetweenWholeNumbers = safeLines,
             minGrind = safeMin,
             maxGrind = safeMax,
-            directionOverride = safeDirection
+            directionOverride = safeDirection,
+            grinderType = safeType,
+            grinderUpgrade = safeUpgrade,
+            zeroPointOffset = safeZeroOffset
         )
         env.database.userGrinderDao().upsert(userGrinder)
 
@@ -70,6 +91,9 @@ internal object GrinderProfileSyncHelper {
             linesBetweenWholeNumbers = safeLines,
             numbersPerTurn = safeTurn,
             directionOverride = safeDirection,
+            grinderType = safeType,
+            grinderUpgrade = safeUpgrade,
+            zeroPointOffset = safeZeroOffset,
             lastUpdated = now
         )
         env.database.grinderLearningDao().upsert(updatedLearning)
@@ -90,6 +114,9 @@ internal object GrinderProfileSyncHelper {
                     linesBetweenWholeNumbers = ug.linesBetweenWholeNumbers,
                     numbersPerTurn = ug.totalWheelSteps,
                     directionOverride = ug.directionOverride,
+                    grinderType = ug.grinderType,
+                    grinderUpgrade = ug.grinderUpgrade,
+                    zeroPointOffset = ug.zeroPointOffset,
                     lastUpdated = maxOf(ug.updatedAt, current?.lastUpdated ?: 0L)
                 )
             } else {
@@ -115,6 +142,8 @@ internal object GrinderProfileSyncHelper {
                     val safeStep = remote.grindStep.takeIf { it > 0.0 && it.isFinite() }
                         ?: UserGrinderEntity.DEFAULT_STEP_SIZE
                     val resolvedName = remote.grinderName.ifBlank { localUserGrinder?.name ?: remote.grinderKey }
+                    val safeType = UserGrinderEntity.normalizeGrinderType(remote.grinderType)
+                    val isUpgraded = safeType != UserGrinderEntity.GRINDER_TYPE_ORIGINAL
                     env.database.userGrinderDao().upsert(
                         UserGrinderEntity(
                             grinderKey = remote.grinderKey,
@@ -127,7 +156,10 @@ internal object GrinderProfileSyncHelper {
                             minGrind = remote.minGrind.coerceAtLeast(0.0),
                             maxGrind = remote.maxGrind.takeIf { it >= remote.minGrind }
                                 ?: UserGrinderEntity.DEFAULT_MAX_GRIND,
-                            directionOverride = remote.directionOverride
+                            directionOverride = remote.directionOverride,
+                            grinderType = safeType,
+                            grinderUpgrade = if (isUpgraded) remote.grinderUpgrade.trim().take(200) else "",
+                            zeroPointOffset = if (isUpgraded) UserGrinderEntity.clampZeroOffset(remote.zeroPointOffset) else 0.0
                         )
                     )
                 }
@@ -153,7 +185,10 @@ internal object GrinderProfileSyncHelper {
                 maxGrind = userGrinder.maxGrind,
                 linesBetweenWholeNumbers = userGrinder.linesBetweenWholeNumbers,
                 numbersPerTurn = userGrinder.totalWheelSteps,
-                directionOverride = userGrinder.directionOverride
+                directionOverride = userGrinder.directionOverride,
+                grinderType = userGrinder.grinderType,
+                grinderUpgrade = userGrinder.grinderUpgrade,
+                zeroPointOffset = userGrinder.zeroPointOffset
             )
         }
         return if (userGrinder != null) {
@@ -164,7 +199,10 @@ internal object GrinderProfileSyncHelper {
                 maxGrind = userGrinder.maxGrind,
                 linesBetweenWholeNumbers = userGrinder.linesBetweenWholeNumbers,
                 numbersPerTurn = userGrinder.totalWheelSteps,
-                directionOverride = userGrinder.directionOverride
+                directionOverride = userGrinder.directionOverride,
+                grinderType = userGrinder.grinderType,
+                grinderUpgrade = userGrinder.grinderUpgrade,
+                zeroPointOffset = userGrinder.zeroPointOffset
             )
         } else {
             learned

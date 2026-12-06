@@ -881,7 +881,12 @@ class StopwatchAndDeduplicationTest {
         withTimeout(5000) {
             while (true) {
                 val recent = vm1.shotHistoryRepository.getRecentShots()
-                if (recent.size == 32 && recent.firstOrNull()?.shotNumber == 32) break
+                val uiHistory = vm1.stopwatchState.value.shotHistory
+                if (recent.size == 32 && recent.firstOrNull()?.shotNumber == 32 &&
+                    uiHistory.size == 32 && uiHistory.firstOrNull()?.shotNumber == 32
+                ) {
+                    break
+                }
                 ShadowLooper.idleMainLooper()
                 delay(20)
             }
