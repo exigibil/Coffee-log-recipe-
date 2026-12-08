@@ -56,8 +56,9 @@ internal suspend fun executeLensGeminiVision(
                         chosen,
                         rawScanned,
                         overwriteIdentity = false,
-                        overwriteRecipeFromCoffee = false,
-                        scannedBaseline = rawScanned
+                        scannedBaseline = rawScanned,
+                        preferredGrinder = env.equipmentState.value.preferredGrinder,
+                        preferredMachine = env.equipmentState.value.preferredMachine
                     )
                 }
             }
@@ -76,7 +77,6 @@ internal fun applyCoffeeToParsedResult(
     cwr: CoffeeWithRecipes,
     current: ParsedLensResult,
     overwriteIdentity: Boolean,
-    overwriteRecipeFromCoffee: Boolean = false,
     scannedBaseline: ParsedLensResult? = null,
     preferredGrinder: String = "",
     preferredMachine: String = ""
@@ -84,7 +84,6 @@ internal fun applyCoffeeToParsedResult(
     current = current,
     cwr = cwr,
     overwriteIdentity = overwriteIdentity,
-    overwriteRecipeFromCoffee = overwriteRecipeFromCoffee,
     scannedBaseline = scannedBaseline,
     preferredGrinder = preferredGrinder,
     preferredMachine = preferredMachine
@@ -185,16 +184,10 @@ internal class CoffeeLensActions(
                     ?: env.allCoffees.value.firstOrNull()
                 if (chosen != null) {
                     nextSelectedId = chosen.coffee.id
-                    val noRecipeEnteredYet = cur.scannedResult == null &&
-                        cur.parsedResult.dose.isBlank() &&
-                        cur.parsedResult.yieldMl.isBlank() &&
-                        cur.parsedResult.time.isBlank() &&
-                        cur.parsedResult.grindSetting.isBlank()
                     nextResult = applyCoffeeToParsedResult(
                         cwr = chosen,
                         current = cur.parsedResult,
                         overwriteIdentity = cur.parsedResult.name.isBlank() && cur.parsedResult.roaster.isBlank(),
-                        overwriteRecipeFromCoffee = noRecipeEnteredYet,
                         scannedBaseline = cur.scannedResult,
                         preferredGrinder = env.equipmentState.value.preferredGrinder,
                         preferredMachine = env.equipmentState.value.preferredMachine
@@ -213,7 +206,6 @@ internal class CoffeeLensActions(
                     cwr = chosen,
                     current = cur.parsedResult,
                     overwriteIdentity = true,
-                    overwriteRecipeFromCoffee = true,
                     scannedBaseline = cur.scannedResult,
                     preferredGrinder = env.equipmentState.value.preferredGrinder,
                     preferredMachine = env.equipmentState.value.preferredMachine
@@ -268,7 +260,6 @@ internal class CoffeeLensActions(
                             cwr = chosen,
                             current = scannedSnapshot,
                             overwriteIdentity = false,
-                            overwriteRecipeFromCoffee = false,
                             scannedBaseline = scannedSnapshot,
                             preferredGrinder = env.equipmentState.value.preferredGrinder,
                             preferredMachine = env.equipmentState.value.preferredMachine

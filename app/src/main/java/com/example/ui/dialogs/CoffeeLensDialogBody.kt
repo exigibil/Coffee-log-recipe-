@@ -93,17 +93,11 @@ internal fun CoffeeLensDialogBody(
                     }
                     target?.let {
                         val overwrite = parsedResult.name.isBlank() && parsedResult.roaster.isBlank()
-                        val noRecipeEnteredYet = scannedResult == null &&
-                            parsedResult.dose.isBlank() &&
-                            parsedResult.yieldMl.isBlank() &&
-                            parsedResult.time.isBlank() &&
-                            parsedResult.grindSetting.isBlank()
                         onUpdateParsed { cur ->
                             mergeCoffeeIntoParsedResult(
                                 current = cur,
                                 cwr = it,
                                 overwriteIdentity = overwrite,
-                                overwriteRecipeFromCoffee = noRecipeEnteredYet,
                                 scannedBaseline = scannedResult,
                                 preferredGrinder = equipmentState.preferredGrinder,
                                 preferredMachine = equipmentState.preferredMachine
@@ -132,7 +126,6 @@ internal fun CoffeeLensDialogBody(
                                     current = cur,
                                     cwr = chosen,
                                     overwriteIdentity = true,
-                                    overwriteRecipeFromCoffee = true,
                                     scannedBaseline = scannedResult,
                                     preferredGrinder = equipmentState.preferredGrinder,
                                     preferredMachine = equipmentState.preferredMachine

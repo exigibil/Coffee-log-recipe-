@@ -1263,7 +1263,7 @@ class EquipmentLensAndLabelsTest {
     }
 
     @Test
-    fun updateExistingSelectCoffeeRefreshesRecipeDoseYieldTimeAndGrindInLens() {
+    fun updateExistingDoesNotPrefillSavedRecipeAndPreservesScannedRecipe() {
         val c1 = CoffeeWithRecipes(
             coffee = CoffeeEntity(
                 id = "c1",
@@ -1312,24 +1312,14 @@ class EquipmentLensAndLabelsTest {
                 )
             )
         )
-        val c3EmptyRecipe = CoffeeWithRecipes(
-            coffee = CoffeeEntity(
-                id = "c3",
-                roaster = "Mabo",
-                name = "Colombia Huila",
-                origin = "Colombia · Huila",
-                process = "Washed",
-                variety = "Caturra",
-                notes = "Caramel"
-            ),
-            recipes = emptyList()
-        )
 
         composeRule.setContent {
             CoffeeLogTheme(darkTheme = true) {
                 CoffeeLensDialog(
-                    allCoffees = listOf(c1, c2, c3EmptyRecipe),
+                    allCoffees = listOf(c1, c2),
                     allRoasters = emptyList(),
+                    preferredGrinder = "Niche Zero",
+                    preferredMachine = "Linea Micra",
                     onDismiss = {},
                     onSaveNew = {}
                 )
@@ -1337,44 +1327,35 @@ class EquipmentLensAndLabelsTest {
         }
         composeRule.waitForIdle()
 
-        // Switch to Update Existing -> defaults to first coffee (c1)
+        // Switch to Update Existing without scanning any recipe -> c1 identity fills, recipe fields stay CLEAR
         composeRule.onNodeWithTag("tab_lens_update_existing").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("input_lens_dose").performScrollTo().assertTextContains("18.2")
-        composeRule.onNodeWithTag("input_lens_yield").performScrollTo().assertTextContains("38")
-        composeRule.onNodeWithTag("input_lens_time").performScrollTo().assertTextContains("28s")
-        composeRule.onNodeWithTag("input_lens_grind").performScrollTo().assertTextContains("10.5")
+        composeRule.onNodeWithTag("input_lens_name").performScrollTo().assertTextContains("Ethiopia Guji")
+        listOf("input_lens_dose", "input_lens_yield", "input_lens_time", "input_lens_grind").forEach { tag ->
+            val editable = composeRule.onNodeWithTag(tag).performScrollTo()
+                .fetchSemanticsNode()
+                .config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
+            assertEquals("Expected $tag to stay clear without scanned recipe for c1", "", editable)
+        }
 
-        // Select second coffee (c2) -> dose, yield, time, grind MUST update to c2's recipe numbers
+        // Select second coffee (c2, which has a stored recipe) -> identity updates to c2, recipe fields STILL stay CLEAR
         composeRule.onNodeWithTag("dropdown_select_coffee_to_update").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("select_coffee_item_c2").performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("input_lens_dose").performScrollTo().assertTextContains("15")
-        composeRule.onNodeWithTag("input_lens_yield").performScrollTo().assertTextContains("250")
-        composeRule.onNodeWithTag("input_lens_time").performScrollTo().assertTextContains("175s")
-        composeRule.onNodeWithTag("input_lens_grind").performScrollTo().assertTextContains("24")
-        composeRule.onNodeWithTag("input_lens_grinder").performScrollTo().assertTextContains("Comandante C40")
-
-        // Select third coffee with no recipes (c3) -> filter to ensure it is in viewport on compact screens
-        composeRule.onNodeWithTag("dropdown_select_coffee_to_update").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("input_search_coffee_to_update").performTextReplacement("Colombia")
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("select_coffee_item_c3").performClick()
-        composeRule.waitForIdle()
-
+        composeRule.onNodeWithTag("input_lens_name").performScrollTo().assertTextContains("Kenya Nyeri")
         listOf("input_lens_dose", "input_lens_yield", "input_lens_time", "input_lens_grind").forEach { tag ->
             val editable = composeRule.onNodeWithTag(tag).performScrollTo()
                 .fetchSemanticsNode()
                 .config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
-            assertEquals("Expected $tag to be cleared for coffee with no recipe", "", editable)
+            assertEquals("Expected $tag to stay clear without scanned recipe for c2", "", editable)
         }
+        composeRule.onNodeWithTag("input_lens_grinder").performScrollTo().assertTextContains("Niche Zero")
     }
 
     @Test
-    fun mergeCoffeeIntoParsedResultRefreshesStoredRecipeOrPreservesScannedRecipe() {
+    fun mergeCoffeeIntoParsedResultKeepsRecipeClearWhenUnscannedAndPreservesScannedRecipe() {
         val c1 = CoffeeWithRecipes(
             coffee = CoffeeEntity(
                 id = "c1",
@@ -1412,43 +1393,62 @@ class EquipmentLensAndLabelsTest {
             )
         )
 
-        // Without scanned recipe numbers, picking c2 after c1 refreshes dose/yield/time/grind to c2
+        // Without scanned recipe, selecting c1 or switching to c2 fills coffee identity while keeping recipe fields clear
         val afterC1 = com.example.ui.dialogs.mergeCoffeeIntoParsedResult(
             current = com.example.data.lens.ParsedLensResult(),
             cwr = c1,
             overwriteIdentity = true,
-            overwriteRecipeFromCoffee = true,
-            scannedBaseline = null
+            scannedBaseline = null,
+            preferredGrinder = "Niche Zero",
+            preferredMachine = "Linea Micra"
         )
         val afterC2 = com.example.ui.dialogs.mergeCoffeeIntoParsedResult(
             current = afterC1,
             cwr = c2,
             overwriteIdentity = true,
-            overwriteRecipeFromCoffee = true,
-            scannedBaseline = null
+            scannedBaseline = null,
+            preferredGrinder = "Niche Zero",
+            preferredMachine = "Linea Micra"
         )
-        assertEquals("15", afterC2.dose)
-        assertEquals("250", afterC2.yieldMl)
-        assertEquals("175s", afterC2.time)
-        assertEquals("24", afterC2.grindSetting)
-        assertEquals("Comandante C40", afterC2.grinder)
+        assertEquals("Kenya Nyeri", afterC2.name)
+        assertEquals("", afterC2.dose)
+        assertEquals("", afterC2.yieldMl)
+        assertEquals("", afterC2.time)
+        assertEquals("", afterC2.grindSetting)
+        assertEquals("", afterC2.waterTemp)
+        assertEquals("Niche Zero", afterC2.grinder)
 
-        // With scanned recipe numbers, picking c2 keeps the scanned numbers while updating coffee identity
-        val scan = com.example.data.lens.ParsedLensResult(
-            dose = "20", yieldMl = "42", time = "31s", grindSetting = "11.5"
+        // With scanned recipe (even partial: dose & time only), picking c2 updates identity and keeps ONLY scanned params
+        val partialScan = com.example.data.lens.ParsedLensResult(
+            dose = "20", yieldMl = "", time = "31s", grindSetting = ""
         )
-        val afterScanSelect = com.example.ui.dialogs.mergeCoffeeIntoParsedResult(
+        val afterPartialScanSelect = com.example.ui.dialogs.mergeCoffeeIntoParsedResult(
             current = afterC1,
             cwr = c2,
             overwriteIdentity = true,
-            overwriteRecipeFromCoffee = true,
-            scannedBaseline = scan
+            scannedBaseline = partialScan,
+            preferredGrinder = "Niche Zero"
         )
-        assertEquals("Kenya Nyeri", afterScanSelect.name)
-        assertEquals("20", afterScanSelect.dose)
-        assertEquals("42", afterScanSelect.yieldMl)
-        assertEquals("31s", afterScanSelect.time)
-        assertEquals("11.5", afterScanSelect.grindSetting)
+        assertEquals("Kenya Nyeri", afterPartialScanSelect.name)
+        assertEquals("20", afterPartialScanSelect.dose)
+        assertEquals("", afterPartialScanSelect.yieldMl)
+        assertEquals("31s", afterPartialScanSelect.time)
+        assertEquals("", afterPartialScanSelect.grindSetting)
+
+        // After scanning a full recipe, merge with overwriteIdentity = false does not overwrite with DB recipe
+        val noRecipeScan = com.example.data.lens.ParsedLensResult(
+            roaster = "Dropshot", name = "Kenya Nyeri"
+        )
+        val mergedNoRecipeScan = com.example.ui.dialogs.mergeCoffeeIntoParsedResult(
+            current = noRecipeScan,
+            cwr = c2,
+            overwriteIdentity = false,
+            scannedBaseline = noRecipeScan
+        )
+        assertEquals("", mergedNoRecipeScan.dose)
+        assertEquals("", mergedNoRecipeScan.yieldMl)
+        assertEquals("", mergedNoRecipeScan.time)
+        assertEquals("", mergedNoRecipeScan.grindSetting)
     }
 
     @Test
@@ -1479,5 +1479,17 @@ class EquipmentLensAndLabelsTest {
         assertEquals("36", afterScan2.parsedResult.yieldMl)
         assertEquals("26", afterScan2.parsedResult.time)
         assertEquals("5.5", afterScan2.parsedResult.grindSetting)
+
+        // Scanning label without recipe keeps all recipe fields clear instead of leaking old recipe
+        vm.applyLiveCameraPage(
+            OcrScanPage(
+                text = "Guido Roasters\nEthiopia Guji\nNatural Heirloom"
+            )
+        )
+        val afterNoRecipeScan = vm.lensState.value
+        assertEquals("", afterNoRecipeScan.parsedResult.dose)
+        assertEquals("", afterNoRecipeScan.parsedResult.yieldMl)
+        assertEquals("", afterNoRecipeScan.parsedResult.time)
+        assertEquals("", afterNoRecipeScan.parsedResult.grindSetting)
     }
 }

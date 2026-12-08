@@ -71,13 +71,11 @@ internal fun mergeCoffeeIntoParsedResult(
     current: ParsedLensResult,
     cwr: CoffeeWithRecipes,
     overwriteIdentity: Boolean,
-    overwriteRecipeFromCoffee: Boolean = false,
     scannedBaseline: ParsedLensResult? = null,
     preferredGrinder: String = "",
     preferredMachine: String = ""
 ): ParsedLensResult {
     val c = cwr.coffee
-    val r = cwr.recipes.firstOrNull()
     val country = c.displayCountry
     val zone = c.displayZone
     val alt = if (c.altitude.isNotBlank()) c.altitude else c.displayAltitude
@@ -89,31 +87,12 @@ internal fun mergeCoffeeIntoParsedResult(
     fun pickIdentity(coffeeVal: String, currentVal: String, scanVal: String): String =
         if (overwriteIdentity) coffeeVal.ifBlank { scanVal } else currentVal.ifBlank { coffeeVal }
 
-    fun pickRecipeParam(recipeVal: String?, currentVal: String, scanVal: String): String =
-        if (overwriteRecipeFromCoffee) scanVal.ifBlank { recipeVal.orEmpty() }
-        else currentVal.ifBlank { recipeVal.orEmpty() }
-
-    val resolvedGrinder = if (overwriteRecipeFromCoffee) {
-        scannedBaseline?.grinder.orEmpty().ifBlank { r?.grinder.orEmpty() }.ifBlank { preferredGrinder }
-    } else {
-        current.grinder.ifBlank { r?.grinder.orEmpty() }
-    }
-    val resolvedMachine = if (overwriteRecipeFromCoffee) {
-        scannedBaseline?.machine.orEmpty().ifBlank { r?.machine.orEmpty() }.ifBlank { preferredMachine }
-    } else {
-        current.machine.ifBlank { r?.machine.orEmpty() }
-    }
-    val resolvedGrinderType = if (overwriteRecipeFromCoffee) {
-        val scanType = scannedBaseline?.grinderType.orEmpty()
-        if (scanType.isNotBlank() && !scanType.equals("Original", ignoreCase = true)) scanType
-        else r?.grinderType.orEmpty().ifBlank { "Original" }
-    } else {
-        if (!current.grinderType.equals("Original", ignoreCase = true) && current.grinderType.isNotBlank()) {
-            current.grinderType
-        } else {
-            r?.grinderType.orEmpty().ifBlank { "Original" }
-        }
-    }
+    val recipeSource = scannedBaseline ?: current
+    val resolvedGrinder = recipeSource.grinder.ifBlank { current.grinder }.ifBlank { preferredGrinder }
+    val resolvedMachine = recipeSource.machine.ifBlank { current.machine }.ifBlank { preferredMachine }
+    val resolvedGrinderType = recipeSource.grinderType
+        .takeIf { it.isNotBlank() && !it.equals("Original", ignoreCase = true) }
+        ?: current.grinderType.ifBlank { "Original" }
 
     return current.copy(
         roaster = pickIdentity(c.roaster, current.roaster, scannedBaseline?.roaster.orEmpty()),
@@ -127,16 +106,16 @@ internal fun mergeCoffeeIntoParsedResult(
         variety = pickIdentity(c.variety, current.variety, scannedBaseline?.variety.orEmpty()),
         notes = pickIdentity(c.notes, current.notes, scannedBaseline?.notes.orEmpty()),
         roastLevel = pickIdentity(c.roastLevel, current.roastLevel, scannedBaseline?.roastLevel.orEmpty()),
-        dose = pickRecipeParam(r?.dose, current.dose, scannedBaseline?.dose.orEmpty()),
-        yieldMl = pickRecipeParam(r?.yieldMl, current.yieldMl, scannedBaseline?.yieldMl.orEmpty()),
-        time = pickRecipeParam(r?.time, current.time, scannedBaseline?.time.orEmpty()),
-        grindSetting = pickRecipeParam(r?.grindSetting, current.grindSetting, scannedBaseline?.grindSetting.orEmpty()),
-        waterTemp = pickRecipeParam(r?.waterTemp, current.waterTemp, scannedBaseline?.waterTemp.orEmpty()),
+        dose = recipeSource.dose,
+        yieldMl = recipeSource.yieldMl,
+        time = recipeSource.time,
+        grindSetting = recipeSource.grindSetting,
+        waterTemp = recipeSource.waterTemp,
         grinder = resolvedGrinder,
         grinderType = resolvedGrinderType,
-        grinderUpgrade = pickRecipeParam(r?.grinderUpgrade, current.grinderUpgrade, scannedBaseline?.grinderUpgrade.orEmpty()),
+        grinderUpgrade = recipeSource.grinderUpgrade,
         machine = resolvedMachine,
-        roast = pickRecipeParam(r?.roast, current.roast, scannedBaseline?.roast.orEmpty()),
+        roast = recipeSource.roast,
         passportUrl = if (overwriteIdentity) {
             c.digitalPassportUrl.ifBlank { scannedBaseline?.passportUrl.orEmpty() }
         } else {

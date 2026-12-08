@@ -226,11 +226,9 @@ internal class CoffeeLensController(
             val chosen = state.selectedCoffeeId?.let { id -> env.allCoffees.value.find { it.coffee.id == id } }
             if (chosen != null) {
                 parsed = applyCoffeeToParsedResult(
-                    chosen,
-                    parsed,
-                    overwriteIdentity = false,
-                    overwriteRecipeFromCoffee = false,
-                    scannedBaseline = scannedSnapshot
+                    chosen, parsed, overwriteIdentity = false, scannedBaseline = scannedSnapshot,
+                    preferredGrinder = env.equipmentState.value.preferredGrinder,
+                    preferredMachine = env.equipmentState.value.preferredMachine
                 )
             }
         }
