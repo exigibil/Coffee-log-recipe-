@@ -94,6 +94,7 @@ fun CoffeeLensDialog(
     var localLensMode by remember { mutableStateOf(LensMode.ADD_NEW) }
     var localSelectedCoffeeId by remember { mutableStateOf<String?>(null) }
     var localRawText by remember { mutableStateOf("") }
+    var localScannedResult by remember { mutableStateOf<ParsedLensResult?>(null) }
     var localParsedResult by remember { mutableStateOf(ParsedLensResult()) }
     var localScannedPhotoUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var localIsProcessingOcr by remember { mutableStateOf(false) }
@@ -104,6 +105,7 @@ fun CoffeeLensDialog(
     val lensMode = vmLensState?.mode ?: localLensMode
     val selectedCoffeeId = vmLensState?.selectedCoffeeId ?: localSelectedCoffeeId
     val rawText = vmLensState?.rawText ?: localRawText
+    val scannedResult = vmLensState?.scannedResult ?: localScannedResult
     val parsedResult = vmLensState?.parsedResult ?: localParsedResult
     val side1State = vmLensState?.side1 ?: LensSideScanState(
         uri = localScannedPhotoUris.getOrNull(0),
@@ -160,6 +162,7 @@ fun CoffeeLensDialog(
             viewModel.clearAllLensState()
         } else {
             localRawText = ""
+            localScannedResult = null
             localParsedResult = ParsedLensResult()
             localScanStatusMessage = null
             localScanErrorDetail = null
@@ -208,7 +211,7 @@ fun CoffeeLensDialog(
         }
     }
 
-    val isLabelDataLocked = parsedResult.hasAnyDetectedData()
+    val isLabelDataLocked = rawText.isNotBlank() || scannedResult?.hasAnyDetectedData() == true
     LaunchedEffect(isLiveCameraActive, isLabelDataLocked) {
         if (isLiveCameraActive && isLabelDataLocked) {
             cameraHelper.pauseLiveAnalysis()
@@ -254,7 +257,10 @@ fun CoffeeLensDialog(
                 knownRoasterNames = knownRoasterNames,
                 allCoffees = allCoffees,
                 onRawText = { localRawText = it },
-                onParsed = { localParsedResult = it },
+                onParsed = {
+                    localScannedResult = it
+                    localParsedResult = it
+                },
                 onStatus = { localScanStatusMessage = it },
                 onError = { localScanErrorDetail = it },
                 onDone = { localIsProcessingOcr = false }
@@ -302,6 +308,7 @@ fun CoffeeLensDialog(
                 onOpenPicker = { isSelectCoffeePickerOpen = true },
                 onDismissPicker = { isSelectCoffeePickerOpen = false },
                 rawText = rawText,
+                scannedResult = scannedResult,
                 parsedResult = parsedResult,
                 knownRoasterNames = knownRoasterNames,
                 isLiveCameraActive = isLiveCameraActive,
@@ -323,12 +330,19 @@ fun CoffeeLensDialog(
                 onSetSelectedCoffee = ::setSelectedCoffee,
                 onUpdateParsed = ::updateParsed,
                 onLocalRawText = { localRawText = it },
-                onLocalParsedResult = { localParsedResult = it },
+                onLocalParsedResult = { parsed ->
+                    localScannedResult = parsed
+                    localParsedResult = parsed
+                },
                 onLocalScanError = { localScanErrorDetail = it },
                 onLocalModelUpdated = {
                     localModelStats = localCustomModel.getStats()
                     localTrainedExamples = localCustomModel.getTrainedExamples()
-                    if (localRawText.isNotBlank()) localParsedResult = runParse(localRawText)
+                    if (localRawText.isNotBlank()) {
+                        val reparsed = runParse(localRawText)
+                        localScannedResult = reparsed
+                        localParsedResult = reparsed
+                    }
                 },
                 onResetLocalPhotosAndFields = {
                     localScannedPhotoUris = emptyList()

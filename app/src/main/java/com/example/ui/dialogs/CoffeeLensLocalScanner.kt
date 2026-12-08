@@ -70,7 +70,11 @@ internal fun LensDialogTitle() {
 internal fun mergeCoffeeIntoParsedResult(
     current: ParsedLensResult,
     cwr: CoffeeWithRecipes,
-    overwriteIdentity: Boolean
+    overwriteIdentity: Boolean,
+    overwriteRecipeFromCoffee: Boolean = false,
+    scannedBaseline: ParsedLensResult? = null,
+    preferredGrinder: String = "",
+    preferredMachine: String = ""
 ): ParsedLensResult {
     val c = cwr.coffee
     val r = cwr.recipes.firstOrNull()
@@ -82,29 +86,62 @@ internal fun mergeCoffeeIntoParsedResult(
     } else {
         country.ifBlank { zone }.ifBlank { c.displayOrigin }
     }
+    fun pickIdentity(coffeeVal: String, currentVal: String, scanVal: String): String =
+        if (overwriteIdentity) coffeeVal.ifBlank { scanVal } else currentVal.ifBlank { coffeeVal }
+
+    fun pickRecipeParam(recipeVal: String?, currentVal: String, scanVal: String): String =
+        if (overwriteRecipeFromCoffee) scanVal.ifBlank { recipeVal.orEmpty() }
+        else currentVal.ifBlank { recipeVal.orEmpty() }
+
+    val resolvedGrinder = if (overwriteRecipeFromCoffee) {
+        scannedBaseline?.grinder.orEmpty().ifBlank { r?.grinder.orEmpty() }.ifBlank { preferredGrinder }
+    } else {
+        current.grinder.ifBlank { r?.grinder.orEmpty() }
+    }
+    val resolvedMachine = if (overwriteRecipeFromCoffee) {
+        scannedBaseline?.machine.orEmpty().ifBlank { r?.machine.orEmpty() }.ifBlank { preferredMachine }
+    } else {
+        current.machine.ifBlank { r?.machine.orEmpty() }
+    }
+    val resolvedGrinderType = if (overwriteRecipeFromCoffee) {
+        val scanType = scannedBaseline?.grinderType.orEmpty()
+        if (scanType.isNotBlank() && !scanType.equals("Original", ignoreCase = true)) scanType
+        else r?.grinderType.orEmpty().ifBlank { "Original" }
+    } else {
+        if (!current.grinderType.equals("Original", ignoreCase = true) && current.grinderType.isNotBlank()) {
+            current.grinderType
+        } else {
+            r?.grinderType.orEmpty().ifBlank { "Original" }
+        }
+    }
+
     return current.copy(
-        roaster = if (overwriteIdentity) c.roaster.ifBlank { current.roaster } else current.roaster.ifBlank { c.roaster },
-        name = if (overwriteIdentity) c.name.ifBlank { current.name } else current.name.ifBlank { c.name },
-        originCountry = if (overwriteIdentity) country.ifBlank { current.originCountry } else current.originCountry.ifBlank { country },
-        originZone = if (overwriteIdentity) zone.ifBlank { current.originZone } else current.originZone.ifBlank { zone },
-        farm = if (overwriteIdentity) c.farm.ifBlank { current.farm } else current.farm.ifBlank { c.farm },
-        altitude = if (overwriteIdentity) alt.ifBlank { current.altitude } else current.altitude.ifBlank { alt },
-        origin = if (overwriteIdentity) fullOrigin.ifBlank { current.origin } else current.origin.ifBlank { fullOrigin },
-        process = if (overwriteIdentity) c.process.ifBlank { current.process } else current.process.ifBlank { c.process },
-        variety = if (overwriteIdentity) c.variety.ifBlank { current.variety } else current.variety.ifBlank { c.variety },
-        notes = if (overwriteIdentity) c.notes.ifBlank { current.notes } else current.notes.ifBlank { c.notes },
-        roastLevel = if (overwriteIdentity) c.roastLevel.ifBlank { current.roastLevel } else current.roastLevel.ifBlank { c.roastLevel },
-        dose = current.dose.ifBlank { r?.dose.orEmpty() },
-        yieldMl = current.yieldMl.ifBlank { r?.yieldMl.orEmpty() },
-        time = current.time.ifBlank { r?.time.orEmpty() },
-        grindSetting = current.grindSetting.ifBlank { r?.grindSetting.orEmpty() },
-        waterTemp = current.waterTemp.ifBlank { r?.waterTemp.orEmpty() },
-        grinder = current.grinder.ifBlank { r?.grinder.orEmpty() },
-        grinderType = if (current.grinderType != "Original") current.grinderType else r?.grinderType.orEmpty().ifBlank { "Original" },
-        grinderUpgrade = current.grinderUpgrade.ifBlank { r?.grinderUpgrade.orEmpty() },
-        machine = current.machine.ifBlank { r?.machine.orEmpty() },
-        roast = current.roast.ifBlank { r?.roast.orEmpty() },
-        passportUrl = current.passportUrl.ifBlank { c.digitalPassportUrl }
+        roaster = pickIdentity(c.roaster, current.roaster, scannedBaseline?.roaster.orEmpty()),
+        name = pickIdentity(c.name, current.name, scannedBaseline?.name.orEmpty()),
+        originCountry = pickIdentity(country, current.originCountry, scannedBaseline?.originCountry.orEmpty()),
+        originZone = pickIdentity(zone, current.originZone, scannedBaseline?.originZone.orEmpty()),
+        farm = pickIdentity(c.farm, current.farm, scannedBaseline?.farm.orEmpty()),
+        altitude = pickIdentity(alt, current.altitude, scannedBaseline?.altitude.orEmpty()),
+        origin = pickIdentity(fullOrigin, current.origin, scannedBaseline?.origin.orEmpty()),
+        process = pickIdentity(c.process, current.process, scannedBaseline?.process.orEmpty()),
+        variety = pickIdentity(c.variety, current.variety, scannedBaseline?.variety.orEmpty()),
+        notes = pickIdentity(c.notes, current.notes, scannedBaseline?.notes.orEmpty()),
+        roastLevel = pickIdentity(c.roastLevel, current.roastLevel, scannedBaseline?.roastLevel.orEmpty()),
+        dose = pickRecipeParam(r?.dose, current.dose, scannedBaseline?.dose.orEmpty()),
+        yieldMl = pickRecipeParam(r?.yieldMl, current.yieldMl, scannedBaseline?.yieldMl.orEmpty()),
+        time = pickRecipeParam(r?.time, current.time, scannedBaseline?.time.orEmpty()),
+        grindSetting = pickRecipeParam(r?.grindSetting, current.grindSetting, scannedBaseline?.grindSetting.orEmpty()),
+        waterTemp = pickRecipeParam(r?.waterTemp, current.waterTemp, scannedBaseline?.waterTemp.orEmpty()),
+        grinder = resolvedGrinder,
+        grinderType = resolvedGrinderType,
+        grinderUpgrade = pickRecipeParam(r?.grinderUpgrade, current.grinderUpgrade, scannedBaseline?.grinderUpgrade.orEmpty()),
+        machine = resolvedMachine,
+        roast = pickRecipeParam(r?.roast, current.roast, scannedBaseline?.roast.orEmpty()),
+        passportUrl = if (overwriteIdentity) {
+            c.digitalPassportUrl.ifBlank { scannedBaseline?.passportUrl.orEmpty() }
+        } else {
+            current.passportUrl.ifBlank { c.digitalPassportUrl }
+        }
     )
 }
 

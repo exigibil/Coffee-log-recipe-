@@ -35,6 +35,7 @@ internal fun CoffeeLensDialogBody(
     onOpenPicker: () -> Unit,
     onDismissPicker: () -> Unit,
     rawText: String,
+    scannedResult: ParsedLensResult? = null,
     parsedResult: ParsedLensResult,
     knownRoasterNames: List<String>,
     isLiveCameraActive: Boolean,
@@ -92,7 +93,22 @@ internal fun CoffeeLensDialogBody(
                     }
                     target?.let {
                         val overwrite = parsedResult.name.isBlank() && parsedResult.roaster.isBlank()
-                        onUpdateParsed { cur -> mergeCoffeeIntoParsedResult(cur, it, overwrite) }
+                        val noRecipeEnteredYet = scannedResult == null &&
+                            parsedResult.dose.isBlank() &&
+                            parsedResult.yieldMl.isBlank() &&
+                            parsedResult.time.isBlank() &&
+                            parsedResult.grindSetting.isBlank()
+                        onUpdateParsed { cur ->
+                            mergeCoffeeIntoParsedResult(
+                                current = cur,
+                                cwr = it,
+                                overwriteIdentity = overwrite,
+                                overwriteRecipeFromCoffee = noRecipeEnteredYet,
+                                scannedBaseline = scannedResult,
+                                preferredGrinder = equipmentState.preferredGrinder,
+                                preferredMachine = equipmentState.preferredMachine
+                            )
+                        }
                     }
                 }
             }
@@ -111,7 +127,17 @@ internal fun CoffeeLensDialogBody(
                     onSetSelectedCoffee(id)
                     if (viewModel == null) {
                         allCoffees.find { it.coffee.id == id }?.let { chosen ->
-                            onUpdateParsed { cur -> mergeCoffeeIntoParsedResult(cur, chosen, overwriteIdentity = true) }
+                            onUpdateParsed { cur ->
+                                mergeCoffeeIntoParsedResult(
+                                    current = cur,
+                                    cwr = chosen,
+                                    overwriteIdentity = true,
+                                    overwriteRecipeFromCoffee = true,
+                                    scannedBaseline = scannedResult,
+                                    preferredGrinder = equipmentState.preferredGrinder,
+                                    preferredMachine = equipmentState.preferredMachine
+                                )
+                            }
                         }
                     }
                 }

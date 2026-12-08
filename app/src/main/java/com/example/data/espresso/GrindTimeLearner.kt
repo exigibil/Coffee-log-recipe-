@@ -16,6 +16,7 @@ object GrindTimeLearner {
     const val MIN_PAIR_GRIND_DIFF = 0.05
     const val DEFAULT_GRIND_STEP = 0.25
     const val MAX_SUGGESTION_CLICKS = 10
+    const val MAX_LOW_CONFIDENCE_CLICKS = 2
     const val DEFAULT_TIME_TOLERANCE_SEC = 2.0
     const val MIN_ABS_SLOPE = 0.5
     const val MAX_ABS_SLOPE = 250.0
@@ -284,7 +285,14 @@ object GrindTimeLearner {
         if (rawHalfClicksSigned == 0) {
             rawHalfClicksSigned = if (expectedMoveSign < 0.0) -1 else 1
         }
-        val safeMaxClicks = maxClicks.coerceAtLeast(1)
+        val requestedMaxClicks = maxClicks.coerceAtLeast(1)
+        val isFlatOrSmallSample = profile.sampleCount <= 2 ||
+            (abs(slope) < 3.0 && clickStep >= 0.2 && profile.sampleCount < 5)
+        val safeMaxClicks = if (isFlatOrSmallSample) {
+            minOf(requestedMaxClicks, MAX_LOW_CONFIDENCE_CLICKS)
+        } else {
+            requestedMaxClicks
+        }
         val safeMaxHalfClicks = safeMaxClicks * 2
         val isCapped = abs(rawHalfClicksSigned) > safeMaxHalfClicks
         val appliedHalfClicksSigned = rawHalfClicksSigned.coerceIn(-safeMaxHalfClicks, safeMaxHalfClicks)

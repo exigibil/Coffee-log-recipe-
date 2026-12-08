@@ -10,9 +10,15 @@ import com.example.data.lens.ParsedLensResult
 import com.example.data.lens.TrainedLabelExample
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.dialogs.LensMode
+import com.example.ui.dialogs.mergeCoffeeIntoParsedResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+internal data class LensGeminiVisionMerge(
+    val rawScanned: ParsedLensResult,
+    val merged: ParsedLensResult
+)
 
 internal suspend fun executeLensGeminiVision(
     env: CoffeeVmEnv,
@@ -23,7 +29,7 @@ internal suspend fun executeLensGeminiVision(
     knownRoasters: List<String>,
     geminiOverride: (suspend (List<Bitmap>, List<String>) -> com.example.data.lens.GeminiVisionOutcome)?,
     stateSnapshot: LensQueueState
-): ParsedLensResult? {
+): LensGeminiVisionMerge? {
     val barcodeUrl = pages.firstOrNull { it.barcodeUrl.isNotBlank() }?.barcodeUrl.orEmpty()
     val preferredOrder = BrewRecipeOrderPrefs.loadPreferredOrder(env.application)
     val outcome = if (geminiOverride != null) {
@@ -33,25 +39,32 @@ internal suspend fun executeLensGeminiVision(
     }
     return when (outcome) {
         is com.example.data.lens.GeminiVisionOutcome.Success -> {
-            var merged = CoffeeLensParser.mergeGeminiAndOcr(
+            val rawScanned = CoffeeLensParser.mergeGeminiAndOcr(
                 gemini = outcome.result,
                 ocr = offlineParsed,
                 rawText = combinedText,
                 barcodeUrl = barcodeUrl,
                 preferredRecipeOrder = preferredOrder
             )
+            var merged = rawScanned
             if (stateSnapshot.mode == LensMode.UPDATE_EXISTING) {
                 val chosen = stateSnapshot.selectedCoffeeId?.let { id ->
                     env.allCoffees.value.find { it.coffee.id == id }
                 }
                 if (chosen != null) {
-                    merged = applyCoffeeToParsedResult(chosen, merged, overwriteIdentity = false)
+                    merged = applyCoffeeToParsedResult(
+                        chosen,
+                        rawScanned,
+                        overwriteIdentity = false,
+                        overwriteRecipeFromCoffee = false,
+                        scannedBaseline = rawScanned
+                    )
                 }
             }
             if (merged.originCountry.isNotBlank() && merged.originZone.isNotBlank()) {
                 env.repository.addCustomRegion(merged.originCountry, merged.originZone)
             }
-            merged
+            LensGeminiVisionMerge(rawScanned = rawScanned, merged = merged)
         }
         is com.example.data.lens.GeminiVisionOutcome.Failure -> {
             throw IllegalStateException(outcome.errorMessage)
@@ -62,43 +75,20 @@ internal suspend fun executeLensGeminiVision(
 internal fun applyCoffeeToParsedResult(
     cwr: CoffeeWithRecipes,
     current: ParsedLensResult,
-    overwriteIdentity: Boolean
-): ParsedLensResult {
-    val c = cwr.coffee
-    val r = cwr.recipes.firstOrNull()
-    val country = c.displayCountry
-    val zone = c.displayZone
-    val alt = if (c.altitude.isNotBlank()) c.altitude else c.displayAltitude
-    val fullOrigin = if (country.isNotBlank() && zone.isNotBlank()) {
-        "$country · $zone"
-    } else {
-        country.ifBlank { zone }.ifBlank { c.displayOrigin }
-    }
-    return current.copy(
-        roaster = if (overwriteIdentity) c.roaster.ifBlank { current.roaster } else current.roaster.ifBlank { c.roaster },
-        name = if (overwriteIdentity) c.name.ifBlank { current.name } else current.name.ifBlank { c.name },
-        originCountry = if (overwriteIdentity) country.ifBlank { current.originCountry } else current.originCountry.ifBlank { country },
-        originZone = if (overwriteIdentity) zone.ifBlank { current.originZone } else current.originZone.ifBlank { zone },
-        farm = if (overwriteIdentity) c.farm.ifBlank { current.farm } else current.farm.ifBlank { c.farm },
-        altitude = if (overwriteIdentity) alt.ifBlank { current.altitude } else current.altitude.ifBlank { alt },
-        origin = if (overwriteIdentity) fullOrigin.ifBlank { current.origin } else current.origin.ifBlank { fullOrigin },
-        process = if (overwriteIdentity) c.process.ifBlank { current.process } else current.process.ifBlank { c.process },
-        variety = if (overwriteIdentity) c.variety.ifBlank { current.variety } else current.variety.ifBlank { c.variety },
-        notes = if (overwriteIdentity) c.notes.ifBlank { current.notes } else current.notes.ifBlank { c.notes },
-        roastLevel = if (overwriteIdentity) c.roastLevel.ifBlank { current.roastLevel } else current.roastLevel.ifBlank { c.roastLevel },
-        dose = current.dose.ifBlank { r?.dose.orEmpty() },
-        yieldMl = current.yieldMl.ifBlank { r?.yieldMl.orEmpty() },
-        time = current.time.ifBlank { r?.time.orEmpty() },
-        grindSetting = current.grindSetting.ifBlank { r?.grindSetting.orEmpty() },
-        waterTemp = current.waterTemp.ifBlank { r?.waterTemp.orEmpty() },
-        grinder = current.grinder.ifBlank { r?.grinder.orEmpty() },
-        grinderType = if (current.grinderType != "Original") current.grinderType else r?.grinderType.orEmpty().ifBlank { "Original" },
-        grinderUpgrade = current.grinderUpgrade.ifBlank { r?.grinderUpgrade.orEmpty() },
-        machine = current.machine.ifBlank { r?.machine.orEmpty() },
-        roast = current.roast.ifBlank { r?.roast.orEmpty() },
-        passportUrl = current.passportUrl.ifBlank { c.digitalPassportUrl }
-    )
-}
+    overwriteIdentity: Boolean,
+    overwriteRecipeFromCoffee: Boolean = false,
+    scannedBaseline: ParsedLensResult? = null,
+    preferredGrinder: String = "",
+    preferredMachine: String = ""
+): ParsedLensResult = mergeCoffeeIntoParsedResult(
+    current = current,
+    cwr = cwr,
+    overwriteIdentity = overwriteIdentity,
+    overwriteRecipeFromCoffee = overwriteRecipeFromCoffee,
+    scannedBaseline = scannedBaseline,
+    preferredGrinder = preferredGrinder,
+    preferredMachine = preferredMachine
+)
 
 internal class CoffeeLensActions(
     private val env: CoffeeVmEnv,
@@ -146,7 +136,8 @@ internal class CoffeeLensActions(
         if (activePages.any { it.text.isNotBlank() }) {
             lens.mergeCurrentOcrPages()
         } else if (state.rawText.isNotBlank()) {
-            lens._lensState.update { it.copy(parsedResult = lens.parseLensText(it.rawText)) }
+            val reparsed = lens.parseLensText(state.rawText)
+            lens._lensState.update { it.copy(scannedResult = reparsed, parsedResult = reparsed) }
         }
     }
 
@@ -180,7 +171,7 @@ internal class CoffeeLensActions(
                 } else {
                     reparsed
                 }
-                cur.copy(parsedResult = next)
+                cur.copy(scannedResult = reparsed, parsedResult = next)
             }
         }
     }
@@ -194,10 +185,19 @@ internal class CoffeeLensActions(
                     ?: env.allCoffees.value.firstOrNull()
                 if (chosen != null) {
                     nextSelectedId = chosen.coffee.id
+                    val noRecipeEnteredYet = cur.scannedResult == null &&
+                        cur.parsedResult.dose.isBlank() &&
+                        cur.parsedResult.yieldMl.isBlank() &&
+                        cur.parsedResult.time.isBlank() &&
+                        cur.parsedResult.grindSetting.isBlank()
                     nextResult = applyCoffeeToParsedResult(
-                        chosen,
-                        cur.parsedResult,
-                        overwriteIdentity = cur.parsedResult.name.isBlank() && cur.parsedResult.roaster.isBlank()
+                        cwr = chosen,
+                        current = cur.parsedResult,
+                        overwriteIdentity = cur.parsedResult.name.isBlank() && cur.parsedResult.roaster.isBlank(),
+                        overwriteRecipeFromCoffee = noRecipeEnteredYet,
+                        scannedBaseline = cur.scannedResult,
+                        preferredGrinder = env.equipmentState.value.preferredGrinder,
+                        preferredMachine = env.equipmentState.value.preferredMachine
                     )
                 }
             }
@@ -209,7 +209,15 @@ internal class CoffeeLensActions(
         lens._lensState.update { cur ->
             val chosen = env.allCoffees.value.find { it.coffee.id == coffeeId }
             val nextResult = if (chosen != null) {
-                applyCoffeeToParsedResult(chosen, cur.parsedResult, overwriteIdentity = true)
+                applyCoffeeToParsedResult(
+                    cwr = chosen,
+                    current = cur.parsedResult,
+                    overwriteIdentity = true,
+                    overwriteRecipeFromCoffee = true,
+                    scannedBaseline = cur.scannedResult,
+                    preferredGrinder = env.equipmentState.value.preferredGrinder,
+                    preferredMachine = env.equipmentState.value.preferredMachine
+                )
             } else cur.parsedResult
             cur.copy(selectedCoffeeId = coffeeId, parsedResult = nextResult)
         }
@@ -218,7 +226,13 @@ internal class CoffeeLensActions(
     fun updateLensRawText(rawText: String) {
         val parsed = lens.parseLensText(rawText)
         lens._lensState.update { cur ->
-            cur.copy(rawText = rawText, parsedResult = parsed, scanStatusMessage = null, scanErrorDetail = null)
+            cur.copy(
+                rawText = rawText,
+                scannedResult = if (rawText.isBlank()) null else parsed,
+                parsedResult = parsed,
+                scanStatusMessage = null,
+                scanErrorDetail = null
+            )
         }
     }
 
@@ -244,10 +258,28 @@ internal class CoffeeLensActions(
                     CoffeeLensParser.normalizeValidHttpUrl(page.barcodeUrl)
                         .ifBlank { cur.parsedResult.passportUrl }
                 }
-                val nextParsed = if (preservedUrl != parsed.passportUrl) {
+                val scannedSnapshot = if (preservedUrl != parsed.passportUrl) {
                     parsed.copy(passportUrl = preservedUrl)
                 } else parsed
-                cur.copy(rawText = page.text, parsedResult = nextParsed)
+                val mergedParsed = if (cur.mode == LensMode.UPDATE_EXISTING) {
+                    val chosen = cur.selectedCoffeeId?.let { id -> env.allCoffees.value.find { it.coffee.id == id } }
+                    if (chosen != null) {
+                        applyCoffeeToParsedResult(
+                            cwr = chosen,
+                            current = scannedSnapshot,
+                            overwriteIdentity = false,
+                            overwriteRecipeFromCoffee = false,
+                            scannedBaseline = scannedSnapshot,
+                            preferredGrinder = env.equipmentState.value.preferredGrinder,
+                            preferredMachine = env.equipmentState.value.preferredMachine
+                        )
+                    } else scannedSnapshot
+                } else scannedSnapshot
+                cur.copy(
+                    rawText = page.text,
+                    scannedResult = if (page.text.isBlank()) null else scannedSnapshot,
+                    parsedResult = mergedParsed
+                )
             }
         } catch (t: Throwable) {
             Log.w("CoffeeViewModel", "Live camera OCR page parse error", t)
@@ -262,16 +294,23 @@ internal class CoffeeLensActions(
             val nextIdx = if (currentIdx < 0) 0 else (currentIdx + 1) % alts.size
             val chosen = alts[nextIdx]
             BrewRecipeOrderPrefs.savePreferredOrder(env.application, chosen.fieldsOrder)
-            cur.copy(
-                parsedResult = cur.parsedResult.copy(
-                    dose = chosen.dose,
-                    grindSetting = chosen.grind,
-                    yieldMl = chosen.yieldMl,
-                    time = chosen.time,
-                    recipeAppliedOrder = chosen.orderLabel,
-                    recipeNeedsCheck = true
-                )
+            val updatedParsed = cur.parsedResult.copy(
+                dose = chosen.dose,
+                grindSetting = chosen.grind,
+                yieldMl = chosen.yieldMl,
+                time = chosen.time,
+                recipeAppliedOrder = chosen.orderLabel,
+                recipeNeedsCheck = true
             )
+            val updatedScan = cur.scannedResult?.copy(
+                dose = chosen.dose,
+                grindSetting = chosen.grind,
+                yieldMl = chosen.yieldMl,
+                time = chosen.time,
+                recipeAppliedOrder = chosen.orderLabel,
+                recipeNeedsCheck = true
+            )
+            cur.copy(scannedResult = updatedScan, parsedResult = updatedParsed)
         }
     }
 

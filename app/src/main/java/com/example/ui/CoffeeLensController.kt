@@ -221,10 +221,17 @@ internal class CoffeeLensController(
             ParsedLensResult(rawText = combinedText, passportUrl = barcodeUrl)
         }
 
+        val scannedSnapshot = if (pages.isNotEmpty() || combinedText.isNotBlank()) parsed else null
         if (state.mode == LensMode.UPDATE_EXISTING) {
             val chosen = state.selectedCoffeeId?.let { id -> env.allCoffees.value.find { it.coffee.id == id } }
             if (chosen != null) {
-                parsed = applyCoffeeToParsedResult(chosen, parsed, overwriteIdentity = false)
+                parsed = applyCoffeeToParsedResult(
+                    chosen,
+                    parsed,
+                    overwriteIdentity = false,
+                    overwriteRecipeFromCoffee = false,
+                    scannedBaseline = scannedSnapshot
+                )
             }
         }
 
@@ -232,6 +239,7 @@ internal class CoffeeLensController(
         _lensState.update {
             it.copy(
                 rawText = combinedText,
+                scannedResult = scannedSnapshot,
                 parsedResult = parsed,
                 scanStatusMessage = when {
                     it.loadedSidesCount == 0 -> null
@@ -277,21 +285,18 @@ internal class CoffeeLensController(
 
         val job = env.scope.launch(Dispatchers.IO + lensExceptionHandler) {
             try {
-                val merged = executeLensGeminiVision(
-                    env = env,
-                    bitmaps = bitmaps,
-                    pages = pages,
-                    combinedText = combinedText,
-                    offlineParsed = offlineParsed,
-                    knownRoasters = knownRoasters,
-                    geminiOverride = lensGeminiOverride,
+                val visionOutcome = executeLensGeminiVision(
+                    env = env, bitmaps = bitmaps, pages = pages,
+                    combinedText = combinedText, offlineParsed = offlineParsed,
+                    knownRoasters = knownRoasters, geminiOverride = lensGeminiOverride,
                     stateSnapshot = _lensState.value
                 )
-                if (gen1AtStart != side1Generation || gen2AtStart != side2Generation || merged == null) return@launch
+                if (gen1AtStart != side1Generation || gen2AtStart != side2Generation || visionOutcome == null) return@launch
                 _lensState.update {
                     it.copy(
                         isGeminiRunning = false,
-                        parsedResult = merged,
+                        scannedResult = visionOutcome.rawScanned,
+                        parsedResult = visionOutcome.merged,
                         scanStatusMessage = "Scanned ${it.loadedSidesCount} photo(s) with Gemini Vision + OCR ✓",
                         scanErrorDetail = null
                     )
@@ -347,8 +352,7 @@ internal class CoffeeLensController(
             cur.copy(
                 side1 = if (side == LensSide.SIDE_1) nextSide else cur.side1,
                 side2 = if (side == LensSide.SIDE_2) nextSide else cur.side2,
-                rawText = "",
-                parsedResult = ParsedLensResult(),
+                rawText = "", scannedResult = null, parsedResult = ParsedLensResult(),
                 isGeminiRunning = false,
                 scanStatusMessage = "Queued ${if (side == LensSide.SIDE_1) "Side 1" else "Side 2"} for OCR…",
                 scanErrorDetail = null
@@ -373,8 +377,7 @@ internal class CoffeeLensController(
                 it.copy(
                     side1 = LensSideScanState(uri = capped[0], status = LensSideStatus.QUEUED),
                     side2 = LensSideScanState(uri = capped[1], status = LensSideStatus.QUEUED),
-                    rawText = "",
-                    parsedResult = ParsedLensResult(),
+                    rawText = "", scannedResult = null, parsedResult = ParsedLensResult(),
                     isGeminiRunning = false,
                     scanStatusMessage = "Queued 2 photos for OCR…",
                     scanErrorDetail = null
@@ -418,8 +421,7 @@ internal class CoffeeLensController(
             cur.copy(
                 side1 = if (side == LensSide.SIDE_1) LensSideScanState() else cur.side1,
                 side2 = if (side == LensSide.SIDE_2) LensSideScanState() else cur.side2,
-                rawText = "",
-                parsedResult = ParsedLensResult(),
+                rawText = "", scannedResult = null, parsedResult = ParsedLensResult(),
                 isGeminiRunning = false,
                 scanStatusMessage = null,
                 scanErrorDetail = null
@@ -450,7 +452,7 @@ internal class CoffeeLensController(
         side2Generation++
         side1Bitmap = null
         side2Bitmap = null
-        _lensState.update { cur -> LensQueueState(mode = cur.mode, selectedCoffeeId = cur.selectedCoffeeId) }
+        _lensState.value = LensQueueState()
         safeRecycleAfterJob(old1, runningGemini)
         safeRecycleAfterJob(old2, runningGemini)
         cameraHelperInstance?.shutdown()

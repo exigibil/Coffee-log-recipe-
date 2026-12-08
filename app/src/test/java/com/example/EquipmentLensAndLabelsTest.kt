@@ -720,17 +720,18 @@ class EquipmentLensAndLabelsTest {
         composeRule.onNodeWithTag("btn_save_mode_new_recipe").performClick()
         composeRule.waitForIdle()
 
-        // Label must be "Brewer" (not "Brewer / Water") and prefilled with active V60 tab name
-        composeRule.onNodeWithText("Brewer").performScrollTo().assertIsDisplayed()
+        // Label must be "Dripper" (not "Brewer" or "Brewer / Water") and prefilled with active V60 tab name
+        composeRule.onNodeWithText("Dripper").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Brewer").assertCountEquals(0)
         composeRule.onAllNodesWithText("Brewer / Water").assertCountEquals(0)
         composeRule.onNodeWithTag("input_stopwatch_recipe_machine").assertTextContains("V60")
 
-        // Switch Brew tab to Snap -> Brewer field updates to "Snap"
+        // Switch Brew tab to Snap -> Dripper field updates to "Snap"
         composeRule.onNodeWithTag("chip_brew_type_snap").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("input_stopwatch_recipe_machine").performScrollTo().assertTextContains("Snap")
 
-        // Saved button on Brewer remains available for automated brewers (e.g. Fellow Aiden)
+        // Saved button on Dripper remains available for automated brewers (e.g. Fellow Aiden)
         composeRule.onNodeWithTag("btn_pick_stopwatch_recipe_machine").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("option_stopwatch_recipe_machine_1").performClick()
@@ -1259,5 +1260,224 @@ class EquipmentLensAndLabelsTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Add custom variety (saves to app)").assertIsDisplayed()
         composeRule.onAllNodesWithText("+ Add custom variety (saves to app)").assertCountEquals(0)
+    }
+
+    @Test
+    fun updateExistingSelectCoffeeRefreshesRecipeDoseYieldTimeAndGrindInLens() {
+        val c1 = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c1",
+                roaster = "Guido",
+                name = "Ethiopia Guji",
+                origin = "Ethiopia · Guji",
+                process = "Natural",
+                variety = "Heirloom",
+                notes = "Jasmine"
+            ),
+            recipes = listOf(
+                RecipeEntity(
+                    id = "r1",
+                    coffeeId = "c1",
+                    grinder = "DF64",
+                    machine = "Lelit Bianca",
+                    dose = "18.2",
+                    yieldMl = "38",
+                    time = "28s",
+                    grindSetting = "10.5",
+                    waterTemp = "93°C"
+                )
+            )
+        )
+        val c2 = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c2",
+                roaster = "Dropshot",
+                name = "Kenya Nyeri",
+                origin = "Kenya · Nyeri",
+                process = "Washed",
+                variety = "SL28",
+                notes = "Blackcurrant"
+            ),
+            recipes = listOf(
+                RecipeEntity(
+                    id = "r2",
+                    coffeeId = "c2",
+                    grinder = "Comandante C40",
+                    machine = "V60",
+                    dose = "15",
+                    yieldMl = "250",
+                    time = "175s",
+                    grindSetting = "24",
+                    waterTemp = "95°C"
+                )
+            )
+        )
+        val c3EmptyRecipe = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c3",
+                roaster = "Mabo",
+                name = "Colombia Huila",
+                origin = "Colombia · Huila",
+                process = "Washed",
+                variety = "Caturra",
+                notes = "Caramel"
+            ),
+            recipes = emptyList()
+        )
+
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                CoffeeLensDialog(
+                    allCoffees = listOf(c1, c2, c3EmptyRecipe),
+                    allRoasters = emptyList(),
+                    onDismiss = {},
+                    onSaveNew = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Switch to Update Existing -> defaults to first coffee (c1)
+        composeRule.onNodeWithTag("tab_lens_update_existing").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_lens_dose").performScrollTo().assertTextContains("18.2")
+        composeRule.onNodeWithTag("input_lens_yield").performScrollTo().assertTextContains("38")
+        composeRule.onNodeWithTag("input_lens_time").performScrollTo().assertTextContains("28s")
+        composeRule.onNodeWithTag("input_lens_grind").performScrollTo().assertTextContains("10.5")
+
+        // Select second coffee (c2) -> dose, yield, time, grind MUST update to c2's recipe numbers
+        composeRule.onNodeWithTag("dropdown_select_coffee_to_update").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("select_coffee_item_c2").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("input_lens_dose").performScrollTo().assertTextContains("15")
+        composeRule.onNodeWithTag("input_lens_yield").performScrollTo().assertTextContains("250")
+        composeRule.onNodeWithTag("input_lens_time").performScrollTo().assertTextContains("175s")
+        composeRule.onNodeWithTag("input_lens_grind").performScrollTo().assertTextContains("24")
+        composeRule.onNodeWithTag("input_lens_grinder").performScrollTo().assertTextContains("Comandante C40")
+
+        // Select third coffee with no recipes (c3) -> filter to ensure it is in viewport on compact screens
+        composeRule.onNodeWithTag("dropdown_select_coffee_to_update").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("input_search_coffee_to_update").performTextReplacement("Colombia")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("select_coffee_item_c3").performClick()
+        composeRule.waitForIdle()
+
+        listOf("input_lens_dose", "input_lens_yield", "input_lens_time", "input_lens_grind").forEach { tag ->
+            val editable = composeRule.onNodeWithTag(tag).performScrollTo()
+                .fetchSemanticsNode()
+                .config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
+            assertEquals("Expected $tag to be cleared for coffee with no recipe", "", editable)
+        }
+    }
+
+    @Test
+    fun mergeCoffeeIntoParsedResultRefreshesStoredRecipeOrPreservesScannedRecipe() {
+        val c1 = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c1",
+                roaster = "Guido",
+                name = "Ethiopia Guji",
+                origin = "Ethiopia",
+                process = "Natural",
+                variety = "Heirloom",
+                notes = "Jasmine"
+            ),
+            recipes = listOf(
+                RecipeEntity(
+                    id = "r1", coffeeId = "c1",
+                    grinder = "DF64", machine = "Lelit Bianca",
+                    dose = "18.2", yieldMl = "38", time = "28s", grindSetting = "10.5"
+                )
+            )
+        )
+        val c2 = CoffeeWithRecipes(
+            coffee = CoffeeEntity(
+                id = "c2",
+                roaster = "Dropshot",
+                name = "Kenya Nyeri",
+                origin = "Kenya",
+                process = "Washed",
+                variety = "SL28",
+                notes = "Blackcurrant"
+            ),
+            recipes = listOf(
+                RecipeEntity(
+                    id = "r2", coffeeId = "c2",
+                    grinder = "Comandante C40", machine = "V60",
+                    dose = "15", yieldMl = "250", time = "175s", grindSetting = "24"
+                )
+            )
+        )
+
+        // Without scanned recipe numbers, picking c2 after c1 refreshes dose/yield/time/grind to c2
+        val afterC1 = com.example.ui.dialogs.mergeCoffeeIntoParsedResult(
+            current = com.example.data.lens.ParsedLensResult(),
+            cwr = c1,
+            overwriteIdentity = true,
+            overwriteRecipeFromCoffee = true,
+            scannedBaseline = null
+        )
+        val afterC2 = com.example.ui.dialogs.mergeCoffeeIntoParsedResult(
+            current = afterC1,
+            cwr = c2,
+            overwriteIdentity = true,
+            overwriteRecipeFromCoffee = true,
+            scannedBaseline = null
+        )
+        assertEquals("15", afterC2.dose)
+        assertEquals("250", afterC2.yieldMl)
+        assertEquals("175s", afterC2.time)
+        assertEquals("24", afterC2.grindSetting)
+        assertEquals("Comandante C40", afterC2.grinder)
+
+        // With scanned recipe numbers, picking c2 keeps the scanned numbers while updating coffee identity
+        val scan = com.example.data.lens.ParsedLensResult(
+            dose = "20", yieldMl = "42", time = "31s", grindSetting = "11.5"
+        )
+        val afterScanSelect = com.example.ui.dialogs.mergeCoffeeIntoParsedResult(
+            current = afterC1,
+            cwr = c2,
+            overwriteIdentity = true,
+            overwriteRecipeFromCoffee = true,
+            scannedBaseline = scan
+        )
+        assertEquals("Kenya Nyeri", afterScanSelect.name)
+        assertEquals("20", afterScanSelect.dose)
+        assertEquals("42", afterScanSelect.yieldMl)
+        assertEquals("31s", afterScanSelect.time)
+        assertEquals("11.5", afterScanSelect.grindSetting)
+    }
+
+    @Test
+    fun applyLiveCameraPageUpdatesRecipeInUpdateExistingMode() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = CoffeeViewModel(app)
+        vm.setLensMode(com.example.ui.dialogs.LensMode.UPDATE_EXISTING)
+
+        vm.applyLiveCameraPage(
+            OcrScanPage(
+                text = "Brew Recipe\nDose: 19.2g\nYield: 39ml\nTime: 29s\nGrind: 6.8"
+            )
+        )
+        val afterScan1 = vm.lensState.value
+        assertEquals("19.2", afterScan1.parsedResult.dose)
+        assertEquals("39", afterScan1.parsedResult.yieldMl)
+        assertEquals("29", afterScan1.parsedResult.time)
+        assertEquals("6.8", afterScan1.parsedResult.grindSetting)
+        assertEquals("19.2", afterScan1.scannedResult?.dose)
+
+        vm.applyLiveCameraPage(
+            OcrScanPage(
+                text = "Brew Recipe\nDose: 18g\nYield: 36ml\nTime: 26s\nGrind: 5.5"
+            )
+        )
+        val afterScan2 = vm.lensState.value
+        assertEquals("18", afterScan2.parsedResult.dose)
+        assertEquals("36", afterScan2.parsedResult.yieldMl)
+        assertEquals("26", afterScan2.parsedResult.time)
+        assertEquals("5.5", afterScan2.parsedResult.grindSetting)
     }
 }

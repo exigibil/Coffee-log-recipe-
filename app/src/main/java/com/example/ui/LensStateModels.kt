@@ -31,6 +31,7 @@ data class LensQueueState(
     val side1: LensSideScanState = LensSideScanState(),
     val side2: LensSideScanState = LensSideScanState(),
     val rawText: String = "",
+    val scannedResult: ParsedLensResult? = null,
     val parsedResult: ParsedLensResult = ParsedLensResult(),
     val scanStatusMessage: String? = null,
     val scanErrorDetail: String? = null,

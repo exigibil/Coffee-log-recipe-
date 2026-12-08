@@ -2591,4 +2591,123 @@ class GrindTimeLearnerTest {
         composeRule.onNodeWithTag("text_espresso_grind_step_warning").assertIsDisplayed()
         composeRule.onNodeWithText("Below burr touch 0.5 (nearest: 0.5)").assertIsDisplayed()
     }
+
+    @Test
+    fun testActiveSessionPrioritizedOverShiftedHistoryAndCapsFlatJump() {
+        val dayMs = 24L * 60L * 60L * 1000L
+        val dec6 = 1_765_010_000_000L
+        val dec7 = dec6 + dayMs
+        val dec8 = dec7 + dayMs
+
+        val hist1 = EspressoShotRecord(
+            id = 1L, shotNumber = 2, totalMs = 25_700L, firstDripMs = 3_700L,
+            doseGrams = "18.2", yieldGrams = "41.9", grindSize = "2.9", targetYieldGrams = "40",
+            targetTimeSec = "30", grinder = "Mignon Specialita",
+            coffeeKey = "c-bugisu", coffeeName = "Morra Origini – Bugisu",
+            coffeeOrigin = "Uganda", coffeeVariety = "Bourbon, SL28", coffeeProcess = "Washed",
+            timestamp = dec6
+        )
+        val hist2 = hist1.copy(
+            id = 2L, shotNumber = 3, totalMs = 27_200L, yieldGrams = "41",
+            grindSize = "2.75", timestamp = dec6 + 480_000L
+        )
+        val hist3 = hist1.copy(
+            id = 3L, shotNumber = 1, totalMs = 30_500L, yieldGrams = "41.6",
+            grindSize = "2.6", timestamp = dec7
+        )
+        val hist4 = hist1.copy(
+            id = 4L, shotNumber = 2, totalMs = 25_600L, yieldGrams = "40.07",
+            grindSize = "2.6", timestamp = dec7 + 300_000L
+        )
+
+        // Active session on Dec 8: shots at 2.25 (32.4s) and 2.5 (32.0s) — shifted slower by climate/age
+        val active1 = hist1.copy(
+            id = 5L, shotNumber = 1, totalMs = 32_400L, firstDripMs = 5_000L,
+            yieldGrams = "40.4", grindSize = "2.25", timestamp = dec8
+        )
+        val active2 = hist1.copy(
+            id = 6L, shotNumber = 2, totalMs = 32_000L, firstDripMs = 4_000L,
+            yieldGrams = "39.7", grindSize = "2.5", timestamp = dec8 + 360_000L
+        )
+
+        val eval = evaluateEspressoDialIn(
+            state = BrewStopwatchState(
+                mode = BrewStopwatchMode.ESPRESSO,
+                brewType = StopwatchBrewType.ESPRESSO,
+                isRunning = false,
+                elapsedMs = 32_000L,
+                doseGrams = "18.2",
+                espressoYieldGrams = "40",
+                espressoActualYieldGrams = "39.7",
+                espressoTargetTimeSec = "30",
+                espressoGrindSize = "2.5",
+                activeGrinder = "Mignon Specialita",
+                activeCoffeeKey = "c-bugisu",
+                activeCoffeeName = "Morra Origini – Bugisu",
+                espressoOrigin = "Uganda",
+                espressoVariety = "Bourbon, SL28",
+                espressoProcess = "Washed",
+                espressoShots = listOf(active2, active1),
+                shotHistory = listOf(active2, active1, hist4, hist3, hist2, hist1)
+            ),
+            learnedProfile = null,
+            grinderSpec = UserGrinderEntity.mignonSpecialitaDefault()
+        )!!
+
+        val sug = eval.grindSuggestion!!
+        // Must NEVER jump to 4 (+6 clicks); capped cleanly at 2 clicks (+0.5) -> 3
+        assertEquals(GrindDirection.COARSER, sug.direction)
+        assertEquals(3.0, sug.suggestedGrind, 0.0001)
+        assertEquals(2, sug.clicks)
+        assertTrue(sug.isCapped)
+        assertEquals("Capped at 2 clicks, repeat after the next shot", sug.capNoticeText)
+        assertTrue(eval.combinedLearningLine!!.contains("differs from active shots"))
+        assertTrue(eval.combinedLearningLine!!.contains("using active shots"))
+    }
+
+    @Test
+    fun testHistoryConfirmedWhenConsistentWithActiveSession() {
+        val dayMs = 24L * 60L * 60L * 1000L
+        val day1 = 1_765_010_000_000L
+        val day2 = day1 + dayMs
+
+        val h1 = EspressoShotRecord(
+            id = 1L, shotNumber = 1, totalMs = 33_500L,
+            doseGrams = "18", yieldGrams = "40", grindSize = "2.25", targetYieldGrams = "40",
+            targetTimeSec = "30", grinder = "Mignon Specialita",
+            coffeeKey = "c-eth", coffeeName = "Worka", coffeeOrigin = "Ethiopia",
+            timestamp = day1
+        )
+        val h2 = h1.copy(id = 2L, shotNumber = 2, totalMs = 26_000L, grindSize = "3.0", timestamp = day1 + 300_000L)
+
+        // Day 2 active session matches exact same -10 s/1.0 trend and baseline
+        val s1 = h1.copy(id = 3L, shotNumber = 1, totalMs = 31_000L, grindSize = "2.5", timestamp = day2)
+        val s2 = h1.copy(id = 4L, shotNumber = 2, totalMs = 28_500L, grindSize = "2.75", timestamp = day2 + 300_000L)
+
+        val eval = evaluateEspressoDialIn(
+            state = BrewStopwatchState(
+                mode = BrewStopwatchMode.ESPRESSO,
+                brewType = StopwatchBrewType.ESPRESSO,
+                isRunning = false,
+                elapsedMs = 28_500L,
+                doseGrams = "18",
+                espressoYieldGrams = "40",
+                espressoActualYieldGrams = "40",
+                espressoTargetTimeSec = "30",
+                espressoGrindSize = "2.75",
+                activeGrinder = "Mignon Specialita",
+                activeCoffeeKey = "c-eth",
+                activeCoffeeName = "Worka",
+                espressoOrigin = "Ethiopia",
+                espressoShots = listOf(s2, s1),
+                shotHistory = listOf(s2, s1, h2, h1)
+            ),
+            learnedProfile = null,
+            grinderSpec = UserGrinderEntity.mignonSpecialitaDefault()
+        )!!
+
+        assertTrue(eval.combinedLearningLine!!.contains("trend match"))
+        assertEquals(4, eval.grindSuggestion!!.sampleCount)
+        assertEquals(-10.0, eval.grindSuggestion!!.secondsPerGrindUnit, 0.5)
+    }
 }
