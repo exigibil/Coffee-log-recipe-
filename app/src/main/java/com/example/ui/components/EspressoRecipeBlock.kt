@@ -204,22 +204,29 @@ fun RecipeParamCell(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cellTestTag: String? = null,
+    labelFontSize: androidx.compose.ui.unit.TextUnit = 9.sp,
+    displayLabel: String = label
 ) {
     Column(modifier = modifier) {
         Text(
-            text = label,
-            fontSize = 9.sp,
+            text = displayLabel,
+            fontSize = labelFontSize,
             fontWeight = FontWeight.Bold,
             color = CoffeeTextMuted,
-            letterSpacing = 0.5.sp
+            letterSpacing = 0.3.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Spacer(modifier = Modifier.height(2.dp))
         EditableTextCell(
             value = value,
             label = label,
             onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (cellTestTag != null) Modifier.testTag(cellTestTag) else Modifier)
         )
     }
 }

@@ -56,7 +56,8 @@ internal fun BrewRecipePourStagesSection(
     stages: List<BrewPourStageRecord>,
     composedTimeSec: Int,
     stagesWaterSumMl: Int,
-    onUpdateBrewPourStages: (coffeeId: String, recipeId: String, stages: List<BrewPourStageRecord>) -> Unit
+    onUpdateBrewPourStages: (coffeeId: String, recipeId: String, stages: List<BrewPourStageRecord>) -> Unit,
+    formattedTotalTime: String = "${composedTimeSec}s"
 ) {
     Column(
         modifier = Modifier
@@ -72,7 +73,7 @@ internal fun BrewRecipePourStagesSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "POUR-OVERS (${stages.size}) · ${composedTimeSec}s · ${stagesWaterSumMl}ml",
+                text = "POUR-OVERS (${stages.size}) · $formattedTotalTime · ${stagesWaterSumMl}ml",
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 color = CoffeePrimary,

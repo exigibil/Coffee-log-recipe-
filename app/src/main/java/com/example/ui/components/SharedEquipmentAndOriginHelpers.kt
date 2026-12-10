@@ -28,6 +28,7 @@ import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeTextMuted
+import com.example.util.BrewTimeDisplayUnit
 import com.example.util.TempDisplayUnit
 
 @Composable
@@ -162,6 +163,48 @@ fun TempUnitTogglePill(
                 Text(
                     text = unitOption.label,
                     fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isActive) CoffeeBackground else CoffeeTextMuted,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun BrewTimeUnitTogglePill(
+    selectedUnit: BrewTimeDisplayUnit,
+    onSelectUnit: (BrewTimeDisplayUnit) -> Unit,
+    containerTestTag: String,
+    unitTestTag: (BrewTimeDisplayUnit) -> String
+) {
+    Row(
+        modifier = Modifier
+            .background(CoffeeSurfaceVariant, RoundedCornerShape(5.dp))
+            .border(0.5.dp, CoffeeBorder, RoundedCornerShape(5.dp))
+            .padding(1.5.dp)
+            .testTag(containerTestTag),
+        horizontalArrangement = Arrangement.spacedBy(1.5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BrewTimeDisplayUnit.entries.forEach { unitOption ->
+            val isActive = selectedUnit == unitOption
+            Box(
+                modifier = Modifier
+                    .size(width = 18.dp, height = 16.dp)
+                    .background(
+                        color = if (isActive) CoffeePrimary else Color.Transparent,
+                        shape = RoundedCornerShape(3.dp)
+                    )
+                    .clickable { onSelectUnit(unitOption) }
+                    .testTag(unitTestTag(unitOption)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = unitOption.label,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (isActive) CoffeeBackground else CoffeeTextMuted,
                     maxLines = 1,

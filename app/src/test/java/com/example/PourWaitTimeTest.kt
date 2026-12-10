@@ -9,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -32,6 +33,8 @@ import com.example.ui.components.BrewRecipeBlock
 import com.example.ui.dialogs.BrewStopwatchDialog
 import com.example.ui.dialogs.CommunityRecipeCard
 import com.example.ui.dialogs.buildStopwatchSummaryText
+import com.example.util.BrewTimeDisplayUnit
+import com.example.util.BrewTimeHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
@@ -342,5 +345,83 @@ class PourWaitTimeTest {
         composeRule.onNodeWithText("  ↳ Wait 10s before Pour 3").performScrollTo().assertIsDisplayed()
 
         db.close()
+    }
+
+    @Test
+    fun brewRecipeKpiRowShowsGrindSizeAndTogglesTotalTimeBetweenSecondsAndMinutes() {
+        assertEquals(150, BrewTimeHelper.parseTimeToSeconds("150s"))
+        assertEquals(135, BrewTimeHelper.parseTimeToSeconds("2:15"))
+        assertEquals("2:30", BrewTimeHelper.formatTotalTime(150, "", BrewTimeDisplayUnit.MINUTES))
+        assertEquals("150s", BrewTimeHelper.formatTotalTime(150, "", BrewTimeDisplayUnit.SECONDS))
+
+        val stages = listOf(
+            BrewPourStageRecord(1, "Bloom", "50", 35),
+            BrewPourStageRecord(2, "Pour 2", "100", 55),
+            BrewPourStageRecord(3, "Pour 3", "100", 60)
+        )
+        val brewRecipe = RecipeEntity(
+            id = "r-grind-time",
+            coffeeId = "c-1",
+            grinder = "Comandante C40",
+            dose = "15",
+            targetWaterMl = "250",
+            yieldMl = "220",
+            grindSetting = "24",
+            time = "150s",
+            waterTemp = "93°C",
+            recipeType = RECIPE_TYPE_BREW,
+            brewMethod = "V60",
+            pourStagesJson = BrewRecipeCodec.encodePourStages(stages)
+        )
+        var updatedGrind = ""
+        composeRule.setContent {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                BrewRecipeBlock(
+                    coffeeId = "c-1",
+                    recipe = brewRecipe,
+                    onUpdateRecipeField = { _, _, field, value ->
+                        if (field == "grindSetting") updatedGrind = value
+                    },
+                    onUpdateBrewPourStages = { _, _, _ -> },
+                    onCopyRecipe = {},
+                    onDeleteRecipe = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Verify Dose, Target, Yield, Grind, and Total Time align horizontally on the same row
+        val doseBounds = composeRule.onNodeWithTag("recipe_brew_dose_r-grind-time").getUnclippedBoundsInRoot()
+        val targetBounds = composeRule.onNodeWithTag("recipe_brew_target_r-grind-time").getUnclippedBoundsInRoot()
+        val yieldBounds = composeRule.onNodeWithTag("recipe_brew_yield_r-grind-time").getUnclippedBoundsInRoot()
+        val grindBounds = composeRule.onNodeWithTag("recipe_brew_grind_r-grind-time").getUnclippedBoundsInRoot()
+        val timeBounds = composeRule.onNodeWithTag("brew_total_time_r-grind-time").getUnclippedBoundsInRoot()
+
+        val rowCenters = listOf(doseBounds, targetBounds, yieldBounds, grindBounds, timeBounds)
+            .map { (it.top.value + it.bottom.value) / 2f }
+        assertTrue((rowCenters.max() - rowCenters.min()) < 6f)
+        assertTrue(grindBounds.left >= yieldBounds.right)
+        assertTrue(timeBounds.left >= grindBounds.right)
+
+        // Total time starts in seconds and switches to minutes and back cleanly via [s|m] toggle pill
+        composeRule.onNodeWithTag("brew_total_time_r-grind-time").assertTextContains("150s")
+        composeRule.onNodeWithText("POUR-OVERS (3) · 150s · 250ml").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("brew_time_unit_minutes_r-grind-time").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("brew_total_time_r-grind-time").assertTextContains("2:30")
+        composeRule.onNodeWithText("POUR-OVERS (3) · 2:30 · 250ml").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("brew_time_unit_seconds_r-grind-time").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("brew_total_time_r-grind-time").assertTextContains("150s")
+
+        // Grind cell on the Brew KPI row is directly editable
+        composeRule.onNodeWithTag("recipe_brew_grind_r-grind-time").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("edit_input_GRIND").performTextReplacement("26")
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.waitForIdle()
+        assertEquals("26", updatedGrind)
     }
 }

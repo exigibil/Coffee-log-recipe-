@@ -42,6 +42,8 @@ import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
+import com.example.util.BrewTimeDisplayUnit
+import com.example.util.BrewTimeHelper
 
 val BREW_METHOD_OPTIONS = listOf(
     "V60",
@@ -67,6 +69,7 @@ fun BrewRecipeBlock(
 ) {
     var brewMethodExpanded by remember(recipe.id) { mutableStateOf(false) }
     var showWaterPpmDialog by remember(recipe.id) { mutableStateOf(false) }
+    var timeUnit by remember(recipe.id) { mutableStateOf(BrewTimeDisplayUnit.SECONDS) }
 
     val stages = remember(recipe.pourStagesJson) {
         BrewRecipeCodec.decodePourStages(recipe.pourStagesJson)
@@ -74,7 +77,10 @@ fun BrewRecipeBlock(
     }
     val composedTimeSec = remember(stages, recipe.time) {
         val sum = BrewRecipeCodec.sumPourTimeSeconds(stages)
-        if (sum > 0) sum else recipe.time.filter { it.isDigit() }.toIntOrNull() ?: 0
+        if (sum > 0) sum else BrewTimeHelper.parseTimeToSeconds(recipe.time) ?: 0
+    }
+    val formattedTotalTime = remember(composedTimeSec, recipe.time, timeUnit) {
+        BrewTimeHelper.formatTotalTime(composedTimeSec, recipe.time, timeUnit)
     }
     val stagesWaterSumMl = remember(stages) {
         BrewRecipeCodec.sumPourWaterMl(stages)
@@ -207,55 +213,93 @@ fun BrewRecipeBlock(
 
             Spacer(modifier = Modifier.height(3.dp))
 
-            // Brew KPI Row: Dose, Target Water (ml), Yield (ml), Total Time (composed sum of pours)
+            // Brew KPI Row: Dose, Target, Yield, Grind, and Total Time (with s/m toggle) on one row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
                 RecipeParamCell(
                     label = "DOSE (G)",
+                    displayLabel = "DOSE",
                     value = recipe.dose,
                     onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "dose", it) },
-                    modifier = Modifier.weight(0.9f)
+                    modifier = Modifier.weight(0.76f),
+                    cellTestTag = "recipe_brew_dose_${recipe.id}",
+                    labelFontSize = 8.sp
                 )
                 RecipeParamCell(
                     label = "TARGET (ML)",
+                    displayLabel = "TARGET",
                     value = recipe.targetWaterMl.ifBlank { stagesWaterSumMl.takeIf { it > 0 }?.toString() ?: "" },
                     onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "targetWaterMl", it) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(0.86f),
+                    cellTestTag = "recipe_brew_target_${recipe.id}",
+                    labelFontSize = 8.sp
                 )
                 RecipeParamCell(
                     label = "YIELD (ML)",
+                    displayLabel = "YIELD",
                     value = recipe.yieldMl,
                     onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "yieldMl", it) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(0.82f),
+                    cellTestTag = "recipe_brew_yield_${recipe.id}",
+                    labelFontSize = 8.sp
                 )
-                Column(modifier = Modifier.weight(0.9f)) {
-                    Text(
-                        text = "TOTAL TIME",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeeTextMuted,
-                        letterSpacing = 0.5.sp,
-                        maxLines = 1
-                    )
+                RecipeParamCell(
+                    label = "GRIND",
+                    displayLabel = "GRIND",
+                    value = recipe.grindSetting,
+                    onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "grindSetting", it) },
+                    modifier = Modifier.weight(0.76f),
+                    cellTestTag = "recipe_brew_grind_${recipe.id}",
+                    labelFontSize = 8.sp
+                )
+                Column(modifier = Modifier.weight(1.38f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "TIME",
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeTextMuted,
+                            letterSpacing = 0.3.sp,
+                            maxLines = 1
+                        )
+                        BrewTimeUnitTogglePill(
+                            selectedUnit = timeUnit,
+                            onSelectUnit = { timeUnit = it },
+                            containerTestTag = "toggle_brew_time_unit_${recipe.id}",
+                            unitTestTag = { unitOption -> "brew_time_unit_${unitOption.name.lowercase()}_${recipe.id}" }
+                        )
+                    }
                     Spacer(modifier = Modifier.height(2.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(CoffeePrimary.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
                             .border(0.5.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                            .clickable {
+                                timeUnit = if (timeUnit == BrewTimeDisplayUnit.SECONDS) {
+                                    BrewTimeDisplayUnit.MINUTES
+                                } else {
+                                    BrewTimeDisplayUnit.SECONDS
+                                }
+                            }
                             .padding(horizontal = 6.dp, vertical = 3.dp)
                             .testTag("brew_total_time_${recipe.id}")
                     ) {
                         Text(
-                            text = if (composedTimeSec > 0) "${composedTimeSec}s" else recipe.time.ifBlank { "0s" },
-                            fontSize = 12.sp,
+                            text = formattedTotalTime,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
                             color = CoffeePrimary,
-                            maxLines = 1
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -269,7 +313,8 @@ fun BrewRecipeBlock(
                 stages = stages,
                 composedTimeSec = composedTimeSec,
                 stagesWaterSumMl = stagesWaterSumMl,
-                onUpdateBrewPourStages = onUpdateBrewPourStages
+                onUpdateBrewPourStages = onUpdateBrewPourStages,
+                formattedTotalTime = formattedTotalTime
             )
 
             Spacer(modifier = Modifier.height(3.dp))
