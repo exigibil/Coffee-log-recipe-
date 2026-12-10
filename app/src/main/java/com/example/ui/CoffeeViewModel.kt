@@ -179,6 +179,9 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     private val stopwatchSaveController = CoffeeStopwatchSaveController(env) { stopwatchTicker.currentElapsedStopwatchMs() }
     private val communityCleanupController = CoffeeCommunityCleanupController(env, shotHistoryRepository, brewHistoryRepository) { syncController.setSyncCheckIdle() }
     private val baristaController = CoffeeBaristaController(env, knowledgeRoomRepository, learnedGrinderProfiles)
+    internal val scaleController = CoffeeScaleController(env, stopwatchTicker)
+    val scaleState: StateFlow<com.example.data.scale.ScaleConnectionState> = scaleController.scaleState
+    val scaleAutomationState: StateFlow<com.example.data.scale.ScaleAutomationSettings> = scaleController.automationState
 
     internal interface FirestoreSyncDelegate {
         suspend fun fetchAllUserData(userId: String): Triple<List<CoffeeEntity>, List<RecipeEntity>, List<RoasterEntity>>
@@ -406,8 +409,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun updatePreparedPourSnapCount(stepNumber: Int, snapCount: Int) = pourStageController.updatePreparedPourSnapCount(stepNumber, snapCount)
     fun updatePreparedPourWaitSec(stepNumber: Int, waitSec: Int) = pourStageController.updatePreparedPourWaitSec(stepNumber, waitSec)
     fun updatePreparedPourWaterMl(stepNumber: Int, waterMl: String) = pourStageController.updatePreparedPourWaterMl(stepNumber, waterMl)
-    fun toggleStopwatchRunning() = stopwatchTicker.toggleStopwatchRunning()
-    fun resetStopwatch() = stopwatchTicker.resetStopwatch()
+    fun toggleStopwatchRunning() { stopwatchTicker.toggleStopwatchRunning(); scaleController.onTimerStateChanged() }
+    fun resetStopwatch() { stopwatchTicker.resetStopwatch(); scaleController.onTimerReset() }
     fun advancePourStage() = pourStageController.advancePourStage()
     fun selectActivePourStage(index: Int) = pourStageController.selectActivePourStage(index)
     fun logPourSplit() = pourStageController.advancePourStage()
@@ -472,11 +475,22 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun sendBaristaMessage(prompt: String, attachedImage: Bitmap? = null) = baristaController.sendBaristaMessage(prompt, attachedImage)
     fun retryLastBaristaMessage() = baristaController.retryLastBaristaMessage()
 
+    fun isScaleBluetoothEnabled(): Boolean = scaleController.isBluetoothEnabled()
+    fun startScaleScan() = scaleController.startScan()
+    fun stopScaleScan() = scaleController.stopScan()
+    fun connectToScale(address: String, name: String) = scaleController.connect(address, name)
+    fun reconnectRememberedScale() = scaleController.reconnectRemembered()
+    fun tareScale() = scaleController.tare()
+    fun toggleScaleAutoStart() = scaleController.toggleAutoStart()
+    fun toggleScaleAutoStop() = scaleController.toggleAutoStop()
+    fun disconnectScale() = scaleController.disconnect()
+
     override fun onCleared() {
         super.onCleared()
         stopwatchTicker.cancel()
         baristaController.cancel()
         syncController.cleanup()
+        scaleController.cleanup()
         lensController.releaseLensCameraOnDismiss()
         lensController.closeChannel()
     }

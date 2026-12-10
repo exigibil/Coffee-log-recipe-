@@ -38,6 +38,8 @@ import com.example.data.espresso.LearnedGrinderProfile
 import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.UserGrinderEntity
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.data.scale.ScaleAutomationSettings
+import com.example.data.scale.ScaleConnectionState
 import com.example.ui.BrewShotRecord
 import com.example.ui.BrewStopwatchMode
 import com.example.ui.BrewStopwatchState
@@ -127,12 +129,24 @@ fun BrewStopwatchDialog(
     onDeleteBrewShot: (brewId: Long, fallbackBrewNumber: Int) -> Unit = { _, _ -> },
     onLoadBrewFromHistory: (BrewShotRecord) -> Unit = {},
     onDeleteBrewFromHistory: ((brewId: Long, fallbackBrewNumber: Int) -> Unit)? = null,
-    onClearBrewHistory: (() -> Unit)? = null
+    onClearBrewHistory: (() -> Unit)? = null,
+    scaleState: ScaleConnectionState = ScaleConnectionState.Disconnected(),
+    scaleAutomationState: ScaleAutomationSettings = ScaleAutomationSettings(),
+    isScaleBluetoothEnabled: () -> Boolean = { true },
+    onStartScaleScan: () -> Unit = {},
+    onStopScaleScan: () -> Unit = {},
+    onConnectScale: (address: String, name: String) -> Unit = { _, _ -> },
+    onReconnectRememberedScale: () -> Unit = {},
+    onTareScale: () -> Unit = {},
+    onToggleScaleAutoStart: () -> Unit = {},
+    onToggleScaleAutoStop: () -> Unit = {},
+    onDisconnectScale: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
     var shotSessionExportPreview by remember { mutableStateOf<String?>(null) }
     var showShotHistoryPicker by remember { mutableStateOf(false) }
+    var showScalePicker by remember { mutableStateOf(false) }
     var pendingSyncCoffeeKey by remember { mutableStateOf<String?>(null) }
     var customWaitTarget by remember { mutableStateOf<Triple<Int, String, Int>?>(null) }
     var editingShot by remember { mutableStateOf<EspressoShotRecord?>(null) }
@@ -203,10 +217,23 @@ fun BrewStopwatchDialog(
                     ) {
                         StopwatchDigitalReadoutCard(
                             state = state,
+                            scaleState = scaleState,
+                            onOpenScalePicker = { showScalePicker = true },
                             onToggleRunning = onToggleRunning,
                             onAdvancePourStage = onAdvancePourStage,
                             onMarkFirstDrip = onMarkFirstDrip,
                             onReset = onReset
+                        )
+
+                        StopwatchScaleSection(
+                            scaleState = scaleState,
+                            stopwatchState = state,
+                            automationSettings = scaleAutomationState,
+                            onOpenScalePicker = { showScalePicker = true },
+                            onTareScale = onTareScale,
+                            onToggleAutoStart = onToggleScaleAutoStart,
+                            onToggleAutoStop = onToggleScaleAutoStop,
+                            onDisconnectScale = onDisconnectScale
                         )
 
                         Spacer(modifier = Modifier.height(10.dp))
@@ -430,6 +457,19 @@ fun BrewStopwatchDialog(
                         customWaitTarget = null
                     },
                     onDismiss = { customWaitTarget = null }
+                )
+            }
+
+            if (showScalePicker) {
+                ScalePickerDialog(
+                    scaleState = scaleState,
+                    isBluetoothEnabled = isScaleBluetoothEnabled(),
+                    onStartScan = onStartScaleScan,
+                    onStopScan = onStopScaleScan,
+                    onConnectScale = onConnectScale,
+                    onReconnectRemembered = onReconnectRememberedScale,
+                    onDisconnectScale = onDisconnectScale,
+                    onDismiss = { showScalePicker = false }
                 )
             }
         }

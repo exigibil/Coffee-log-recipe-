@@ -266,6 +266,8 @@ internal fun CoffeeDialogHost(
 
     if (isStopwatchOpen) {
         val userGrindersForStopwatch by viewModel.userGrinders.collectAsStateWithLifecycle()
+        val scaleState by viewModel.scaleState.collectAsStateWithLifecycle()
+        val scaleAutomationState by viewModel.scaleAutomationState.collectAsStateWithLifecycle()
         val activeGrinderKey = com.example.data.espresso.GrindTimeLearner.resolveGrinderKey(
             stopwatchState.activeGrinder,
             equipmentState.preferredGrinder
@@ -365,6 +367,17 @@ internal fun CoffeeDialogHost(
             onLoadBrewFromHistory = { brew -> viewModel.loadStopwatchFromBrewHistory(brew) },
             onDeleteBrewFromHistory = { brewId, brewNum -> viewModel.deleteBrewShot(brewId, brewNum) },
             onClearBrewHistory = { viewModel.clearBrewShotHistory() },
+            scaleState = scaleState,
+            scaleAutomationState = scaleAutomationState,
+            isScaleBluetoothEnabled = { viewModel.isScaleBluetoothEnabled() },
+            onStartScaleScan = { viewModel.startScaleScan() },
+            onStopScaleScan = { viewModel.stopScaleScan() },
+            onConnectScale = { addr, name -> viewModel.connectToScale(addr, name) },
+            onReconnectRememberedScale = { viewModel.reconnectRememberedScale() },
+            onTareScale = { viewModel.tareScale() },
+            onToggleScaleAutoStart = { viewModel.toggleScaleAutoStart() },
+            onToggleScaleAutoStop = { viewModel.toggleScaleAutoStop() },
+            onDisconnectScale = { viewModel.disconnectScale() },
             onDismiss = onDismissStopwatch
         )
     }

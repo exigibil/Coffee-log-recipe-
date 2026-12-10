@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.scale.ScaleConnectionState
 import com.example.ui.BrewStopwatchMode
 import com.example.ui.BrewStopwatchState
 import com.example.ui.StopwatchBrewType
@@ -242,6 +243,8 @@ internal fun StopwatchModeAndTypeBar(
 @Composable
 internal fun StopwatchDigitalReadoutCard(
     state: BrewStopwatchState,
+    scaleState: ScaleConnectionState = ScaleConnectionState.Disconnected(),
+    onOpenScalePicker: () -> Unit = {},
     onToggleRunning: () -> Unit,
     onAdvancePourStage: () -> Unit,
     onMarkFirstDrip: () -> Unit,
@@ -258,6 +261,11 @@ internal fun StopwatchDigitalReadoutCard(
                 .fillMaxWidth()
                 .padding(12.dp)
         ) {
+            StopwatchScaleCornerButton(
+                scaleState = scaleState,
+                onClick = onOpenScalePicker,
+                modifier = Modifier.align(Alignment.TopStart)
+            )
             IconButton(
                 onClick = onReset,
                 modifier = Modifier
