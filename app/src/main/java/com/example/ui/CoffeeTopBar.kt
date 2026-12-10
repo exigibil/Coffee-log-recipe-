@@ -45,7 +45,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -56,6 +60,7 @@ import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
+import com.example.ui.theme.CoffeePrimaryDark
 import com.example.ui.theme.CoffeeSuccess
 import com.example.ui.theme.CoffeeSurface
 import com.example.ui.theme.CoffeeSurfaceVariant
@@ -63,6 +68,7 @@ import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
 import com.example.ui.theme.CoffeeWarning
+import com.example.ui.theme.LocalIsDarkTheme
 
 @Composable
 internal fun CoffeeAppHeaderBar(
@@ -92,6 +98,7 @@ internal fun CoffeeAppHeaderBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val wordmarkAccent = if (LocalIsDarkTheme.current) CoffeePrimaryDark else CoffeePrimary
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f, fill = false)
@@ -100,17 +107,40 @@ internal fun CoffeeAppHeaderBar(
                     painter = painterResource(id = R.drawable.coffee_logo),
                     contentDescription = "Coffee Log Logo",
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(34.dp)
                         .clip(RoundedCornerShape(8.dp))
+                        .border(0.75.dp, wordmarkAccent.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Coffee Log",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeeText,
-                    maxLines = 1
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .width(1.5.dp)
+                        .height(26.dp)
+                        .background(wordmarkAccent, RoundedCornerShape(1.dp))
                 )
+                Spacer(modifier = Modifier.width(6.dp))
+                Column {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = CoffeeText)) { append("Coffee ") }
+                            withStyle(SpanStyle(color = wordmarkAccent)) { append("Log") }
+                        },
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = "ROASTER & RECIPE JOURNAL",
+                        fontSize = 6.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = CoffeeTextSecondary,
+                        letterSpacing = 0.5.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
 
             Row(

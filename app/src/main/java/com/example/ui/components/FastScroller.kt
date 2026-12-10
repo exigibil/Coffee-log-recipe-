@@ -147,7 +147,7 @@ fun FastScroller(
 
     BoxWithConstraints(
         modifier = modifier
-            .width(44.dp) // Wide touch target for comfortable grabbing
+            .width(24.dp) // Kept inside right scroll gutter without overlapping card controls
             .fillMaxHeight()
     ) {
         val density = LocalDensity.current

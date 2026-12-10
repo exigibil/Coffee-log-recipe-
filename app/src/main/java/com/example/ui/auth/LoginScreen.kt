@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -14,11 +15,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -41,21 +42,29 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeePrimary
-import com.example.ui.theme.CoffeeSurfaceVariant
+import com.example.ui.theme.CoffeePrimaryDark
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
+import com.example.ui.theme.LocalIsDarkTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,12 +105,25 @@ fun LoginScreen(
                     }
                 },
                 title = {
+                    val wordmarkAccent = if (LocalIsDarkTheme.current) CoffeePrimaryDark else CoffeePrimary
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(id = R.drawable.coffee_logo),
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .border(0.75.dp, wordmarkAccent.copy(alpha = 0.5f), RoundedCornerShape(7.dp))
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "☕ Coffee Log",
+                            text = buildAnnotatedString {
+                                withStyle(SpanStyle(color = CoffeeText)) { append("Coffee ") }
+                                withStyle(SpanStyle(color = wordmarkAccent)) { append("Log") }
+                            },
+                            fontFamily = FontFamily.Serif,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                            color = CoffeeText
+                            fontSize = 20.sp
                         )
                     }
                 },
@@ -111,6 +133,7 @@ fun LoginScreen(
             )
         }
     ) { innerPadding ->
+        val isDarkTheme = LocalIsDarkTheme.current
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -123,20 +146,23 @@ fun LoginScreen(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Hero Branding Badge
-                Box(
+                // Hero Branding Logo (Dark or Light variant)
+                Image(
+                    painter = painterResource(
+                        id = if (isDarkTheme) {
+                            R.drawable.coffee_logo_banner_dark
+                        } else {
+                            R.drawable.coffee_logo_banner_light
+                        }
+                    ),
+                    contentDescription = "Coffee Log Logo",
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .size(72.dp)
-                        .clip(CircleShape)
-                        .background(CoffeeSurfaceVariant)
-                        .border(1.5.dp, CoffeePrimary.copy(alpha = 0.4f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "☕",
-                        fontSize = 36.sp
-                    )
-                }
+                        .fillMaxWidth(0.92f)
+                        .heightIn(max = 92.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .testTag("login_hero_logo")
+                )
 
                 Spacer(modifier = Modifier.height(16.dp))
 

@@ -224,7 +224,7 @@ fun BrewRecipeBlock(
                     displayLabel = "DOSE",
                     value = recipe.dose,
                     onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "dose", it) },
-                    modifier = Modifier.weight(0.76f),
+                    modifier = Modifier.weight(0.74f),
                     cellTestTag = "recipe_brew_dose_${recipe.id}",
                     labelFontSize = 8.sp
                 )
@@ -233,7 +233,7 @@ fun BrewRecipeBlock(
                     displayLabel = "TARGET",
                     value = recipe.targetWaterMl.ifBlank { stagesWaterSumMl.takeIf { it > 0 }?.toString() ?: "" },
                     onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "targetWaterMl", it) },
-                    modifier = Modifier.weight(0.86f),
+                    modifier = Modifier.weight(0.82f),
                     cellTestTag = "recipe_brew_target_${recipe.id}",
                     labelFontSize = 8.sp
                 )
@@ -242,7 +242,7 @@ fun BrewRecipeBlock(
                     displayLabel = "YIELD",
                     value = recipe.yieldMl,
                     onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "yieldMl", it) },
-                    modifier = Modifier.weight(0.82f),
+                    modifier = Modifier.weight(0.78f),
                     cellTestTag = "recipe_brew_yield_${recipe.id}",
                     labelFontSize = 8.sp
                 )
@@ -251,56 +251,57 @@ fun BrewRecipeBlock(
                     displayLabel = "GRIND",
                     value = recipe.grindSetting,
                     onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "grindSetting", it) },
-                    modifier = Modifier.weight(0.76f),
+                    modifier = Modifier.weight(0.74f),
                     cellTestTag = "recipe_brew_grind_${recipe.id}",
                     labelFontSize = 8.sp
                 )
-                Column(modifier = Modifier.weight(1.38f)) {
+                Column(modifier = Modifier.weight(1.50f)) {
+                    Text(
+                        text = "TOTAL TIME",
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CoffeeTextMuted,
+                        letterSpacing = 0.3.sp,
+                        maxLines = 1
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "TIME",
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CoffeeTextMuted,
-                            letterSpacing = 0.3.sp,
-                            maxLines = 1
-                        )
                         BrewTimeUnitTogglePill(
                             selectedUnit = timeUnit,
                             onSelectUnit = { timeUnit = it },
                             containerTestTag = "toggle_brew_time_unit_${recipe.id}",
                             unitTestTag = { unitOption -> "brew_time_unit_${unitOption.name.lowercase()}_${recipe.id}" }
                         )
-                    }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(CoffeePrimary.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
-                            .border(0.5.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
-                            .clickable {
-                                timeUnit = if (timeUnit == BrewTimeDisplayUnit.SECONDS) {
-                                    BrewTimeDisplayUnit.MINUTES
-                                } else {
-                                    BrewTimeDisplayUnit.SECONDS
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(CoffeePrimary.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                                .border(0.5.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                .clickable {
+                                    timeUnit = if (timeUnit == BrewTimeDisplayUnit.SECONDS) {
+                                        BrewTimeDisplayUnit.MINUTES
+                                    } else {
+                                        BrewTimeDisplayUnit.SECONDS
+                                    }
                                 }
-                            }
-                            .padding(horizontal = 6.dp, vertical = 3.dp)
-                            .testTag("brew_total_time_${recipe.id}")
-                    ) {
-                        Text(
-                            text = formattedTotalTime,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            color = CoffeePrimary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                                .padding(horizontal = 4.dp, vertical = 3.dp)
+                                .testTag("brew_total_time_${recipe.id}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = formattedTotalTime,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                color = CoffeePrimary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }

@@ -390,18 +390,23 @@ class PourWaitTimeTest {
         }
         composeRule.waitForIdle()
 
-        // Verify Dose, Target, Yield, Grind, and Total Time align horizontally on the same row
+        // Verify Dose, Target, Yield, Grind, and Total Time align horizontally on the same row,
+        // with the [s|m] toggle placed to the left of the Total Time readout away from the right scroll margin
+        val recipeBounds = composeRule.onNodeWithTag("recipe_block_r-grind-time").getUnclippedBoundsInRoot()
         val doseBounds = composeRule.onNodeWithTag("recipe_brew_dose_r-grind-time").getUnclippedBoundsInRoot()
         val targetBounds = composeRule.onNodeWithTag("recipe_brew_target_r-grind-time").getUnclippedBoundsInRoot()
         val yieldBounds = composeRule.onNodeWithTag("recipe_brew_yield_r-grind-time").getUnclippedBoundsInRoot()
         val grindBounds = composeRule.onNodeWithTag("recipe_brew_grind_r-grind-time").getUnclippedBoundsInRoot()
+        val toggleBounds = composeRule.onNodeWithTag("toggle_brew_time_unit_r-grind-time").getUnclippedBoundsInRoot()
         val timeBounds = composeRule.onNodeWithTag("brew_total_time_r-grind-time").getUnclippedBoundsInRoot()
 
-        val rowCenters = listOf(doseBounds, targetBounds, yieldBounds, grindBounds, timeBounds)
+        val rowCenters = listOf(doseBounds, targetBounds, yieldBounds, grindBounds, toggleBounds, timeBounds)
             .map { (it.top.value + it.bottom.value) / 2f }
         assertTrue((rowCenters.max() - rowCenters.min()) < 6f)
         assertTrue(grindBounds.left >= yieldBounds.right)
-        assertTrue(timeBounds.left >= grindBounds.right)
+        assertTrue(toggleBounds.left >= grindBounds.right)
+        assertTrue(timeBounds.left >= toggleBounds.right)
+        assertTrue((recipeBounds.right - toggleBounds.right).value >= 35f)
 
         // Total time starts in seconds and switches to minutes and back cleanly via [s|m] toggle pill
         composeRule.onNodeWithTag("brew_total_time_r-grind-time").assertTextContains("150s")

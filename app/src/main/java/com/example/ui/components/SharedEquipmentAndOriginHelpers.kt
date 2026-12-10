@@ -193,7 +193,7 @@ fun BrewTimeUnitTogglePill(
             val isActive = selectedUnit == unitOption
             Box(
                 modifier = Modifier
-                    .size(width = 18.dp, height = 16.dp)
+                    .size(width = 18.dp, height = 18.dp)
                     .background(
                         color = if (isActive) CoffeePrimary else Color.Transparent,
                         shape = RoundedCornerShape(3.dp)
