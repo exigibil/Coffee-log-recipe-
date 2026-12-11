@@ -14,9 +14,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +49,8 @@ import com.example.ui.BrewStopwatchState
 import com.example.ui.EspressoShotRecord
 import com.example.ui.StopwatchBrewType
 import com.example.ui.components.CoffeeMultiActionSnackbarHost
+import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
+import com.example.ui.components.rememberDialogSafeAreaPadding
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 
@@ -157,7 +158,10 @@ fun BrewStopwatchDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         DisposableEffect(snackbarHostState) {
             onDispose {
@@ -167,6 +171,7 @@ fun BrewStopwatchDialog(
         val dialogView = LocalView.current
         val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
         val activityWindow = (context as? Activity)?.window
+        ConfigureEdgeToEdgeDialogWindow(dialogWindow)
         DisposableEffect(state.isRunning, dialogView, dialogWindow, activityWindow) {
             dialogView.keepScreenOn = state.isRunning
             if (state.isRunning) {
@@ -182,18 +187,23 @@ fun BrewStopwatchDialog(
                 activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
         }
+        val safeAreaPadding = rememberDialogSafeAreaPadding(
+            dialogView = dialogView,
+            activityWindow = activityWindow
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .systemBarsPadding()
-                .imePadding(),
+                .padding(safeAreaPadding)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
             Box(
                 modifier = Modifier
                     .widthIn(max = 640.dp)
-                    .fillMaxWidth(0.95f)
-                    .fillMaxHeight(0.92f)
+                    .heightIn(max = 860.dp)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
             ) {
             Surface(
                 modifier = Modifier
@@ -386,9 +396,7 @@ fun BrewStopwatchDialog(
                     if (snackbarHostState != null) {
                         CoffeeMultiActionSnackbarHost(
                             hostState = snackbarHostState,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .imePadding()
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }

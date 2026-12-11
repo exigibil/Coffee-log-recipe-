@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -23,6 +24,7 @@ import com.example.data.local.entity.RECIPE_TYPE_BREW
 import com.example.data.local.entity.RecipeEntity
 import com.example.ui.auth.StorageLocation
 import com.example.ui.components.BrewRecipeBlock
+import com.example.ui.dialogs.BrewStopwatchDialog
 import com.example.ui.dialogs.StopwatchDigitalReadoutCard
 import com.example.ui.dialogs.StopwatchEspressoKpiTargetsRow
 import com.example.ui.theme.CoffeeLogTheme
@@ -568,5 +570,44 @@ class ResponsiveLayoutTest {
         val brewBadgeBounds = composeRule.onNodeWithTag("badge_brew_recipe_brew_cmp_1").assertIsDisplayed().getUnclippedBoundsInRoot()
         val startInset = (brewBadgeBounds.left - brewCardBounds.left).value
         assertTrue("Brew recipe card should use standard 7dp start padding without bold left stripe (was $startInset)", startInset in 6f..8f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun brewStopwatchDialogFitsInsideViewportAndClearsBottomEdge() {
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                BrewStopwatchDialog(
+                    state = BrewStopwatchState(),
+                    allCoffees = emptyList(),
+                    onToggleRunning = {},
+                    onReset = {},
+                    onSelectMode = {},
+                    onSelectBrewType = {},
+                    onSetPourCount = {},
+                    onUpdateStageWaterMl = { _, _ -> },
+                    onSelectActiveStage = {},
+                    onAdvancePourStage = {},
+                    onRemovePourSplit = {},
+                    onMarkFirstDrip = {},
+                    onRecordEspressoShot = {},
+                    onUpdateDose = {},
+                    onUpdateYieldGrams = {},
+                    onUpdateTargetTimeSec = {},
+                    onUpdateGrindSize = {},
+                    onUpdateActualYieldGrams = {},
+                    onApplyToRecipe = { _, _ -> },
+                    onSaveAsNewRecipe = { _, _, _, _ -> },
+                    onSaveAsNewCoffeeWithRecipe = { _, _, _, _, _, _, _, _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        val dialogBounds = composeRule.onNodeWithTag("dialog_brew_stopwatch").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Timer modal top (${dialogBounds.top}) must stay inside safe screen margin", dialogBounds.top >= 8.dp)
+        assertTrue("Timer modal bottom (${dialogBounds.bottom}) must stay clear of 640dp screen bottom", dialogBounds.bottom <= 632.dp)
+        composeRule.onNodeWithTag("btn_close_stopwatch").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().assertIsDisplayed()
     }
 }

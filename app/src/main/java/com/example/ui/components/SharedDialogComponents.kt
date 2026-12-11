@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -10,12 +13,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -34,11 +42,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +63,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
@@ -291,5 +309,75 @@ fun SingleFieldInputDialog(
                 }
             }
         }
+    )
+}
+
+@Composable
+internal fun ConfigureEdgeToEdgeDialogWindow(dialogWindow: Window?) {
+    DisposableEffect(dialogWindow) {
+        dialogWindow?.let { w ->
+            WindowCompat.setDecorFitsSystemWindows(w, false)
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        onDispose { }
+    }
+}
+
+@Composable
+internal fun rememberDialogSafeAreaPadding(
+    dialogView: View,
+    activityWindow: Window?
+): PaddingValues {
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    var insetTick by remember(dialogView, activityWindow) { mutableIntStateOf(0) }
+
+    DisposableEffect(dialogView, activityWindow) {
+        val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            insetTick++
+        }
+        dialogView.addOnLayoutChangeListener(listener)
+        activityWindow?.decorView?.addOnLayoutChangeListener(listener)
+        onDispose {
+            dialogView.removeOnLayoutChangeListener(listener)
+            activityWindow?.decorView?.removeOnLayoutChangeListener(listener)
+        }
+    }
+
+    val composeSafePadding = WindowInsets.safeDrawing.asPaddingValues()
+    val activityRootInsets = remember(insetTick, activityWindow) {
+        activityWindow?.decorView?.let { decor ->
+            ViewCompat.getRootWindowInsets(decor)?.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+            )
+        }
+    }
+
+    val activityStartDp = with(density) {
+        val px = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) {
+            activityRootInsets?.left ?: 0
+        } else {
+            activityRootInsets?.right ?: 0
+        }
+        px.toDp()
+    }
+    val activityEndDp = with(density) {
+        val px = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) {
+            activityRootInsets?.right ?: 0
+        } else {
+            activityRootInsets?.left ?: 0
+        }
+        px.toDp()
+    }
+    val activityTopDp = with(density) { (activityRootInsets?.top ?: 0).toDp() }
+    val activityBottomDp = with(density) { (activityRootInsets?.bottom ?: 0).toDp() }
+
+    return PaddingValues(
+        start = maxOf(composeSafePadding.calculateStartPadding(layoutDirection), activityStartDp),
+        top = maxOf(composeSafePadding.calculateTopPadding(), activityTopDp),
+        end = maxOf(composeSafePadding.calculateEndPadding(layoutDirection), activityEndDp),
+        bottom = maxOf(composeSafePadding.calculateBottomPadding(), activityBottomDp)
     )
 }
