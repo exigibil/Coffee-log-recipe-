@@ -12,6 +12,10 @@ val PlusJakartaSansFamily = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Normal)
 )
 
+val CoffeeWordmarkFontFamily = FontFamily(
+    Font(R.font.dm_serif_display, FontWeight.Normal)
+)
+
 val Typography = Typography(
     displayLarge = TextStyle(
         fontFamily = PlusJakartaSansFamily,

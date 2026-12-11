@@ -94,6 +94,63 @@ class ResponsiveLayoutTest {
     }
 
     @Test
+    @Config(qualifiers = "w412dp-h800dp")
+    fun headerWordmarkMatchesReferenceHierarchyCenteringAndSubtitleEndAlignment() {
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    CoffeeAppHeaderBar(
+                        searchQuery = "",
+                        syncStatus = SyncStatus.SYNCED,
+                        syncCheckState = SyncCheckState.Idle,
+                        storageLocation = StorageLocation.LOCAL,
+                        pendingChangesCount = 0,
+                        stopwatchState = BrewStopwatchState(),
+                        onSearchQueryChange = {},
+                        onOpenBaristaChat = {},
+                        onOpenSettings = {},
+                        onOpenCommunity = {},
+                        onOpenAddCoffee = {},
+                        onOpenStopwatch = {},
+                        onOpenInfoMenu = {},
+                        onOpenBrewAnalysis = {}
+                    )
+                }
+            }
+        }
+
+        val emblemBounds = composeRule.onNodeWithContentDescription("Coffee Log Logo").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val baristaBounds = composeRule.onNodeWithTag("btn_barista_chat").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val titleBounds = composeRule.onNodeWithTag("text_brand_title").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val subtitleBounds = composeRule.onNodeWithTag("text_brand_subtitle").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        val titleHeight = (titleBounds.bottom - titleBounds.top).value
+        val subtitleHeight = (subtitleBounds.bottom - subtitleBounds.top).value
+        val titleWidth = (titleBounds.right - titleBounds.left).value
+        val subtitleWidth = (subtitleBounds.right - subtitleBounds.left).value
+        val titleLayoutResults = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        val subLayoutResults = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        composeRule.onNodeWithTag("text_brand_title").fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(titleLayoutResults)
+        composeRule.onNodeWithTag("text_brand_subtitle").fetchSemanticsNode()
+            .config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(subLayoutResults)
+
+        val titleStyle = titleLayoutResults.first().layoutInput.style
+        val subStyle = subLayoutResults.first().layoutInput.style
+        assertTrue(
+            "Coffee Log (${titleStyle.fontSize}) must be >= 2x larger than subtitle (${subStyle.fontSize}); boundsH=($titleHeight,$subtitleHeight) width=($titleWidth,$subtitleWidth)",
+            titleStyle.fontSize.value >= subStyle.fontSize.value * 2.2f
+        )
+
+        assertTrue("Subtitle should start near Coffee Log left edge", abs((subtitleBounds.left - titleBounds.left).value) <= 4f)
+        assertTrue("Subtitle should finish aligned at g of Log", abs((subtitleBounds.right - titleBounds.right).value) <= 6f)
+
+        val spaceCenterX = (emblemBounds.right.value + baristaBounds.left.value) / 2f
+        val wordmarkCenterX = (titleBounds.left.value + titleBounds.right.value) / 2f
+        assertTrue("Coffee Log wordmark ($wordmarkCenterX) should be centered in brand space ($spaceCenterX)", abs(wordmarkCenterX - spaceCenterX) <= 6f)
+    }
+
+    @Test
     @Config(qualifiers = "w840dp-h1200dp")
     fun appHeaderBarConstrainsMaxWidthOnTablet800dp() {
         composeRule.setContent {

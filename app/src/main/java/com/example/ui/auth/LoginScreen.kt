@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.ui.components.CoffeeLogWordmarkLockup
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
@@ -109,24 +110,27 @@ fun LoginScreen(
                 },
                 title = {
                     val wordmarkAccent = if (LocalIsDarkTheme.current) CoffeePrimaryDark else CoffeePrimary
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Image(
                             painter = painterResource(id = R.drawable.coffee_log_emblem),
                             contentDescription = null,
                             modifier = Modifier
-                                .size(28.dp)
-                                .clip(RoundedCornerShape(7.dp))
-                                .border(0.75.dp, wordmarkAccent.copy(alpha = 0.5f), RoundedCornerShape(7.dp))
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .border(0.75.dp, wordmarkAccent.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = buildAnnotatedString {
-                                withStyle(SpanStyle(color = CoffeeText)) { append("Coffee ") }
-                                withStyle(SpanStyle(color = wordmarkAccent)) { append("Log") }
-                            },
-                            fontFamily = FontFamily.Serif,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp
+                        CoffeeLogWordmarkLockup(
+                            wordmarkAccent = wordmarkAccent,
+                            centerInAvailableSpace = true,
+                            preferredTitleSizesSp = listOf(24f, 22f, 20f, 18f, 16f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 8.dp)
                         )
                     }
                 },

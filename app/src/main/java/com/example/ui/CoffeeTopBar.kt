@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.auth.StorageLocation
+import com.example.ui.components.CoffeeLogWordmarkLockup
 import com.example.ui.components.CoffeeSearchBar
 import com.example.ui.dialogs.formatStopwatchWholeSeconds
 import com.example.ui.theme.CoffeeBackground
@@ -105,52 +106,29 @@ internal fun CoffeeAppHeaderBar(
             val isNarrowHeader = maxWidth < 340.dp
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val wordmarkAccent = if (LocalIsDarkTheme.current) CoffeePrimaryDark else CoffeePrimary
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f, fill = false)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.coffee_log_emblem),
-                        contentDescription = "Coffee Log Logo",
-                        modifier = Modifier
-                            .size(if (isNarrowHeader) 30.dp else 34.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .border(0.75.dp, wordmarkAccent.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                    )
-                    Spacer(modifier = Modifier.width(if (isNarrowHeader) 7.dp else 9.dp))
-                    Column {
-                        Text(
-                            text = buildAnnotatedString {
-                                withStyle(SpanStyle(color = CoffeeText)) { append("Coffee ") }
-                                withStyle(SpanStyle(color = wordmarkAccent)) { append("Log") }
-                            },
-                            fontFamily = FontFamily.Serif,
-                            fontSize = if (isNarrowHeader) 16.sp else 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "ROASTER & RECIPE JOURNAL",
-                            fontSize = if (isNarrowHeader) 5.5.sp else 6.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = CoffeeTextSecondary,
-                            letterSpacing = 0.4.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                Image(
+                    painter = painterResource(id = R.drawable.coffee_log_emblem),
+                    contentDescription = "Coffee Log Logo",
+                    modifier = Modifier
+                        .size(if (isNarrowHeader) 32.dp else 38.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(0.75.dp, wordmarkAccent.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                )
 
-                Spacer(modifier = Modifier.width(if (isNarrowHeader) 4.dp else 8.dp))
+                CoffeeLogWordmarkLockup(
+                    wordmarkAccent = wordmarkAccent,
+                    centerInAvailableSpace = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = if (isNarrowHeader) 4.dp else 8.dp)
+                )
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (isNarrowHeader) 5.dp else 8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (isNarrowHeader) 4.dp else 8.dp)
                 ) {
                     Surface(
                         onClick = onOpenBaristaChat,
