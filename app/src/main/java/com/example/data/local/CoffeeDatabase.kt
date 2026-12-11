@@ -5,9 +5,11 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.local.dao.BrewShotHistoryDao
 import com.example.data.local.dao.CoffeeBeanDao
 import com.example.data.local.dao.CoffeeDao
+import com.example.data.local.dao.CoffeeProcessDao
 import com.example.data.local.dao.CustomRegionDao
 import com.example.data.local.dao.EspressoShotHistoryDao
 import com.example.data.local.dao.GrinderLearningDao
@@ -17,6 +19,7 @@ import com.example.data.local.dao.UserGrinderDao
 import com.example.data.local.entity.BrewShotHistoryEntity
 import com.example.data.local.entity.CoffeeBean
 import com.example.data.local.entity.CoffeeEntity
+import com.example.data.local.entity.CoffeeProcessEntity
 import com.example.data.local.entity.CustomRegionEntity
 import com.example.data.local.entity.EspressoShotHistoryEntity
 import com.example.data.local.entity.GrinderLearningEntity
@@ -32,6 +35,7 @@ import com.example.data.local.entity.UserTokenAccountEntity
         RecipeEntity::class,
         RoasterEntity::class,
         CustomRegionEntity::class,
+        CoffeeProcessEntity::class,
         CoffeeBean::class,
         EspressoShotHistoryEntity::class,
         GrinderLearningEntity::class,
@@ -40,7 +44,7 @@ import com.example.data.local.entity.UserTokenAccountEntity
         UserGrinderEntity::class,
         BrewShotHistoryEntity::class
     ],
-    version = 25,
+    version = 26,
     exportSchema = false
 )
 abstract class CoffeeDatabase : RoomDatabase() {
@@ -48,6 +52,7 @@ abstract class CoffeeDatabase : RoomDatabase() {
     abstract fun coffeeBeanDao(): CoffeeBeanDao
     abstract fun roasterDao(): RoasterDao
     abstract fun customRegionDao(): CustomRegionDao
+    abstract fun coffeeProcessDao(): CoffeeProcessDao
     abstract fun espressoShotHistoryDao(): EspressoShotHistoryDao
     abstract fun brewShotHistoryDao(): BrewShotHistoryDao
     abstract fun grinderLearningDao(): GrinderLearningDao
@@ -82,9 +87,17 @@ abstract class CoffeeDatabase : RoomDatabase() {
         val MIGRATION_22_23: Migration get() = CoffeeDatabaseMigrations.MIGRATION_22_23
         val MIGRATION_23_24: Migration get() = CoffeeDatabaseMigrations.MIGRATION_23_24
         val MIGRATION_24_25: Migration get() = CoffeeDatabaseMigrations.MIGRATION_24_25
+        val MIGRATION_25_26: Migration get() = CoffeeDatabaseMigrations.MIGRATION_25_26
 
         val ALL_MIGRATIONS: Array<Migration>
             get() = CoffeeDatabaseMigrations.ALL_MIGRATIONS
+
+        fun seedDefaultProcessesCallback(): Callback = object : Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                super.onCreate(db)
+                CoffeeDatabaseSchemaHelpers.seedDefaultCoffeeProcesses(db)
+            }
+        }
 
         fun getDatabase(context: Context): CoffeeDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -92,7 +105,9 @@ abstract class CoffeeDatabase : RoomDatabase() {
                     context.applicationContext,
                     CoffeeDatabase::class.java,
                     "coffee_log.db"
-                ).addMigrations(*ALL_MIGRATIONS).build()
+                ).addMigrations(*ALL_MIGRATIONS)
+                    .addCallback(seedDefaultProcessesCallback())
+                    .build()
                 INSTANCE = instance
                 instance
             }

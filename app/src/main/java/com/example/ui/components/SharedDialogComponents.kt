@@ -2,7 +2,9 @@ package com.example.ui.components
 
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.Window
+import android.view.WindowManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -318,6 +320,8 @@ internal fun ConfigureEdgeToEdgeDialogWindow(dialogWindow: Window?) {
         dialogWindow?.let { w ->
             WindowCompat.setDecorFitsSystemWindows(w, false)
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            @Suppress("DEPRECATION")
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         onDispose { }
     }
@@ -333,14 +337,26 @@ internal fun rememberDialogSafeAreaPadding(
     var insetTick by remember(dialogView, activityWindow) { mutableIntStateOf(0) }
 
     DisposableEffect(dialogView, activityWindow) {
-        val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             insetTick++
         }
-        dialogView.addOnLayoutChangeListener(listener)
-        activityWindow?.decorView?.addOnLayoutChangeListener(listener)
+        val globalLayoutListener = ViewTreeObserver.OnGlobalLayoutListener {
+            insetTick++
+        }
+        dialogView.addOnLayoutChangeListener(layoutListener)
+        dialogView.viewTreeObserver.addOnGlobalLayoutListener(globalLayoutListener)
+        val decorView = activityWindow?.decorView
+        decorView?.addOnLayoutChangeListener(layoutListener)
+        decorView?.viewTreeObserver?.addOnGlobalLayoutListener(globalLayoutListener)
         onDispose {
-            dialogView.removeOnLayoutChangeListener(listener)
-            activityWindow?.decorView?.removeOnLayoutChangeListener(listener)
+            dialogView.removeOnLayoutChangeListener(layoutListener)
+            if (dialogView.viewTreeObserver.isAlive) {
+                dialogView.viewTreeObserver.removeOnGlobalLayoutListener(globalLayoutListener)
+            }
+            decorView?.removeOnLayoutChangeListener(layoutListener)
+            if (decorView != null && decorView.viewTreeObserver.isAlive) {
+                decorView.viewTreeObserver.removeOnGlobalLayoutListener(globalLayoutListener)
+            }
         }
     }
 

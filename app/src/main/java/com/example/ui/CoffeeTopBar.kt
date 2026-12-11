@@ -223,7 +223,7 @@ internal fun CoffeeAppHeaderBar(
                 CoffeeSearchBar(
                     query = searchQuery,
                     onQueryChange = onSearchQueryChange,
-                    placeholder = if (compactCommunity) "Search beans, roasters…" else "Search coffee, roasters, notes…",
+                    placeholder = if (compactCommunity) "Search beans, roasters…" else "Search coffee, brew, roasters…",
                     inputTestTag = "search_input",
                     containerColor = CoffeeSurface,
                     height = 44.dp,

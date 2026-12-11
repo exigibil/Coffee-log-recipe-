@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.ProcessSelectorField
 import com.example.ui.components.coffeeTextFieldColors
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
@@ -211,15 +212,17 @@ internal fun BaristaQaRoomDialog(
                                         .fillMaxWidth()
                                         .testTag("input_qa_bean_variety")
                                 )
-                                OutlinedTextField(
+                                ProcessSelectorField(
                                     value = beanProcess,
                                     onValueChange = { beanProcess = it },
-                                    singleLine = true,
-                                    placeholder = { Text("Process (e.g. Washed, Natural)", fontSize = 11.sp) },
-                                    colors = coffeeTextFieldColors(containerColor = CoffeeSurface),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("input_qa_bean_process")
+                                    label = "PROCESS",
+                                    placeholder = "Process (e.g. Washed, Natural)",
+                                    fieldTestTag = "input_qa_bean_process",
+                                    containerColor = CoffeeSurface,
+                                    labelFontSize = 10.sp,
+                                    minHeight = 42.dp,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),

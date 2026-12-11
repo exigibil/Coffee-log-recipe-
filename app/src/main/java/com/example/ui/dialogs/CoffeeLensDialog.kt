@@ -8,11 +8,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -21,10 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,10 +30,6 @@ import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.CoffeeViewModel
 import com.example.ui.LensSideScanState
 import com.example.ui.LensSideStatus
-import com.example.ui.theme.CoffeeBackground
-import com.example.ui.theme.CoffeePrimary
-import com.example.ui.theme.CoffeeSurface
-import com.example.ui.theme.CoffeeTextSecondary
 import com.example.util.CameraHelper
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
@@ -293,134 +281,115 @@ fun CoffeeLensDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = CoffeeSurface,
-        title = { LensDialogTitle() },
-        text = {
-            CoffeeLensDialogBody(
-                lensMode = lensMode,
-                allCoffees = allCoffees,
-                selectedCoffeeId = selectedCoffeeId,
-                activeSelectedCoffee = activeSelectedCoffee,
-                autoMatchedCoffee = autoMatchedCoffee,
-                isSelectCoffeePickerOpen = isSelectCoffeePickerOpen,
-                onOpenPicker = { isSelectCoffeePickerOpen = true },
-                onDismissPicker = { isSelectCoffeePickerOpen = false },
-                rawText = rawText,
-                scannedResult = scannedResult,
-                parsedResult = parsedResult,
-                knownRoasterNames = knownRoasterNames,
-                isLiveCameraActive = isLiveCameraActive,
-                isTorchEnabled = isTorchEnabled,
-                lifecycleOwner = lifecycleOwner,
-                cameraHelper = cameraHelper,
-                isAnySideLoaded = isAnySideLoaded,
-                loadedCount = loadedCount,
-                isScanningAny = isScanningAny,
-                hasFailedScan = side1State.status == LensSideStatus.FAILED || side2State.status == LensSideStatus.FAILED,
-                scanStatusMessage = scanStatusMessage,
-                scanErrorDetail = scanErrorDetail,
-                equipmentState = equipmentState,
-                activeModelStats = activeModelStats,
-                activeTrainedExamples = activeTrainedExamples,
-                viewModel = viewModel,
-                localCustomModel = localCustomModel,
-                onSetMode = ::setMode,
-                onSetSelectedCoffee = ::setSelectedCoffee,
-                onUpdateParsed = ::updateParsed,
-                onLocalRawText = { localRawText = it },
-                onLocalParsedResult = { parsed ->
-                    localScannedResult = parsed
-                    localParsedResult = parsed
-                },
-                onLocalScanError = { localScanErrorDetail = it },
-                onLocalModelUpdated = {
-                    localModelStats = localCustomModel.getStats()
-                    localTrainedExamples = localCustomModel.getTrainedExamples()
-                    if (localRawText.isNotBlank()) {
-                        val reparsed = runParse(localRawText)
-                        localScannedResult = reparsed
-                        localParsedResult = reparsed
+    CoffeeLensModalShell(
+        confirmLabel = if (lensMode == LensMode.UPDATE_EXISTING) "Update Coffee & Recipe" else "Add as New Coffee",
+        onDismiss = onDismiss,
+        onConfirm = onSaveAction
+    ) {
+        CoffeeLensDialogBody(
+            lensMode = lensMode,
+            allCoffees = allCoffees,
+            selectedCoffeeId = selectedCoffeeId,
+            activeSelectedCoffee = activeSelectedCoffee,
+            autoMatchedCoffee = autoMatchedCoffee,
+            isSelectCoffeePickerOpen = isSelectCoffeePickerOpen,
+            onOpenPicker = { isSelectCoffeePickerOpen = true },
+            onDismissPicker = { isSelectCoffeePickerOpen = false },
+            rawText = rawText,
+            scannedResult = scannedResult,
+            parsedResult = parsedResult,
+            knownRoasterNames = knownRoasterNames,
+            isLiveCameraActive = isLiveCameraActive,
+            isTorchEnabled = isTorchEnabled,
+            lifecycleOwner = lifecycleOwner,
+            cameraHelper = cameraHelper,
+            isAnySideLoaded = isAnySideLoaded,
+            loadedCount = loadedCount,
+            isScanningAny = isScanningAny,
+            hasFailedScan = side1State.status == LensSideStatus.FAILED || side2State.status == LensSideStatus.FAILED,
+            scanStatusMessage = scanStatusMessage,
+            scanErrorDetail = scanErrorDetail,
+            equipmentState = equipmentState,
+            activeModelStats = activeModelStats,
+            activeTrainedExamples = activeTrainedExamples,
+            viewModel = viewModel,
+            localCustomModel = localCustomModel,
+            onSetMode = ::setMode,
+            onSetSelectedCoffee = ::setSelectedCoffee,
+            onUpdateParsed = ::updateParsed,
+            onLocalRawText = { localRawText = it },
+            onLocalParsedResult = { parsed ->
+                localScannedResult = parsed
+                localParsedResult = parsed
+            },
+            onLocalScanError = { localScanErrorDetail = it },
+            onLocalModelUpdated = {
+                localModelStats = localCustomModel.getStats()
+                localTrainedExamples = localCustomModel.getTrainedExamples()
+                if (localRawText.isNotBlank()) {
+                    val reparsed = runParse(localRawText)
+                    localScannedResult = reparsed
+                    localParsedResult = reparsed
+                }
+            },
+            onResetLocalPhotosAndFields = {
+                localScannedPhotoUris = emptyList()
+                resetScanFields()
+            },
+            onResetFieldsOnly = { resetScanFields() },
+            onRunParse = ::runParse,
+            onToggleTorch = {
+                isTorchEnabled = !isTorchEnabled
+                cameraHelper.toggleTorch(isTorchEnabled)
+            },
+            onStopCamera = {
+                isLiveCameraActive = false
+                isTorchEnabled = false
+                cameraHelper.stopCamera()
+            },
+            onToggleCameraClick = {
+                val permission = Manifest.permission.CAMERA
+                if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
+                    isLiveCameraActive = !isLiveCameraActive
+                    if (!isLiveCameraActive) {
+                        isTorchEnabled = false
+                        cameraHelper.stopCamera()
                     }
-                },
-                onResetLocalPhotosAndFields = {
-                    localScannedPhotoUris = emptyList()
-                    resetScanFields()
-                },
-                onResetFieldsOnly = { resetScanFields() },
-                onRunParse = ::runParse,
-                onToggleTorch = {
-                    isTorchEnabled = !isTorchEnabled
-                    cameraHelper.toggleTorch(isTorchEnabled)
-                },
-                onStopCamera = {
-                    isLiveCameraActive = false
-                    isTorchEnabled = false
-                    cameraHelper.stopCamera()
-                },
-                onToggleCameraClick = {
-                    val permission = Manifest.permission.CAMERA
-                    if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
-                        isLiveCameraActive = !isLiveCameraActive
-                        if (!isLiveCameraActive) {
-                            isTorchEnabled = false
-                            cameraHelper.stopCamera()
-                        }
-                    } else {
-                        try {
-                            cameraPermissionLauncher.launch(permission)
-                        } catch (_: Throwable) {
-                            Toast.makeText(context, "Unable to request camera permission", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                },
-                onPickMultiPhotos = {
-                    localScanErrorDetail = null
+                } else {
                     try {
-                        photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    } catch (t: Throwable) {
-                        Log.w("CoffeeLensDialog", "PickMultipleVisualMedia unavailable, trying GetMultipleContents", t)
+                        cameraPermissionLauncher.launch(permission)
+                    } catch (_: Throwable) {
+                        Toast.makeText(context, "Unable to request camera permission", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onPickMultiPhotos = {
+                localScanErrorDetail = null
+                try {
+                    photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                } catch (t: Throwable) {
+                    Log.w("CoffeeLensDialog", "PickMultipleVisualMedia unavailable, trying GetMultipleContents", t)
+                    try {
+                        fallbackMultiContentLauncher.launch("image/*")
+                    } catch (t2: Throwable) {
+                        Log.w("CoffeeLensDialog", "GetMultipleContents unavailable, trying single GetContent", t2)
                         try {
-                            fallbackMultiContentLauncher.launch("image/*")
-                        } catch (t2: Throwable) {
-                            Log.w("CoffeeLensDialog", "GetMultipleContents unavailable, trying single GetContent", t2)
-                            try {
-                                fallbackSingleContentLauncher.launch("image/*")
-                            } catch (_: Throwable) {
-                                Toast.makeText(context, "No photo picker available on this device", Toast.LENGTH_SHORT).show()
-                            }
+                            fallbackSingleContentLauncher.launch("image/*")
+                        } catch (_: Throwable) {
+                            Toast.makeText(context, "No photo picker available on this device", Toast.LENGTH_SHORT).show()
                         }
                     }
-                },
-                onRescanLoaded = {
-                    if (viewModel != null) viewModel.rescanLoadedLensPhotos()
-                    else processUploadedPhotosLocal(localScannedPhotoUris)
-                },
-                onSaveAction = onSaveAction,
-                onCustomRegionAdded = onCustomRegionAdded,
-                onCustomRegionDeleted = onCustomRegionDeleted,
-                onRemoveRememberedGrinder = onRemoveRememberedGrinder,
-                onRemoveRememberedMachine = onRemoveRememberedMachine
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onSaveAction,
-                modifier = Modifier.testTag("btn_lens_add_confirm"),
-                colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary)
-            ) {
-                Text(
-                    text = if (lensMode == LensMode.UPDATE_EXISTING) "Update Coffee & Recipe" else "Add as New Coffee",
-                    color = CoffeeBackground,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = CoffeeTextSecondary)
-            }
-        }
-    )
+                }
+            },
+            onRescanLoaded = {
+                if (viewModel != null) viewModel.rescanLoadedLensPhotos()
+                else processUploadedPhotosLocal(localScannedPhotoUris)
+            },
+            onSaveAction = onSaveAction,
+            onCustomRegionAdded = onCustomRegionAdded,
+            onCustomRegionDeleted = onCustomRegionDeleted,
+            onRemoveRememberedGrinder = onRemoveRememberedGrinder,
+            onRemoveRememberedMachine = onRemoveRememberedMachine
+        )
+    }
 }

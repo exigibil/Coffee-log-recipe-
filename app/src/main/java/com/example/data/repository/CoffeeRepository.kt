@@ -4,10 +4,12 @@ import com.example.data.lens.ParsedLensResult
 import com.example.data.local.dao.AtomicDuplicateMergeResult
 import com.example.data.local.dao.AtomicStopwatchSaveResult
 import com.example.data.local.dao.CoffeeDao
+import com.example.data.local.dao.CoffeeProcessDao
 import com.example.data.local.dao.CustomRegionDao
 import com.example.data.local.dao.RoasterDao
 import com.example.data.local.entity.BrewPourStageRecord
 import com.example.data.local.entity.CoffeeEntity
+import com.example.data.local.entity.CoffeeProcessEntity
 import com.example.data.local.entity.CustomRegionEntity
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
@@ -16,6 +18,7 @@ import com.example.data.local.entity.extractZone
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.model.PublicRecipe
 import com.example.data.origin.CoffeeCountries
+import com.example.data.process.CoffeeProcessManager
 import com.example.data.seed.SeedData
 import com.example.data.variety.CoffeeVarietyManager
 import kotlinx.coroutines.CancellationException
@@ -37,12 +40,15 @@ class CoffeeRepository(
     private val roasterDao: RoasterDao,
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val customRegionDao: CustomRegionDao? = null,
-    private val shouldSeedWhenEmpty: () -> Boolean = { true }
+    private val shouldSeedWhenEmpty: () -> Boolean = { true },
+    private val coffeeProcessDao: CoffeeProcessDao? = null
 ) {
     val allCoffees: Flow<List<CoffeeWithRecipes>> = coffeeDao.getAllCoffees()
     val allRoasters: Flow<List<RoasterEntity>> = roasterDao.getAllRoasters()
     val allCustomRegions: Flow<List<CustomRegionEntity>> =
         customRegionDao?.observeAllCustomRegions() ?: flowOf(emptyList())
+    val allProcesses: Flow<List<CoffeeProcessEntity>> =
+        coffeeProcessDao?.observeAllProcesses() ?: CoffeeProcessManager.processesFlow
 
     fun searchCoffeesOffline(query: String): Flow<List<CoffeeWithRecipes>> =
         coffeeDao.searchCoffeesOffline(query.trim())
@@ -79,6 +85,22 @@ class CoffeeRepository(
                         }
                     }
                 }
+                if (coffeeProcessDao != null) {
+                    CoffeeProcessManager.syncProcesses(coffeeProcessDao.getAllProcesses())
+                    launch {
+                        try {
+                            coffeeProcessDao.observeAllProcesses()
+                                .drop(1)
+                                .collectLatest { list ->
+                                    CoffeeProcessManager.syncProcesses(list)
+                                }
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (t: Throwable) {
+                            android.util.Log.e("CoffeeRepository", "Process observer failed", t)
+                        }
+                    }
+                }
                 initSeedIfNeeded()
             } catch (ce: CancellationException) {
                 throw ce
@@ -99,6 +121,33 @@ class CoffeeRepository(
 
     suspend fun mergeCustomRegions(incoming: List<CustomRegionEntity>) =
         withContext(Dispatchers.IO) { CoffeeSeedAndRoasterHelper.mergeCustomRegions(customRegionDao, incoming) }
+
+    suspend fun addProcess(rawName: String): CoffeeProcessEntity? = withContext(Dispatchers.IO) {
+        val clean = CoffeeProcessEntity.cleanDisplayName(rawName)
+        val key = CoffeeProcessEntity.normalizeKey(clean)
+        if (clean.isBlank() || key.isBlank()) return@withContext null
+        val isDefault = CoffeeProcessEntity.DEFAULT_NAMES.any { it.equals(clean, ignoreCase = true) }
+        val entity = CoffeeProcessEntity(processKey = key, canonicalName = clean, isDefault = isDefault)
+        if (coffeeProcessDao != null) {
+            coffeeProcessDao.upsertProcess(entity)
+            CoffeeProcessManager.syncProcesses(coffeeProcessDao.getAllProcesses())
+        } else {
+            CoffeeProcessManager.addProcessLocal(clean)
+        }
+        entity
+    }
+
+    suspend fun deleteProcess(processKeyOrName: String) = withContext(Dispatchers.IO) {
+        val key = CoffeeProcessEntity.normalizeKey(processKeyOrName)
+        if (key.isBlank()) return@withContext
+        if (coffeeProcessDao != null) {
+            coffeeProcessDao.deleteProcessByKey(key)
+            coffeeProcessDao.deleteProcessByName(processKeyOrName.trim())
+            CoffeeProcessManager.syncProcesses(coffeeProcessDao.getAllProcesses())
+        } else {
+            CoffeeProcessManager.deleteProcessLocal(processKeyOrName)
+        }
+    }
 
     suspend fun initSeedIfNeeded() = withContext(Dispatchers.IO) {
         val count = coffeeDao.getCoffeeCount()
@@ -136,8 +185,13 @@ class CoffeeRepository(
     suspend fun syncRoastersWithCoffees(): List<RoasterEntity> =
         withContext(Dispatchers.IO) { CoffeeSeedAndRoasterHelper.syncRoastersWithCoffees(coffeeDao, roasterDao) }
 
-    suspend fun resetToSeedData() =
-        withContext(Dispatchers.IO) { CoffeeSeedAndRoasterHelper.resetToSeedData(coffeeDao, roasterDao) }
+    suspend fun resetToSeedData() = withContext(Dispatchers.IO) {
+        CoffeeSeedAndRoasterHelper.resetToSeedData(coffeeDao, roasterDao)
+        coffeeProcessDao?.let { dao ->
+            dao.insertDefaultsIfMissing(CoffeeProcessEntity.defaultEntities())
+            CoffeeProcessManager.syncProcesses(dao.getAllProcesses())
+        }
+    }
 
     suspend fun clearLocalDatabase() = withContext(Dispatchers.IO) {
         coffeeDao.deleteAllRecipes()

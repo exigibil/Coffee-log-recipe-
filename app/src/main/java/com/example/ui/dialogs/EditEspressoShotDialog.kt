@@ -34,6 +34,7 @@ import com.example.data.espresso.GrindTimeLearner
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.CoffeeMatchingUtils
 import com.example.ui.EspressoShotRecord
+import com.example.ui.components.ProcessSelectorField
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
@@ -155,12 +156,16 @@ internal fun EditEspressoShotDialog(
                         fieldTestTag = "input_edit_shot_variety",
                         modifier = Modifier.weight(1f)
                     )
-                    CompactLabeledCoffeeField(
+                    ProcessSelectorField(
                         value = processDraft,
                         onValueChange = { processDraft = it },
                         label = "Process",
                         placeholder = "e.g. Washed",
                         fieldTestTag = "input_edit_shot_process",
+                        containerColor = CoffeeSurfaceVariant.copy(alpha = 0.5f),
+                        labelFontSize = 9.5.sp,
+                        minHeight = 36.dp,
+                        fontSize = 11.5.sp,
                         modifier = Modifier.weight(1f)
                     )
                 }

@@ -28,6 +28,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +43,8 @@ import com.example.data.lens.ParsedLensResult
 import com.example.data.variety.CoffeeVarietyManager
 import com.example.ui.components.CompactLabeledField
 import com.example.ui.components.CountryDropdownField
+import com.example.ui.components.LocalCoffeeProcessActions
+import com.example.ui.components.ProcessSelectorField
 import com.example.ui.components.RegionDropdownField
 import com.example.ui.components.resolveOriginCountryChange
 import com.example.ui.components.resolveOriginRegionChange
@@ -287,12 +291,13 @@ internal fun LensBeanDetailsSection(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        CompactLabeledField(
-            label = "PROCESS",
+        ProcessSelectorField(
             value = parsedResult.process,
             onValueChange = { v -> onUpdateParsed { it.copy(process = v) } },
+            label = "PROCESS",
             placeholder = "Washed / Natural",
             fieldTestTag = "input_lens_process",
+            minHeight = 34.dp,
             modifier = Modifier.weight(1f)
         )
         CompactLabeledField(
@@ -305,10 +310,12 @@ internal fun LensBeanDetailsSection(
         )
     }
 
-    val processSuggestions = remember(parsedResult.process) {
+    val liveProcesses by LocalCoffeeProcessActions.current.processesFlow.collectAsState()
+    val processSuggestions = remember(parsedResult.process, liveProcesses) {
         val q = parsedResult.process.trim()
         if (q.isBlank()) emptyList()
-        else listOf("Washed", "Natural", "Honey", "Anaerobic", "Double Washed", "Thermal Shock", "Pulped Natural")
+        else liveProcesses
+            .map { it.canonicalName }
             .filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = false) }
             .take(3)
     }

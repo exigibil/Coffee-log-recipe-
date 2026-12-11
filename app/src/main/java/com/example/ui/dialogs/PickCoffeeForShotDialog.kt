@@ -35,6 +35,7 @@ import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.CoffeeMatchingUtils
 import com.example.ui.components.CompactInputBox
+import com.example.ui.components.ProcessSelectorField
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurface
@@ -129,12 +130,16 @@ internal fun CompactStopwatchCoffeeInfoBlock(
                     fieldTestTag = "input_stopwatch_espresso_variety",
                     modifier = Modifier.weight(1f)
                 )
-                CompactLabeledCoffeeField(
+                ProcessSelectorField(
                     value = process,
                     onValueChange = onProcessChange,
                     label = "Process",
                     placeholder = "e.g. Washed",
                     fieldTestTag = "input_stopwatch_espresso_process",
+                    containerColor = CoffeeSurfaceVariant.copy(alpha = 0.5f),
+                    labelFontSize = 9.5.sp,
+                    minHeight = 36.dp,
+                    fontSize = 11.5.sp,
                     modifier = Modifier.weight(1f)
                 )
             }

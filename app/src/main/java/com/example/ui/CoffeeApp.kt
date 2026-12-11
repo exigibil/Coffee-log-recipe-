@@ -27,6 +27,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,8 @@ import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.auth.AuthViewModel
 import com.example.ui.components.CoffeeActionSnackbarVisuals
 import com.example.ui.components.CoffeeMultiActionSnackbarHost
+import com.example.ui.components.CoffeeProcessActions
+import com.example.ui.components.LocalCoffeeProcessActions
 import com.example.ui.dialogs.KnowledgeTab
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeLogTheme
@@ -248,7 +251,16 @@ fun CoffeeApp(
     val statusBarPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    val processActions = remember(viewModel) {
+        CoffeeProcessActions(
+            processesFlow = viewModel.allProcesses,
+            onAddProcess = { viewModel.addProcess(it) },
+            onDeleteProcess = { viewModel.deleteProcess(it.processKey) }
+        )
+    }
+
     CoffeeLogTheme(darkTheme = isDarkMode) {
+        CompositionLocalProvider(LocalCoffeeProcessActions provides processActions) {
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
             modifier = modifier.fillMaxSize(),
@@ -476,6 +488,7 @@ fun CoffeeApp(
             userTokenAccount = userTokenAccount,
             isScanningKnowledge = isScanningKnowledge
         )
+        }
         }
     }
 }

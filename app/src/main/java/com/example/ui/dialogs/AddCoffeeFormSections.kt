@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.components.CompactInputBox
 import com.example.ui.components.CompactLabeledField
 import com.example.ui.components.CountryDropdownField
+import com.example.ui.components.ProcessSelectorField
 import com.example.ui.components.RegionDropdownField
 import com.example.ui.components.resolveOriginCountryChange
 import com.example.ui.components.resolveOriginRegionChange
@@ -147,10 +148,10 @@ internal fun AddCoffeeProcessVarietyRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        CompactLabeledField(
-            label = "PROCESS",
+        ProcessSelectorField(
             value = process,
             onValueChange = onProcessChange,
+            label = "PROCESS",
             placeholder = "Washed / Natural",
             fieldTestTag = "input_coffee_process",
             modifier = Modifier.weight(1f),

@@ -1,15 +1,40 @@
 package com.example.ui.dialogs
 
+import android.app.Activity
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.LifecycleOwner
 import com.example.data.equipment.EquipmentMemoryState
 import com.example.data.lens.BrewRecipeOrderPrefs
@@ -22,6 +47,13 @@ import com.example.data.lens.ParsedLensResult
 import com.example.data.lens.TrainedLabelExample
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.CoffeeViewModel
+import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
+import com.example.ui.components.rememberDialogSafeAreaPadding
+import com.example.ui.theme.CoffeeBackground
+import com.example.ui.theme.CoffeeBorder
+import com.example.ui.theme.CoffeePrimary
+import com.example.ui.theme.CoffeeSurface
+import com.example.ui.theme.CoffeeTextSecondary
 import com.example.util.CameraHelper
 
 @Composable
@@ -286,5 +318,99 @@ internal fun CoffeeLensDialogBody(
                 }
             }
         )
+    }
+}
+
+@Composable
+internal fun CoffeeLensModalShell(
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    body: @Composable () -> Unit
+) {
+    val context = LocalContext.current
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        val dialogView = LocalView.current
+        val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+        val activityWindow = (context as? Activity)?.window
+        ConfigureEdgeToEdgeDialogWindow(dialogWindow)
+        val safeAreaPadding = rememberDialogSafeAreaPadding(
+            dialogView = dialogView,
+            activityWindow = activityWindow
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(safeAreaPadding)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Surface(
+                modifier = Modifier
+                    .widthIn(max = 620.dp)
+                    .heightIn(max = 840.dp)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .testTag("dialog_coffee_lens"),
+                shape = RoundedCornerShape(20.dp),
+                color = CoffeeSurface,
+                border = BorderStroke(1.dp, CoffeeBorder)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    LensDialogTitle()
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    ) {
+                        body()
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = CoffeeBorder.copy(alpha = 0.6f))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_lens_cancel")
+                        ) {
+                            Text("Cancel", color = CoffeeTextSecondary, maxLines = 1)
+                        }
+                        Button(
+                            onClick = onConfirm,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_lens_add_confirm"),
+                            colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary)
+                        ) {
+                            Text(
+                                text = confirmLabel,
+                                color = CoffeeBackground,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

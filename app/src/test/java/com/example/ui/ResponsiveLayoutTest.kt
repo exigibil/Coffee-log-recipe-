@@ -25,6 +25,7 @@ import com.example.data.local.entity.RecipeEntity
 import com.example.ui.auth.StorageLocation
 import com.example.ui.components.BrewRecipeBlock
 import com.example.ui.dialogs.BrewStopwatchDialog
+import com.example.ui.dialogs.CoffeeLensDialog
 import com.example.ui.dialogs.StopwatchDigitalReadoutCard
 import com.example.ui.dialogs.StopwatchEspressoKpiTargetsRow
 import com.example.ui.theme.CoffeeLogTheme
@@ -609,5 +610,28 @@ class ResponsiveLayoutTest {
         assertTrue("Timer modal bottom (${dialogBounds.bottom}) must stay clear of 640dp screen bottom", dialogBounds.bottom <= 632.dp)
         composeRule.onNodeWithTag("btn_close_stopwatch").assertIsDisplayed()
         composeRule.onNodeWithTag("btn_toggle_stopwatch_save_card").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h420dp")
+    fun coffeeLensDialogKeepsActionButtonsAboveShortImeViewport() {
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                CoffeeLensDialog(
+                    onDismiss = {},
+                    onSaveNew = {}
+                )
+            }
+        }
+
+        val dialogBounds = composeRule.onNodeWithTag("dialog_coffee_lens").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val cancelBounds = composeRule.onNodeWithTag("btn_lens_cancel").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val confirmBounds = composeRule.onNodeWithTag("btn_lens_add_confirm").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        assertTrue("Lens modal top (${dialogBounds.top}) must stay inside safe margin", dialogBounds.top >= 10.dp)
+        assertTrue("Lens modal bottom (${dialogBounds.bottom}) must stay clear of 420dp short/IME viewport", dialogBounds.bottom <= 410.dp)
+        assertTrue("Cancel button bottom (${cancelBounds.bottom}) must stay inside dialog", cancelBounds.bottom <= dialogBounds.bottom)
+        assertTrue("Add Coffee button bottom (${confirmBounds.bottom}) must stay inside dialog", confirmBounds.bottom <= dialogBounds.bottom)
+        assertTrue("Cancel and Add Coffee buttons must not overlap", cancelBounds.right <= confirmBounds.left)
     }
 }

@@ -33,4 +33,22 @@ internal object CoffeeOriginCrudHelper {
             env.saveState.value = "saved"
         }
     }
+
+    fun addProcess(env: CoffeeVmEnv, name: String) {
+        if (name.isBlank()) return
+        env.scope.launch {
+            env.saveState.value = "saving…"
+            env.repository.addProcess(name)
+            env.saveState.value = "saved"
+        }
+    }
+
+    fun deleteProcess(env: CoffeeVmEnv, processKeyOrName: String) {
+        if (processKeyOrName.isBlank()) return
+        env.scope.launch {
+            env.saveState.value = "saving…"
+            env.repository.deleteProcess(processKeyOrName)
+            env.saveState.value = "saved"
+        }
+    }
 }

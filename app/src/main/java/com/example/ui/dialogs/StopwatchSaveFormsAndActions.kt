@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.components.CompactLabeledField
+import com.example.ui.components.ProcessSelectorField
 import com.example.ui.components.SavedEquipmentPairRow
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeDanger
@@ -123,16 +124,16 @@ internal fun StopwatchNewCoffeeForm(
                 labelFontSize = 10.sp,
                 minHeight = 36.dp
             )
-            CompactLabeledField(
+            ProcessSelectorField(
                 value = process,
                 onValueChange = onProcessChange,
                 label = "Process",
                 placeholder = "Washed",
-                modifier = Modifier.weight(1f),
                 fieldTestTag = "input_stopwatch_new_coffee_process",
                 containerColor = CoffeeSurfaceVariant.copy(alpha = 0.5f),
                 labelFontSize = 10.sp,
-                minHeight = 36.dp
+                minHeight = 36.dp,
+                modifier = Modifier.weight(1f)
             )
         }
         SavedEquipmentPairRow(

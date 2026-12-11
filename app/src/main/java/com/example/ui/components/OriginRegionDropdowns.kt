@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +23,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,10 +45,10 @@ import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurface
-import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
+import com.example.util.SearchUtils
 
 @Composable
 fun CountryDropdownField(
@@ -60,10 +60,27 @@ fun CountryDropdownField(
     compact: Boolean = false
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var countrySearchQuery by remember { mutableStateOf("") }
     var showCustomCountryDialog by remember { mutableStateOf(false) }
     var customCountryText by remember(selectedCountry) { mutableStateOf(selectedCountry) }
 
-    val countries = remember { CoffeeCountries.COUNTRIES.map { it.canonicalName } }
+    val sortedCountries = remember {
+        CoffeeCountries.COUNTRIES.sortedWith(
+            compareBy(String.CASE_INSENSITIVE_ORDER) { it.canonicalName }
+        )
+    }
+
+    val filteredCountries = remember(sortedCountries, countrySearchQuery) {
+        val q = countrySearchQuery.trim()
+        if (q.isEmpty()) {
+            sortedCountries
+        } else {
+            sortedCountries.filter { country ->
+                SearchUtils.matches(country.canonicalName, q) ||
+                    country.aliases.any { alias -> SearchUtils.matches(alias, q) }
+            }
+        }
+    }
 
     Box(modifier = modifier) {
         Row(
@@ -72,7 +89,10 @@ fun CountryDropdownField(
                 .heightIn(min = if (compact) 34.dp else 48.dp)
                 .background(CoffeeBackground, RoundedCornerShape(8.dp))
                 .border(1.dp, if (selectedCountry.isNotBlank()) CoffeePrimary.copy(alpha = 0.6f) else CoffeeBorder, RoundedCornerShape(8.dp))
-                .clickable { expanded = true }
+                .clickable {
+                    countrySearchQuery = ""
+                    expanded = true
+                }
                 .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 6.dp else 8.dp)
                 .testTag(testTag),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -95,58 +115,72 @@ fun CountryDropdownField(
             )
         }
 
-        DropdownMenu(
+        SearchableSelectorDropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier
-                .background(CoffeeSurfaceVariant)
-                .heightIn(max = 320.dp)
-        ) {
-            if (selectedCountry.isNotBlank()) {
-                DropdownMenuItem(
-                    text = { Text("Clear country", color = CoffeeTextMuted, fontSize = 12.sp) },
-                    onClick = {
-                        expanded = false
-                        onCountrySelected("")
-                    }
-                )
-                HorizontalDivider(color = CoffeeBorder)
-            }
-            countries.forEach { countryName ->
-                val isSelected = countryName.equals(selectedCountry, ignoreCase = true)
+            onDismissRequest = {
+                expanded = false
+                countrySearchQuery = ""
+            },
+            items = filteredCountries,
+            searchQuery = countrySearchQuery,
+            onSearchQueryChange = { countrySearchQuery = it },
+            isItemSelected = { it.canonicalName.equals(selectedCountry, ignoreCase = true) },
+            itemTitle = { it.canonicalName },
+            onSelectItem = { countryInfo ->
+                expanded = false
+                countrySearchQuery = ""
+                onCountrySelected(countryInfo.canonicalName)
+            },
+            emptyText = "No matching country",
+            searchPlaceholder = "Search country...",
+            searchInputTestTag = "input_origin_country_search",
+            listTestTag = "country_dropdown_list",
+            menuModifier = Modifier.width(220.dp),
+            listMaxHeight = 200.dp,
+            showSearchBar = true,
+            searchBarModifier = Modifier.testTag("country_search_bar"),
+            clearSearchTestTag = "btn_clear_country_search",
+            itemTestTag = { "country_option_${it.canonicalName.lowercase().replace(" ", "_")}" },
+            headerContent = if (selectedCountry.isNotBlank()) {
+                {
+                    DropdownMenuItem(
+                        text = { Text("Clear country", color = CoffeeTextMuted, fontSize = 11.5.sp) },
+                        onClick = {
+                            expanded = false
+                            countrySearchQuery = ""
+                            onCountrySelected("")
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .heightIn(min = 34.dp)
+                            .testTag("country_option_clear")
+                    )
+                    HorizontalDivider(color = CoffeeBorder.copy(alpha = 0.5f))
+                }
+            } else null,
+            footerContent = {
+                val queryTrimmed = countrySearchQuery.trim()
                 DropdownMenuItem(
                     text = {
-                        Text(
-                            text = countryName,
-                            color = if (isSelected) CoffeePrimary else CoffeeText,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 13.sp
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Edit, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Custom country…", color = CoffeePrimary, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+                        }
                     },
                     onClick = {
                         expanded = false
-                        onCountrySelected(countryName)
+                        customCountryText = selectedCountry.ifBlank { queryTrimmed }
+                        countrySearchQuery = ""
+                        showCustomCountryDialog = true
                     },
-                    modifier = Modifier.testTag("country_option_${countryName.lowercase().replace(" ", "_")}")
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .heightIn(min = 34.dp)
+                        .testTag("country_option_custom")
                 )
             }
-            HorizontalDivider(color = CoffeeBorder)
-            DropdownMenuItem(
-                text = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Edit, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Custom country…", color = CoffeePrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    }
-                },
-                onClick = {
-                    expanded = false
-                    customCountryText = selectedCountry
-                    showCustomCountryDialog = true
-                },
-                modifier = Modifier.testTag("country_option_custom")
-            )
-        }
+        )
     }
 
     if (showCustomCountryDialog) {

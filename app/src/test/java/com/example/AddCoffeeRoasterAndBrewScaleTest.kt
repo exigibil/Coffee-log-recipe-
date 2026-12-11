@@ -195,6 +195,78 @@ class AddCoffeeRoasterAndBrewScaleTest {
     }
 
     @Test
+    fun testAddCoffeeCountryDropdownHasFixedSearchBarAndAZOrder() {
+        var savedCountry = ""
+        composeRule.setContent {
+            CoffeeLogTheme {
+                Box(modifier = Modifier.width(390.dp).height(760.dp)) {
+                    AddCoffeeDialog(
+                        roasters = emptyList(),
+                        defaultRoaster = "All",
+                        onDismiss = {},
+                        onConfirm = { _, _, _, _, _, _, _, _, _ -> },
+                        onAddNewRoaster = {},
+                        onOpenLens = {},
+                        onConfirmWithDetails = { _, _, country, _, _, _, _, _, _, _ ->
+                            savedCountry = country
+                        }
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("input_origin_country").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("country_search_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("country_dropdown_list").assertIsDisplayed()
+        composeRule.onNodeWithTag("country_option_custom").assertIsDisplayed()
+
+        val searchBounds = composeRule.onNodeWithTag("country_search_bar").getUnclippedBoundsInRoot()
+        val listBounds = composeRule.onNodeWithTag("country_dropdown_list").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Fixed country search bar bottom (${searchBounds.bottom}) must sit above dropdown list top (${listBounds.top})",
+            searchBounds.bottom <= listBounds.top + 2.dp
+        )
+
+        // Verify strict A-Z order among the initial visible countries
+        val boliviaTop = composeRule.onNodeWithTag("country_option_bolivia").getUnclippedBoundsInRoot().top
+        val brazilTop = composeRule.onNodeWithTag("country_option_brazil").getUnclippedBoundsInRoot().top
+        val burundiTop = composeRule.onNodeWithTag("country_option_burundi").getUnclippedBoundsInRoot().top
+        val chinaTop = composeRule.onNodeWithTag("country_option_china").getUnclippedBoundsInRoot().top
+        val colombiaTop = composeRule.onNodeWithTag("country_option_colombia").getUnclippedBoundsInRoot().top
+        assertTrue("Bolivia before Brazil (A-Z)", boliviaTop < brazilTop)
+        assertTrue("Brazil before Burundi (A-Z)", brazilTop < burundiTop)
+        assertTrue("Burundi before China (A-Z)", burundiTop < chinaTop)
+        assertTrue("China before Colombia (A-Z)", chinaTop < colombiaTop)
+
+        // Search filters while search bar remains pinned at top
+        composeRule.onNodeWithTag("input_origin_country_search").performTextReplacement("eth")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("country_search_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("country_option_ethiopia").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("country_option_brazil").assertCountEquals(0)
+
+        // Clear search button restores A-Z countries
+        composeRule.onNodeWithTag("btn_clear_country_search").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("country_option_brazil").assertIsDisplayed()
+
+        // Filter and select Ethiopia, enter coffee name, and confirm
+        composeRule.onNodeWithTag("input_origin_country_search").performTextReplacement("Ethiopia")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("country_option_ethiopia").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("input_coffee_name").performTextReplacement("Guji Natural")
+        composeRule.onNodeWithTag("btn_save_new_coffee").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("Ethiopia", savedCountry)
+    }
+
+    @Test
     fun testBrewAnalysisAxisBoundsUseEspresso45s60mlAndBrew180s300ml() {
         val c = CoffeeEntity(
             id = "c_scale",

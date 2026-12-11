@@ -460,5 +460,38 @@ internal object CoffeeDatabaseSchemaHelpers {
     fun migrate24To25(db: SupportSQLiteDatabase) {
         ensureBrewShotHistoryTable(db)
     }
-}
 
+    fun ensureCoffeeProcessesTable(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `coffee_processes` (
+                `processKey` TEXT NOT NULL,
+                `canonicalName` TEXT NOT NULL,
+                `isDefault` INTEGER NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                PRIMARY KEY(`processKey`)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_coffee_processes_canonicalName` ON `coffee_processes` (`canonicalName`)"
+        )
+    }
+
+    fun seedDefaultCoffeeProcesses(db: SupportSQLiteDatabase) {
+        ensureCoffeeProcessesTable(db)
+        db.execSQL(
+            """
+            INSERT OR IGNORE INTO `coffee_processes` (`processKey`, `canonicalName`, `isDefault`, `createdAt`) VALUES
+                ('anaerobic', 'Anaerobic', 1, 0),
+                ('honey', 'Honey', 1, 1),
+                ('natural', 'Natural', 1, 2),
+                ('washed', 'Washed', 1, 3)
+            """.trimIndent()
+        )
+    }
+
+    fun migrate25To26(db: SupportSQLiteDatabase) {
+        seedDefaultCoffeeProcesses(db)
+    }
+}

@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,6 +28,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -166,15 +172,48 @@ internal fun CoffeeCardMetadataSection(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "PROCESS",
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                color = CoffeeTextMuted,
-                letterSpacing = 0.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            val processActions = LocalCoffeeProcessActions.current
+            val processList by processActions.processesFlow.collectAsState()
+            var showProcessDropdown by remember { mutableStateOf(false) }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "PROCESS",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeeTextMuted,
+                    letterSpacing = 0.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Box {
+                    Text(
+                        text = "Select",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CoffeePrimary,
+                        modifier = Modifier
+                            .clickable { showProcessDropdown = true }
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                            .testTag("select_process_btn_${coffee.id}")
+                    )
+                    ProcessSelectorDropdownMenu(
+                        expanded = showProcessDropdown,
+                        onDismissRequest = { showProcessDropdown = false },
+                        selectedValue = coffee.process,
+                        onValueSelected = { onUpdateCoffeeField(coffee.id, "process", it) },
+                        processes = processList,
+                        onAddProcess = processActions.onAddProcess,
+                        onDeleteProcess = processActions.onDeleteProcess,
+                        testTagPrefix = "card_process_${coffee.id}"
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(1.dp))
             EditableTextCell(
                 value = coffee.process,

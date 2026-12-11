@@ -22,6 +22,7 @@ import com.example.data.lens.TrainedLabelExample
 import com.example.data.local.CoffeeDatabase
 import com.example.data.local.entity.BrewPourStageRecord
 import com.example.data.local.entity.CoffeeEntity
+import com.example.data.local.entity.CoffeeProcessEntity
 import com.example.data.local.entity.CustomRegionEntity
 import com.example.data.local.entity.GrinderLearningEntity
 import com.example.data.local.entity.KnowledgeRoomEntryEntity
@@ -68,19 +69,20 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         roasterDao = database.roasterDao(),
         coroutineScope = viewModelScope,
         customRegionDao = database.customRegionDao(),
-        shouldSeedWhenEmpty = { !prefs.getBoolean(KEY_FRESH_EMPTY_DATABASE, false) }
+        shouldSeedWhenEmpty = { !prefs.getBoolean(KEY_FRESH_EMPTY_DATABASE, false) },
+        coffeeProcessDao = database.coffeeProcessDao()
     )
-
     val shotHistoryRepository = EspressoShotHistoryRepository(database.espressoShotHistoryDao())
     val brewHistoryRepository = BrewShotHistoryRepository(database.brewShotHistoryDao())
     val knowledgeRoomRepository = KnowledgeRoomRepository(database.knowledgeRoomDao())
-
     val allCoffees: StateFlow<List<CoffeeWithRecipes>> = repository.allCoffees
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val allRoasters: StateFlow<List<RoasterEntity>> = repository.allRoasters
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val allCustomRegions: StateFlow<List<CustomRegionEntity>> = repository.allCustomRegions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allProcesses: StateFlow<List<CoffeeProcessEntity>> = repository.allProcesses
+        .stateIn(viewModelScope, SharingStarted.Eagerly, CoffeeProcessEntity.defaultEntities())
     val learnedGrinderProfiles: StateFlow<Map<String, LearnedGrinderProfile>> =
         database.grinderLearningDao().observeAll()
             .map { entities -> entities.filter { it.secondsPerGrindUnit != null }.associate { it.grinderKey to it.toDomain() } }
@@ -296,7 +298,6 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
-
     fun dismissStartupWarning() { _startupWarning.value = null }
     fun revertNormalization(snapshotId: String) { viewModelScope.launch { repository.revertNormalization(snapshotId) } }
     fun revertAllNormalizations() { viewModelScope.launch { repository.revertAllNormalizations() } }
@@ -312,7 +313,6 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun removeRememberedGrinder(value: String) = crudController.removeRememberedGrinder(value)
     fun removeRememberedMachine(value: String) = crudController.removeRememberedMachine(value)
     fun setDarkMode(enabled: Boolean) { _isDarkMode.value = enabled; prefs.edit().putBoolean("dark_mode_enabled", enabled).apply() }
-
     fun sortCoffees(coffees: List<CoffeeWithRecipes>, roasters: List<RoasterEntity>, sortOpt: CoffeeSortOption, ascending: Boolean = true) =
         sortCoffeesList(coffees, roasters, sortOpt, ascending)
     fun setSortOption(option: CoffeeSortOption) {
@@ -324,7 +324,6 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun setSearchQuery(query: String) { _searchQuery.value = query }
     fun setRoasterFilter(filter: String) { _selectedRoasterFilter.value = filter }
     fun setViewMode(mode: ViewMode) { _viewMode.value = mode }
-
     fun setStorageLocation(location: StorageLocation, userId: String? = null, databaseId: String? = null, authorName: String? = null) =
         syncController.setStorageLocation(location, userId, databaseId, authorName)
     fun toggleAutoSync(enabled: Boolean) = syncController.toggleAutoSync(enabled)
@@ -335,6 +334,8 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun updateCoffeeField(coffeeId: String, field: String, value: String) = crudController.updateCoffeeField(coffeeId, field, value)
     fun addCustomRegion(country: String, region: String) = crudController.addCustomRegion(country, region)
     fun deleteCustomRegion(country: String, region: String) = crudController.deleteCustomRegion(country, region)
+    fun addProcess(name: String) = CoffeeOriginCrudHelper.addProcess(env, name)
+    fun deleteProcess(processKeyOrName: String) = CoffeeOriginCrudHelper.deleteProcess(env, processKeyOrName)
     fun updateCoffeeOrigin(coffeeId: String, country: String, zone: String) = crudController.updateCoffeeOrigin(coffeeId, country, zone)
     fun updateCoffeeRoaster(coffeeId: String, newRoaster: String) = crudController.updateCoffeeRoaster(coffeeId, newRoaster)
     fun updateRecipeField(coffeeId: String, recipeId: String, field: String, value: String) =
@@ -484,7 +485,6 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     fun toggleScaleAutoStart() = scaleController.toggleAutoStart()
     fun toggleScaleAutoStop() = scaleController.toggleAutoStop()
     fun disconnectScale() = scaleController.disconnect()
-
     override fun onCleared() {
         super.onCleared()
         stopwatchTicker.cancel()

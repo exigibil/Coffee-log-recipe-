@@ -1,5 +1,7 @@
 package com.example.ui
 
+import com.example.data.local.entity.BrewRecipeCodec
+import com.example.data.local.entity.RECIPE_TYPE_BREW
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.entity.originCountry
 import com.example.data.local.entity.region
@@ -18,11 +20,19 @@ internal fun filterPublicRecipesList(
             recipe.coffeeName,
             recipe.roaster,
             recipe.origin,
+            recipe.process,
+            recipe.variety,
             recipe.tastingNotes,
             recipe.grinder,
             recipe.machine,
             recipe.authorName,
             recipe.notes
+        ) || matchesRecipeTypeAndBrewFields(
+            query = query,
+            recipeType = recipe.recipeType,
+            brewMethod = recipe.brewMethod,
+            targetWaterMl = recipe.targetWaterMl,
+            pourStagesJson = recipe.pourStagesJson
         )
     }
 }
@@ -98,6 +108,52 @@ internal fun matchesCoffeeQuery(cwr: CoffeeWithRecipes, q: String): Boolean {
             r.waterPpm,
             r.grinderUpgrade,
             r.notes
+        ) || matchesRecipeTypeAndBrewFields(
+            query = q,
+            recipeType = r.recipeType,
+            brewMethod = r.brewMethod,
+            targetWaterMl = r.targetWaterMl,
+            pourStagesJson = r.pourStagesJson
         )
     }
+}
+
+private fun matchesRecipeTypeAndBrewFields(
+    query: String,
+    recipeType: String,
+    brewMethod: String,
+    targetWaterMl: String,
+    pourStagesJson: String
+): Boolean {
+    val hasPourStages = pourStagesJson.isNotBlank() && pourStagesJson.trim() != "[]"
+    val isBrew = recipeType.equals(RECIPE_TYPE_BREW, ignoreCase = true) ||
+        brewMethod.isNotBlank() ||
+        hasPourStages
+    val categoryKeywords = if (isBrew) {
+        "brew pour pour-over pourover pour over filter"
+    } else {
+        "espresso"
+    }
+    val stageLabels = if (hasPourStages) {
+        BrewRecipeCodec.decodePourStages(pourStagesJson).joinToString(" ") { it.label }
+    } else {
+        ""
+    }
+    if (SearchUtils.matchesAny(
+            query,
+            recipeType,
+            brewMethod,
+            targetWaterMl,
+            categoryKeywords,
+            stageLabels
+        )
+    ) {
+        return true
+    }
+    val compactQuery = SearchUtils.normalize(query).replace(" ", "").replace("-", "")
+    if (compactQuery.length >= 2 && brewMethod.isNotBlank()) {
+        val compactMethod = SearchUtils.normalize(brewMethod).replace(" ", "").replace("-", "")
+        if (compactMethod.contains(compactQuery)) return true
+    }
+    return false
 }
