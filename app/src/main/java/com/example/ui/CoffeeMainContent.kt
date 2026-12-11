@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -73,7 +74,9 @@ internal fun CoffeeEmptyState(
         if (isDatabaseEmpty) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.testTag("empty_database_state")
+                modifier = Modifier
+                    .widthIn(max = 460.dp)
+                    .testTag("empty_database_state")
             ) {
                 Text(
                     text = "Your local database is empty.",
@@ -101,7 +104,10 @@ internal fun CoffeeEmptyState(
                 }
             }
         } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.widthIn(max = 460.dp)
+            ) {
                 Text(
                     text = "No coffees match that search.",
                     color = CoffeeTextMuted,
@@ -154,6 +160,7 @@ internal fun CoffeeCardsListContent(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
             contentPadding = PaddingValues(start = 16.dp, end = 22.dp, bottom = navBarPadding + 80.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -173,6 +180,7 @@ internal fun CoffeeCardsListContent(
 
                         Box(
                             modifier = Modifier
+                                .widthIn(max = 720.dp)
                                 .fillMaxWidth()
                                 .background(sortTheme.backgroundColor, shape = RoundedCornerShape(8.dp))
                                 .border(1.dp, sortTheme.borderColor, shape = RoundedCornerShape(8.dp))
@@ -215,6 +223,7 @@ internal fun CoffeeCardsListContent(
                             coffeeWithRecipes = cwr,
                             roasterEntity = roasterObj,
                             allRoasters = roasters,
+                            modifier = Modifier.widthIn(max = 720.dp),
                             onUpdateCoffeeField = onUpdateCoffeeField,
                             onUpdateRecipeField = onUpdateRecipeField,
                             onAddRecipe = onAddRecipe,
@@ -279,59 +288,62 @@ internal fun CoffeeTableListContent(
     onCustomRegionDeleted: (String, String) -> Unit = { _, _ -> },
     onOpenCsvExport: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(start = 16.dp, end = 16.dp, bottom = navBarPadding + 80.dp)
-    ) {
-        Box(
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .widthIn(max = 960.dp)
+                .fillMaxSize()
+                .padding(start = 16.dp, end = 16.dp, bottom = navBarPadding + 80.dp)
         ) {
-            CoffeeTableView(
-                coffees = coffees,
-                roasters = roasters,
-                onUpdateCoffeeField = onUpdateCoffeeField,
-                onUpdateRecipeField = onUpdateRecipeField,
-                onAddRecipe = onAddRecipe,
-                onDeleteRecipe = onDeleteRecipe,
-                onCopyCoffee = onCopyCoffee,
-                onUpdateCoffeeOrigin = onUpdateCoffeeOrigin,
-                onCustomRegionAdded = onCustomRegionAdded,
-                onCustomRegionDeleted = onCustomRegionDeleted
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Start,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Button(
-                onClick = onOpenCsvExport,
-                colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
-                shape = RoundedCornerShape(8.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            Box(
                 modifier = Modifier
-                    .height(34.dp)
-                    .testTag("btn_export_excel_csv")
+                    .weight(1f)
+                    .fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = Icons.Default.Description,
-                    contentDescription = null,
-                    tint = CoffeeOnPrimary,
-                    modifier = Modifier.size(15.dp)
+                CoffeeTableView(
+                    coffees = coffees,
+                    roasters = roasters,
+                    onUpdateCoffeeField = onUpdateCoffeeField,
+                    onUpdateRecipeField = onUpdateRecipeField,
+                    onAddRecipe = onAddRecipe,
+                    onDeleteRecipe = onDeleteRecipe,
+                    onCopyCoffee = onCopyCoffee,
+                    onUpdateCoffeeOrigin = onUpdateCoffeeOrigin,
+                    onCustomRegionAdded = onCustomRegionAdded,
+                    onCustomRegionDeleted = onCustomRegionDeleted
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Export Excel / CSV",
-                    color = CoffeeOnPrimary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp
-                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Start,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = onOpenCsvExport,
+                    colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .height(34.dp)
+                        .testTag("btn_export_excel_csv")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Description,
+                        contentDescription = null,
+                        tint = CoffeeOnPrimary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Export Excel / CSV",
+                        color = CoffeeOnPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
             }
         }
     }
@@ -342,33 +354,36 @@ internal fun CoffeeStartupWarningBanner(
     warning: String,
     onDismiss: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .background(CoffeeDanger.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
-            .border(1.dp, CoffeeDanger.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .testTag("startup_warning_banner"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = warning,
-            color = CoffeeText,
-            fontSize = 11.sp,
-            modifier = Modifier.weight(1f)
-        )
-        IconButton(
-            onClick = onDismiss,
-            modifier = Modifier.size(28.dp)
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(
+            modifier = Modifier
+                .widthIn(max = 720.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .background(CoffeeDanger.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+                .border(1.dp, CoffeeDanger.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .testTag("startup_warning_banner"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(
-                imageVector = Icons.Default.Close,
-                contentDescription = "Dismiss warning",
-                tint = CoffeeTextSecondary,
-                modifier = Modifier.size(16.dp)
+            Text(
+                text = warning,
+                color = CoffeeText,
+                fontSize = 11.sp,
+                modifier = Modifier.weight(1f)
             )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Dismiss warning",
+                    tint = CoffeeTextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }

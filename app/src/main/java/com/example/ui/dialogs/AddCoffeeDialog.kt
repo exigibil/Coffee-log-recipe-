@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -152,7 +153,9 @@ fun AddCoffeeDialog(
         ) {
             Surface(
                 modifier = Modifier
+                    .widthIn(max = 560.dp)
                     .fillMaxWidth(0.95f)
+                    .heightIn(max = 580.dp)
                     .wrapContentHeight()
                     .pointerInput(Unit) {
                         detectTapGestures { }
@@ -236,7 +239,7 @@ fun AddCoffeeDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 460.dp)
+                        .weight(1f, fill = false)
                         .verticalScroll(scrollState)
                         .testTag("add_coffee_form_column"),
                     verticalArrangement = Arrangement.spacedBy(5.dp)

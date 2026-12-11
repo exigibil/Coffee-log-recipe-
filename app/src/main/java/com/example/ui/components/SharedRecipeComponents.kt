@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -366,12 +367,9 @@ fun RecipeWaterTempAndNotesRow(
 ) {
     var tempUnit by remember(recipe.id) { mutableStateOf(TempDisplayUnit.CELSIUS) }
     val displayedWaterTemp = TempUnitHelper.formatForDisplay(recipe.waterTemp, tempUnit)
+    val tempMaxWidth = if (tempUnit == TempDisplayUnit.KELVIN) 58.dp else 46.dp
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    val tempControls: @Composable () -> Unit = {
         Row(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -382,7 +380,6 @@ fun RecipeWaterTempAndNotesRow(
                 containerTestTag = "toggle_temp_unit_${recipe.id}",
                 unitTestTag = { unitOption -> "temp_unit_${unitOption.name.lowercase()}_${recipe.id}" }
             )
-            val tempMaxWidth = if (tempUnit == TempDisplayUnit.KELVIN) 58.dp else 46.dp
             EditableTextCell(
                 value = displayedWaterTemp,
                 label = "Water Temp (${tempUnit.label})",
@@ -402,7 +399,9 @@ fun RecipeWaterTempAndNotesRow(
                 testTag = "badge_water_ppm_${recipe.id}"
             )
         }
+    }
 
+    val notesCell: @Composable (Modifier) -> Unit = { cellModifier ->
         EditableTextCell(
             value = recipe.notes,
             label = "Personal Info (max 200 chars)",
@@ -411,9 +410,7 @@ fun RecipeWaterTempAndNotesRow(
                 val clamped = if (input.length > 200) input.take(200) else input
                 onUpdateRecipeField(coffeeId, recipe.id, "notes", clamped)
             },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("recipe_notes_${recipe.id}"),
+            modifier = cellModifier.testTag("recipe_notes_${recipe.id}"),
             singleLine = false,
             displayMaxLines = 2,
             textStyle = TextStyle(fontSize = 11.5.sp, lineHeight = 14.sp, color = CoffeeText),
@@ -425,6 +422,27 @@ fun RecipeWaterTempAndNotesRow(
                 )
             }
         )
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (maxWidth < 235.dp) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                tempControls()
+                notesCell(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tempControls()
+                notesCell(Modifier.weight(1f))
+            }
+        }
     }
 
     if (showWaterPpmDialog) {

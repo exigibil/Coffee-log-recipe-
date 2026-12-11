@@ -64,7 +64,9 @@ internal fun CoffeeCardMetadataSection(
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 color = CoffeeTextMuted,
-                letterSpacing = 0.5.sp
+                letterSpacing = 0.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
             Row(
@@ -102,7 +104,9 @@ internal fun CoffeeCardMetadataSection(
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 color = CoffeeTextMuted,
-                letterSpacing = 0.5.sp
+                letterSpacing = 0.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
             Row(
@@ -139,7 +143,9 @@ internal fun CoffeeCardMetadataSection(
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 color = CoffeeTextMuted,
-                letterSpacing = 0.5.sp
+                letterSpacing = 0.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
             EditableTextCell(
@@ -165,7 +171,9 @@ internal fun CoffeeCardMetadataSection(
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 color = CoffeeTextMuted,
-                letterSpacing = 0.5.sp
+                letterSpacing = 0.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(1.dp))
             EditableTextCell(
@@ -187,7 +195,10 @@ internal fun CoffeeCardMetadataSection(
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     color = CoffeeTextMuted,
-                    letterSpacing = 0.5.sp
+                    letterSpacing = 0.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 Text(
                     text = "Select",
@@ -225,7 +236,9 @@ internal fun CoffeeCardMetadataSection(
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     color = CoffeeTextMuted,
-                    letterSpacing = 0.5.sp
+                    letterSpacing = 0.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(1.dp))
                 EditableTextCell(
@@ -244,7 +257,9 @@ internal fun CoffeeCardMetadataSection(
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 color = CoffeeTextMuted,
-                letterSpacing = 0.5.sp
+                letterSpacing = 0.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(1.dp))
             EditableTextCell(

@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -183,32 +185,9 @@ internal fun StopwatchPourOverSection(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                StopwatchCompactNumberField(
-                    value = state.doseGrams,
-                    onValueChange = onUpdateDose,
-                    label = "Dose (g)",
-                    placeholder = "15",
-                    modifier = Modifier.weight(0.85f),
-                    fieldTestTag = "input_stopwatch_dose"
-                )
-
-                StopwatchCompactNumberField(
-                    value = state.brewActualYieldMl,
-                    onValueChange = onUpdateBrewYieldMl,
-                    label = "Yield (ml)",
-                    placeholder = targetSumMl.toString(),
-                    modifier = Modifier.weight(0.95f),
-                    fieldTestTag = "input_stopwatch_brew_yield"
-                )
-
+            val targetWaterCard: @Composable (Modifier) -> Unit = { cardModifier ->
                 Column(
-                    modifier = Modifier
-                        .weight(1.2f)
+                    modifier = cardModifier
                         .background(CoffeePrimary.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
                         .border(1.dp, CoffeePrimary.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 7.dp)
@@ -225,8 +204,68 @@ internal fun StopwatchPourOverSection(
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = CoffeePrimary,
+                        maxLines = 1,
                         modifier = Modifier.testTag("text_target_water_sum")
                     )
+                }
+            }
+
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                if (maxWidth < 270.dp) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            StopwatchCompactNumberField(
+                                value = state.doseGrams,
+                                onValueChange = onUpdateDose,
+                                label = "Dose (g)",
+                                placeholder = "15",
+                                modifier = Modifier.weight(1f),
+                                fieldTestTag = "input_stopwatch_dose"
+                            )
+                            StopwatchCompactNumberField(
+                                value = state.brewActualYieldMl,
+                                onValueChange = onUpdateBrewYieldMl,
+                                label = "Yield (ml)",
+                                placeholder = targetSumMl.toString(),
+                                modifier = Modifier.weight(1f),
+                                fieldTestTag = "input_stopwatch_brew_yield"
+                            )
+                        }
+                        targetWaterCard(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        StopwatchCompactNumberField(
+                            value = state.doseGrams,
+                            onValueChange = onUpdateDose,
+                            label = "Dose (g)",
+                            placeholder = "15",
+                            modifier = Modifier.weight(0.85f),
+                            fieldTestTag = "input_stopwatch_dose"
+                        )
+
+                        StopwatchCompactNumberField(
+                            value = state.brewActualYieldMl,
+                            onValueChange = onUpdateBrewYieldMl,
+                            label = "Yield (ml)",
+                            placeholder = targetSumMl.toString(),
+                            modifier = Modifier.weight(0.95f),
+                            fieldTestTag = "input_stopwatch_brew_yield"
+                        )
+
+                        targetWaterCard(Modifier.weight(1.2f))
+                    }
                 }
             }
 
@@ -333,6 +372,7 @@ internal fun CustomWaitSecondsOverlay(
     ) {
         Surface(
             modifier = Modifier
+                .widthIn(max = 420.dp)
                 .fillMaxWidth(0.86f)
                 .clickable(enabled = false) {},
             shape = RoundedCornerShape(14.dp),

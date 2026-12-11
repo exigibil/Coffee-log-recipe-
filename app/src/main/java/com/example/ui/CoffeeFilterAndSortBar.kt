@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +52,7 @@ import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CoffeeFilterAndSortBar(
     filterRoaster: String,
@@ -69,91 +72,88 @@ internal fun CoffeeFilterAndSortBar(
 ) {
     var sortDropdownExpanded by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        FlowRow(
             modifier = Modifier
-                .weight(1f, fill = false)
-                .background(
-                    if (filterRoaster != "All") CoffeePrimary.copy(alpha = 0.15f) else CoffeeSurface,
-                    RoundedCornerShape(8.dp)
-                )
-                .border(
-                    1.dp,
-                    if (filterRoaster != "All") CoffeePrimary else CoffeeBorder,
-                    RoundedCornerShape(8.dp)
-                ),
-            verticalAlignment = Alignment.CenterVertically
+                .widthIn(max = 720.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier
-                    .weight(1f, fill = false)
-                    .clickable { onOpenRoasterFilter() }
-                    .padding(start = 7.dp, end = 2.dp, top = 6.dp, bottom = 6.dp)
-                    .testTag("filter_roaster_dropdown"),
+                    .align(Alignment.CenterVertically)
+                    .background(
+                        if (filterRoaster != "All") CoffeePrimary.copy(alpha = 0.15f) else CoffeeSurface,
+                        RoundedCornerShape(8.dp)
+                    )
+                    .border(
+                        1.dp,
+                        if (filterRoaster != "All") CoffeePrimary else CoffeeBorder,
+                        RoundedCornerShape(8.dp)
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    Icons.Default.Tune,
-                    contentDescription = null,
-                    tint = if (filterRoaster == "All") CoffeeTextSecondary else CoffeePrimary,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-                Text(
-                    text = if (filterRoaster == "All") "Roasters" else filterRoaster,
-                    fontSize = 11.sp,
-                    color = if (filterRoaster == "All") CoffeeText else CoffeePrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Row(
                     modifier = Modifier
-                        .weight(1f, fill = false)
-                        .widthIn(max = 88.dp)
+                        .clickable { onOpenRoasterFilter() }
+                        .padding(start = 7.dp, end = 2.dp, top = 6.dp, bottom = 6.dp)
+                        .testTag("filter_roaster_dropdown"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Tune,
+                        contentDescription = null,
+                        tint = if (filterRoaster == "All") CoffeeTextSecondary else CoffeePrimary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = if (filterRoaster == "All") "Roasters" else filterRoaster,
+                        fontSize = 11.sp,
+                        color = if (filterRoaster == "All") CoffeeText else CoffeePrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 104.dp)
+                    )
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = CoffeeTextSecondary, modifier = Modifier.size(15.dp))
+                }
+
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(18.dp)
+                        .background(CoffeeBorder)
                 )
-                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = CoffeeTextSecondary, modifier = Modifier.size(15.dp))
+
+                IconButton(
+                    onClick = onOpenManageRoasters,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .testTag("btn_manage_roasters")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Add or Manage Roasters",
+                        tint = CoffeePrimary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
             }
 
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(18.dp)
-                    .background(CoffeeBorder)
-            )
-
-            IconButton(
-                onClick = onOpenManageRoasters,
-                modifier = Modifier
-                    .size(30.dp)
-                    .testTag("btn_manage_roasters")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Add or Manage Roasters",
-                    tint = CoffeePrimary,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.weight(0.05f, fill = true))
-
-        Box {
-            val currentTheme = getSortOptionTheme(sortOption, isDarkMode = isDarkMode)
-            Row(
-                modifier = Modifier
-                    .background(currentTheme.backgroundColor, RoundedCornerShape(8.dp))
-                    .border(1.dp, currentTheme.borderColor, RoundedCornerShape(8.dp))
-                    .clickable { sortDropdownExpanded = true }
-                    .padding(horizontal = 7.dp, vertical = 6.dp)
-                    .testTag("btn_sort"),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Box(modifier = Modifier.align(Alignment.CenterVertically)) {
+                val currentTheme = getSortOptionTheme(sortOption, isDarkMode = isDarkMode)
+                Row(
+                    modifier = Modifier
+                        .background(currentTheme.backgroundColor, RoundedCornerShape(8.dp))
+                        .border(1.dp, currentTheme.borderColor, RoundedCornerShape(8.dp))
+                        .clickable { sortDropdownExpanded = true }
+                        .padding(horizontal = 7.dp, vertical = 6.dp)
+                        .testTag("btn_sort"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 if (sortOption == CoffeeSortOption.ROASTER_DEFAULT) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_roaster_oven),
@@ -278,7 +278,10 @@ internal fun CoffeeFilterAndSortBar(
         }
 
         val activeTheme = getSortOptionTheme(sortOption, isDarkMode = isDarkMode)
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.align(Alignment.CenterVertically),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Row(
                 modifier = Modifier
                     .background(activeTheme.backgroundColor, RoundedCornerShape(8.dp))
@@ -327,6 +330,7 @@ internal fun CoffeeFilterAndSortBar(
         val isTable = viewMode == ViewMode.TABLE
         Row(
             modifier = Modifier
+                .align(Alignment.CenterVertically)
                 .background(
                     if (isTable) CoffeePrimary.copy(alpha = 0.15f) else CoffeeSurface,
                     RoundedCornerShape(8.dp)
@@ -359,28 +363,32 @@ internal fun CoffeeFilterAndSortBar(
                 softWrap = false
             )
         }
+        }
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 2.dp)
-            .testTag("coffee_sum_row"),
-        horizontalArrangement = Arrangement.Start,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val isFiltered = filterRoaster != "All" || searchQuery.isNotBlank()
-        val sumLabel = if (isFiltered) {
-            "$filteredCount of $totalCount ${if (totalCount == 1) "coffee" else "coffees"}"
-        } else {
-            "$filteredCount ${if (filteredCount == 1) "coffee" else "coffees"} in database"
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(
+            modifier = Modifier
+                .widthIn(max = 720.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 2.dp)
+                .testTag("coffee_sum_row"),
+            horizontalArrangement = Arrangement.Start,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val isFiltered = filterRoaster != "All" || searchQuery.isNotBlank()
+            val sumLabel = if (isFiltered) {
+                "$filteredCount of $totalCount ${if (totalCount == 1) "coffee" else "coffees"}"
+            } else {
+                "$filteredCount ${if (filteredCount == 1) "coffee" else "coffees"} in database"
+            }
+            Text(
+                text = sumLabel,
+                fontSize = 12.sp,
+                color = CoffeeTextMuted,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.testTag("text_database_coffee_sum")
+            )
         }
-        Text(
-            text = sumLabel,
-            fontSize = 12.sp,
-            color = CoffeeTextMuted,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.testTag("text_database_coffee_sum")
-        )
     }
 }

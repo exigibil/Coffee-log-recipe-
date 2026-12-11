@@ -16,9 +16,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -108,7 +111,7 @@ fun LoginScreen(
                     val wordmarkAccent = if (LocalIsDarkTheme.current) CoffeePrimaryDark else CoffeePrimary
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Image(
-                            painter = painterResource(id = R.drawable.coffee_logo),
+                            painter = painterResource(id = R.drawable.coffee_log_emblem),
                             contentDescription = null,
                             modifier = Modifier
                                 .size(28.dp)
@@ -138,10 +141,14 @@ fun LoginScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .navigationBarsPadding()
+                .imePadding(),
+            contentAlignment = Alignment.TopCenter
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .widthIn(max = 540.dp)
+                    .fillMaxWidth()
                     .verticalScroll(scrollState)
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -150,9 +157,9 @@ fun LoginScreen(
                 Image(
                     painter = painterResource(
                         id = if (isDarkTheme) {
-                            R.drawable.coffee_logo_banner_dark
+                            R.drawable.coffee_log_banner_dark
                         } else {
-                            R.drawable.coffee_logo_banner_light
+                            R.drawable.coffee_log_banner_light
                         }
                     ),
                     contentDescription = "Coffee Log Logo",

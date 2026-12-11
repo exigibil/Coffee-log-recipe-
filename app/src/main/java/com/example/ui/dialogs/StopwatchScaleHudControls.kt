@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -83,12 +84,8 @@ internal fun ScaleConnectedHudCard(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+            val scaleTelemetryBlock: @Composable (Modifier) -> Unit = { blockModifier ->
+                Column(modifier = blockModifier) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -137,6 +134,8 @@ internal fun ScaleConnectedHudCard(
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
                             color = CoffeeText,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.testTag("text_scale_live_weight")
                         )
                         Text(
@@ -145,30 +144,34 @@ internal fun ScaleConnectedHudCard(
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
                             color = if (isFlowing) CoffeePrimary else CoffeeTextMuted,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier
                                 .padding(bottom = 3.dp)
                                 .testTag("text_scale_flow_rate")
                         )
                     }
                 }
+            }
 
+            val scaleActionButtons: @Composable (Boolean) -> Unit = { compact ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 2.dp)
                 ) {
                     OutlinedButton(
                         onClick = onTareScale,
                         border = BorderStroke(1.dp, CoffeePrimary),
                         shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = if (compact) 8.dp else 12.dp, vertical = 6.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = CoffeePrimary),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("btn_scale_tare")
                     ) {
                         Icon(imageVector = Icons.Default.Scale, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Tare", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.width(if (compact) 3.dp else 4.dp))
+                        Text("Tare", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
 
                     IconButton(
@@ -193,6 +196,34 @@ internal fun ScaleConnectedHudCard(
                             tint = CoffeeTextSecondary,
                             modifier = Modifier.size(18.dp)
                         )
+                    }
+                }
+            }
+
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isUltraNarrow = maxWidth < 230.dp
+                val isCompact = maxWidth < 285.dp
+                if (isUltraNarrow) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        scaleTelemetryBlock(Modifier.fillMaxWidth())
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            scaleActionButtons(false)
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        scaleTelemetryBlock(Modifier.weight(1f))
+                        scaleActionButtons(isCompact)
                     }
                 }
             }

@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -69,21 +72,30 @@ fun CoffeeModalDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            modifier = surfaceModifier
-                .fillMaxWidth(widthFraction)
-                .fillMaxHeight(heightFraction)
-                .testTag(dialogTestTag),
-            shape = RoundedCornerShape(cornerRadius),
-            color = containerColor,
-            border = BorderStroke(1.dp, CoffeeBorder)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding(),
+            contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(contentPadding),
-                content = content
-            )
+            Surface(
+                modifier = surfaceModifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth(widthFraction)
+                    .fillMaxHeight(heightFraction)
+                    .testTag(dialogTestTag),
+                shape = RoundedCornerShape(cornerRadius),
+                color = containerColor,
+                border = BorderStroke(1.dp, CoffeeBorder)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(contentPadding),
+                    content = content
+                )
+            }
         }
     }
 }

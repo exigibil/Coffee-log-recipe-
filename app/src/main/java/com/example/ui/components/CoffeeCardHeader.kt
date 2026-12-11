@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,141 +74,147 @@ internal fun CoffeeCardHeaderRow(
     var roasterDropdownExpanded by remember { mutableStateOf(false) }
     var roasterSearchQuery by remember(coffee.id) { mutableStateOf("") }
 
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("coffee_card_header_${coffee.id}"),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .testTag("coffee_card_header_${coffee.id}")
     ) {
-        Box(modifier = Modifier.widthIn(max = 108.dp)) {
-            Row(
-                modifier = Modifier
-                    .clickable {
-                        roasterSearchQuery = ""
-                        roasterDropdownExpanded = true
-                    }
-                    .testTag("roaster_select_${coffee.id}"),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RoasterChip(
-                    roasterName = coffee.roaster,
-                    roaster = roasterEntity,
-                    modifier = Modifier.weight(1f, fill = false),
-                    maxLines = 1,
-                    compact = true
-                )
-                Icon(
-                    imageVector = Icons.Default.ArrowDropDown,
-                    contentDescription = "Select Roaster",
-                    tint = CoffeeTextSecondary,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
-
-            val filteredRoasters = remember(allRoasters, roasterSearchQuery) {
-                val sorted = allRoasters.sortedUnlabeledFirst()
-                val q = roasterSearchQuery.trim()
-                if (q.isEmpty()) sorted
-                else sorted.filter { it.name.contains(q, ignoreCase = true) }
-            }
-            SearchableSelectorDropdownMenu(
-                expanded = roasterDropdownExpanded,
-                onDismissRequest = {
-                    roasterDropdownExpanded = false
-                    roasterSearchQuery = ""
-                },
-                items = filteredRoasters,
-                searchQuery = roasterSearchQuery,
-                onSearchQueryChange = { roasterSearchQuery = it },
-                isItemSelected = { it.name == coffee.roaster },
-                itemTitle = { it.name },
-                onSelectItem = { r ->
-                    val isCurrent = r.name == coffee.roaster
-                    roasterDropdownExpanded = false
-                    roasterSearchQuery = ""
-                    if (!isCurrent) {
-                        onUpdateCoffeeField(coffee.id, "roaster", r.name)
-                    }
-                },
-                emptyText = "No matching roaster",
-                searchPlaceholder = "Search roaster...",
-                searchInputTestTag = "input_roaster_search_${coffee.id}",
-                listTestTag = "roaster_dropdown_list_${coffee.id}",
-                menuModifier = Modifier.width(196.dp),
-                listMaxHeight = 164.dp,
-                showSearchBar = true,
-                searchBarModifier = Modifier.testTag("roaster_search_bar_${coffee.id}"),
-                clearSearchTestTag = "btn_clear_roaster_search_${coffee.id}",
-                itemTestTag = { "roaster_option_${coffee.id}_${it.name}" }
-            )
-        }
-
-        EditableTextCell(
-            value = coffee.name,
-            label = "Coffee Name",
-            onValueChange = { onUpdateCoffeeField(coffee.id, "name", it) },
-            modifier = Modifier.weight(1f),
-            textStyle = TextStyle(
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = CoffeeText,
-                lineHeight = 16.sp
-            ),
-            singleLine = true,
-            displayMaxLines = 2
-        )
-
+        val roasterMaxWidth = (maxWidth * 0.34f).coerceIn(76.dp, 128.dp)
         Row(
-            modifier = Modifier.padding(end = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (onOpenKnowledge != null) {
-                IconButton(
-                    onClick = { onOpenKnowledge(coffeeWithRecipes) },
+            Box(modifier = Modifier.widthIn(max = roasterMaxWidth)) {
+                Row(
                     modifier = Modifier
-                        .size(28.dp)
-                        .testTag("btn_coffee_knowledge_${coffee.id}")
+                        .clickable {
+                            roasterSearchQuery = ""
+                            roasterDropdownExpanded = true
+                        }
+                        .testTag("roaster_select_${coffee.id}"),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    CoffeeBeanInfoIcon(
-                        contentDescription = "Coffee knowledge for ${coffee.name}",
-                        modifier = Modifier.size(20.dp)
+                    RoasterChip(
+                        roasterName = coffee.roaster,
+                        roaster = roasterEntity,
+                        modifier = Modifier.weight(1f, fill = false),
+                        maxLines = 1,
+                        compact = true
+                    )
+                    Icon(
+                        imageVector = Icons.Default.ArrowDropDown,
+                        contentDescription = "Select Roaster",
+                        tint = CoffeeTextSecondary,
+                        modifier = Modifier.size(15.dp)
                     )
                 }
-            }
 
-            IconButton(
-                onClick = { onCopyCoffee(coffeeWithRecipes, null) },
-                modifier = Modifier
-                    .size(26.dp)
-                    .testTag("btn_copy_all_${coffee.id}")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ContentCopy,
-                    contentDescription = "Copy all recipes",
-                    tint = CoffeeTextSecondary,
-                    modifier = Modifier.size(14.dp)
+                val filteredRoasters = remember(allRoasters, roasterSearchQuery) {
+                    val sorted = allRoasters.sortedUnlabeledFirst()
+                    val q = roasterSearchQuery.trim()
+                    if (q.isEmpty()) sorted
+                    else sorted.filter { it.name.contains(q, ignoreCase = true) }
+                }
+                SearchableSelectorDropdownMenu(
+                    expanded = roasterDropdownExpanded,
+                    onDismissRequest = {
+                        roasterDropdownExpanded = false
+                        roasterSearchQuery = ""
+                    },
+                    items = filteredRoasters,
+                    searchQuery = roasterSearchQuery,
+                    onSearchQueryChange = { roasterSearchQuery = it },
+                    isItemSelected = { it.name == coffee.roaster },
+                    itemTitle = { it.name },
+                    onSelectItem = { r ->
+                        val isCurrent = r.name == coffee.roaster
+                        roasterDropdownExpanded = false
+                        roasterSearchQuery = ""
+                        if (!isCurrent) {
+                            onUpdateCoffeeField(coffee.id, "roaster", r.name)
+                        }
+                    },
+                    emptyText = "No matching roaster",
+                    searchPlaceholder = "Search roaster...",
+                    searchInputTestTag = "input_roaster_search_${coffee.id}",
+                    listTestTag = "roaster_dropdown_list_${coffee.id}",
+                    menuModifier = Modifier.width(196.dp),
+                    listMaxHeight = 164.dp,
+                    showSearchBar = true,
+                    searchBarModifier = Modifier.testTag("roaster_search_bar_${coffee.id}"),
+                    clearSearchTestTag = "btn_clear_roaster_search_${coffee.id}",
+                    itemTestTag = { "roaster_option_${coffee.id}_${it.name}" }
                 )
             }
 
-            IconButton(
-                onClick = onRequestDelete,
-                modifier = Modifier
-                    .size(26.dp)
-                    .testTag("btn_delete_${coffee.id}")
+            EditableTextCell(
+                value = coffee.name,
+                label = "Coffee Name",
+                onValueChange = { onUpdateCoffeeField(coffee.id, "name", it) },
+                modifier = Modifier.weight(1f),
+                textStyle = TextStyle(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeeText,
+                    lineHeight = 16.sp
+                ),
+                singleLine = true,
+                displayMaxLines = 2
+            )
+
+            Row(
+                modifier = Modifier.padding(end = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Delete coffee",
-                    tint = CoffeeDanger.copy(alpha = 0.85f),
-                    modifier = Modifier.size(14.dp)
-                )
+                if (onOpenKnowledge != null) {
+                    IconButton(
+                        onClick = { onOpenKnowledge(coffeeWithRecipes) },
+                        modifier = Modifier
+                            .size(28.dp)
+                            .testTag("btn_coffee_knowledge_${coffee.id}")
+                    ) {
+                        CoffeeBeanInfoIcon(
+                            contentDescription = "Coffee knowledge for ${coffee.name}",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = { onCopyCoffee(coffeeWithRecipes, null) },
+                    modifier = Modifier
+                        .size(26.dp)
+                        .testTag("btn_copy_all_${coffee.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ContentCopy,
+                        contentDescription = "Copy all recipes",
+                        tint = CoffeeTextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onRequestDelete,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .testTag("btn_delete_${coffee.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Delete coffee",
+                        tint = CoffeeDanger.copy(alpha = 0.85f),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DeleteCoffeeConfirmBar(
     coffeeId: String,
@@ -221,23 +230,28 @@ internal fun DeleteCoffeeConfirmBar(
     } else {
         "Delete \"$coffeeName\"?"
     }
-    Row(
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .background(color = Color(0xFF3E2323), shape = RoundedCornerShape(8.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp)
             .testTag("confirm_delete_coffee_bar_$coffeeId"),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
             text = confirmMessage,
             color = Color(0xFFF4D8D8),
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier
+                .align(Alignment.CenterVertically)
+                .widthIn(min = 160.dp, max = 380.dp)
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.align(Alignment.CenterVertically),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             Button(
                 onClick = onConfirmDelete,
                 colors = ButtonDefaults.buttonColors(containerColor = CoffeeDanger),

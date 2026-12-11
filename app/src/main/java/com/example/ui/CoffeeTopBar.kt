@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,133 +89,145 @@ internal fun CoffeeAppHeaderBar(
     onOpenInfoMenu: () -> Unit,
     onOpenBrewAnalysis: () -> Unit
 ) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(CoffeeBackground)
+            .background(CoffeeBackground),
+        contentAlignment = Alignment.TopCenter
+    ) {
+    Column(
+        modifier = Modifier
+            .widthIn(max = 720.dp)
+            .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val wordmarkAccent = if (LocalIsDarkTheme.current) CoffeePrimaryDark else CoffeePrimary
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isNarrowHeader = maxWidth < 340.dp
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.coffee_logo),
-                    contentDescription = "Coffee Log Logo",
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(0.75.dp, wordmarkAccent.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .width(1.5.dp)
-                        .height(26.dp)
-                        .background(wordmarkAccent, RoundedCornerShape(1.dp))
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Column {
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(SpanStyle(color = CoffeeText)) { append("Coffee ") }
-                            withStyle(SpanStyle(color = wordmarkAccent)) { append("Log") }
-                        },
-                        fontFamily = FontFamily.Serif,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Text(
-                        text = "ROASTER & RECIPE JOURNAL",
-                        fontSize = 6.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = CoffeeTextSecondary,
-                        letterSpacing = 0.5.sp,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    onClick = onOpenBaristaChat,
-                    shape = RoundedCornerShape(999.dp),
-                    color = CoffeePrimary.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, CoffeePrimary.copy(alpha = 0.5f)),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .widthIn(min = 48.dp)
-                        .testTag("btn_barista_chat")
+                val wordmarkAccent = if (LocalIsDarkTheme.current) CoffeePrimaryDark else CoffeePrimary
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f, fill = false)
                 ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_gemini_barista),
-                            contentDescription = stringResource(id = R.string.barista_chat_cd),
-                            tint = CoffeePrimary,
-                            modifier = Modifier.size(22.dp)
+                    Image(
+                        painter = painterResource(id = R.drawable.coffee_log_emblem),
+                        contentDescription = "Coffee Log Logo",
+                        modifier = Modifier
+                            .size(if (isNarrowHeader) 30.dp else 34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(0.75.dp, wordmarkAccent.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                    )
+                    Spacer(modifier = Modifier.width(if (isNarrowHeader) 7.dp else 9.dp))
+                    Column {
+                        Text(
+                            text = buildAnnotatedString {
+                                withStyle(SpanStyle(color = CoffeeText)) { append("Coffee ") }
+                                withStyle(SpanStyle(color = wordmarkAccent)) { append("Log") }
+                            },
+                            fontFamily = FontFamily.Serif,
+                            fontSize = if (isNarrowHeader) 16.sp else 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "ROASTER & RECIPE JOURNAL",
+                            fontSize = if (isNarrowHeader) 5.5.sp else 6.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = CoffeeTextSecondary,
+                            letterSpacing = 0.4.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                val indicatorColor = when {
-                    syncCheckState is SyncCheckState.AttentionNeeded && storageLocation == StorageLocation.FIREBASE -> CoffeeWarning
-                    syncStatus == SyncStatus.SYNCED -> CoffeeSuccess
-                    syncStatus == SyncStatus.PENDING_CHANGES -> CoffeeWarning
-                    syncStatus == SyncStatus.SYNCING -> CoffeePrimary
-                    else -> CoffeeTextMuted
-                }
-                Surface(
-                    onClick = onOpenSettings,
-                    shape = RoundedCornerShape(999.dp),
-                    color = CoffeeSurface,
-                    border = BorderStroke(1.dp, CoffeeBorder),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("btn_settings")
+                Spacer(modifier = Modifier.width(if (isNarrowHeader) 4.dp else 8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (isNarrowHeader) 5.dp else 8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        onClick = onOpenBaristaChat,
+                        shape = RoundedCornerShape(999.dp),
+                        color = CoffeePrimary.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, CoffeePrimary.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .widthIn(min = 48.dp)
+                            .testTag("btn_barista_chat")
                     ) {
                         Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(indicatorColor)
-                        )
-                        Text(
-                            text = when (syncStatus) {
-                                SyncStatus.SYNCED -> "Settings"
-                                SyncStatus.PENDING_CHANGES -> if (pendingChangesCount > 0) "Settings ($pendingChangesCount)" else "Settings"
-                                SyncStatus.SYNCING -> "Syncing…"
-                                SyncStatus.OFFLINE -> "Settings"
-                            },
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = CoffeeText
-                        )
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Settings & Sync Status",
-                            modifier = Modifier.size(16.dp),
-                            tint = CoffeePrimary
-                        )
+                            modifier = Modifier.padding(
+                                horizontal = if (isNarrowHeader) 10.dp else 12.dp,
+                                vertical = 10.dp
+                            ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_gemini_barista),
+                                contentDescription = stringResource(id = R.string.barista_chat_cd),
+                                tint = CoffeePrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    val indicatorColor = when {
+                        syncCheckState is SyncCheckState.AttentionNeeded && storageLocation == StorageLocation.FIREBASE -> CoffeeWarning
+                        syncStatus == SyncStatus.SYNCED -> CoffeeSuccess
+                        syncStatus == SyncStatus.PENDING_CHANGES -> CoffeeWarning
+                        syncStatus == SyncStatus.SYNCING -> CoffeePrimary
+                        else -> CoffeeTextMuted
+                    }
+                    Surface(
+                        onClick = onOpenSettings,
+                        shape = RoundedCornerShape(999.dp),
+                        color = CoffeeSurface,
+                        border = BorderStroke(1.dp, CoffeeBorder),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_settings")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = if (isNarrowHeader) 9.dp else 12.dp,
+                                vertical = 8.dp
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(if (isNarrowHeader) 4.dp else 6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(indicatorColor)
+                            )
+                            Text(
+                                text = when (syncStatus) {
+                                    SyncStatus.SYNCED -> "Settings"
+                                    SyncStatus.PENDING_CHANGES -> if (pendingChangesCount > 0) "Settings ($pendingChangesCount)" else "Settings"
+                                    SyncStatus.SYNCING -> "Syncing…"
+                                    SyncStatus.OFFLINE -> "Settings"
+                                },
+                                fontSize = if (isNarrowHeader) 11.sp else 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CoffeeText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "Settings & Sync Status",
+                                modifier = Modifier.size(16.dp),
+                                tint = CoffeePrimary
+                            )
+                        }
                     }
                 }
             }
@@ -221,48 +235,53 @@ internal fun CoffeeAppHeaderBar(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            CoffeeSearchBar(
-                query = searchQuery,
-                onQueryChange = onSearchQueryChange,
-                placeholder = "Search coffee, roasters, notes…",
-                inputTestTag = "search_input",
-                containerColor = CoffeeSurface,
-                height = 44.dp,
-                clearContentDescription = "Clear search",
-                modifier = Modifier.weight(1f)
-            )
-
-            Surface(
-                onClick = onOpenCommunity,
-                modifier = Modifier
-                    .height(44.dp)
-                    .testTag("btn_community_near_search"),
-                shape = RoundedCornerShape(10.dp),
-                color = CoffeeSurface,
-                border = BorderStroke(1.dp, CoffeeBorder)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val compactCommunity = maxWidth < 330.dp
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (compactCommunity) 6.dp else 8.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                CoffeeSearchBar(
+                    query = searchQuery,
+                    onQueryChange = onSearchQueryChange,
+                    placeholder = if (compactCommunity) "Search beans, roasters…" else "Search coffee, roasters, notes…",
+                    inputTestTag = "search_input",
+                    containerColor = CoffeeSurface,
+                    height = 44.dp,
+                    clearContentDescription = "Clear search",
+                    modifier = Modifier.weight(1f)
+                )
+
+                Surface(
+                    onClick = onOpenCommunity,
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .testTag("btn_community_near_search"),
+                    shape = RoundedCornerShape(10.dp),
+                    color = CoffeeSurface,
+                    border = BorderStroke(1.dp, CoffeeBorder)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Groups,
-                        contentDescription = "Community Recipes",
-                        tint = CoffeePrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = "Community",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = CoffeePrimary
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = if (compactCommunity) 8.dp else 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Groups,
+                            contentDescription = "Community Recipes",
+                            tint = CoffeePrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(if (compactCommunity) 4.dp else 5.dp))
+                        Text(
+                            text = "Community",
+                            fontSize = if (compactCommunity) 11.sp else 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeePrimary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
@@ -414,5 +433,6 @@ internal fun CoffeeAppHeaderBar(
                 }
             }
         }
+    }
     }
 }
