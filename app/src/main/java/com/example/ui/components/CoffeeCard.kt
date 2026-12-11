@@ -45,6 +45,9 @@ import com.example.data.local.entity.isBrewRecipe
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.dialogs.VarietySelectorDialog
 import com.example.ui.theme.CoffeeBorder
+import com.example.ui.theme.CoffeeBrewAccent
+import com.example.ui.theme.CoffeeBrewBorder
+import com.example.ui.theme.CoffeeBrewSurface
 import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurface
@@ -226,10 +229,11 @@ fun CoffeeCard(
                         .testTag("btn_add_brew_recipe_${coffee.id}"),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = CoffeePrimary
+                        containerColor = CoffeeBrewSurface.copy(alpha = 0.55f),
+                        contentColor = CoffeeBrewAccent
                     ),
                     border = ButtonDefaults.outlinedButtonBorder.copy(
-                        brush = SolidColor(CoffeePrimary.copy(alpha = 0.6f))
+                        brush = SolidColor(CoffeeBrewBorder)
                     )
                 ) {
                     Icon(

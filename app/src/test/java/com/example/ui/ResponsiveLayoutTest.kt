@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -138,16 +139,100 @@ class ResponsiveLayoutTest {
         val titleStyle = titleLayoutResults.first().layoutInput.style
         val subStyle = subLayoutResults.first().layoutInput.style
         assertTrue(
-            "Coffee Log (${titleStyle.fontSize}) must be >= 2x larger than subtitle (${subStyle.fontSize}); boundsH=($titleHeight,$subtitleHeight) width=($titleWidth,$subtitleWidth)",
-            titleStyle.fontSize.value >= subStyle.fontSize.value * 2.2f
+            "Coffee Log (${titleStyle.fontSize}) must be >= 2.4x larger than subtitle (${subStyle.fontSize}); boundsH=($titleHeight,$subtitleHeight) width=($titleWidth,$subtitleWidth)",
+            titleStyle.fontSize.value >= subStyle.fontSize.value * 2.4f
         )
 
-        assertTrue("Subtitle should start near Coffee Log left edge", abs((subtitleBounds.left - titleBounds.left).value) <= 4f)
-        assertTrue("Subtitle should finish aligned at g of Log", abs((subtitleBounds.right - titleBounds.right).value) <= 6f)
+        val indentRatio = (subtitleBounds.left - titleBounds.left).value / titleWidth
+        if (titleWidth >= 30f) {
+            assertTrue("Subtitle left indent ratio ($indentRatio) should match reference indent past C", indentRatio in 0.01f..0.07f)
+        } else {
+            // Robolectric's custom-font TextMeasurer uses 1px-per-glyph (~10px for "Coffee Log"), so 3.5% rounds < 1px
+            assertTrue("Subtitle must not start left of title ($indentRatio)", indentRatio in 0f..0.10f)
+        }
+
+        val realisticProps = com.example.ui.components.calculateWordmarkSubtextProportions(
+            titleWidthPx = 420f,
+            loWidthPx = 370f,
+            titleBaselinePx = 76f,
+            chosenTitleSp = 26f,
+            baselineOffsetPx = 5.5f
+        )
+        val propIndentRatio = realisticProps.offsetXPx / 420f
+        val propRightRatio = realisticProps.rightLimitPx / 420f
+        assertTrue("Wordmark indent ratio ($propIndentRatio) should match reference indent inside C", propIndentRatio in 0.02f..0.05f)
+        assertTrue("Wordmark right limit ratio ($propRightRatio) should stop cleanly beside g loop", propRightRatio in 0.855f..0.905f)
+
+        val rightRatio = (subtitleBounds.right - titleBounds.left).value / titleWidth
+        assertTrue("Subtitle right ratio ($rightRatio) should stop cleanly beside g loop", rightRatio in 0.80f..0.93f)
 
         val spaceCenterX = (emblemBounds.right.value + baristaBounds.left.value) / 2f
         val wordmarkCenterX = (titleBounds.left.value + titleBounds.right.value) / 2f
         assertTrue("Coffee Log wordmark ($wordmarkCenterX) should be centered in brand space ($spaceCenterX)", abs(wordmarkCenterX - spaceCenterX) <= 6f)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h800dp")
+    fun wordmarkSubtextUsesIdenticalLayoutParametersInLightAndDarkThemes() {
+        var darkSubSize = 0f
+        var lightSubSize = 0f
+        var darkLetterSpacing = 0f
+        var lightLetterSpacing = 0f
+        var darkSubRelLeft = 0f
+        var lightSubRelLeft = 0f
+        var darkSubRelTop = 0f
+        var lightSubRelTop = 0f
+        var darkSubWidth = 0f
+        var lightSubWidth = 0f
+
+        composeRule.setContent {
+            androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxWidth()) {
+                CoffeeLogTheme(darkTheme = true) {
+                    Box(modifier = Modifier.width(220.dp)) {
+                        com.example.ui.components.CoffeeLogWordmarkLockup(
+                            wordmarkAccent = com.example.ui.theme.DarkCoffeePalette.primaryDark,
+                            modifier = Modifier.fillMaxWidth().testTag("lockup_dark")
+                        )
+                    }
+                }
+                CoffeeLogTheme(darkTheme = false) {
+                    Box(modifier = Modifier.width(220.dp)) {
+                        com.example.ui.components.CoffeeLogWordmarkLockup(
+                            wordmarkAccent = com.example.ui.theme.LightCoffeePalette.primary,
+                            modifier = Modifier.fillMaxWidth().testTag("lockup_light")
+                        )
+                    }
+                }
+            }
+        }
+
+        val titles = composeRule.onAllNodes(androidx.compose.ui.test.hasTestTag("text_brand_title")).fetchSemanticsNodes()
+        val subs = composeRule.onAllNodes(androidx.compose.ui.test.hasTestTag("text_brand_subtitle")).fetchSemanticsNodes()
+        assertEquals(2, titles.size)
+        assertEquals(2, subs.size)
+
+        val darkResults = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        val lightResults = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        subs[0].config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(darkResults)
+        subs[1].config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(lightResults)
+
+        darkSubSize = darkResults.first().layoutInput.style.fontSize.value
+        lightSubSize = lightResults.first().layoutInput.style.fontSize.value
+        darkLetterSpacing = darkResults.first().layoutInput.style.letterSpacing.value
+        lightLetterSpacing = lightResults.first().layoutInput.style.letterSpacing.value
+
+        darkSubRelLeft = subs[0].boundsInRoot.left - titles[0].boundsInRoot.left
+        lightSubRelLeft = subs[1].boundsInRoot.left - titles[1].boundsInRoot.left
+        darkSubRelTop = subs[0].boundsInRoot.top - titles[0].boundsInRoot.top
+        lightSubRelTop = subs[1].boundsInRoot.top - titles[1].boundsInRoot.top
+        darkSubWidth = subs[0].boundsInRoot.width
+        lightSubWidth = subs[1].boundsInRoot.width
+
+        assertEquals("Dark and Light subtitle fontSize must match", darkSubSize, lightSubSize, 0.01f)
+        assertEquals("Dark and Light subtitle letterSpacing must match", darkLetterSpacing, lightLetterSpacing, 0.01f)
+        assertEquals("Dark and Light subtitle left offset must match", darkSubRelLeft, lightSubRelLeft, 1.0f)
+        assertEquals("Dark and Light subtitle top offset must match", darkSubRelTop, lightSubRelTop, 1.0f)
+        assertEquals("Dark and Light subtitle width must match", darkSubWidth, lightSubWidth, 1.0f)
     }
 
     @Test
@@ -377,10 +462,97 @@ class ResponsiveLayoutTest {
             assertTrue("Banner ($label) still has vertical stripe artifact (maxDelta=$maxDelta)", maxDelta < 25)
         }
 
+        // Verify dark and light banners share identical wordmark & subtext placement on the right
+        fun wordmarkYBounds(bmp: android.graphics.Bitmap): IntRange {
+            val bg = bmp.getPixel(bmp.width - 6, 6)
+            val bgR = (bg shr 16) and 0xFF
+            val bgG = (bg shr 8) and 0xFF
+            val bgB = bg and 0xFF
+            var minY = bmp.height
+            var maxY = 0
+            for (y in 0 until bmp.height) {
+                for (x in 272 until bmp.width) {
+                    val px = bmp.getPixel(x, y)
+                    val delta = abs(((px shr 16) and 0xFF) - bgR) +
+                        abs(((px shr 8) and 0xFF) - bgG) +
+                        abs((px and 0xFF) - bgB)
+                    if (delta > 50) {
+                        if (y < minY) minY = y
+                        if (y > maxY) maxY = y
+                    }
+                }
+            }
+            return minY..maxY
+        }
+
+        val darkY = wordmarkYBounds(darkBanner)
+        val lightY = wordmarkYBounds(lightBanner)
+        assertTrue("Dark and light banner wordmark top must match (${darkY.first} vs ${lightY.first})", abs(darkY.first - lightY.first) <= 2)
+        assertTrue("Dark and light banner wordmark bottom must match (${darkY.last} vs ${lightY.last})", abs(darkY.last - lightY.last) <= 2)
+
         val fgArt = BitmapFactory.decodeResource(context.resources, R.drawable.ic_launcher_foreground_art)
         assertNotNull(fgArt)
         assertEquals(fgArt.width, fgArt.height)
         val cornerAlpha = (fgArt.getPixel(2, 2) ushr 24) and 0xFF
         assertEquals("Adaptive foreground art outer corners must be transparent", 0, cornerAlpha)
+    }
+
+    @Test
+    fun brewRecipeCardColorsDifferDistinctlyFromEspressoRecipeCardInBothThemes() {
+        val dark = com.example.ui.theme.DarkCoffeePalette
+        val light = com.example.ui.theme.LightCoffeePalette
+
+        assertTrue("Dark Brew surface must differ from Espresso background", dark.brewSurface != dark.background)
+        assertTrue("Dark Brew border must differ from Espresso border", dark.brewBorder != dark.border)
+        assertTrue("Dark Brew accent must differ from Espresso primary", dark.brewAccent != dark.primary)
+
+        assertTrue("Light Brew surface must differ from Espresso background", light.brewSurface != light.background)
+        assertTrue("Light Brew border must differ from Espresso border", light.brewBorder != light.border)
+        assertTrue("Light Brew accent must differ from Espresso primary", light.brewAccent != light.primary)
+
+        val espresso = RecipeEntity(
+            id = "esp_cmp_1",
+            coffeeId = "c_cmp",
+            grinder = "Niche Zero",
+            machine = "Decent",
+            dose = "18",
+            yieldMl = "36",
+            time = "28"
+        )
+        val brew = RecipeEntity(
+            id = "brew_cmp_1",
+            coffeeId = "c_cmp",
+            grinder = "Comandante",
+            recipeType = RECIPE_TYPE_BREW,
+            brewMethod = "V60",
+            dose = "15",
+            targetWaterMl = "250",
+            yieldMl = "220",
+            time = "165"
+        )
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                androidx.compose.foundation.layout.Column {
+                    com.example.ui.components.RecipeBlock(
+                        coffeeId = "c_cmp",
+                        recipe = espresso,
+                        onUpdateRecipeField = { _, _, _, _ -> },
+                        onCopyRecipe = {},
+                        onDeleteRecipe = {}
+                    )
+                    BrewRecipeBlock(
+                        coffeeId = "c_cmp",
+                        recipe = brew,
+                        onUpdateRecipeField = { _, _, _, _ -> },
+                        onUpdateBrewPourStages = { _, _, _ -> },
+                        onCopyRecipe = {},
+                        onDeleteRecipe = {}
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("recipe_block_esp_cmp_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("recipe_block_brew_cmp_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("badge_brew_recipe_brew_cmp_1").assertIsDisplayed()
     }
 }

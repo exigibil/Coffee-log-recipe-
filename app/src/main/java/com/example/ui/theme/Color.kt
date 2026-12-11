@@ -22,7 +22,11 @@ data class CoffeeColorPalette(
     val danger: Color,
     val dangerContainer: Color,
     val success: Color,
-    val warning: Color
+    val warning: Color,
+    val brewSurface: Color,
+    val brewSurfaceVariant: Color,
+    val brewBorder: Color,
+    val brewAccent: Color
 )
 
 val DarkCoffeePalette = CoffeeColorPalette(
@@ -40,7 +44,11 @@ val DarkCoffeePalette = CoffeeColorPalette(
     danger = Color(0xFFE5484D),
     dangerContainer = Color(0xFF3C181A),
     success = Color(0xFF30A46C),
-    warning = Color(0xFFE5A93C)
+    warning = Color(0xFFE5A93C),
+    brewSurface = Color(0xFF132228),
+    brewSurfaceVariant = Color(0xFF1B3038),
+    brewBorder = Color(0xFF396C78),
+    brewAccent = Color(0xFF69C1D1)
 )
 
 val LightCoffeePalette = CoffeeColorPalette(
@@ -58,7 +66,11 @@ val LightCoffeePalette = CoffeeColorPalette(
     danger = Color(0xFFC62828),
     dangerContainer = Color(0xFFFCE8E8),
     success = Color(0xFF1E7E4E),
-    warning = Color(0xFFB4690E)
+    warning = Color(0xFFB4690E),
+    brewSurface = Color(0xFFE7F2F4),
+    brewSurfaceVariant = Color(0xFFD8E9ED),
+    brewBorder = Color(0xFF669DA8),
+    brewAccent = Color(0xFF1A6B7A)
 )
 
 val LocalCoffeeColors = staticCompositionLocalOf { DarkCoffeePalette }
@@ -138,3 +150,23 @@ val CoffeeWarning: Color
     @Composable
     @ReadOnlyComposable
     get() = LocalCoffeeColors.current.warning
+
+val CoffeeBrewSurface: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalCoffeeColors.current.brewSurface
+
+val CoffeeBrewSurfaceVariant: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalCoffeeColors.current.brewSurfaceVariant
+
+val CoffeeBrewBorder: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalCoffeeColors.current.brewBorder
+
+val CoffeeBrewAccent: Color
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalCoffeeColors.current.brewAccent

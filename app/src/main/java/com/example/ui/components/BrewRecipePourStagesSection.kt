@@ -42,6 +42,9 @@ import com.example.data.local.entity.BrewPourStageRecord
 import com.example.data.local.entity.RecipeEntity
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
+import com.example.ui.theme.CoffeeBrewAccent
+import com.example.ui.theme.CoffeeBrewBorder
+import com.example.ui.theme.CoffeeBrewSurfaceVariant
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
@@ -62,8 +65,8 @@ internal fun BrewRecipePourStagesSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(CoffeeSurfaceVariant.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
-            .border(0.5.dp, CoffeeBorder, RoundedCornerShape(8.dp))
+            .background(CoffeeBrewSurfaceVariant.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
+            .border(0.5.dp, CoffeeBrewBorder.copy(alpha = 0.75f), RoundedCornerShape(8.dp))
             .padding(horizontal = 6.dp, vertical = 4.dp)
             .testTag("brew_pour_stages_${recipe.id}")
     ) {
@@ -76,14 +79,14 @@ internal fun BrewRecipePourStagesSection(
                 text = "POUR-OVERS (${stages.size}) · $formattedTotalTime · ${stagesWaterSumMl}ml",
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
-                color = CoffeePrimary,
+                color = CoffeeBrewAccent,
                 letterSpacing = 0.4.sp
             )
             if (stages.size < 6) {
                 Row(
                     modifier = Modifier
-                        .background(CoffeePrimary.copy(alpha = 0.14f), RoundedCornerShape(5.dp))
-                        .border(0.5.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(5.dp))
+                        .background(CoffeeBrewAccent.copy(alpha = 0.14f), RoundedCornerShape(5.dp))
+                        .border(0.5.dp, CoffeeBrewBorder, RoundedCornerShape(5.dp))
                         .clickable {
                             val nextStep = stages.size + 1
                             val updated = stages + BrewPourStageRecord(
@@ -101,7 +104,7 @@ internal fun BrewRecipePourStagesSection(
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Add pour stage",
-                        tint = CoffeePrimary,
+                        tint = CoffeeBrewAccent,
                         modifier = Modifier.size(11.dp)
                     )
                     Spacer(modifier = Modifier.width(2.dp))
@@ -109,7 +112,7 @@ internal fun BrewRecipePourStagesSection(
                         text = "Pour",
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
-                        color = CoffeePrimary
+                        color = CoffeeBrewAccent
                     )
                 }
             }
@@ -244,7 +247,7 @@ internal fun BrewRecipePourStagesSection(
                     modifier = Modifier.weight(0.68f),
                     textStyle = TextStyle(
                         fontSize = 10.5.sp,
-                        color = CoffeePrimary,
+                        color = CoffeeBrewAccent,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
                         textAlign = TextAlign.Center

@@ -42,10 +42,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.BrewRecipeCodec
+import com.example.data.local.entity.RECIPE_TYPE_BREW
 import com.example.data.model.PublicRecipe
 import com.example.ui.components.WaterPpmCardBadge
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
+import com.example.ui.theme.CoffeeBrewAccent
+import com.example.ui.theme.CoffeeBrewBorder
+import com.example.ui.theme.CoffeeBrewSurface
+import com.example.ui.theme.CoffeeBrewSurfaceVariant
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSuccess
 import com.example.ui.theme.CoffeeSurface
@@ -148,11 +153,20 @@ fun CommunityRecipeCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
+            val communityStages = remember(recipe.pourStagesJson) {
+                BrewRecipeCodec.decodePourStages(recipe.pourStagesJson)
+            }
+            val isCommunityBrew = recipe.recipeType.equals(RECIPE_TYPE_BREW, ignoreCase = true) ||
+                communityStages.isNotEmpty()
+
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = CoffeeBackground,
+                color = if (isCommunityBrew) CoffeeBrewSurface else CoffeeBackground,
                 shape = RoundedCornerShape(7.dp),
-                border = BorderStroke(1.dp, CoffeeBorder.copy(alpha = 0.6f))
+                border = BorderStroke(
+                    1.dp,
+                    if (isCommunityBrew) CoffeeBrewBorder else CoffeeBorder.copy(alpha = 0.6f)
+                )
             ) {
                 Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                     Row(
@@ -229,16 +243,17 @@ fun CommunityRecipeCard(
                         }
                     }
 
-                    val communityStages = remember(recipe.pourStagesJson) {
-                        BrewRecipeCodec.decodePourStages(recipe.pourStagesJson)
-                    }
                     if (communityStages.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(4.dp))
                         val isSnap = recipe.brewMethod.equals("Snap", ignoreCase = true)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(CoffeeSurfaceVariant.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                                .background(
+                                    CoffeeBrewSurfaceVariant.copy(alpha = 0.72f),
+                                    RoundedCornerShape(6.dp)
+                                )
+                                .border(0.5.dp, CoffeeBrewBorder.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
                                 .padding(horizontal = 6.dp, vertical = 4.dp)
                                 .testTag("community_pour_stages_${recipe.id}"),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -247,7 +262,7 @@ fun CommunityRecipeCard(
                                 text = "${recipe.brewMethod.ifBlank { "Brew" }} Pours (${communityStages.size})${if (recipe.targetWaterMl.isNotBlank()) " · ${recipe.targetWaterMl}ml" else ""}",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = CoffeePrimary
+                                color = CoffeeBrewAccent
                             )
                             communityStages.forEachIndexed { idx, st ->
                                 val snapTag = if (isSnap && (st.snaps ?: 0) > 0) " · Snap ${st.snaps}" else ""

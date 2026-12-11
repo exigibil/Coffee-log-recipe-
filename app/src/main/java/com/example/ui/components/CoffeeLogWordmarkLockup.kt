@@ -1,10 +1,9 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,11 +21,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeWordmarkFontFamily
 import com.example.ui.theme.PlusJakartaSansFamily
+import kotlin.math.max
 
 private const val SUBTITLE_TEXT = "ROASTER & RECIPE JOURNAL"
 
@@ -69,19 +68,38 @@ internal fun CoffeeLogWordmarkLockup(
                 lineHeight = (chosenTitleSp * 1.02f).sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false)
             )
-            val titleWidthPx = textMeasurer.measure(
+            val titleLayout = textMeasurer.measure(
                 text = AnnotatedString("Coffee Log"),
                 style = titleStyle,
                 maxLines = 1,
                 softWrap = false
-            ).size.width.toFloat().coerceAtMost(maxWidthPx)
+            )
+            val loLayout = textMeasurer.measure(
+                text = AnnotatedString("Coffee Lo"),
+                style = titleStyle,
+                maxLines = 1,
+                softWrap = false
+            )
+            val titleWidthPx = titleLayout.size.width.toFloat().coerceAtMost(maxWidthPx)
+            val titleHeightPx = titleLayout.size.height.toFloat()
+            val titleBaselinePx = titleLayout.firstBaseline
 
-            val initialSubSp = (chosenTitleSp * 0.34f).coerceIn(5.8f, 9.0f)
+            val subProportions = calculateWordmarkSubtextProportions(
+                titleWidthPx = titleWidthPx,
+                loWidthPx = loLayout.size.width.toFloat(),
+                titleBaselinePx = titleBaselinePx,
+                chosenTitleSp = chosenTitleSp,
+                baselineOffsetPx = with(density) { (chosenTitleSp * 0.07f).sp.toPx() }
+            )
+            val subOffsetXPx = subProportions.offsetXPx
+            val fitTargetPx = subProportions.fitWidthPx
+
+            val initialSubSp = (chosenTitleSp * 0.27f).coerceIn(4.8f, 7.6f)
             val initialSubStyle = TextStyle(
                 fontFamily = PlusJakartaSansFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = initialSubSp.sp,
-                lineHeight = (initialSubSp * 1.15f).sp,
+                lineHeight = (initialSubSp * 1.10f).sp,
                 letterSpacing = 0.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false)
             )
@@ -92,38 +110,46 @@ internal fun CoffeeLogWordmarkLockup(
                 softWrap = false
             ).size.width.toFloat().coerceAtLeast(1f)
 
-            val fitTargetPx = titleWidthPx * 0.99f
-            val finalSubSp = if (baseSubWidthPx > titleWidthPx * 0.94f) {
-                (initialSubSp * ((titleWidthPx * 0.90f) / baseSubWidthPx)).coerceAtLeast(4.8f)
+            val finalSubSp = if (baseSubWidthPx > fitTargetPx * 0.94f) {
+                (initialSubSp * ((fitTargetPx * 0.91f) / baseSubWidthPx)).coerceAtLeast(4.2f)
             } else {
                 initialSubSp
             }
 
             val subBaseStyle = initialSubStyle.copy(
                 fontSize = finalSubSp.sp,
-                lineHeight = (finalSubSp * 1.15f).sp
+                lineHeight = (finalSubSp * 1.10f).sp
             )
-            val fittedBaseSubWidthPx = textMeasurer.measure(
+            val fittedBaseSubLayout = textMeasurer.measure(
                 text = AnnotatedString(SUBTITLE_TEXT),
                 style = subBaseStyle,
                 maxLines = 1,
                 softWrap = false
-            ).size.width.toFloat()
+            )
+            val fittedBaseSubWidthPx = fittedBaseSubLayout.size.width.toFloat()
+            val subHeightPx = fittedBaseSubLayout.size.height.toFloat()
 
-            val gapCount = (SUBTITLE_TEXT.length - 1).coerceAtLeast(1)
             val extraWidthPx = (fitTargetPx - fittedBaseSubWidthPx).coerceAtLeast(0f)
-            val spacingSp = with(density) { (extraWidthPx / gapCount.toFloat()).toSp() }
+            val spacingSp = with(density) { (extraWidthPx / SUBTITLE_TEXT.length.toFloat()).toSp() }
+
+            val subOffsetYPx = subProportions.offsetYPx
+            val lockupHeightPx = max(titleHeightPx, subOffsetYPx + subHeightPx)
 
             WordmarkLockupSpec(
                 titleStyle = titleStyle,
                 subtitleStyle = subBaseStyle.copy(letterSpacing = spacingSp),
-                exactWidthPx = titleWidthPx
+                exactWidthPx = titleWidthPx,
+                subtitleWidthPx = fitTargetPx,
+                subtitleOffsetXPx = subOffsetXPx,
+                subtitleOffsetYPx = subOffsetYPx,
+                totalHeightPx = lockupHeightPx
             )
         }
 
-        Column(
-            modifier = Modifier.width(with(density) { lockupSpec.exactWidthPx.toDp() }),
-            horizontalAlignment = Alignment.Start
+        Box(
+            modifier = Modifier
+                .width(with(density) { lockupSpec.exactWidthPx.toDp() })
+                .height(with(density) { lockupSpec.totalHeightPx.toDp() })
         ) {
             Text(
                 text = buildAnnotatedString {
@@ -134,26 +160,67 @@ internal fun CoffeeLogWordmarkLockup(
                 maxLines = 1,
                 softWrap = false,
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .align(Alignment.TopStart)
+                    .width(with(density) { lockupSpec.exactWidthPx.toDp() })
                     .testTag("text_brand_title")
             )
-            Spacer(modifier = Modifier.height(1.dp))
-            Text(
-                text = SUBTITLE_TEXT,
-                style = lockupSpec.subtitleStyle,
-                color = CoffeeText.copy(alpha = 0.88f),
-                maxLines = 1,
-                softWrap = false,
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("text_brand_subtitle")
-            )
+                    .align(Alignment.TopStart)
+                    .padding(
+                        start = with(density) { lockupSpec.subtitleOffsetXPx.toDp() },
+                        top = with(density) { lockupSpec.subtitleOffsetYPx.toDp() }
+                    )
+            ) {
+                Text(
+                    text = SUBTITLE_TEXT,
+                    style = lockupSpec.subtitleStyle,
+                    color = CoffeeText.copy(alpha = 0.88f),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .width(with(density) { lockupSpec.subtitleWidthPx.toDp() })
+                        .testTag("text_brand_subtitle")
+                )
+            }
         }
     }
+}
+
+internal data class WordmarkSubtextProportions(
+    val offsetXPx: Float,
+    val offsetYPx: Float,
+    val fitWidthPx: Float,
+    val rightLimitPx: Float
+)
+
+internal fun calculateWordmarkSubtextProportions(
+    titleWidthPx: Float,
+    loWidthPx: Float,
+    titleBaselinePx: Float,
+    chosenTitleSp: Float,
+    baselineOffsetPx: Float
+): WordmarkSubtextProportions {
+    // Reference proportions: subtext indents ~3.5% past left edge of 'C' and finishes cleanly beside 'g' loop (~88.5% of title width)
+    val offsetXPx = titleWidthPx * 0.035f
+    val rightLimitPx = (loWidthPx + (titleWidthPx - loWidthPx) * 0.04f)
+        .coerceIn(titleWidthPx * 0.855f, titleWidthPx * 0.905f)
+    val fitWidthPx = (rightLimitPx - offsetXPx).coerceAtLeast(1f)
+    val offsetYPx = (titleBaselinePx + baselineOffsetPx.coerceAtLeast(chosenTitleSp * 0.05f)).coerceAtLeast(0f)
+    return WordmarkSubtextProportions(
+        offsetXPx = offsetXPx,
+        offsetYPx = offsetYPx,
+        fitWidthPx = fitWidthPx,
+        rightLimitPx = rightLimitPx
+    )
 }
 
 private data class WordmarkLockupSpec(
     val titleStyle: TextStyle,
     val subtitleStyle: TextStyle,
-    val exactWidthPx: Float
+    val exactWidthPx: Float,
+    val subtitleWidthPx: Float,
+    val subtitleOffsetXPx: Float,
+    val subtitleOffsetYPx: Float,
+    val totalHeightPx: Float
 )

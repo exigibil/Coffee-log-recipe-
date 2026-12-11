@@ -38,6 +38,10 @@ import com.example.data.local.entity.BrewPourStageRecord
 import com.example.data.local.entity.BrewRecipeCodec
 import com.example.data.local.entity.RecipeEntity
 import com.example.ui.theme.CoffeeBorder
+import com.example.ui.theme.CoffeeBrewAccent
+import com.example.ui.theme.CoffeeBrewBorder
+import com.example.ui.theme.CoffeeBrewSurface
+import com.example.ui.theme.CoffeeBrewSurfaceVariant
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurfaceVariant
 import com.example.ui.theme.CoffeeText
@@ -90,7 +94,9 @@ fun BrewRecipeBlock(
     RecipeDeletionHaloBox(
         recipeId = recipe.id,
         isMarkedForDeletion = isMarkedForDeletion,
-        defaultBorderColor = CoffeePrimary.copy(alpha = 0.45f)
+        defaultBorderColor = CoffeeBrewBorder,
+        defaultContainerColor = CoffeeBrewSurface,
+        accentStripeColor = CoffeeBrewAccent
     ) { haloColor ->
             // Header Row: Brew Badge + Brew Method + Grinder + Copy/Delete
             Row(
@@ -106,8 +112,8 @@ fun BrewRecipeBlock(
                     // Dedicated BREW Badge
                     Row(
                         modifier = Modifier
-                            .background(CoffeePrimary.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
-                            .border(1.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                            .background(CoffeeBrewAccent.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
+                            .border(1.dp, CoffeeBrewBorder, RoundedCornerShape(6.dp))
                             .padding(horizontal = 6.dp, vertical = 3.dp)
                             .testTag("badge_brew_recipe_${recipe.id}"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -116,14 +122,14 @@ fun BrewRecipeBlock(
                         Icon(
                             imageVector = Icons.Default.WaterDrop,
                             contentDescription = "Brew recipe",
-                            tint = CoffeePrimary,
+                            tint = CoffeeBrewAccent,
                             modifier = Modifier.size(11.dp)
                         )
                         Text(
                             text = "BREW",
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
-                            color = CoffeePrimary,
+                            color = CoffeeBrewAccent,
                             letterSpacing = 0.5.sp
                         )
                     }
@@ -132,8 +138,8 @@ fun BrewRecipeBlock(
                     Box(modifier = Modifier.weight(1f, fill = false)) {
                         Row(
                             modifier = Modifier
-                                .background(CoffeeSurfaceVariant, RoundedCornerShape(6.dp))
-                                .border(1.dp, CoffeeBorder, RoundedCornerShape(6.dp))
+                                .background(CoffeeBrewSurfaceVariant, RoundedCornerShape(6.dp))
+                                .border(1.dp, CoffeeBrewBorder.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
                                 .clickable { brewMethodExpanded = true }
                                 .padding(horizontal = 7.dp, vertical = 3.dp)
                                 .testTag("brew_method_select_${recipe.id}"),
@@ -151,7 +157,7 @@ fun BrewRecipeBlock(
                             Icon(
                                 imageVector = Icons.Default.ArrowDropDown,
                                 contentDescription = "Select brew method",
-                                tint = CoffeeTextSecondary,
+                                tint = CoffeeBrewAccent,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -166,7 +172,7 @@ fun BrewRecipeBlock(
                                     text = {
                                         Text(
                                             text = method,
-                                            color = if (selected) CoffeePrimary else CoffeeText,
+                                            color = if (selected) CoffeeBrewAccent else CoffeeText,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                                             fontSize = 12.sp
                                         )
@@ -284,8 +290,8 @@ fun BrewRecipeBlock(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .background(CoffeePrimary.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
-                                        .border(0.5.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                        .background(CoffeeBrewAccent.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                                        .border(0.5.dp, CoffeeBrewBorder, RoundedCornerShape(6.dp))
                                         .clickable {
                                             timeUnit = if (timeUnit == BrewTimeDisplayUnit.SECONDS) {
                                                 BrewTimeDisplayUnit.MINUTES
@@ -302,7 +308,7 @@ fun BrewRecipeBlock(
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = FontFamily.Monospace,
-                                        color = CoffeePrimary,
+                                        color = CoffeeBrewAccent,
                                         maxLines = 1,
                                         softWrap = false
                                     )
@@ -376,8 +382,8 @@ fun BrewRecipeBlock(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .background(CoffeePrimary.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
-                                    .border(0.5.dp, CoffeePrimary.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                    .background(CoffeeBrewAccent.copy(alpha = 0.14f), RoundedCornerShape(6.dp))
+                                    .border(0.5.dp, CoffeeBrewBorder, RoundedCornerShape(6.dp))
                                     .clickable {
                                         timeUnit = if (timeUnit == BrewTimeDisplayUnit.SECONDS) {
                                             BrewTimeDisplayUnit.MINUTES
@@ -394,7 +400,7 @@ fun BrewRecipeBlock(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace,
-                                    color = CoffeePrimary,
+                                    color = CoffeeBrewAccent,
                                     maxLines = 1,
                                     softWrap = false
                                 )
