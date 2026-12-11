@@ -510,6 +510,18 @@ class ResponsiveLayoutTest {
         assertTrue("Light Brew border must differ from Espresso border", light.brewBorder != light.border)
         assertTrue("Light Brew accent must differ from Espresso primary", light.brewAccent != light.primary)
 
+        // Ensure Brew colors stay within the app's warm coffee/amber palette (red > green > blue)
+        listOf(
+            "dark.brewSurface" to dark.brewSurface,
+            "dark.brewBorder" to dark.brewBorder,
+            "dark.brewAccent" to dark.brewAccent,
+            "light.brewSurface" to light.brewSurface,
+            "light.brewBorder" to light.brewBorder,
+            "light.brewAccent" to light.brewAccent
+        ).forEach { (name, color) ->
+            assertTrue("$name should match warm coffee palette (red > green > blue)", color.red > color.green && color.green > color.blue)
+        }
+
         val espresso = RecipeEntity(
             id = "esp_cmp_1",
             coffeeId = "c_cmp",
@@ -552,7 +564,9 @@ class ResponsiveLayoutTest {
             }
         }
         composeRule.onNodeWithTag("recipe_block_esp_cmp_1").assertIsDisplayed()
-        composeRule.onNodeWithTag("recipe_block_brew_cmp_1").assertIsDisplayed()
-        composeRule.onNodeWithTag("badge_brew_recipe_brew_cmp_1").assertIsDisplayed()
+        val brewCardBounds = composeRule.onNodeWithTag("recipe_block_brew_cmp_1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val brewBadgeBounds = composeRule.onNodeWithTag("badge_brew_recipe_brew_cmp_1").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val startInset = (brewBadgeBounds.left - brewCardBounds.left).value
+        assertTrue("Brew recipe card should use standard 7dp start padding without bold left stripe (was $startInset)", startInset in 6f..8f)
     }
 }

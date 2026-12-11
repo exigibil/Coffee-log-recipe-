@@ -95,8 +95,7 @@ fun BrewRecipeBlock(
         recipeId = recipe.id,
         isMarkedForDeletion = isMarkedForDeletion,
         defaultBorderColor = CoffeeBrewBorder,
-        defaultContainerColor = CoffeeBrewSurface,
-        accentStripeColor = CoffeeBrewAccent
+        defaultContainerColor = CoffeeBrewSurface
     ) { haloColor ->
             // Header Row: Brew Badge + Brew Method + Grinder + Copy/Delete
             Row(

@@ -45,10 +45,10 @@ val DarkCoffeePalette = CoffeeColorPalette(
     dangerContainer = Color(0xFF3C181A),
     success = Color(0xFF30A46C),
     warning = Color(0xFFE5A93C),
-    brewSurface = Color(0xFF132228),
-    brewSurfaceVariant = Color(0xFF1B3038),
-    brewBorder = Color(0xFF396C78),
-    brewAccent = Color(0xFF69C1D1)
+    brewSurface = Color(0xFF2D2011),
+    brewSurfaceVariant = Color(0xFF392816),
+    brewBorder = Color(0xFF8E6334),
+    brewAccent = Color(0xFFE6AC5E)
 )
 
 val LightCoffeePalette = CoffeeColorPalette(
@@ -67,10 +67,10 @@ val LightCoffeePalette = CoffeeColorPalette(
     dangerContainer = Color(0xFFFCE8E8),
     success = Color(0xFF1E7E4E),
     warning = Color(0xFFB4690E),
-    brewSurface = Color(0xFFE7F2F4),
-    brewSurfaceVariant = Color(0xFFD8E9ED),
-    brewBorder = Color(0xFF669DA8),
-    brewAccent = Color(0xFF1A6B7A)
+    brewSurface = Color(0xFFF3E2C7),
+    brewSurfaceVariant = Color(0xFFEAD2AE),
+    brewBorder = Color(0xFFB68348),
+    brewAccent = Color(0xFF8C5114)
 )
 
 val LocalCoffeeColors = staticCompositionLocalOf { DarkCoffeePalette }

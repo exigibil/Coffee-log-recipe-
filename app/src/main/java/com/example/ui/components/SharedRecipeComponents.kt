@@ -72,7 +72,6 @@ fun RecipeDeletionHaloBox(
     isMarkedForDeletion: Boolean,
     defaultBorderColor: Color,
     defaultContainerColor: Color = CoffeeBackground,
-    accentStripeColor: Color? = null,
     content: @Composable ColumnScope.(haloColor: Color) -> Unit
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "recipeHalo")
@@ -109,29 +108,10 @@ fun RecipeDeletionHaloBox(
                 } else {
                     Modifier
                         .background(color = defaultContainerColor, shape = RoundedCornerShape(10.dp))
-                        .then(
-                            if (accentStripeColor != null) {
-                                Modifier.drawBehind {
-                                    val radiusPx = 10.dp.toPx()
-                                    drawRoundRect(
-                                        color = accentStripeColor,
-                                        size = androidx.compose.ui.geometry.Size(3.5.dp.toPx(), size.height),
-                                        cornerRadius = CornerRadius(radiusPx)
-                                    )
-                                }
-                            } else {
-                                Modifier
-                            }
-                        )
                         .border(width = 1.dp, color = defaultBorderColor, shape = RoundedCornerShape(10.dp))
                 }
             )
-            .padding(
-                start = if (accentStripeColor != null && !isMarkedForDeletion) 10.dp else 7.dp,
-                end = 7.dp,
-                top = 5.dp,
-                bottom = 5.dp
-            )
+            .padding(horizontal = 7.dp, vertical = 5.dp)
             .testTag("recipe_block_$recipeId")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
