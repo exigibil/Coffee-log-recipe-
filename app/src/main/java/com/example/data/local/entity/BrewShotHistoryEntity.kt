@@ -13,6 +13,7 @@ data class BrewShotHistoryEntity(
     val doseGrams: String = "",
     val targetWaterMl: String = "",
     val actualYieldMl: String = "",
+    val grindSize: String = "",
     val ratio: String = "",
     val pourCount: Int = 3,
     val pourStagesJson: String = "",

@@ -229,7 +229,7 @@ fun FastScroller(
                 .offset {
                     val bubbleHeightPx = with(density) { 64.dp.toPx() }
                     val clampedY = (thumbOffsetYPx + (thumbHeightPx / 2f) - (bubbleHeightPx / 2f))
-                        .coerceIn(8f, (maxHeightPx - bubbleHeightPx - 8f).coerceAtLeast(0f))
+                        .coerceIn(8f, (maxHeightPx - bubbleHeightPx - 8f).coerceAtLeast(8f))
                     IntOffset(
                         x = with(density) { (-32).dp.roundToPx() },
                         y = clampedY.roundToInt()

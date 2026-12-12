@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.lens.CustomLabelTarget
 import com.example.data.lens.CustomModelStats
 import com.example.data.lens.TrainedLabelExample
+import com.example.ui.components.CoffeeAlertDialog
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
@@ -56,7 +56,7 @@ internal fun LearnedRulesModalDialog(
     onRemoveExample: (TrainedLabelExample) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CoffeeSurface,
         modifier = Modifier.testTag("dialog_learned_rules"),

@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Spa
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -50,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.util.SearchUtils
 import com.example.data.variety.CoffeeVarietyManager
+import com.example.ui.components.CoffeeAlertDialog
 import com.example.ui.components.CoffeeSearchBar
 import com.example.ui.components.coffeeTextFieldColors
 import com.example.ui.theme.CoffeeBackground
@@ -94,7 +94,7 @@ fun VarietySelectorDialog(
         }
     }
 
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CoffeeSurface,
         title = {
@@ -248,6 +248,7 @@ fun VarietySelectorDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .heightIn(max = 240.dp)
                         .background(CoffeeBackground, RoundedCornerShape(8.dp))
                         .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))

@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
@@ -48,6 +47,7 @@ import com.example.ui.CoffeeApp
 import com.example.ui.CoffeeViewModel
 import com.example.ui.auth.AuthViewModel
 import com.example.ui.auth.LoginScreen
+import com.example.ui.components.CoffeeAlertDialog
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeLogTheme
@@ -157,7 +157,7 @@ private fun CrashReportDialog(
     onCopy: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CoffeeSurface,
         title = {

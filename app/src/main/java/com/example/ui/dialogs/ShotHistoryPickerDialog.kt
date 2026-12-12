@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.repository.EspressoShotHistoryRepository
 import com.example.ui.EspressoShotRecord
+import com.example.ui.components.CoffeeAlertDialog
 import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurface
@@ -112,7 +112,7 @@ fun ShotHistoryPickerDialog(
         else shots.filter { shotCoffeeGroupKey(it) == activeFilterKey }
     }
 
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CoffeeSurface,
         modifier = Modifier.testTag("dialog_shot_history_picker"),
@@ -212,6 +212,7 @@ fun ShotHistoryPickerDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .weight(1f, fill = false)
                             .heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {

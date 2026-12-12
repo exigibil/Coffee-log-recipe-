@@ -76,6 +76,7 @@ internal fun StopwatchSaveSection(
     onRemoveRememberedMachine: (String) -> Unit = {},
     onUpdateWaterTemp: (String) -> Unit = {},
     onUpdateWaterPpm: (String) -> Unit = {},
+    onUpdateBrewGrindSize: (String) -> Unit = {},
     onUpdateShotContext: (grinder: String, coffeeKey: String, coffeeName: String) -> Unit = { _, _, _ -> }
 ) {
     val isEspressoMode = state.brewType.isEspresso
@@ -187,6 +188,9 @@ internal fun StopwatchSaveSection(
             onUpdateWaterTemp(prefilledTemp)
             if (rec.waterPpm.isNotBlank() && state.waterPpm.isBlank()) {
                 onUpdateWaterPpm(rec.waterPpm)
+            }
+            if (!isEspressoMode && rec.grindSetting.isNotBlank() && state.brewGrindSize.isBlank()) {
+                onUpdateBrewGrindSize(rec.grindSetting)
             }
         } else if (activeUpdatePrefillId == null && lastPrefilledRecipeId != null) {
             lastPrefilledRecipeId = null

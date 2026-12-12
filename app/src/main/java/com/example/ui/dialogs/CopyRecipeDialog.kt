@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,13 +30,13 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.example.ui.components.CoffeeAlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,7 +87,7 @@ fun CopyRecipeDialog(
 
     val lines = remember(recipeText) { recipeText.lines() }
 
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CoffeeSurface,
         title = {
@@ -147,7 +148,8 @@ fun CopyRecipeDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(210.dp)
+                        .weight(1f, fill = false)
+                        .heightIn(max = 240.dp)
                         .background(color = CoffeeBackground, shape = RoundedCornerShape(8.dp))
                         .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(8.dp))
                         .padding(10.dp)

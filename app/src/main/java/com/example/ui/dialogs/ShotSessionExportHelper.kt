@@ -233,7 +233,7 @@ internal fun ShotSessionExportDialog(
     onShareText: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    androidx.compose.material3.AlertDialog(
+    com.example.ui.components.CoffeeAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = com.example.ui.theme.CoffeeSurface,
         title = {

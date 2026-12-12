@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.app.Activity
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -7,6 +9,9 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,10 +25,9 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -33,7 +37,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -54,17 +57,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -88,33 +96,57 @@ fun CoffeeModalDialog(
     contentPadding: PaddingValues = PaddingValues(14.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val context = LocalContext.current
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding(),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                modifier = surfaceModifier
-                    .widthIn(max = 640.dp)
-                    .fillMaxWidth(widthFraction)
-                    .fillMaxHeight(heightFraction)
-                    .testTag(dialogTestTag),
-                shape = RoundedCornerShape(cornerRadius),
-                color = containerColor,
-                border = BorderStroke(1.dp, CoffeeBorder)
+        val dialogView = LocalView.current
+        val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+        val activityWindow = (context as? Activity)?.window
+        ConfigureEdgeToEdgeDialogWindow(dialogWindow)
+        val safeAreaPadding = rememberDialogSafeAreaPadding(
+            dialogView = dialogView,
+            activityWindow = activityWindow
+        )
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismissRequest
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(safeAreaPadding)
+                    .padding(horizontal = 12.dp, vertical = 16.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(contentPadding),
-                    content = content
-                )
+                Surface(
+                    modifier = surfaceModifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxWidth(widthFraction)
+                        .fillMaxHeight(heightFraction)
+                        .pointerInput(Unit) { detectTapGestures { } }
+                        .testTag(dialogTestTag),
+                    shape = RoundedCornerShape(cornerRadius),
+                    color = containerColor,
+                    border = BorderStroke(1.dp, CoffeeBorder)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(contentPadding),
+                        content = content
+                    )
+                }
             }
         }
     }
@@ -254,7 +286,7 @@ fun SingleFieldInputDialog(
     helperText: String? = null,
     useOutlinedCancel: Boolean = false
 ) {
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CoffeeSurface,
         title = {
@@ -320,6 +352,7 @@ internal fun ConfigureEdgeToEdgeDialogWindow(dialogWindow: Window?) {
         dialogWindow?.let { w ->
             WindowCompat.setDecorFitsSystemWindows(w, false)
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            w.setGravity(Gravity.CENTER)
             @Suppress("DEPRECATION")
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
@@ -361,34 +394,34 @@ internal fun rememberDialogSafeAreaPadding(
     }
 
     val composeSafePadding = WindowInsets.safeDrawing.asPaddingValues()
+    val mask = WindowInsetsCompat.Type.systemBars() or
+        WindowInsetsCompat.Type.displayCutout() or
+        WindowInsetsCompat.Type.ime()
     val activityRootInsets = remember(insetTick, activityWindow) {
         activityWindow?.decorView?.let { decor ->
-            ViewCompat.getRootWindowInsets(decor)?.getInsets(
-                WindowInsetsCompat.Type.systemBars() or
-                    WindowInsetsCompat.Type.displayCutout() or
-                    WindowInsetsCompat.Type.ime()
-            )
+            ViewCompat.getRootWindowInsets(decor)?.getInsets(mask)
         }
+    }
+    val dialogRootInsets = remember(insetTick, dialogView) {
+        ViewCompat.getRootWindowInsets(dialogView)?.getInsets(mask)
     }
 
     val activityStartDp = with(density) {
-        val px = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) {
-            activityRootInsets?.left ?: 0
-        } else {
-            activityRootInsets?.right ?: 0
-        }
-        px.toDp()
+        val actPx = if (layoutDirection == LayoutDirection.Ltr) activityRootInsets?.left ?: 0 else activityRootInsets?.right ?: 0
+        val dlgPx = if (layoutDirection == LayoutDirection.Ltr) dialogRootInsets?.left ?: 0 else dialogRootInsets?.right ?: 0
+        maxOf(actPx, dlgPx).toDp()
     }
     val activityEndDp = with(density) {
-        val px = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) {
-            activityRootInsets?.right ?: 0
-        } else {
-            activityRootInsets?.left ?: 0
-        }
-        px.toDp()
+        val actPx = if (layoutDirection == LayoutDirection.Ltr) activityRootInsets?.right ?: 0 else activityRootInsets?.left ?: 0
+        val dlgPx = if (layoutDirection == LayoutDirection.Ltr) dialogRootInsets?.right ?: 0 else dialogRootInsets?.left ?: 0
+        maxOf(actPx, dlgPx).toDp()
     }
-    val activityTopDp = with(density) { (activityRootInsets?.top ?: 0).toDp() }
-    val activityBottomDp = with(density) { (activityRootInsets?.bottom ?: 0).toDp() }
+    val activityTopDp = with(density) {
+        maxOf(activityRootInsets?.top ?: 0, dialogRootInsets?.top ?: 0).toDp()
+    }
+    val activityBottomDp = with(density) {
+        maxOf(activityRootInsets?.bottom ?: 0, dialogRootInsets?.bottom ?: 0).toDp()
+    }
 
     return PaddingValues(
         start = maxOf(composeSafePadding.calculateStartPadding(layoutDirection), activityStartDp),

@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -37,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.repository.NormalizationSnapshot
+import com.example.ui.components.CoffeeAlertDialog
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
@@ -53,8 +53,10 @@ fun NormalizationHistoryDialog(
     onRevertAll: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = CoffeeSurface,
+        shape = RoundedCornerShape(14.dp),
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -251,8 +253,6 @@ fun NormalizationHistoryDialog(
             ) {
                 Text("Done", color = CoffeePrimary, fontWeight = FontWeight.Bold)
             }
-        },
-        containerColor = CoffeeSurface,
-        shape = RoundedCornerShape(14.dp)
+        }
     )
 }

@@ -64,6 +64,7 @@ fun BrewShotHistoryEntity.toRecord(): BrewShotRecord {
         doseGrams = doseGrams,
         targetWaterMl = targetWaterMl,
         actualYieldMl = actualYieldMl,
+        grindSize = grindSize,
         ratio = ratio,
         pourCount = pourCount,
         pourStages = BrewRecipeCodec.decodePourStages(pourStagesJson),

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -28,7 +26,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,13 +41,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.ui.analysis.BrewAnalysisCalculator
 import com.example.ui.analysis.BrewAnalysisChartExporter
 import com.example.ui.analysis.BrewAnalysisFilter
 import com.example.ui.analysis.BrewAnalysisPoint
 import com.example.ui.analysis.ScatterAxisMode
+import com.example.ui.components.CoffeeModalDialog
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
@@ -122,24 +118,13 @@ fun BrewAnalysisExportChartDialog(
         }
     }
 
-    Dialog(
+    CoffeeModalDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        dialogTestTag = "dialog_export_brew_chart",
+        widthFraction = 0.95f,
+        heightFraction = 0.90f,
+        containerColor = CoffeeSurface
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.90f)
-                .testTag("dialog_export_brew_chart"),
-            shape = RoundedCornerShape(16.dp),
-            color = CoffeeSurface,
-            border = BorderStroke(1.dp, CoffeeBorder)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp)
-            ) {
                 ExportChartDialogHeader(
                     axisMode = axisMode,
                     filter = filter,
@@ -230,8 +215,6 @@ fun BrewAnalysisExportChartDialog(
                         }
                     }
                 )
-            }
-        }
     }
 }
 

@@ -357,6 +357,10 @@ internal class CoffeePourStageController(
         env.stopwatchState.update { it.copy(brewActualYieldMl = value) }
     }
 
+    fun updateStopwatchBrewGrindSize(value: String) {
+        env.stopwatchState.update { it.copy(brewGrindSize = value) }
+    }
+
     fun updateStopwatchTargetWater(value: String) {
         env.stopwatchState.update { it.copy(targetWaterGrams = value) }
     }

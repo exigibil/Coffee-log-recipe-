@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.CoffeeMatchingUtils
+import com.example.ui.components.CoffeeAlertDialog
 import com.example.ui.components.CompactInputBox
 import com.example.ui.components.ProcessSelectorField
 import com.example.ui.theme.CoffeeBorder
@@ -234,7 +234,7 @@ internal fun PickCoffeeForShotDialog(
         }
     }
 
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CoffeeSurface,
         modifier = Modifier.testTag("dialog_pick_coffee_for_shot"),
@@ -277,6 +277,7 @@ internal fun PickCoffeeForShotDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .weight(1f, fill = false)
                             .heightIn(max = 300.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {

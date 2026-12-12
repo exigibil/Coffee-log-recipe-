@@ -348,7 +348,7 @@ internal fun CoffeeLensModalShell(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(safeAreaPadding)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 14.dp),
             contentAlignment = Alignment.Center
         ) {
             Surface(

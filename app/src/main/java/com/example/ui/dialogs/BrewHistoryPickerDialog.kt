@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.espresso.GrindTimeLearner
 import com.example.data.repository.BrewShotHistoryRepository
 import com.example.ui.BrewShotRecord
+import com.example.ui.components.CoffeeAlertDialog
 import com.example.ui.theme.CoffeeDanger
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurface
@@ -120,7 +120,7 @@ fun BrewHistoryPickerDialog(
         }
     }
 
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CoffeeSurface,
         modifier = Modifier.testTag("dialog_brew_history_picker"),
@@ -237,6 +237,7 @@ fun BrewHistoryPickerDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .weight(1f, fill = false)
                             .heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -288,7 +289,7 @@ private fun ConfirmClearBrewHistoryDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CoffeeSurface,
         modifier = Modifier.testTag("dialog_confirm_clear_brew_history"),

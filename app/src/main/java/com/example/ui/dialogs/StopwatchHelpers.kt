@@ -1,5 +1,8 @@
 package com.example.ui.dialogs
 
+import android.view.View
+import android.view.Window
+import android.view.WindowManager
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -38,7 +42,8 @@ internal fun StopwatchCompactNumberField(
     label: String,
     placeholder: String,
     modifier: Modifier = Modifier,
-    fieldTestTag: String? = null
+    fieldTestTag: String? = null,
+    keyboardType: KeyboardType = KeyboardType.Decimal
 ) {
     CompactLabeledField(
         label = label,
@@ -56,8 +61,32 @@ internal fun StopwatchCompactNumberField(
         horizontalPadding = 4.dp,
         verticalPadding = 9.dp,
         textAlign = TextAlign.Center,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType)
     )
+}
+
+@Composable
+internal fun KeepStopwatchScreenOnEffect(
+    isRunning: Boolean,
+    dialogView: View,
+    dialogWindow: Window?,
+    activityWindow: Window?
+) {
+    DisposableEffect(isRunning, dialogView, dialogWindow, activityWindow) {
+        dialogView.keepScreenOn = isRunning
+        if (isRunning) {
+            dialogWindow?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            activityWindow?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            dialogView.keepScreenOn = false
+            dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
 }
 
 @Composable
@@ -141,6 +170,7 @@ fun buildStopwatchSummaryText(
             if (state.doseGrams.isNotBlank() || state.targetWaterSumMl > 0) {
                 append(" · ${state.doseGrams.ifBlank { "?" }}g : ${state.targetWaterSumMl}ml")
             }
+            state.brewGrindSize.trim().takeIf { it.isNotBlank() }?.let { append(" · Grind $it") }
         }
         val ppmLine = state.waterPpm.trim().takeIf { it.isNotBlank() }?.let { listOf("Water: $it ppm") } ?: emptyList()
         val stageLines = state.preparedPours.flatMapIndexed { idx, stage ->

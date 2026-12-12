@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.entity.sortedUnlabeledFirst
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.ui.components.CoffeeAlertDialog
 import com.example.ui.components.CoffeeSearchBar
 import com.example.ui.components.RoasterChip
 import com.example.ui.components.coffeeTextFieldColors
@@ -75,9 +76,10 @@ fun ManageRoastersDialog(
         else sorted.filter { SearchUtils.matches(it.name, roasterSearch) }
     }
 
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CoffeeSurface,
+        modifier = Modifier.testTag("dialog_manage_roasters"),
         title = {
             Text(
                 text = "Manage Roasters",
@@ -114,7 +116,8 @@ fun ManageRoastersDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(260.dp)
+                        .weight(1f, fill = false)
+                        .heightIn(max = 260.dp)
                 ) {
                     items(filteredRoasters, key = { it.name }) { roaster ->
                         val count = coffees.count { it.coffee.roaster == roaster.name }

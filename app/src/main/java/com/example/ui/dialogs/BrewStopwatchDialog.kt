@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
@@ -74,6 +73,7 @@ fun BrewStopwatchDialog(
     onResetEspressoShots: () -> Unit = {},
     onUpdateDose: (String) -> Unit,
     onUpdateBrewYieldMl: (String) -> Unit = {},
+    onUpdateBrewGrindSize: (String) -> Unit = {},
     onUpdateTargetWater: (String) -> Unit = {},
     onUpdateNextPourGrams: (String) -> Unit = {},
     onUpdateYieldGrams: (String) -> Unit,
@@ -172,21 +172,12 @@ fun BrewStopwatchDialog(
         val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
         val activityWindow = (context as? Activity)?.window
         ConfigureEdgeToEdgeDialogWindow(dialogWindow)
-        DisposableEffect(state.isRunning, dialogView, dialogWindow, activityWindow) {
-            dialogView.keepScreenOn = state.isRunning
-            if (state.isRunning) {
-                dialogWindow?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                activityWindow?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            } else {
-                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
-            onDispose {
-                dialogView.keepScreenOn = false
-                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
-        }
+        KeepStopwatchScreenOnEffect(
+            isRunning = state.isRunning,
+            dialogView = dialogView,
+            dialogWindow = dialogWindow,
+            activityWindow = activityWindow
+        )
         val safeAreaPadding = rememberDialogSafeAreaPadding(
             dialogView = dialogView,
             activityWindow = activityWindow
@@ -195,7 +186,7 @@ fun BrewStopwatchDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(safeAreaPadding)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 14.dp),
             contentAlignment = Alignment.Center
         ) {
             Box(
@@ -272,6 +263,7 @@ fun BrewStopwatchDialog(
                                 },
                                 onUpdateDose = onUpdateDose,
                                 onUpdateBrewYieldMl = onUpdateBrewYieldMl,
+                                onUpdateBrewGrindSize = onUpdateBrewGrindSize,
                                 onUpdateStageWaterMl = onUpdateStageWaterMl,
                                 onSelectActiveStage = onSelectActiveStage,
                                 onRemovePourSplit = onRemovePourSplit,
@@ -389,6 +381,7 @@ fun BrewStopwatchDialog(
                             onRemoveRememberedMachine = onRemoveRememberedMachine,
                             onUpdateWaterTemp = onUpdateWaterTemp,
                             onUpdateWaterPpm = onUpdateWaterPpm,
+                            onUpdateBrewGrindSize = onUpdateBrewGrindSize,
                             onUpdateShotContext = onUpdateShotContext
                         )
                     }

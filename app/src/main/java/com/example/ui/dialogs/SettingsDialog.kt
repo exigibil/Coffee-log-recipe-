@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -47,6 +46,7 @@ import com.example.data.local.entity.UserGrinderEntity
 import com.example.ui.SyncCheckState
 import com.example.ui.SyncStatus
 import com.example.ui.auth.StorageLocation
+import com.example.ui.components.CoffeeAlertDialog
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
 import com.example.ui.theme.CoffeePrimary
@@ -102,7 +102,7 @@ fun SettingsDialog(
         preferredMachine.trim().takeIf { it.isNotBlank() }
     ).joinToString(" · ")
 
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CoffeeSurface,
         title = {

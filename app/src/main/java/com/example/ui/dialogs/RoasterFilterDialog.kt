@@ -20,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -40,10 +39,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.heightIn
 import com.example.util.SearchUtils
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.entity.sortedRoasterNamesUnlabeledFirst
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.ui.components.CoffeeAlertDialog
 import com.example.ui.components.CoffeeSearchBar
 import com.example.ui.components.RoasterChip
 import com.example.ui.theme.CoffeeBackground
@@ -78,9 +79,10 @@ fun RoasterFilterDialog(
         else combinedRoasterNames.filter { SearchUtils.matches(it, searchQuery) }
     }
 
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CoffeeSurface,
+        modifier = Modifier.testTag("dialog_roaster_filter"),
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -150,7 +152,8 @@ fun RoasterFilterDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(300.dp)
+                        .weight(1f, fill = false)
+                        .heightIn(max = 320.dp)
                         .testTag("roaster_filter_list")
                 ) {
                     // Option: All Roasters

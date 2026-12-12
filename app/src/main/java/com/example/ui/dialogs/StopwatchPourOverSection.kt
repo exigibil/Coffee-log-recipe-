@@ -75,6 +75,7 @@ internal fun StopwatchPourOverSection(
     onOpenCustomWait: (stepNumber: Int, nextStageLabel: String, currentWaitSec: Int) -> Unit,
     onUpdateDose: (String) -> Unit,
     onUpdateBrewYieldMl: (String) -> Unit,
+    onUpdateBrewGrindSize: (String) -> Unit = {},
     onUpdateStageWaterMl: (Int, String) -> Unit,
     onSelectActiveStage: (Int) -> Unit,
     onRemovePourSplit: (Int) -> Unit,
@@ -211,7 +212,7 @@ internal fun StopwatchPourOverSection(
             }
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                if (maxWidth < 270.dp) {
+                if (maxWidth < 305.dp) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -238,7 +239,22 @@ internal fun StopwatchPourOverSection(
                                 fieldTestTag = "input_stopwatch_brew_yield"
                             )
                         }
-                        targetWaterCard(Modifier.fillMaxWidth())
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            StopwatchCompactNumberField(
+                                value = state.brewGrindSize,
+                                onValueChange = onUpdateBrewGrindSize,
+                                label = "Grind",
+                                placeholder = "e.g. 24",
+                                modifier = Modifier.weight(1f),
+                                fieldTestTag = "input_stopwatch_brew_grind",
+                                keyboardType = KeyboardType.Text
+                            )
+                            targetWaterCard(Modifier.weight(1.1f))
+                        }
                     }
                 } else {
                     Row(
@@ -251,7 +267,7 @@ internal fun StopwatchPourOverSection(
                             onValueChange = onUpdateDose,
                             label = "Dose (g)",
                             placeholder = "15",
-                            modifier = Modifier.weight(0.85f),
+                            modifier = Modifier.weight(0.8f),
                             fieldTestTag = "input_stopwatch_dose"
                         )
 
@@ -260,11 +276,21 @@ internal fun StopwatchPourOverSection(
                             onValueChange = onUpdateBrewYieldMl,
                             label = "Yield (ml)",
                             placeholder = targetSumMl.toString(),
-                            modifier = Modifier.weight(0.95f),
+                            modifier = Modifier.weight(0.9f),
                             fieldTestTag = "input_stopwatch_brew_yield"
                         )
 
-                        targetWaterCard(Modifier.weight(1.2f))
+                        StopwatchCompactNumberField(
+                            value = state.brewGrindSize,
+                            onValueChange = onUpdateBrewGrindSize,
+                            label = "Grind",
+                            placeholder = "e.g. 24",
+                            modifier = Modifier.weight(0.9f),
+                            fieldTestTag = "input_stopwatch_brew_grind",
+                            keyboardType = KeyboardType.Text
+                        )
+
+                        targetWaterCard(Modifier.weight(1.15f))
                     }
                 }
             }

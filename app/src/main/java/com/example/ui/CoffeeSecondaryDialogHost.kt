@@ -6,7 +6,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
@@ -30,6 +31,7 @@ import com.example.data.repository.DuplicateRecipeGroup
 import com.example.data.repository.NormalizationSnapshot
 import com.example.ui.auth.AuthUiState
 import com.example.ui.auth.AuthViewModel
+import com.example.ui.components.CoffeeAlertDialog
 import com.example.ui.dialogs.BaristaChatDialog
 import com.example.ui.dialogs.BrewAnalysisDialog
 import com.example.ui.dialogs.CleanAutoNotesDialog
@@ -138,7 +140,7 @@ internal fun CoffeeSecondaryDialogHost(
 
     if (duplicateRecipeGroups.isNotEmpty()) {
         val totalDuplicateCount = duplicateRecipeGroups.sumOf { it.duplicates.size }
-        AlertDialog(
+        CoffeeAlertDialog(
             onDismissRequest = { viewModel.dismissDuplicateCleanup() },
             containerColor = CoffeeSurface,
             title = {
@@ -150,7 +152,11 @@ internal fun CoffeeSecondaryDialogHost(
                 )
             },
             text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
                     Text(
                         text = "Found $totalDuplicateCount duplicate recipe(s) with identical grinder, machine, and brew parameters:",
                         fontSize = 12.sp,

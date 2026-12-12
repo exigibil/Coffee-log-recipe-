@@ -292,6 +292,7 @@ internal fun CoffeeDialogHost(
             onResetEspressoShots = { viewModel.resetEspressoShots() },
             onUpdateDose = { viewModel.updateStopwatchDose(it) },
             onUpdateBrewYieldMl = { viewModel.updateStopwatchBrewActualYieldMl(it) },
+            onUpdateBrewGrindSize = { viewModel.updateStopwatchBrewGrindSize(it) },
             onUpdateTargetWater = { viewModel.updateStopwatchTargetWater(it) },
             onUpdateNextPourGrams = { viewModel.updateStopwatchNextPourGrams(it) },
             onUpdateYieldGrams = { viewModel.updateStopwatchYieldGrams(it) },

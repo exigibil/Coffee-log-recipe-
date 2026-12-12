@@ -8,9 +8,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -22,11 +20,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.CoffeeRepository
+import com.example.ui.components.CoffeeAlertDialog
 import com.example.ui.theme.CoffeeSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -129,13 +128,14 @@ fun ExportFileViewerDialog(
         if (byteCount < 1024) "$byteCount B" else "%.1f KB".format(byteCount / 1024f)
     }
 
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier
-            .fillMaxWidth(0.95f)
-            .fillMaxHeight(0.92f)
-            .testTag("dialog_export_file_viewer"),
+        widthFraction = 0.95f,
+        maxWidth = 620.dp,
+        maxHeight = 840.dp,
+        fillHeightFraction = 0.90f,
+        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier.testTag("dialog_export_file_viewer"),
         containerColor = CoffeeSurface,
         title = {
             ExportFileViewerHeader(

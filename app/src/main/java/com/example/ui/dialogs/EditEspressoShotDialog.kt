@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +33,7 @@ import com.example.data.espresso.GrindTimeLearner
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.data.repository.CoffeeMatchingUtils
 import com.example.ui.EspressoShotRecord
+import com.example.ui.components.CoffeeAlertDialog
 import com.example.ui.components.ProcessSelectorField
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeeOnPrimary
@@ -79,7 +79,7 @@ internal fun EditEspressoShotDialog(
     }
     var excludedFromLearning by remember(shot) { mutableStateOf(shot.excludedFromLearning) }
 
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CoffeeSurface,
         modifier = Modifier.testTag("dialog_edit_espresso_shot"),

@@ -20,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -40,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.relation.CoffeeWithRecipes
+import com.example.ui.components.CoffeeAlertDialog
 import com.example.ui.components.CompactLabeledField
 import com.example.ui.components.SearchableSelectorDropdownMenu
 import com.example.ui.components.WaterPpmInputSection
@@ -90,7 +90,7 @@ fun UseBrewGuideRecipeDialog(
 
     val canSave = if (useNewCoffee) newCoffeeName.isNotBlank() else selectedCoffee != null
 
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CoffeeSurface,
         modifier = Modifier.testTag("dialog_use_brew_guide_recipe"),

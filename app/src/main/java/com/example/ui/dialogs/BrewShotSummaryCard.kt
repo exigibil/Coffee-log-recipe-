@@ -218,6 +218,14 @@ internal fun BrewShotSummaryCard(
                     valueColor = CoffeeText
                 )
 
+                if (brew.grindSize.isNotBlank()) {
+                    ShotSingleParamChip(
+                        label = "GRIND",
+                        valueText = brew.grindSize,
+                        valueColor = CoffeeText
+                    )
+                }
+
                 ShotSingleParamChip(
                     label = "TEMP",
                     valueText = formattedTemp.ifBlank { "—" },

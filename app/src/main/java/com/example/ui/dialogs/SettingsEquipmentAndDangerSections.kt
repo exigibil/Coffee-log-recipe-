@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -43,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.espresso.GrindTimeLearner
 import com.example.data.espresso.LearnedGrinderProfile
 import com.example.data.local.entity.UserGrinderEntity
+import com.example.ui.components.CoffeeAlertDialog
 import com.example.ui.components.EquipmentQuickChipsRow
 import com.example.ui.components.coffeeTextFieldColors
 import com.example.ui.theme.CoffeeBorder
@@ -136,12 +135,10 @@ internal fun DefaultEquipmentDialog(
     val activeGrinderKey = GrindTimeLearner.resolveGrinderKey(activeGrinderName, preferredGrinder)
     val learnedProfile = learnedGrinderProfiles[activeGrinderKey]
 
-    AlertDialog(
+    CoffeeAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CoffeeSurface,
-        modifier = Modifier
-            .imePadding()
-            .testTag("dialog_settings_equipment"),
+        modifier = Modifier.testTag("dialog_settings_equipment"),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -163,7 +160,7 @@ internal fun DefaultEquipmentDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 310.dp)
+                    .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -365,12 +362,10 @@ internal fun DefaultEquipmentDialog(
 
     if (isGrinderWheelModalOpen) {
         val selectedGrinderKey = GrindTimeLearner.normalizeKey(grinderDraft)
-        AlertDialog(
+        CoffeeAlertDialog(
             onDismissRequest = { isGrinderWheelModalOpen = false },
             containerColor = CoffeeSurface,
-            modifier = Modifier
-                .imePadding()
-                .testTag("dialog_grinder_wheel_spec"),
+            modifier = Modifier.testTag("dialog_grinder_wheel_spec"),
             title = {
                 Text("Grinder Wheel & Steps", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CoffeeText)
             },
@@ -378,7 +373,7 @@ internal fun DefaultEquipmentDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp)
+                        .heightIn(max = 420.dp)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {

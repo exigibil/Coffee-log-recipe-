@@ -4,35 +4,22 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 internal object CoffeeDatabaseSchemaHelpers {
 
-    private fun tableExists(db: SupportSQLiteDatabase, tableName: String): Boolean {
-        db.query(
-            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1",
-            arrayOf(tableName)
-        ).use { cursor ->
-            return cursor.moveToFirst()
+    private fun tableExists(db: SupportSQLiteDatabase, tableName: String): Boolean =
+        db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1", arrayOf(tableName)).use {
+            it.moveToFirst()
         }
-    }
 
     private fun getTableColumns(db: SupportSQLiteDatabase, tableName: String): Set<String> {
         if (!tableExists(db, tableName)) return emptySet()
         val columns = mutableSetOf<String>()
         db.query("PRAGMA table_info(`$tableName`)").use { cursor ->
             val nameIdx = cursor.getColumnIndex("name")
-            while (cursor.moveToNext()) {
-                if (nameIdx >= 0) {
-                    columns.add(cursor.getString(nameIdx))
-                }
-            }
+            while (cursor.moveToNext()) if (nameIdx >= 0) columns.add(cursor.getString(nameIdx))
         }
         return columns
     }
 
-    fun ensureColumn(
-        db: SupportSQLiteDatabase,
-        tableName: String,
-        columnName: String,
-        columnDef: String
-    ) {
+    fun ensureColumn(db: SupportSQLiteDatabase, tableName: String, columnName: String, columnDef: String) {
         val cols = getTableColumns(db, tableName)
         if (cols.isNotEmpty() && columnName !in cols) {
             db.execSQL("ALTER TABLE `$tableName` ADD COLUMN `$columnName` $columnDef")
@@ -493,5 +480,10 @@ internal object CoffeeDatabaseSchemaHelpers {
 
     fun migrate25To26(db: SupportSQLiteDatabase) {
         seedDefaultCoffeeProcesses(db)
+    }
+
+    fun migrate26To27(db: SupportSQLiteDatabase) {
+        ensureBrewShotHistoryTable(db)
+        ensureColumn(db, "brew_shot_history", "grindSize", "TEXT NOT NULL DEFAULT ''")
     }
 }

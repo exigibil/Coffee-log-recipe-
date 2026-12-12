@@ -54,6 +54,7 @@ internal fun BrewShotRecord.toHistoryEntity(explicitId: Long = id.coerceAtLeast(
         doseGrams = doseGrams,
         targetWaterMl = targetWaterMl,
         actualYieldMl = actualYieldMl,
+        grindSize = grindSize,
         ratio = ratio,
         pourCount = pourCount,
         pourStagesJson = BrewRecipeCodec.encodePourStages(pourStages),
