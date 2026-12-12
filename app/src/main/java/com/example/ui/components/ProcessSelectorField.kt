@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -91,33 +93,16 @@ fun ProcessSelectorField(
 
     Column(modifier = modifier) {
         if (!label.isNullOrBlank()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = label,
-                    fontSize = labelFontSize,
-                    lineHeight = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = CoffeeTextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Text(
-                    text = "Select",
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeePrimary,
-                    modifier = Modifier
-                        .clickable { expanded = true }
-                        .padding(horizontal = 4.dp)
-                        .testTag("${fieldTestTag}_select_label")
-                )
-            }
+            Text(
+                text = label,
+                fontSize = labelFontSize,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CoffeeTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+            )
             Spacer(modifier = Modifier.height(2.dp))
         }
 
@@ -134,20 +119,11 @@ fun ProcessSelectorField(
                 keyboardOptions = keyboardOptions,
                 modifier = Modifier.fillMaxWidth(),
                 trailingContent = {
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clickable { expanded = true }
-                            .testTag(dropdownButtonTestTag),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowDropDown,
-                            contentDescription = "Select process",
-                            tint = CoffeePrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    FieldSelectButton(
+                        onClick = { expanded = true },
+                        contentDescription = "Select process",
+                        testTag = dropdownButtonTestTag
+                    )
                 }
             )
 
@@ -162,6 +138,43 @@ fun ProcessSelectorField(
                 testTagPrefix = fieldTestTag
             )
         }
+    }
+}
+
+@Composable
+fun FieldSelectButton(
+    onClick: () -> Unit,
+    contentDescription: String,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    Row(
+        modifier = modifier
+            .background(CoffeePrimary.copy(alpha = 0.12f), RoundedCornerShape(5.dp))
+            .clickable(onClick = onClick)
+            .padding(
+                horizontal = if (compact) 5.dp else 6.dp,
+                vertical = if (compact) 1.dp else 2.dp
+            )
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 2.dp)
+    ) {
+        Text(
+            text = "Select",
+            fontSize = if (compact) 8.5.sp else 9.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = CoffeePrimary,
+            maxLines = 1,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+        )
+        Icon(
+            imageVector = Icons.Default.ArrowDropDown,
+            contentDescription = contentDescription,
+            tint = CoffeePrimary,
+            modifier = Modifier.size(if (compact) 13.dp else 14.dp)
+        )
     }
 }
 

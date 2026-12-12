@@ -176,86 +176,68 @@ internal fun CoffeeCardMetadataSection(
             val processList by processActions.processesFlow.collectAsState()
             var showProcessDropdown by remember { mutableStateOf(false) }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "PROCESS",
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeeTextMuted,
-                    letterSpacing = 0.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Box {
-                    Text(
-                        text = "Select",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = CoffeePrimary,
-                        modifier = Modifier
-                            .clickable { showProcessDropdown = true }
-                            .padding(horizontal = 4.dp, vertical = 1.dp)
-                            .testTag("select_process_btn_${coffee.id}")
-                    )
-                    ProcessSelectorDropdownMenu(
-                        expanded = showProcessDropdown,
-                        onDismissRequest = { showProcessDropdown = false },
-                        selectedValue = coffee.process,
-                        onValueSelected = { onUpdateCoffeeField(coffee.id, "process", it) },
-                        processes = processList,
-                        onAddProcess = processActions.onAddProcess,
-                        onDeleteProcess = processActions.onDeleteProcess,
-                        testTagPrefix = "card_process_${coffee.id}"
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(1.dp))
-            EditableTextCell(
-                value = coffee.process,
-                label = "Process",
-                onValueChange = { onUpdateCoffeeField(coffee.id, "process", it) },
-                modifier = Modifier.fillMaxWidth()
+            Text(
+                text = "PROCESS",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                color = CoffeeTextMuted,
+                letterSpacing = 0.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
+            Spacer(modifier = Modifier.height(1.dp))
+            Box(modifier = Modifier.fillMaxWidth()) {
+                EditableTextCell(
+                    value = coffee.process,
+                    label = "Process",
+                    onValueChange = { onUpdateCoffeeField(coffee.id, "process", it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    trailingContent = {
+                        FieldSelectButton(
+                            onClick = { showProcessDropdown = true },
+                            contentDescription = "Select process",
+                            testTag = "select_process_btn_${coffee.id}",
+                            compact = true
+                        )
+                    }
+                )
+                ProcessSelectorDropdownMenu(
+                    expanded = showProcessDropdown,
+                    onDismissRequest = { showProcessDropdown = false },
+                    selectedValue = coffee.process,
+                    onValueSelected = { onUpdateCoffeeField(coffee.id, "process", it) },
+                    processes = processList,
+                    onAddProcess = processActions.onAddProcess,
+                    onDeleteProcess = processActions.onDeleteProcess,
+                    testTagPrefix = "card_process_${coffee.id}"
+                )
+            }
         }
 
         Column(modifier = Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "VARIETY",
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeeTextMuted,
-                    letterSpacing = 0.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Text(
-                    text = "Select",
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = CoffeePrimary,
-                    modifier = Modifier
-                        .clickable(onClick = onOpenVarietySelector)
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                        .testTag("select_variety_btn_${coffee.id}")
-                )
-            }
+            Text(
+                text = "VARIETY",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                color = CoffeeTextMuted,
+                letterSpacing = 0.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Spacer(modifier = Modifier.height(1.dp))
             EditableTextCell(
                 value = coffee.variety,
                 label = "Variety",
                 onValueChange = { onUpdateCoffeeField(coffee.id, "variety", it) },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                trailingContent = {
+                    FieldSelectButton(
+                        onClick = onOpenVarietySelector,
+                        contentDescription = "Select variety",
+                        testTag = "select_variety_btn_${coffee.id}",
+                        compact = true
+                    )
+                }
             )
         }
     }

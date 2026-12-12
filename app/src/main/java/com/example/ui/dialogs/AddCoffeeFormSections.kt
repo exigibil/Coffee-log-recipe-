@@ -1,22 +1,16 @@
 package com.example.ui.dialogs
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -24,11 +18,11 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.components.CompactInputBox
 import com.example.ui.components.CompactLabeledField
 import com.example.ui.components.CountryDropdownField
+import com.example.ui.components.FieldSelectButton
 import com.example.ui.components.ProcessSelectorField
 import com.example.ui.components.RegionDropdownField
 import com.example.ui.components.resolveOriginCountryChange
 import com.example.ui.components.resolveOriginRegionChange
-import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeTextMuted
 
 @Composable
@@ -159,29 +153,16 @@ internal fun AddCoffeeProcessVarietyRow(
         )
 
         Column(modifier = Modifier.weight(1.15f)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "VARIETY",
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = CoffeeTextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "Select",
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CoffeePrimary,
-                    modifier = Modifier
-                        .clickable { onOpenVarietySelector() }
-                        .testTag("btn_open_variety_picker")
-                )
-            }
+            Text(
+                text = "VARIETY",
+                fontSize = 9.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = CoffeeTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+            )
             Spacer(modifier = Modifier.height(2.dp))
             CompactInputBox(
                 value = variety,
@@ -190,20 +171,11 @@ internal fun AddCoffeeProcessVarietyRow(
                 fieldTestTag = "input_coffee_variety",
                 minHeight = 32.dp,
                 trailingContent = {
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clickable { onOpenVarietySelector() }
-                            .testTag("btn_select_variety_icon"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowDropDown,
-                            contentDescription = "Select Varieties",
-                            tint = CoffeePrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    FieldSelectButton(
+                        onClick = onOpenVarietySelector,
+                        contentDescription = "Select Varieties",
+                        testTag = "btn_open_variety_picker"
+                    )
                 }
             )
         }
