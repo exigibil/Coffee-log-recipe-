@@ -10,8 +10,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -37,20 +39,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
 import com.example.ui.theme.CoffeeSurface
-import com.example.ui.theme.CoffeeTextSecondary
+import com.example.ui.theme.CoffeeText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -115,22 +116,17 @@ fun FastScroller(
 
     val effectiveProgress = if (isDragging) dragProgress else currentScrollProgress
 
-    // Calculate active item index and letter
+    // Calculate active item index and letter (do not memoize across changing list/sort state)
     val activeIndex = remember(effectiveProgress, itemCount) {
         (effectiveProgress * (itemCount - 1)).roundToInt().coerceIn(0, itemCount - 1)
     }
 
-    val activeSectionTitle = remember(activeIndex) {
-        getSectionTitle(activeIndex)
-    }
+    val activeSectionTitle = getSectionTitle(activeIndex)
 
     val activeFirstLetter = remember(activeSectionTitle) {
         val trimmed = activeSectionTitle.trim()
-        if (trimmed.isNotEmpty()) {
-            trimmed.first().uppercaseChar().toString()
-        } else {
-            "#"
-        }
+        val firstChar = trimmed.firstOrNull { it.isLetterOrDigit() } ?: trimmed.firstOrNull()
+        firstChar?.uppercaseChar()?.toString() ?: "#"
     }
 
     val thumbAlpha by animateFloatAsState(
@@ -160,7 +156,8 @@ fun FastScroller(
         val thumbOffsetYDp = with(density) { thumbOffsetYPx.toDp() }
 
         fun scrollToProgress(progress: Float) {
-            val clamped = progress.coerceIn(0f, 1f)
+            val safe = if (progress.isFinite()) progress else 0f
+            val clamped = safe.coerceIn(0f, 1f)
             dragProgress = clamped
             coroutineScope.launch {
                 val totalLayoutItems = state.layoutInfo.totalItemsCount.coerceAtLeast(itemCount)
@@ -173,37 +170,32 @@ fun FastScroller(
             }
         }
 
-        // Touch gesture detector across the full touch area
+        // Touch gesture detector across the narrow right scroll gutter
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(itemCount, maxTravelPx) {
-                    detectTapGestures(
-                        onPress = { offset ->
-                            isDragging = true
-                            scrollToProgress(offset.y / maxHeightPx)
-                            tryAwaitRelease()
+                .testTag("fast_scroll_track")
+                .pointerInput(itemCount, maxHeightPx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        isDragging = true
+                        try {
+                            val height = maxHeightPx.coerceAtLeast(1f)
+                            scrollToProgress(down.position.y / height)
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                    ?: event.changes.firstOrNull()
+                                    ?: break
+                                if (!change.pressed) break
+                                change.consume()
+                                scrollToProgress(change.position.y / height)
+                            }
+                        } finally {
                             isDragging = false
                         }
-                    )
-                }
-                .pointerInput(itemCount, maxTravelPx) {
-                    detectVerticalDragGestures(
-                        onDragStart = { offset ->
-                            isDragging = true
-                            scrollToProgress(offset.y / maxHeightPx)
-                        },
-                        onDragEnd = {
-                            isDragging = false
-                        },
-                        onDragCancel = {
-                            isDragging = false
-                        },
-                        onVerticalDrag = { change, _ ->
-                            change.consume()
-                            scrollToProgress(change.position.y / maxHeightPx)
-                        }
-                    )
+                    }
                 }
         ) {
             // Background subtle track line
@@ -213,7 +205,7 @@ fun FastScroller(
                     .padding(end = 4.dp)
                     .width(2.dp)
                     .fillMaxHeight()
-                    .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(1.dp))
+                    .background(CoffeeBorder.copy(alpha = 0.4f), RoundedCornerShape(1.dp))
             )
 
             // Scroller Thumb
@@ -227,29 +219,38 @@ fun FastScroller(
                     .clip(RoundedCornerShape(999.dp))
                     .background(CoffeePrimary.copy(alpha = thumbAlpha))
             )
+        }
 
-            // First-letter Floating Section Bubble (displayed to the left of the thumb)
+        // Unbounded floating section bubble rendered to the left of the 24dp gutter
+        // so it is never squished or clipped to 24dp width.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset {
+                    val bubbleHeightPx = with(density) { 64.dp.toPx() }
+                    val clampedY = (thumbOffsetYPx + (thumbHeightPx / 2f) - (bubbleHeightPx / 2f))
+                        .coerceIn(8f, (maxHeightPx - bubbleHeightPx - 8f).coerceAtLeast(0f))
+                    IntOffset(
+                        x = with(density) { (-32).dp.roundToPx() },
+                        y = clampedY.roundToInt()
+                    )
+                }
+                .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
+        ) {
             AnimatedVisibility(
                 visible = isDragging || showBubbleManually,
-                enter = fadeIn(tween(120)) + scaleIn(tween(120)),
-                exit = fadeOut(tween(200)) + scaleOut(tween(200)),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset {
-                        // Keep bubble vertically centered on thumb, clamped inside screen
-                        val bubbleHeightPx = with(density) { 60.dp.toPx() }
-                        val clampedY = (thumbOffsetYPx + (thumbHeightPx / 2) - (bubbleHeightPx / 2))
-                            .coerceIn(8f, (maxHeightPx - bubbleHeightPx - 8f).coerceAtLeast(0f))
-                        IntOffset(x = with(density) { (-48).dp.roundToPx() }, y = clampedY.roundToInt())
-                    }
+                enter = fadeIn(tween(100)),
+                exit = fadeOut(tween(180))
             ) {
                 Box(
                     modifier = Modifier
+                        .testTag("fast_scroll_bubble")
+                        .widthIn(min = 56.dp, max = 180.dp)
                         .shadow(elevation = 10.dp, shape = RoundedCornerShape(14.dp))
                         .clip(RoundedCornerShape(14.dp))
-                        .background(CoffeePrimary)
-                        .border(1.5.dp, CoffeeBorder, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .background(CoffeeSurface)
+                        .border(2.dp, CoffeePrimary, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
@@ -259,18 +260,21 @@ fun FastScroller(
                             text = activeFirstLetter,
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Black,
-                            color = CoffeeBackground,
-                            textAlign = TextAlign.Center
+                            color = CoffeeText,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.testTag("fast_scroll_bubble_letter")
                         )
                         if (activeSectionTitle.isNotBlank()) {
                             Text(
                                 text = activeSectionTitle,
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = CoffeeBackground.copy(alpha = 0.85f),
+                                color = CoffeePrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.testTag("fast_scroll_bubble_title")
                             )
                         }
                     }
