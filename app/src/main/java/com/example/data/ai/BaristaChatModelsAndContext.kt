@@ -72,17 +72,62 @@ object BaristaChatContextBuilder {
         sb.appendLine("- Preferred Grinder: $grinder")
         sb.appendLine("- Preferred Espresso Machine / Brewer: $machine")
 
-        sb.appendLine("\nACTIVE TIMER / RECENT ESPRESSO SHOTS:")
+        val isEspressoMode = stopwatch.brewType.isEspresso
+        sb.appendLine(
+            if (isEspressoMode) "\nACTIVE ESPRESSO TIMER DRAFT:"
+            else "\nACTIVE BREW TIMER DRAFT (${stopwatch.brewType.displayName} — POUR-OVER / FILTER, NOT ESPRESSO):"
+        )
         val waterPpm = stopwatch.waterPpm.ifBlank { "Not measured" }
         sb.appendLine("- Current Stopwatch Water TDS: $waterPpm ppm")
-        val draftYield = stopwatch.espressoActualYieldGrams.ifBlank { stopwatch.espressoYieldGrams }
-        sb.appendLine(
-            "- Current Draft (${stopwatch.brewType.name}): ${stopwatch.doseGrams}g in -> ${draftYield}g espresso / ${stopwatch.targetWaterGrams}ml filter target, target ${stopwatch.espressoTargetTimeSec}s, grind ${stopwatch.espressoGrindSize.ifBlank { "unset" }}"
-        )
+        val tempTag = stopwatch.waterTemp.trim().takeIf { it.isNotBlank() }?.let { ", temp ${it}°C" }.orEmpty()
+        if (isEspressoMode) {
+            val draftYield = stopwatch.espressoActualYieldGrams.ifBlank { stopwatch.espressoYieldGrams }
+            sb.appendLine(
+                "- Current Espresso Draft: ${stopwatch.doseGrams}g dose -> ${draftYield}ml espresso target, target ${stopwatch.espressoTargetTimeSec}s, grind ${stopwatch.espressoGrindSize.ifBlank { "unset" }}$tempTag"
+            )
+        } else {
+            val brewTargetWater = stopwatch.targetWaterSumMl.takeIf { it > 0 }?.toString()
+                ?: stopwatch.targetWaterGrams
+            val actualYieldTag = stopwatch.brewActualYieldMl.trim().takeIf { it.isNotBlank() }
+                ?.let { ", yield ${it}ml" }.orEmpty()
+            sb.appendLine(
+                "- Current Brew Draft (${stopwatch.brewType.displayName}): ${stopwatch.doseGrams}g dose -> ${brewTargetWater}ml target water$actualYieldTag, grind ${stopwatch.brewGrindSize.ifBlank { "unset" }}$tempTag"
+            )
+            if (stopwatch.preparedPours.isNotEmpty()) {
+                val stagesDesc = stopwatch.preparedPours.joinToString(" -> ") { st ->
+                    val snap = if (stopwatch.brewType.name == "SNAP" && st.snapCount > 0) " (${st.snapCount} snaps)" else ""
+                    val wait = if (st.waitSec > 0) " (wait ${st.waitSec}s)" else ""
+                    "${st.label} ${st.targetWaterMl}ml$snap$wait"
+                }
+                sb.appendLine("- Active Pour Plan: $stagesDesc")
+            }
+        }
+
+        val recentBrewRuns = (stopwatch.brewShots + stopwatch.brewHistory)
+            .distinctBy { "${it.id}_${it.brewNumber}_${it.timestamp}" }
+            .take(3)
+        if (!isEspressoMode) {
+            if (recentBrewRuns.isEmpty()) {
+                sb.appendLine("- Recorded Brew History: None yet")
+            } else {
+                sb.appendLine("- Recent Brew History (${recentBrewRuns.size}):")
+                recentBrewRuns.forEach { b ->
+                    val sec = String.format(Locale.US, "%.0fs", b.totalMs / 1000.0)
+                    val beanTag = b.coffeeName.takeIf { it.isNotBlank() }?.let { " [$it]" } ?: ""
+                    val grindTag = b.grindSize.takeIf { it.isNotBlank() }?.let { ", grind $it" } ?: ""
+                    sb.appendLine("  * Brew #${b.brewNumber} (${b.brewMethod})$beanTag: ${b.doseGrams}g -> ${b.actualYieldMl.ifBlank { b.targetWaterMl }}ml in $sec (${b.pourCount} pours)$grindTag")
+                }
+            }
+        }
+
         val recentShots = stopwatch.espressoShots.take(3)
         if (recentShots.isEmpty()) {
-            sb.appendLine("- Recorded Shot History: None yet")
+            if (isEspressoMode) {
+                sb.appendLine("- Recorded Shot History: None yet")
+            }
         } else {
+            val prefix = if (isEspressoMode) "- Recent Espresso Shots:" else "- Separate Espresso Shot History (not active Brew draft):"
+            sb.appendLine(prefix)
             recentShots.forEach { shot ->
                 val sec = String.format(Locale.US, "%.1fs", shot.totalMs / 1000.0)
                 val preInf = shot.firstDripMs?.let { String.format(Locale.US, "%.1fs pre-infusion", it / 1000.0) } ?: "no pre-infusion mark"
@@ -92,12 +137,8 @@ object BaristaChatContextBuilder {
                 )
             }
         }
-
-        val recentBrewRuns = (stopwatch.brewShots + stopwatch.brewHistory)
-            .distinctBy { "${it.id}_${it.brewNumber}_${it.timestamp}" }
-            .take(3)
-        if (recentBrewRuns.isNotEmpty()) {
-            sb.appendLine("- Recent Brew History (${stopwatch.brewHistory.size} saved):")
+        if (isEspressoMode && recentBrewRuns.isNotEmpty()) {
+            sb.appendLine("- Separate Filter Brew History (${recentBrewRuns.size}):")
             recentBrewRuns.forEach { b ->
                 val sec = String.format(Locale.US, "%.0fs", b.totalMs / 1000.0)
                 val beanTag = b.coffeeName.takeIf { it.isNotBlank() }?.let { " [$it]" } ?: ""

@@ -1519,5 +1519,58 @@ class StopwatchAndDeduplicationTest {
         composeRule.onNodeWithTag("btn_add_from_history").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("btn_stopwatch_save_new_coffee").performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun testTimerRemembersLastDoseYieldAndTempAcrossRestartsAndModes() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm1 = CoffeeViewModel(app)
+
+        // Configure Brew (Snap): dose, yield, temp, and pour water
+        vm1.setStopwatchBrewType(StopwatchBrewType.SNAP)
+        vm1.updateStopwatchDose("16")
+        vm1.updateStopwatchBrewActualYieldMl("242")
+        vm1.updateStopwatchWaterTemp("92")
+        vm1.updatePreparedPourWaterMl(1, "60")
+        vm1.updatePreparedPourWaterMl(2, "100")
+        vm1.updatePreparedPourWaterMl(3, "100")
+
+        // Switch to Espresso and configure independent dose, target yield, and temp
+        vm1.setStopwatchBrewType(StopwatchBrewType.ESPRESSO)
+        vm1.updateStopwatchDose("19.2")
+        vm1.updateStopwatchYieldGrams("42")
+        vm1.updateStopwatchWaterTemp("94")
+
+        // Switch back to Snap -> Brew's saved dose and temp are restored cleanly
+        vm1.setStopwatchBrewType(StopwatchBrewType.SNAP)
+        val switchedBackBrew = vm1.stopwatchState.value
+        assertEquals("16", switchedBackBrew.doseGrams)
+        assertEquals("242", switchedBackBrew.brewActualYieldMl)
+        assertEquals("92", switchedBackBrew.waterTemp)
+        assertEquals(260, switchedBackBrew.targetWaterSumMl)
+
+        // Simulated app restart (new ViewModel) in Brew mode -> restores Snap dose, yield, temp, pours
+        val vm2 = CoffeeViewModel(app)
+        val restartedBrew = vm2.stopwatchState.value
+        assertEquals(StopwatchBrewType.SNAP, restartedBrew.brewType)
+        assertEquals("16", restartedBrew.doseGrams)
+        assertEquals("242", restartedBrew.brewActualYieldMl)
+        assertEquals("92", restartedBrew.waterTemp)
+        assertEquals(260, restartedBrew.targetWaterSumMl)
+
+        // Switch to Espresso on vm2 -> restores Espresso's dose, yield, temp
+        vm2.setStopwatchBrewType(StopwatchBrewType.ESPRESSO)
+        val restartedEspresso = vm2.stopwatchState.value
+        assertEquals("19.2", restartedEspresso.doseGrams)
+        assertEquals("42", restartedEspresso.espressoYieldGrams)
+        assertEquals("94", restartedEspresso.waterTemp)
+
+        // Simulated app restart while last tab was Espresso -> restores Espresso tab, dose, yield, temp
+        val vm3 = CoffeeViewModel(app)
+        val finalState = vm3.stopwatchState.value
+        assertEquals(StopwatchBrewType.ESPRESSO, finalState.brewType)
+        assertEquals("19.2", finalState.doseGrams)
+        assertEquals("42", finalState.espressoYieldGrams)
+        assertEquals("94", finalState.waterTemp)
+    }
 }
 

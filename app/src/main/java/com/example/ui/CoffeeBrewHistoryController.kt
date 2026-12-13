@@ -269,7 +269,9 @@ internal class CoffeeBrewHistoryController(
                 espressoOrigin = brew.coffeeOrigin.trim(),
                 espressoVariety = brew.coffeeVariety.trim(),
                 espressoProcess = brew.coffeeProcess.trim()
-            )
+            ).also { updated ->
+                StopwatchConfigPrefs.saveAllFromState(env.prefs, updated)
+            }
         }
     }
 }

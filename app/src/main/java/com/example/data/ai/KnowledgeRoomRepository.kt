@@ -144,6 +144,12 @@ class KnowledgeRoomRepository(
         return freshEntries.size
     }
 
+    suspend fun refreshTimerEntry(userEmail: String, stopwatch: BrewStopwatchState) {
+        val norm = AppKnowledgeSkillCatalog.normalizeEmail(userEmail)
+        if (norm.isBlank()) return
+        dao.upsertEntry(AppKnowledgeScanner.buildTimerKnowledgeEntry(norm, stopwatch))
+    }
+
     suspend fun saveLearnedMemory(
         userEmail: String,
         title: String,

@@ -1060,4 +1060,100 @@ class BaristaChatTest {
             inputBoundsWithIme.bottom <= dialogBottom - imeHeightPx + 2f
         )
     }
+
+    @Test
+    fun testBaristaContextAndKnowledgeRoomSeparateBrewTargetsFromEspressoTargets() = runBlocking {
+        val brewStopwatch = BrewStopwatchState(
+            mode = com.example.ui.BrewStopwatchMode.POUR_OVER,
+            brewType = com.example.ui.StopwatchBrewType.V60,
+            doseGrams = "15",
+            targetWaterGrams = "250",
+            brewActualYieldMl = "235",
+            brewGrindSize = "24",
+            waterTemp = "92",
+            espressoYieldGrams = "36",
+            espressoTargetTimeSec = "28",
+            espressoGrindSize = "2.5"
+        )
+
+        val brewTimerEntry = AppKnowledgeScanner.buildTimerKnowledgeEntry("barista@example.com", brewStopwatch)
+        assertEquals("Brew Timer", brewTimerEntry.skillCategory)
+        assertEquals("Stopwatch Draft & Recent Brew Telemetry", brewTimerEntry.title)
+        assertTrue(brewTimerEntry.content.contains("V60"))
+        assertTrue(brewTimerEntry.content.contains("Dose: 15g"))
+        assertTrue(brewTimerEntry.content.contains("Target Water: 250ml"))
+        assertTrue(brewTimerEntry.content.contains("Brew Yield: 235"))
+        assertTrue(brewTimerEntry.content.contains("Brew Grind: 24"))
+        assertTrue(brewTimerEntry.content.contains("Water Temp: 92°C"))
+        assertFalse(brewTimerEntry.content.contains("36g espresso", ignoreCase = true))
+        assertFalse(brewTimerEntry.content.contains("Target Yield: 36"))
+        assertFalse(brewTimerEntry.content.contains("Target Time: 28s"))
+        assertFalse(brewTimerEntry.content.contains("Grind: 2.5"))
+        assertFalse(brewTimerEntry.content.contains("Recent Recorded Espresso Shots"))
+
+        val brewContext = BaristaChatContextBuilder.buildContextSummary(
+            allCoffees = sampleCoffees(),
+            focusedCoffeeId = null,
+            equipment = EquipmentMemoryState(preferredGrinder = "Mignon Specialita", preferredMachine = "Lelit Anna"),
+            stopwatch = brewStopwatch,
+            knowledgeRoomContext = brewTimerEntry.content
+        )
+        assertTrue(brewContext.contains("ACTIVE BREW TIMER DRAFT (V60 — POUR-OVER / FILTER, NOT ESPRESSO):"))
+        assertTrue(brewContext.contains("15g dose -> 250ml target water, yield 235ml, grind 24, temp 92°C"))
+        assertFalse(brewContext.contains("36g espresso"))
+        assertFalse(brewContext.contains("espresso target"))
+        assertFalse(brewContext.contains("target 28s"))
+        assertFalse(brewContext.contains("Recorded Shot History: None yet"))
+
+        val espressoStopwatch = BrewStopwatchState(
+            mode = com.example.ui.BrewStopwatchMode.ESPRESSO,
+            brewType = com.example.ui.StopwatchBrewType.ESPRESSO,
+            doseGrams = "18.5",
+            targetWaterGrams = "250",
+            espressoYieldGrams = "40",
+            espressoTargetTimeSec = "29",
+            espressoGrindSize = "3.1",
+            waterTemp = "94"
+        )
+        val espressoTimerEntry = AppKnowledgeScanner.buildTimerKnowledgeEntry("barista@example.com", espressoStopwatch)
+        assertEquals("Espresso Timer", espressoTimerEntry.skillCategory)
+        assertEquals("Stopwatch Draft & Recent Shot Telemetry", espressoTimerEntry.title)
+        assertTrue(espressoTimerEntry.content.contains("Dose: 18.5g"))
+        assertTrue(espressoTimerEntry.content.contains("Target Yield: 40ml"))
+        assertTrue(espressoTimerEntry.content.contains("Target Time: 29s"))
+        assertTrue(espressoTimerEntry.content.contains("Espresso Grind: 3.1"))
+        assertTrue(espressoTimerEntry.content.contains("Water Temp: 94°C"))
+        assertFalse(espressoTimerEntry.content.contains("250ml"))
+        assertFalse(espressoTimerEntry.content.contains("Active Pour Plan"))
+
+        val espressoContext = BaristaChatContextBuilder.buildContextSummary(
+            allCoffees = sampleCoffees(),
+            focusedCoffeeId = null,
+            equipment = EquipmentMemoryState(),
+            stopwatch = espressoStopwatch,
+            knowledgeRoomContext = espressoTimerEntry.content
+        )
+        assertTrue(espressoContext.contains("ACTIVE ESPRESSO TIMER DRAFT:"))
+        assertTrue(espressoContext.contains("18.5g dose -> 40ml espresso target, target 29s, grind 3.1, temp 94°C"))
+        assertFalse(espressoContext.contains("target water"))
+        assertFalse(espressoContext.contains("Active Pour Plan"))
+
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val db = Room.inMemoryDatabaseBuilder(app, CoffeeDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val repo = KnowledgeRoomRepository(db.knowledgeRoomDao())
+            repo.refreshTimerEntry("barista@example.com", brewStopwatch)
+            assertEquals(
+                "Stopwatch Draft & Recent Brew Telemetry",
+                repo.getEntriesForEmail("barista@example.com").first { it.entryKey == "timer:recent_shots" }.title
+            )
+            repo.refreshTimerEntry("barista@example.com", espressoStopwatch)
+            assertEquals(
+                "Stopwatch Draft & Recent Shot Telemetry",
+                repo.getEntriesForEmail("barista@example.com").first { it.entryKey == "timer:recent_shots" }.title
+            )
+        } finally {
+            db.close()
+        }
+    }
 }

@@ -13,14 +13,21 @@ internal class CoffeePourStageController(
         if (wasRunning && env.stopwatchState.value.mode != nextMode) {
             ticker.toggleStopwatchRunning()
         }
+        StopwatchConfigPrefs.saveBrewType(env.prefs, brewType)
         env.stopwatchState.update { state ->
             if (state.brewType == brewType) state
             else {
-                val nextDose = when {
-                    brewType.isEspresso && state.doseGrams == "15" -> "18"
-                    !brewType.isEspresso && state.doseGrams == "18" -> "15"
-                    else -> state.doseGrams
+                val crossingMode = state.brewType.isEspresso != brewType.isEspresso
+                if (crossingMode) {
+                    StopwatchConfigPrefs.saveDose(env.prefs, state.brewType.isEspresso, state.doseGrams)
+                    StopwatchConfigPrefs.saveWaterTemp(env.prefs, state.brewType.isEspresso, state.waterTemp)
                 }
+                val nextDose = if (crossingMode) {
+                    StopwatchConfigPrefs.loadDoseForMode(env.prefs, brewType.isEspresso)
+                } else state.doseGrams
+                val nextTemp = if (crossingMode) {
+                    StopwatchConfigPrefs.loadTempForMode(env.prefs, brewType.isEspresso)
+                } else state.waterTemp
                 val hasElapsed = state.elapsedMs > 0L ||
                     state.preparedPours.any { it.elapsedMs > 0L || it.waitElapsedMs > 0L || it.isCompleted }
                 val updatedPourCount = if (!brewType.isEspresso && !hasElapsed && state.pourCount == state.brewType.defaultPourCount) {
@@ -39,6 +46,7 @@ internal class CoffeePourStageController(
                     preparedPours = updatedPours,
                     activePourIndex = state.activePourIndex.coerceIn(0, (updatedPours.size - 1).coerceAtLeast(0)),
                     doseGrams = nextDose,
+                    waterTemp = nextTemp,
                     targetWaterGrams = if (!brewType.isEspresso) summedWater.toString() else state.targetWaterGrams
                 )
             }
@@ -83,7 +91,9 @@ internal class CoffeePourStageController(
                 waitNextPourIndex = if (cancelWait) null else state.waitNextPourIndex,
                 targetWaterGrams = newSum.toString(),
                 elapsedMs = totalMs
-            )
+            ).also {
+                StopwatchConfigPrefs.saveBrewPoursWater(env.prefs, it.preparedPours)
+            }
         }
     }
 
@@ -117,6 +127,7 @@ internal class CoffeePourStageController(
             val newSum = updatedPours.sumOf {
                 it.targetWaterMl.trim().replace(',', '.').toDoubleOrNull()?.toInt()?.coerceAtLeast(0) ?: 0
             }
+            StopwatchConfigPrefs.saveBrewPoursWater(env.prefs, updatedPours)
             state.copy(preparedPours = updatedPours, targetWaterGrams = newSum.toString())
         }
     }
@@ -342,7 +353,10 @@ internal class CoffeePourStageController(
     }
 
     fun updateStopwatchWaterTemp(value: String) {
-        env.stopwatchState.update { it.copy(waterTemp = value) }
+        env.stopwatchState.update {
+            StopwatchConfigPrefs.saveWaterTemp(env.prefs, it.brewType.isEspresso, value)
+            it.copy(waterTemp = value)
+        }
     }
 
     fun updateStopwatchWaterPpm(value: String) {
@@ -350,10 +364,14 @@ internal class CoffeePourStageController(
     }
 
     fun updateStopwatchDose(value: String) {
-        env.stopwatchState.update { it.copy(doseGrams = value) }
+        env.stopwatchState.update {
+            StopwatchConfigPrefs.saveDose(env.prefs, it.brewType.isEspresso, value)
+            it.copy(doseGrams = value)
+        }
     }
 
     fun updateStopwatchBrewActualYieldMl(value: String) {
+        StopwatchConfigPrefs.saveBrewYield(env.prefs, value)
         env.stopwatchState.update { it.copy(brewActualYieldMl = value) }
     }
 
@@ -374,11 +392,13 @@ internal class CoffeePourStageController(
             val sumMl = updatedPours.sumOf {
                 it.targetWaterMl.trim().replace(',', '.').toDoubleOrNull()?.toInt()?.coerceAtLeast(0) ?: 0
             }
+            StopwatchConfigPrefs.saveBrewPoursWater(env.prefs, updatedPours)
             state.copy(nextPourGrams = value, preparedPours = updatedPours, targetWaterGrams = sumMl.toString())
         }
     }
 
     fun updateStopwatchYieldGrams(value: String) {
+        StopwatchConfigPrefs.saveEspressoYield(env.prefs, value)
         env.stopwatchState.update { it.copy(espressoYieldGrams = value) }
     }
 

@@ -98,7 +98,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
     private val _isDarkMode = MutableStateFlow(prefs.getBoolean("dark_mode_enabled", true))
     val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
     private val _stopwatchState = MutableStateFlow(
-        BrewStopwatchState(isDoseLocked = prefs.getBoolean("espresso_dose_locked", false))
+        StopwatchConfigPrefs.loadInitialState(prefs)
     )
     val stopwatchState: StateFlow<BrewStopwatchState> = _stopwatchState.asStateFlow()
 

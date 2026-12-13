@@ -139,37 +139,11 @@ object AppKnowledgeScanner {
             updatedAt = nowMs
         )
 
-        // 3. Stopwatch Draft & Espresso Shots
-        val shotLines = stopwatch.espressoShots.take(10).joinToString("\n") { s ->
-            val sec = String.format(Locale.US, "%.1fs", s.totalMs / 1000.0)
-            val pre = s.firstDripMs?.let { String.format(Locale.US, "%.1fs pre-infusion", it / 1000.0) } ?: "no pre-inf mark"
-            val beanTag = s.coffeeName.takeIf { it.isNotBlank() }?.let { " [$it]" } ?: ""
-            val ppmTag = s.waterPpm.takeIf { it.isNotBlank() }?.let { ", ${it}ppm" } ?: ""
-            "• Shot #${s.shotNumber}$beanTag: ${s.doseGrams}g -> ${s.yieldGrams}g in $sec ($pre), grind ${s.grindSize.ifBlank { "-" }}$ppmTag"
-        }
-        val timerContent = buildString {
-            appendLine("Active Timer Tab: ${stopwatch.brewType.displayName}")
-            appendLine("Draft Dose: ${stopwatch.doseGrams}g | Target Yield: ${stopwatch.espressoYieldGrams}g | Target Time: ${stopwatch.espressoTargetTimeSec}s | Grind: ${stopwatch.espressoGrindSize.ifBlank { "unset" }} | Water TDS: ${stopwatch.waterPpm.ifBlank { "unset" }} ppm")
-            if (!stopwatch.brewType.isEspresso && stopwatch.preparedPours.isNotEmpty()) {
-                val stagesDesc = stopwatch.preparedPours.joinToString(" -> ") { st ->
-                    val w = if (st.waitSec > 0) " (wait ${st.waitSec}s)" else ""
-                    "${st.label} ${st.targetWaterMl}ml$w"
-                }
-                appendLine("Active Pour Plan: $stagesDesc")
-            }
-            appendLine("Recent Recorded Espresso Shots (${stopwatch.espressoShots.size}):")
-            append(if (shotLines.isBlank()) "None recorded yet." else shotLines)
-        }.trim()
-
-        entries += AppKnowledgeSkillCatalog.skillEntry(
+        // 3. Stopwatch Draft & Recent Brew / Shot Telemetry (strictly separated by active mode)
+        entries += buildTimerKnowledgeEntry(
             userEmail = normEmail,
-            entryKey = "timer:recent_shots",
-            sourceType = KnowledgeSourceType.TIMER_SHOT,
-            category = "Espresso Timer",
-            title = "Stopwatch Draft & Recent Shot Telemetry",
-            tags = "timer stopwatch shot pre-infusion yield dose pour wait ppm",
-            content = timerContent,
-            updatedAt = nowMs
+            stopwatch = stopwatch,
+            nowMs = nowMs
         )
 
         // 4. Same-Grinder Espresso <-> Brew Cross-Calibration & Single-Recipe Suggestions
@@ -191,6 +165,83 @@ object AppKnowledgeScanner {
         )
 
         return entries
+    }
+
+    fun buildTimerKnowledgeEntry(
+        userEmail: String,
+        stopwatch: BrewStopwatchState,
+        nowMs: Long = System.currentTimeMillis()
+    ): KnowledgeRoomEntryEntity {
+        val normEmail = AppKnowledgeSkillCatalog.normalizeEmail(userEmail)
+        val isEspresso = stopwatch.brewType.isEspresso
+        val tempText = stopwatch.waterTemp.trim().takeIf { it.isNotBlank() }?.let { "${it}°C" } ?: "unset"
+        val ppmText = stopwatch.waterPpm.ifBlank { "unset" }
+
+        val content = if (!isEspresso) {
+            val brewTargetWater = stopwatch.targetWaterSumMl.takeIf { it > 0 }?.toString()
+                ?: stopwatch.targetWaterGrams
+            val recentBrews = (stopwatch.brewShots + stopwatch.brewHistory)
+                .distinctBy { "${it.id}_${it.brewNumber}_${it.timestamp}" }
+                .take(10)
+            buildString {
+                appendLine("Active Timer Mode: POUR-OVER / FILTER BREW (${stopwatch.brewType.displayName} — NOT Espresso)")
+                appendLine(
+                    "Brew Draft -> Dose: ${stopwatch.doseGrams}g | Target Water: ${brewTargetWater}ml | Brew Yield: ${stopwatch.brewActualYieldMl.ifBlank { "not measured yet" }} | Brew Grind: ${stopwatch.brewGrindSize.ifBlank { "unset" }} | Water Temp: $tempText | Water TDS: $ppmText ppm"
+                )
+                if (stopwatch.preparedPours.isNotEmpty()) {
+                    val stagesDesc = stopwatch.preparedPours.joinToString(" -> ") { st ->
+                        val snapPart = if (stopwatch.brewType.name == "SNAP" && st.snapCount > 0) " (${st.snapCount} snaps)" else ""
+                        val w = if (st.waitSec > 0) " (wait ${st.waitSec}s)" else ""
+                        "${st.label} ${st.targetWaterMl}ml$snapPart$w"
+                    }
+                    appendLine("Active Pour Plan (${stopwatch.preparedPours.size} pours): $stagesDesc")
+                }
+                appendLine("Recent Recorded Brews (${recentBrews.size}):")
+                if (recentBrews.isEmpty()) {
+                    append("None recorded yet.")
+                } else {
+                    append(recentBrews.joinToString("\n") { b ->
+                        val sec = String.format(Locale.US, "%.0fs", b.totalMs / 1000.0)
+                        val beanTag = b.coffeeName.takeIf { it.isNotBlank() }?.let { " [$it]" } ?: ""
+                        val grindTag = b.grindSize.takeIf { it.isNotBlank() }?.let { ", grind $it" } ?: ""
+                        val ppmTag = b.waterPpm.takeIf { it.isNotBlank() }?.let { ", ${it}ppm" } ?: ""
+                        "• Brew #${b.brewNumber} (${b.brewMethod})$beanTag: ${b.doseGrams}g -> ${b.actualYieldMl.ifBlank { b.targetWaterMl }}ml in $sec (${b.pourCount} pours)$grindTag$ppmTag"
+                    })
+                }
+            }.trim()
+        } else {
+            val shotLines = stopwatch.espressoShots.take(10).joinToString("\n") { s ->
+                val sec = String.format(Locale.US, "%.1fs", s.totalMs / 1000.0)
+                val pre = s.firstDripMs?.let { String.format(Locale.US, "%.1fs pre-infusion", it / 1000.0) } ?: "no pre-inf mark"
+                val beanTag = s.coffeeName.takeIf { it.isNotBlank() }?.let { " [$it]" } ?: ""
+                val ppmTag = s.waterPpm.takeIf { it.isNotBlank() }?.let { ", ${it}ppm" } ?: ""
+                "• Shot #${s.shotNumber}$beanTag: ${s.doseGrams}g -> ${s.yieldGrams}g in $sec ($pre), grind ${s.grindSize.ifBlank { "-" }}$ppmTag"
+            }
+            val actualTag = stopwatch.espressoActualYieldGrams.trim().takeIf { it.isNotBlank() }?.let { " | Actual Yield: ${it}ml" }.orEmpty()
+            buildString {
+                appendLine("Active Timer Mode: ESPRESSO")
+                appendLine(
+                    "Espresso Draft -> Dose: ${stopwatch.doseGrams}g | Target Yield: ${stopwatch.espressoYieldGrams}ml$actualTag | Target Time: ${stopwatch.espressoTargetTimeSec}s | Espresso Grind: ${stopwatch.espressoGrindSize.ifBlank { "unset" }} | Water Temp: $tempText | Water TDS: $ppmText ppm"
+                )
+                appendLine("Recent Recorded Espresso Shots (${stopwatch.espressoShots.size}):")
+                append(if (shotLines.isBlank()) "None recorded yet." else shotLines)
+            }.trim()
+        }
+
+        return AppKnowledgeSkillCatalog.skillEntry(
+            userEmail = normEmail,
+            entryKey = "timer:recent_shots",
+            sourceType = KnowledgeSourceType.TIMER_SHOT,
+            category = if (isEspresso) "Espresso Timer" else "Brew Timer",
+            title = if (isEspresso) "Stopwatch Draft & Recent Shot Telemetry" else "Stopwatch Draft & Recent Brew Telemetry",
+            tags = if (isEspresso) {
+                "timer stopwatch espresso shot pre-infusion yield dose grind temp time ppm"
+            } else {
+                "timer stopwatch brew pour filter v60 snap chemex kalita aeropress yield dose grind temp wait ppm"
+            },
+            content = content,
+            updatedAt = nowMs
+        )
     }
 }
 

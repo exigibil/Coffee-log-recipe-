@@ -105,6 +105,8 @@ internal class CoffeeBaristaController(
             )
             if (account.lastScanAt == 0L || knowledgeRoomRepository.getEntriesForEmail(normEmail).isEmpty()) {
                 performKnowledgeScan(normEmail)
+            } else {
+                knowledgeRoomRepository.refreshTimerEntry(normEmail, env.stopwatchState.value)
             }
         }
     }
@@ -245,6 +247,11 @@ internal class CoffeeBaristaController(
             if (currentEntries.isEmpty()) {
                 withContext(Dispatchers.IO) {
                     performKnowledgeScan(email)
+                    currentEntries = knowledgeRoomRepository.getEntriesForEmail(email)
+                }
+            } else {
+                withContext(Dispatchers.IO) {
+                    knowledgeRoomRepository.refreshTimerEntry(email, env.stopwatchState.value)
                     currentEntries = knowledgeRoomRepository.getEntriesForEmail(email)
                 }
             }

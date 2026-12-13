@@ -294,7 +294,9 @@ internal class CoffeeShotHistoryController(
                 waterTemp = if (shouldSyncActiveStopwatch) {
                     TempUnitHelper.formatEditableValue(normalized.waterTemp, TempDisplayUnit.CELSIUS)
                 } else st.waterTemp
-            )
+            ).also { updated ->
+                if (shouldSyncActiveStopwatch) StopwatchConfigPrefs.saveAllFromState(env.prefs, updated)
+            }
         }
         val genAtCapture = shotHistoryResetGen.get()
         env.scope.launch(Dispatchers.IO) {
@@ -446,7 +448,9 @@ internal class CoffeeShotHistoryController(
                 espressoOrigin = shot.coffeeOrigin.trim(),
                 espressoVariety = shot.coffeeVariety.trim(),
                 espressoProcess = shot.coffeeProcess.trim()
-            )
+            ).also { updated ->
+                StopwatchConfigPrefs.saveAllFromState(env.prefs, updated)
+            }
         }
     }
 }
