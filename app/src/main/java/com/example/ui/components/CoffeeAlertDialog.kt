@@ -55,7 +55,7 @@ fun CoffeeAlertDialog(
     dismissOnClickOutside: Boolean = true,
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
-    confirmButton: @Composable () -> Unit,
+    confirmButton: (@Composable () -> Unit)? = null,
     dismissButton: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -136,14 +136,16 @@ fun CoffeeAlertDialog(
                                 text()
                             }
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            dismissButton?.invoke()
-                            confirmButton()
+                        if (dismissButton != null || confirmButton != null) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                dismissButton?.invoke()
+                                confirmButton?.invoke()
+                            }
                         }
                     }
                 }

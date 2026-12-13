@@ -208,7 +208,7 @@ fun BrewStopwatchDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp)
+                        .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)
                 ) {
                     StopwatchDialogHeader(state = state, onDismiss = onDismiss)
 
@@ -384,6 +384,8 @@ fun BrewStopwatchDialog(
                             onUpdateBrewGrindSize = onUpdateBrewGrindSize,
                             onUpdateShotContext = onUpdateShotContext
                         )
+
+                        Spacer(modifier = Modifier.height(20.dp))
                     }
 
                     if (snackbarHostState != null) {

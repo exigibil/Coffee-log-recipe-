@@ -139,7 +139,7 @@ internal fun CoffeeLensDialogBody(
                 }
             }
         )
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         if (lensMode == LensMode.UPDATE_EXISTING) {
             LensUpdateExistingSection(
@@ -170,9 +170,9 @@ internal fun CoffeeLensDialogBody(
         }
 
         LensExtractionRulesCard(rawText = rawText, parsedResult = parsedResult)
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-        LensLiveCameraSection(
+        LensLiveCameraPreview(
             isLiveCameraActive = isLiveCameraActive,
             isTorchEnabled = isTorchEnabled,
             context = context,
@@ -209,16 +209,16 @@ internal fun CoffeeLensDialogBody(
                 onStopCamera()
                 onSaveAction()
             },
-            onStopCameraUi = onStopCamera,
-            onToggleCameraClick = onToggleCameraClick
+            onStopCameraUi = onStopCamera
         )
-        Spacer(modifier = Modifier.height(8.dp))
 
-        LensPhotoUploadSection(
+        LensCaptureActionsRow(
+            isLiveCameraActive = isLiveCameraActive,
             isAnySideLoaded = isAnySideLoaded,
             loadedCount = loadedCount,
             isScanningAny = isScanningAny,
             hasFailedScan = hasFailedScan,
+            onToggleCameraClick = onToggleCameraClick,
             onPickMultiPhotos = onPickMultiPhotos,
             onRescanLoaded = onRescanLoaded,
             onClearAllPhotos = {
@@ -227,7 +227,7 @@ internal fun CoffeeLensDialogBody(
         )
 
         LensScanStatusBanner(scanStatusMessage = scanStatusMessage, scanErrorDetail = scanErrorDetail)
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         LensSamplePresetsAndRawTextSection(
             rawText = rawText,
@@ -247,7 +247,7 @@ internal fun CoffeeLensDialogBody(
                 }
             }
         )
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         LensDetectedFieldsSection(
             context = context,
@@ -318,6 +318,7 @@ internal fun CoffeeLensDialogBody(
                 }
             }
         )
+        Spacer(modifier = Modifier.height(20.dp))
     }
 }
 
@@ -365,10 +366,10 @@ internal fun CoffeeLensModalShell(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
                     LensDialogTitle()
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -376,9 +377,9 @@ internal fun CoffeeLensModalShell(
                     ) {
                         body()
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    HorizontalDivider(color = CoffeeBorder.copy(alpha = 0.6f))
                     Spacer(modifier = Modifier.height(8.dp))
+                    HorizontalDivider(color = CoffeeBorder.copy(alpha = 0.6f))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),

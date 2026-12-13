@@ -48,20 +48,21 @@ internal fun LensDialogTitle() {
             imageVector = Icons.Default.CameraAlt,
             contentDescription = null,
             tint = CoffeePrimary,
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(20.dp)
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(6.dp))
         Column {
             Text(
                 text = "Coffee Lens Scanner",
-                fontSize = 18.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = CoffeeText
             )
             Text(
                 text = "Scan label to add new or update existing coffee",
-                fontSize = 11.sp,
-                color = CoffeeTextSecondary
+                fontSize = 10.5.sp,
+                color = CoffeeTextSecondary,
+                maxLines = 1
             )
         }
     }
@@ -258,12 +259,12 @@ fun SamplePresetChip(
             .background(color = CoffeeBackground, shape = RoundedCornerShape(999.dp))
             .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(999.dp))
             .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
         Text(
             text = text,
             color = CoffeePrimary,
-            fontSize = 11.sp,
+            fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold
         )
     }

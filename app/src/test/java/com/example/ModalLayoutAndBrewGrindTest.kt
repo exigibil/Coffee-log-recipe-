@@ -44,6 +44,7 @@ import com.example.ui.SyncStatus
 import com.example.ui.auth.StorageLocation
 import com.example.ui.dialogs.BrewGuidePreset
 import com.example.ui.dialogs.BrewStopwatchDialog
+import com.example.ui.dialogs.CoffeeLensDialog
 import com.example.ui.dialogs.CommunityRecipesDialog
 import com.example.ui.dialogs.ManageRoastersDialog
 import com.example.ui.dialogs.RoasterFilterDialog
@@ -193,7 +194,8 @@ class ModalLayoutAndBrewGrindTest {
                         onSignOutRequested = {},
                         onOpenExportImport = {},
                         onDismiss = {}
-                )
+                    )
+                }
             }
         }
 
@@ -242,6 +244,70 @@ class ModalLayoutAndBrewGrindTest {
         val closeBounds = composeRule.onNodeWithText("Close").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("Settings modal top (${headerBounds.top}) clears screen top", headerBounds.top >= 18.dp)
         assertTrue("Settings modal footer (${closeBounds.bottom}) clears screen bottom", closeBounds.bottom <= 610.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun manageRoastersDoneButtonIsInHeaderRowAndCompact() {
+        var dismissed = false
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                ManageRoastersDialog(
+                    roasters = sampleRoasters(8),
+                    coffees = emptyList(),
+                    onAddRoaster = {},
+                    onRenameRoaster = { _, _ -> },
+                    onDeleteRoaster = {},
+                    onDismiss = { dismissed = true }
+                )
+            }
+        }
+
+        val dialogBounds = composeRule.onNodeWithTag("dialog_manage_roasters").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val titleBounds = composeRule.onNodeWithText("Manage Roasters").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val doneBounds = composeRule.onNodeWithTag("btn_manage_roasters_done").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val searchBounds = composeRule.onNodeWithTag("manage_roasters_search_bar").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        assertTrue("Done button should sit on same header row as Manage Roasters", abs(titleBounds.top.value - doneBounds.top.value) <= 18f)
+        assertTrue("Done button should appear to the right of title", titleBounds.right <= doneBounds.left)
+        assertTrue("Done button must sit above the search bar", doneBounds.bottom <= searchBounds.top + 4.dp)
+        assertTrue("Compact Manage Roasters dialog height should stay <= 480dp (was ${dialogBounds.bottom - dialogBounds.top})", (dialogBounds.bottom - dialogBounds.top) <= 480.dp)
+
+        composeRule.onNodeWithTag("btn_manage_roasters_done").performClick()
+        assertTrue("Clicking header Done button dismisses dialog", dismissed)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun coffeeLensHasSameRowCameraUploadCompactRulesAndBottomPadding() {
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                CoffeeLensDialog(
+                    onDismiss = {},
+                    onSaveNew = {}
+                )
+            }
+        }
+
+        val camBounds = composeRule.onNodeWithTag("btn_lens_live_camera").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pickBounds = composeRule.onNodeWithTag("btn_lens_pick_photos").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val rulesBounds = composeRule.onNodeWithTag("card_lens_extraction_rules").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        assertTrue("Live Camera and Upload Photos must share the same row", abs(camBounds.top.value - pickBounds.top.value) <= 6f)
+        assertTrue("Upload Photos sits to the right of Live Camera", camBounds.right <= pickBounds.left)
+        assertTrue("Active Extraction Rules card should be compact (<= 130dp, was ${rulesBounds.bottom - rulesBounds.top})", (rulesBounds.bottom - rulesBounds.top) <= 130.dp)
+
+        composeRule.onNodeWithTag("chip_preset_handwritten_rules").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("badge_rules_verification_summary").performScrollTo().assertTextContains("Matched 4/4 rules")
+        composeRule.onNodeWithTag("rule_status_dose").performScrollTo().assertTextContains("✓ 18.2g")
+        composeRule.onNodeWithTag("rule_status_yield").performScrollTo().assertTextContains("✓ 40ml")
+        composeRule.onNodeWithTag("rule_status_time").performScrollTo().assertTextContains("✓ 30s")
+        composeRule.onNodeWithTag("rule_status_grind").performScrollTo().assertTextContains("✓ 6.5")
+
+        val notesBounds = composeRule.onNodeWithTag("input_lens_notes").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+        val confirmBounds = composeRule.onNodeWithTag("btn_lens_add_confirm").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Bottom field inside Coffee Lens clears footer without clipping", notesBounds.bottom <= confirmBounds.top - 10.dp)
     }
 
     @Test
@@ -308,8 +374,7 @@ class ModalLayoutAndBrewGrindTest {
                         onSaveAsNewRecipe = { _, _, _, _ -> },
                         onSaveAsNewCoffeeWithRecipe = { _, _, _, _, _, _, _, _, _ -> },
                         onDismiss = {}
-                    )
-                }
+                )
             }
         }
 
@@ -336,6 +401,9 @@ class ModalLayoutAndBrewGrindTest {
 
         assertEquals("24", state.brewGrindSize)
         composeRule.onNodeWithTag("input_stopwatch_brew_grind").performScrollTo().assertTextContains("24")
+        val timerDialogBounds = composeRule.onNodeWithTag("dialog_brew_stopwatch").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val copyButtonBounds = composeRule.onNodeWithTag("btn_stopwatch_copy").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Last actions inside Timer modal keep internal bottom clearance", copyButtonBounds.bottom <= timerDialogBounds.bottom - 14.dp)
     }
 
     @Test

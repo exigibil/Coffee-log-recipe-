@@ -7,21 +7,26 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -29,8 +34,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.coffeeTextFieldColors
@@ -44,102 +51,101 @@ import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
 
 @Composable
-internal fun LensPhotoUploadSection(
+internal fun LensCaptureActionsRow(
+    isLiveCameraActive: Boolean,
     isAnySideLoaded: Boolean,
     loadedCount: Int,
     isScanningAny: Boolean,
     hasFailedScan: Boolean,
+    onToggleCameraClick: () -> Unit,
     onPickMultiPhotos: () -> Unit,
     onRescanLoaded: () -> Unit,
     onClearAllPhotos: () -> Unit
 ) {
-    Box(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                if (isAnySideLoaded) CoffeePrimary.copy(alpha = 0.12f) else CoffeeSurfaceVariant,
-                RoundedCornerShape(10.dp)
-            )
-            .border(
-                1.dp,
-                if (isAnySideLoaded) CoffeePrimary else CoffeeBorder,
-                RoundedCornerShape(10.dp)
-            )
-            .clickable { onPickMultiPhotos() }
-            .padding(horizontal = 12.dp, vertical = 9.dp)
-            .testTag("btn_lens_pick_photos")
+            .testTag("row_lens_capture_actions"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        Button(
+            onClick = onToggleCameraClick,
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .testTag("btn_lens_live_camera"),
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (isLiveCameraActive) CoffeeSurfaceVariant else CoffeePrimary
+            )
+        ) {
+            Icon(
+                imageVector = Icons.Default.CameraAlt,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = if (isLiveCameraActive) CoffeePrimary else CoffeeBackground
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = if (isLiveCameraActive) "Stop Camera" else "Live Camera",
+                color = if (isLiveCameraActive) CoffeePrimary else CoffeeBackground,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    if (isAnySideLoaded) CoffeePrimary.copy(alpha = 0.14f) else CoffeeSurfaceVariant,
+                    RoundedCornerShape(10.dp)
+                )
+                .border(
+                    1.dp,
+                    if (isAnySideLoaded) CoffeePrimary else CoffeeBorder,
+                    RoundedCornerShape(10.dp)
+                )
+                .clickable { onPickMultiPhotos() }
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .testTag("btn_lens_pick_photos"),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .background(
-                            if (isAnySideLoaded) CoffeePrimary else CoffeeBackground,
-                            RoundedCornerShape(8.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isScanningAny) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = CoffeePrimary
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (isAnySideLoaded) Icons.Default.Check else Icons.Default.PhotoLibrary,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = if (isAnySideLoaded) CoffeeBackground else CoffeePrimary
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = when {
-                            isScanningAny -> "Scanning photo(s) (${loadedCount.coerceAtLeast(1)})…"
-                            loadedCount == 1 -> "1 Photo Loaded (OCR Ready)"
-                            loadedCount >= 2 -> "2 Photos Loaded (OCR Ready)"
-                            else -> "Upload Label Photo(s)"
-                        },
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isAnySideLoaded) CoffeePrimary else CoffeeText
-                    )
-                    Text(
-                        text = if (isAnySideLoaded) {
-                            "Tap Change to replace photo(s) • Survives rotation"
-                        } else {
-                            "Pick 1 or 2 photos (front & back)"
-                        },
-                        fontSize = 11.sp,
-                        color = CoffeeTextMuted
-                    )
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .background(CoffeeBackground.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
-                    .border(1.dp, CoffeeBorder, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            ) {
-                Text(
-                    text = if (isAnySideLoaded) "Change" else "Browse",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (isAnySideLoaded) CoffeePrimary else CoffeeTextSecondary
+            if (isScanningAny) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = CoffeePrimary
+                )
+            } else {
+                Icon(
+                    imageVector = if (isAnySideLoaded) Icons.Default.Check else Icons.Default.PhotoLibrary,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = CoffeePrimary
                 )
             }
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = when {
+                    isScanningAny -> "Scanning (${loadedCount.coerceAtLeast(1)})…"
+                    loadedCount == 1 -> "1 Photo · Change"
+                    loadedCount >= 2 -> "2 Photos · Change"
+                    else -> "Upload Photos"
+                },
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isAnySideLoaded) CoffeePrimary else CoffeeText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 
@@ -159,17 +165,17 @@ internal fun LensPhotoUploadSection(
                         if (hasFailedScan) CoffeeDanger else CoffeeBorder,
                         RoundedCornerShape(8.dp)
                     )
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = when {
                         isScanningAny -> "Scanning ${loadedCount.coerceAtLeast(1)} photo(s)…"
-                        hasFailedScan -> "Scan had an error — tap Re-scan"
+                        hasFailedScan -> "Scan error — tap Re-scan"
                         else -> "$loadedCount photo(s) scanned"
                     },
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Medium,
                     color = if (hasFailedScan) CoffeeDanger else CoffeeTextSecondary
                 )
@@ -187,7 +193,7 @@ internal fun LensPhotoUploadSection(
                             modifier = Modifier.size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(3.dp))
-                        Text("Retry", fontSize = 11.sp, color = CoffeePrimary, fontWeight = FontWeight.Bold)
+                        Text("Retry", fontSize = 10.5.sp, color = CoffeePrimary, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -196,7 +202,7 @@ internal fun LensPhotoUploadSection(
                 modifier = Modifier
                     .background(CoffeePrimary, RoundedCornerShape(8.dp))
                     .clickable { onRescanLoaded() }
-                    .padding(horizontal = 10.dp, vertical = 9.dp)
+                    .padding(horizontal = 9.dp, vertical = 7.dp)
                     .testTag("btn_lens_rescan"),
                 contentAlignment = Alignment.Center
             ) {
@@ -204,7 +210,7 @@ internal fun LensPhotoUploadSection(
                     imageVector = Icons.Default.Sync,
                     contentDescription = "Re-scan loaded photos",
                     tint = CoffeeBackground,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(15.dp)
                 )
             }
 
@@ -213,7 +219,7 @@ internal fun LensPhotoUploadSection(
                     .background(CoffeeSurfaceVariant, RoundedCornerShape(8.dp))
                     .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
                     .clickable { onClearAllPhotos() }
-                    .padding(horizontal = 9.dp, vertical = 9.dp)
+                    .padding(horizontal = 8.dp, vertical = 7.dp)
                     .testTag("btn_lens_clear_photos"),
                 contentAlignment = Alignment.Center
             ) {
@@ -221,7 +227,7 @@ internal fun LensPhotoUploadSection(
                     imageVector = Icons.Default.Delete,
                     contentDescription = "Clear photos",
                     tint = CoffeeTextMuted,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(15.dp)
                 )
             }
         }
@@ -234,7 +240,7 @@ internal fun LensScanStatusBanner(
     scanErrorDetail: String?
 ) {
     if (scanStatusMessage != null || scanErrorDetail != null) {
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         val isErr = scanErrorDetail != null
         Box(
             modifier = Modifier
@@ -248,12 +254,12 @@ internal fun LensScanStatusBanner(
                     if (isErr) CoffeeDanger else CoffeePrimary.copy(alpha = 0.6f),
                     RoundedCornerShape(8.dp)
                 )
-                .padding(horizontal = 10.dp, vertical = 7.dp)
+                .padding(horizontal = 10.dp, vertical = 6.dp)
                 .testTag("lens_scan_status_banner")
         ) {
             Text(
                 text = scanErrorDetail ?: scanStatusMessage.orEmpty(),
-                fontSize = 11.sp,
+                fontSize = 10.5.sp,
                 color = if (isErr) CoffeeDanger else CoffeePrimary,
                 fontWeight = FontWeight.Medium
             )
@@ -269,12 +275,12 @@ internal fun LensSamplePresetsAndRawTextSection(
 ) {
     Text(
         text = "SAMPLE LABEL PRESETS",
-        fontSize = 10.sp,
+        fontSize = 9.5.sp,
         fontWeight = FontWeight.Bold,
         color = CoffeeTextMuted,
         letterSpacing = 0.5.sp
     )
-    Spacer(modifier = Modifier.height(4.dp))
+    Spacer(modifier = Modifier.height(3.dp))
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -301,24 +307,24 @@ internal fun LensSamplePresetsAndRawTextSection(
         }
     }
 
-    Spacer(modifier = Modifier.height(12.dp))
+    Spacer(modifier = Modifier.height(8.dp))
 
     Text(
         text = "SCANNED LABEL TEXT",
-        fontSize = 10.sp,
+        fontSize = 9.5.sp,
         fontWeight = FontWeight.Bold,
         color = CoffeeTextMuted,
         letterSpacing = 0.5.sp
     )
-    Spacer(modifier = Modifier.height(4.dp))
+    Spacer(modifier = Modifier.height(3.dp))
     OutlinedTextField(
         value = rawText,
         onValueChange = onRawTextChanged,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("input_lens_text"),
-        minLines = 3,
-        maxLines = 5,
+        minLines = 2,
+        maxLines = 4,
         colors = coffeeTextFieldColors()
     )
 }

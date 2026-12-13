@@ -16,17 +16,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,7 +80,7 @@ internal fun LensModeToggleRow(
                     RoundedCornerShape(6.dp)
                 )
                 .clickable { onSelectAddNew() }
-                .padding(vertical = 8.dp)
+                .padding(vertical = 6.dp)
                 .testTag("tab_lens_add_new"),
             contentAlignment = Alignment.Center
         ) {
@@ -102,7 +100,7 @@ internal fun LensModeToggleRow(
                     RoundedCornerShape(6.dp)
                 )
                 .clickable { onSelectUpdateExisting() }
-                .padding(vertical = 8.dp)
+                .padding(vertical = 6.dp)
                 .testTag("tab_lens_update_existing"),
             contentAlignment = Alignment.Center
         ) {
@@ -142,7 +140,7 @@ internal fun LensUpdateExistingSection(
                     .background(CoffeeBackground, RoundedCornerShape(8.dp))
                     .border(1.dp, CoffeePrimary, RoundedCornerShape(8.dp))
                     .clickable { onOpenPicker() }
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
                     .testTag("dropdown_select_coffee_to_update"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -153,19 +151,19 @@ internal fun LensUpdateExistingSection(
                             ?: "Select coffee to update…",
                         color = CoffeeText,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
+                        fontSize = 12.5.sp,
                         maxLines = 1
                     )
                     Text(
                         text = activeSelectedCoffee?.let {
                             "Current: ${it.coffee.displayOrigin.ifBlank { "No origin" }} · ${it.recipes.size} existing recipe(s)"
-                        } ?: "Tap to search and select from ${allCoffees.size} coffees",
+                        } ?: "Tap to search from ${allCoffees.size} coffees",
                         color = if (activeSelectedCoffee != null) CoffeeTextSecondary else CoffeePrimary,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         maxLines = 1
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -176,10 +174,10 @@ internal fun LensUpdateExistingSection(
                         imageVector = Icons.Default.Search,
                         contentDescription = "Search coffees",
                         tint = CoffeePrimary,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Search", fontSize = 11.sp, color = CoffeePrimary, fontWeight = FontWeight.Bold)
+                    Text("Search", fontSize = 10.5.sp, color = CoffeePrimary, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -194,28 +192,28 @@ internal fun LensUpdateExistingSection(
         )
     }
 
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(6.dp))
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .background(CoffeeBackground, RoundedCornerShape(8.dp))
             .border(1.dp, CoffeeBorder, RoundedCornerShape(8.dp))
-            .padding(8.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
-            Icon(Icons.Default.Info, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(16.dp))
+            Icon(Icons.Default.Info, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(14.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "Recipe Rule: If scanned parameters (grams, yield, time, grind) match an existing recipe for this coffee, the recipe is not updated. If parameters are different, a new recipe will be posted in this coffee container.",
-                fontSize = 11.sp,
+                text = "Matching parameters keep existing recipes; changed parameters post a new recipe.",
+                fontSize = 10.5.sp,
                 color = CoffeeTextSecondary,
-                lineHeight = 15.sp
+                lineHeight = 14.sp
             )
         }
     }
 
-    Spacer(modifier = Modifier.height(10.dp))
+    Spacer(modifier = Modifier.height(8.dp))
 }
 
 @Composable
@@ -237,7 +235,7 @@ internal fun LensExtractionRulesCard(
             .fillMaxWidth()
             .background(color = CoffeeSurfaceVariant, shape = RoundedCornerShape(8.dp))
             .border(width = 1.dp, color = CoffeeBorder, shape = RoundedCornerShape(8.dp))
-            .padding(10.dp)
+            .padding(horizontal = 8.dp, vertical = 5.dp)
             .testTag("card_lens_extraction_rules")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -250,14 +248,15 @@ internal fun LensExtractionRulesCard(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = CoffeePrimary, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Active Label Extraction Rules",
-                        fontSize = 12.sp,
+                        text = "Active Extraction Rules",
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = CoffeePrimary,
-                        maxLines = 2
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (showVerification) {
@@ -269,12 +268,12 @@ internal fun LensExtractionRulesCard(
                             .semantics(mergeDescendants = true) {}
                             .background(badgeColor.copy(alpha = 0.16f), RoundedCornerShape(6.dp))
                             .border(0.5.dp, badgeColor.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
                             .testTag("badge_rules_verification_summary")
                     ) {
                         Text(
                             text = "Matched ${verification.matchedCount}/${verification.items.size} rules",
-                            fontSize = 10.sp,
+                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = badgeColor,
                             maxLines = 1,
@@ -283,17 +282,34 @@ internal fun LensExtractionRulesCard(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            verification.items.forEach { item ->
-                LensExtractionRuleRow(item = item, showStatus = showVerification)
+            Spacer(modifier = Modifier.height(4.dp))
+            verification.items.chunked(2).forEachIndexed { rowIndex, pair ->
+                if (rowIndex > 0) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    pair.forEach { item ->
+                        LensExtractionRuleChip(
+                            item = item,
+                            showStatus = showVerification,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (pair.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
             }
             if (showVerification && verification.ignoredCandidates.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Ignored (outside rules): ${verification.ignoredCandidates.joinToString(", ")}",
-                    fontSize = 10.sp,
+                    text = "Ignored: ${verification.ignoredCandidates.joinToString(", ")}",
+                    fontSize = 9.5.sp,
                     color = CoffeeTextMuted,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -304,26 +320,38 @@ internal fun LensExtractionRulesCard(
     }
 }
 
+private fun compactRuleLabel(item: ExtractionRuleCheckItem): String = when (item.fieldKey) {
+    "dose" -> "Dose 17–20g"
+    "yield" -> "Yield 35–40ml"
+    "time" -> "Time 22–40s"
+    "grind" -> "Grind 0.1–30"
+    else -> item.ruleLabel
+}
+
 @Composable
-private fun LensExtractionRuleRow(
+private fun LensExtractionRuleChip(
     item: ExtractionRuleCheckItem,
-    showStatus: Boolean
+    showStatus: Boolean,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 1.dp),
+        modifier = modifier
+            .background(CoffeeBackground.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "• ${item.ruleLabel}",
-            fontSize = 11.sp,
+            text = compactRuleLabel(item),
+            fontSize = 10.sp,
+            lineHeight = 13.sp,
             color = CoffeeTextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         if (showStatus) {
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             val (badgeText, badgeColor) = when (item.status) {
                 RuleMatchStatus.MATCHED -> "✓ ${item.detectedValue}" to CoffeeSuccess
                 RuleMatchStatus.OUT_OF_RANGE -> "! ${item.detectedValue} out of range" to CoffeeWarning
@@ -332,6 +360,7 @@ private fun LensExtractionRuleRow(
             Text(
                 text = badgeText,
                 fontSize = 10.sp,
+                lineHeight = 13.sp,
                 fontWeight = if (item.status == RuleMatchStatus.MISSING) FontWeight.Normal else FontWeight.Bold,
                 color = badgeColor,
                 maxLines = 1,
@@ -343,7 +372,7 @@ private fun LensExtractionRuleRow(
 }
 
 @Composable
-internal fun LensLiveCameraSection(
+internal fun LensLiveCameraPreview(
     isLiveCameraActive: Boolean,
     isTorchEnabled: Boolean,
     context: Context,
@@ -356,16 +385,15 @@ internal fun LensLiveCameraSection(
     onCameraError: (Throwable) -> Unit,
     onToggleTorch: () -> Unit,
     onSaveToLog: () -> Unit,
-    onStopCameraUi: () -> Unit,
-    onToggleCameraClick: () -> Unit
+    onStopCameraUi: () -> Unit
 ) {
     AnimatedVisibility(visible = isLiveCameraActive) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(350.dp)
-                .background(Color.Black, RoundedCornerShape(14.dp))
-                .border(1.dp, CoffeePrimary, RoundedCornerShape(14.dp))
+                .height(280.dp)
+                .background(Color.Black, RoundedCornerShape(12.dp))
+                .border(1.dp, CoffeePrimary, RoundedCornerShape(12.dp))
         ) {
             AndroidView(
                 factory = { ctx ->
@@ -411,30 +439,6 @@ internal fun LensLiveCameraSection(
     }
 
     if (isLiveCameraActive) {
-        Spacer(modifier = Modifier.height(12.dp))
-    }
-
-    Button(
-        onClick = onToggleCameraClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("btn_lens_live_camera"),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (isLiveCameraActive) CoffeeSurfaceVariant else CoffeePrimary
-        )
-    ) {
-        Icon(
-            Icons.Default.CameraAlt,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-            tint = if (isLiveCameraActive) CoffeePrimary else CoffeeBackground
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = if (isLiveCameraActive) "Stop Camera" else "Live Camera Scan",
-            color = if (isLiveCameraActive) CoffeePrimary else CoffeeBackground,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp
-        )
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
