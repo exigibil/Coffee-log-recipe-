@@ -76,7 +76,8 @@ internal fun AgentDialogHeader(
     onToggleGoogleSearch: (Boolean) -> Unit,
     onScanApp: () -> Unit,
     onClearChat: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onLaunchGoogleAiMode: () -> Unit = {}
 ) {
     val numFormat = remember { NumberFormat.getIntegerInstance(Locale.US) }
     val remaining = tokenAccount?.remainingTodayTokens() ?: DEFAULT_DAILY_USER_TOKEN_QUOTA
@@ -183,9 +184,7 @@ internal fun AgentDialogHeader(
         if (!signedInUserEmail.isNullOrBlank() && showSecondaryPills) {
             Spacer(modifier = Modifier.height(4.dp))
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -193,10 +192,12 @@ internal fun AgentDialogHeader(
                     color = CoffeeSurface,
                     shape = RoundedCornerShape(999.dp),
                     border = BorderStroke(1.dp, CoffeeBorder),
-                    modifier = Modifier.testTag("pill_barista_tokens")
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .testTag("pill_barista_tokens")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -210,10 +211,16 @@ internal fun AgentDialogHeader(
                             text = "${numFormat.format(remaining)} / ${numFormat.format(quota)} tokens left today",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = CoffeeTextSecondary
+                            color = CoffeeTextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
+
+                GoogleAiModeHeaderPillButton(
+                    onClick = onLaunchGoogleAiMode
+                )
             }
         }
     }

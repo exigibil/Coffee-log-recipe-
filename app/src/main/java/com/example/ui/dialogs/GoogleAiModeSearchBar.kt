@@ -3,6 +3,7 @@ package com.example.ui.dialogs
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -30,7 +31,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,27 +55,90 @@ import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
 
-private const val GOOGLE_AI_MODE_BASE_URL = "https://www.google.com/search"
+private val WHITESPACE_REGEX = Regex("\\s+")
+private val GOOGLE_APP_INTERCEPTORS = setOf(
+    "com.google.android.googlequicksearchbox",
+    "com.google.android.apps.searchlite"
+)
+private val PREFERRED_BROWSER_PACKAGES = listOf(
+    "com.android.chrome",
+    "com.chrome.beta",
+    "com.chrome.dev",
+    "com.sec.android.app.sbrowser",
+    "org.mozilla.firefox",
+    "com.brave.browser",
+    "com.microsoft.emmx",
+    "com.opera.browser",
+    "com.duckduckgo.mobile.android"
+)
 
 internal fun buildGoogleAiModeSearchUrl(query: String): String {
-    val trimmed = query.trim()
-    return if (trimmed.isEmpty()) {
-        "$GOOGLE_AI_MODE_BASE_URL?udm=50"
-    } else {
-        "$GOOGLE_AI_MODE_BASE_URL?q=${Uri.encode(trimmed)}&udm=50"
+    val normalized = query.replace(WHITESPACE_REGEX, " ").trim()
+    val builder = Uri.Builder()
+        .scheme("https")
+        .authority("www.google.com")
+        .path("search")
+    if (normalized.isNotEmpty()) {
+        builder.appendQueryParameter("q", normalized)
     }
+    builder.appendQueryParameter("udm", "50")
+    return builder.build().toString()
+}
+
+internal fun resolvePreferredBrowserPackage(context: Context): String? {
+    val pm = context.packageManager ?: return null
+    val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
+        .addCategory(Intent.CATEGORY_BROWSABLE)
+
+    val defaultResolved = runCatching {
+        pm.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)
+    }.getOrNull()?.activityInfo?.packageName
+    if (isUsableBrowserPackage(defaultResolved)) {
+        return defaultResolved
+    }
+
+    val candidates = runCatching {
+        pm.queryIntentActivities(probe, PackageManager.MATCH_DEFAULT_ONLY)
+            .ifEmpty { pm.queryIntentActivities(probe, 0) }
+    }.getOrDefault(emptyList())
+        .mapNotNull { it.activityInfo?.packageName }
+        .filter(::isUsableBrowserPackage)
+        .distinct()
+
+    if (candidates.isEmpty()) return null
+    return PREFERRED_BROWSER_PACKAGES.firstOrNull { it in candidates } ?: candidates.first()
+}
+
+private fun isUsableBrowserPackage(packageName: String?): Boolean {
+    if (packageName.isNullOrBlank()) return false
+    if (packageName == "android") return false
+    return packageName !in GOOGLE_APP_INTERCEPTORS
 }
 
 internal fun openGoogleAiModeInBrowser(context: Context, query: String): Boolean {
-    val targetUrl = buildGoogleAiModeSearchUrl(query)
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
-        if (context !is Activity) {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val targetUri = Uri.parse(buildGoogleAiModeSearchUrl(query))
+    val browserPackage = resolvePreferredBrowserPackage(context)
+
+    fun createIntent(targetPackage: String?): Intent {
+        return Intent(Intent.ACTION_VIEW, targetUri).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            if (!targetPackage.isNullOrBlank()) {
+                setPackage(targetPackage)
+            }
+            if (context !is Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
         }
     }
-    val launched = runCatching {
-        context.startActivity(intent)
-    }.isSuccess
+
+    var launched = if (browserPackage != null) {
+        runCatching { context.startActivity(createIntent(browserPackage)) }.isSuccess
+    } else {
+        false
+    }
+    if (!launched) {
+        launched = runCatching { context.startActivity(createIntent(null)) }.isSuccess
+    }
     if (!launched) {
         Toast.makeText(
             context,
@@ -84,10 +150,57 @@ internal fun openGoogleAiModeInBrowser(context: Context, query: String): Boolean
 }
 
 @Composable
+internal fun GoogleAiModeHeaderPillButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val launchLabel = stringResource(id = R.string.google_ai_mode_open_label)
+    val launchCd = stringResource(id = R.string.google_ai_mode_launch_cd)
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(999.dp),
+        color = CoffeePrimary,
+        border = BorderStroke(1.dp, CoffeePrimary),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .testTag("btn_launch_google_ai_mode")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Public,
+                contentDescription = null,
+                tint = CoffeeOnPrimary,
+                modifier = Modifier.size(12.dp)
+            )
+            Text(
+                text = launchLabel,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = CoffeeOnPrimary,
+                maxLines = 1,
+                softWrap = false
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                contentDescription = launchCd,
+                tint = CoffeeOnPrimary,
+                modifier = Modifier.size(12.dp)
+            )
+        }
+    }
+}
+
+@Composable
 internal fun GoogleAiModeSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
     onLaunchGoogleAiMode: (String) -> Unit,
+    showLaunchButton: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val placeholder = stringResource(id = R.string.google_ai_mode_search_placeholder)
@@ -174,31 +287,33 @@ internal fun GoogleAiModeSearchBar(
             }
         )
 
-        Button(
-            onClick = { onLaunchGoogleAiMode(query) },
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
-            border = BorderStroke(1.dp, CoffeePrimary),
-            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 10.dp),
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .testTag("btn_launch_google_ai_mode")
-        ) {
-            Text(
-                text = launchLabel,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = CoffeeOnPrimary,
-                maxLines = 1,
-                softWrap = false
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                contentDescription = launchCd,
-                tint = CoffeeOnPrimary,
-                modifier = Modifier.size(15.dp)
-            )
+        if (showLaunchButton) {
+            Button(
+                onClick = { onLaunchGoogleAiMode(query) },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = CoffeePrimary),
+                border = BorderStroke(1.dp, CoffeePrimary),
+                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("btn_launch_google_ai_mode")
+            ) {
+                Text(
+                    text = launchLabel,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeeOnPrimary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = launchCd,
+                    tint = CoffeeOnPrimary,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
         }
     }
 }

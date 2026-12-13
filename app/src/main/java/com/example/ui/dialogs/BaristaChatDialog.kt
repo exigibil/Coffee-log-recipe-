@@ -154,17 +154,19 @@ fun BaristaChatDialog(
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
+                val effectiveGoogleQuery = googleAiModeQuery.trim().ifBlank { inputText.trim() }
                 AgentDialogHeader(
                     signedInUserEmail = signedInUserEmail,
                     tokenAccount = tokenAccount,
                     hasMessages = messages.isNotEmpty(),
                     isScanning = isScanningKnowledge,
                     useGoogleSearch = useGoogleSearch,
-                    showSecondaryPills = !isImeVisible,
+                    showSecondaryPills = true,
                     onToggleGoogleSearch = onToggleGoogleSearch,
                     onScanApp = onScanAppKnowledge,
                     onClearChat = onClearChat,
-                    onDismiss = onDismiss
+                    onDismiss = onDismiss,
+                    onLaunchGoogleAiMode = { launchGoogleAiMode(effectiveGoogleQuery) }
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
@@ -175,7 +177,8 @@ fun BaristaChatDialog(
                     GoogleAiModeSearchBar(
                         query = googleAiModeQuery,
                         onQueryChange = { googleAiModeQuery = it },
-                        onLaunchGoogleAiMode = launchGoogleAiMode
+                        onLaunchGoogleAiMode = launchGoogleAiMode,
+                        showLaunchButton = true
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     GoogleSignInAgentGate(
@@ -220,7 +223,10 @@ fun BaristaChatDialog(
                         GoogleAiModeSearchBar(
                             query = googleAiModeQuery,
                             onQueryChange = { googleAiModeQuery = it },
-                            onLaunchGoogleAiMode = launchGoogleAiMode
+                            onLaunchGoogleAiMode = { query ->
+                                launchGoogleAiMode(query.trim().ifBlank { inputText.trim() })
+                            },
+                            showLaunchButton = false
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Box(
