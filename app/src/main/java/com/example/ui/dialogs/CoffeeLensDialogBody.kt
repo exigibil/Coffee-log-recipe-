@@ -1,19 +1,24 @@
 package com.example.ui.dialogs
 
-import android.app.Activity
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -26,15 +31,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.LifecycleOwner
 import com.example.data.equipment.EquipmentMemoryState
 import com.example.data.lens.BrewRecipeOrderPrefs
@@ -47,8 +52,6 @@ import com.example.data.lens.ParsedLensResult
 import com.example.data.lens.TrainedLabelExample
 import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.CoffeeViewModel
-import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
-import com.example.ui.components.rememberDialogSafeAreaPadding
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
@@ -318,7 +321,7 @@ internal fun CoffeeLensDialogBody(
                 }
             }
         )
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -329,35 +332,32 @@ internal fun CoffeeLensModalShell(
     onConfirm: () -> Unit,
     body: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    BackHandler { onDismiss() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(25f)
     ) {
-        val dialogView = LocalView.current
-        val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
-        val activityWindow = (context as? Activity)?.window
-        ConfigureEdgeToEdgeDialogWindow(dialogWindow)
-        val safeAreaPadding = rememberDialogSafeAreaPadding(
-            dialogView = dialogView,
-            activityWindow = activityWindow
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.62f))
+                .pointerInput(Unit) { detectTapGestures { onDismiss() } }
         )
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(safeAreaPadding)
-                .padding(horizontal = 12.dp, vertical = 14.dp),
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 12.dp, vertical = 18.dp),
             contentAlignment = Alignment.Center
         ) {
             Surface(
                 modifier = Modifier
                     .widthIn(max = 620.dp)
-                    .heightIn(max = 840.dp)
+                    .heightIn(max = 820.dp)
                     .fillMaxWidth()
                     .fillMaxHeight()
+                    .pointerInput(Unit) { detectTapGestures { } }
                     .testTag("dialog_coffee_lens"),
                 shape = RoundedCornerShape(20.dp),
                 color = CoffeeSurface,
@@ -365,7 +365,7 @@ internal fun CoffeeLensModalShell(
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
                     LensDialogTitle()
@@ -374,6 +374,7 @@ internal fun CoffeeLensModalShell(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
+                            .clipToBounds()
                     ) {
                         body()
                     }

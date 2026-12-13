@@ -1,9 +1,14 @@
 package com.example
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.view.ContextThemeWrapper
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
@@ -21,6 +26,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import com.example.ui.components.findActivity
+import org.robolectric.Robolectric
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
@@ -531,5 +538,51 @@ class ModalLayoutAndBrewGrindTest {
         vm.loadStopwatchFromBrewHistory(recordedBrew)
         assertEquals("27", vm.stopwatchState.value.brewGrindSize)
         assertEquals("2.5", vm.stopwatchState.value.espressoGrindSize)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h520dp")
+    fun coffeeLensKeepsFooterButtonsAndBottomContentVisibleInsideSafeMargins() {
+        composeRule.setContent {
+            CoffeeLogTheme(darkTheme = true) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 28.dp, bottom = 48.dp)
+                ) {
+                    CoffeeLensDialog(
+                        onDismiss = {},
+                        onSaveNew = {}
+                    )
+                }
+            }
+        }
+
+        val dialogBounds = composeRule.onNodeWithTag("dialog_coffee_lens").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val cancelBounds = composeRule.onNodeWithTag("btn_lens_cancel").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val confirmBounds = composeRule.onNodeWithTag("btn_lens_add_confirm").assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        assertTrue("Lens modal top (${dialogBounds.top}) must clear status bar + outer margin", dialogBounds.top >= 44.dp)
+        assertTrue("Lens modal bottom (${dialogBounds.bottom}) must clear 48dp nav bar + outer margin on 520dp screen", dialogBounds.bottom <= 456.dp)
+        assertTrue("Cancel button (${cancelBounds.bottom}) must sit completely inside modal (${dialogBounds.bottom})", cancelBounds.bottom <= dialogBounds.bottom - 8.dp)
+        assertTrue("Add Coffee button (${confirmBounds.bottom}) must sit completely inside modal (${dialogBounds.bottom})", confirmBounds.bottom <= dialogBounds.bottom - 8.dp)
+
+        // Scroll to the very bottom of the Lens body and verify final Tasting Notes card clears the footer cleanly
+        val notesBounds = composeRule.onNodeWithTag("input_lens_notes").performScrollTo().assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Scrolled notes field (${notesBounds.bottom}) must sit completely above Add button (${confirmBounds.top})", notesBounds.bottom <= confirmBounds.top - 10.dp)
+
+        // Switch to Update Existing mode and verify wider confirm label also fits without bottom clipping
+        composeRule.onNodeWithTag("tab_lens_update_existing").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val updateConfirmBounds = composeRule.onNodeWithTag("btn_lens_add_confirm").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Update Coffee & Recipe button (${updateConfirmBounds.bottom}) stays completely inside modal", updateConfirmBounds.bottom <= dialogBounds.bottom - 8.dp)
+    }
+
+    @Test
+    fun contextFindActivityUnwrapsNestedContextWrappers() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val wrapped = ContextThemeWrapper(ContextThemeWrapper(activity, 0), 0)
+        assertEquals(activity, wrapped.findActivity())
     }
 }

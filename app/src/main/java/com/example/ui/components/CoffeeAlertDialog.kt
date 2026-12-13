@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import android.app.Activity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -70,7 +69,7 @@ fun CoffeeAlertDialog(
     ) {
         val dialogView = LocalView.current
         val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
-        val activityWindow = (context as? Activity)?.window
+        val activityWindow = context.findActivity()?.window
         ConfigureEdgeToEdgeDialogWindow(dialogWindow)
         val safeAreaPadding = rememberDialogSafeAreaPadding(
             dialogView = dialogView,

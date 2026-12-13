@@ -1,6 +1,5 @@
 package com.example.ui.dialogs
 
-import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -49,6 +48,7 @@ import com.example.ui.EspressoShotRecord
 import com.example.ui.StopwatchBrewType
 import com.example.ui.components.CoffeeMultiActionSnackbarHost
 import com.example.ui.components.ConfigureEdgeToEdgeDialogWindow
+import com.example.ui.components.findActivity
 import com.example.ui.components.rememberDialogSafeAreaPadding
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
@@ -170,7 +170,7 @@ fun BrewStopwatchDialog(
         }
         val dialogView = LocalView.current
         val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
-        val activityWindow = (context as? Activity)?.window
+        val activityWindow = context.findActivity()?.window
         ConfigureEdgeToEdgeDialogWindow(dialogWindow)
         KeepStopwatchScreenOnEffect(
             isRunning = state.isRunning,

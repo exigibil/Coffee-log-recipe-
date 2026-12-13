@@ -1,6 +1,9 @@
 package com.example.ui.components
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -106,7 +109,7 @@ fun CoffeeModalDialog(
     ) {
         val dialogView = LocalView.current
         val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
-        val activityWindow = (context as? Activity)?.window
+        val activityWindow = context.findActivity()?.window
         ConfigureEdgeToEdgeDialogWindow(dialogWindow)
         val safeAreaPadding = rememberDialogSafeAreaPadding(
             dialogView = dialogView,
@@ -346,15 +349,38 @@ fun SingleFieldInputDialog(
     )
 }
 
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 @Composable
 internal fun ConfigureEdgeToEdgeDialogWindow(dialogWindow: Window?) {
     DisposableEffect(dialogWindow) {
         dialogWindow?.let { w ->
             WindowCompat.setDecorFitsSystemWindows(w, false)
+            w.addFlags(
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
+            )
+            w.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+            @Suppress("DEPRECATION")
+            run {
+                w.statusBarColor = android.graphics.Color.TRANSPARENT
+                w.navigationBarColor = android.graphics.Color.TRANSPARENT
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                w.attributes = w.attributes.apply {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             w.setGravity(Gravity.CENTER)
             @Suppress("DEPRECATION")
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            ViewCompat.requestApplyInsets(w.decorView)
         }
         onDispose { }
     }
@@ -376,12 +402,17 @@ internal fun rememberDialogSafeAreaPadding(
         val globalLayoutListener = ViewTreeObserver.OnGlobalLayoutListener {
             insetTick++
         }
+        ViewCompat.setOnApplyWindowInsetsListener(dialogView) { view, insets ->
+            insetTick++
+            ViewCompat.onApplyWindowInsets(view, insets)
+        }
         dialogView.addOnLayoutChangeListener(layoutListener)
         dialogView.viewTreeObserver.addOnGlobalLayoutListener(globalLayoutListener)
         val decorView = activityWindow?.decorView
         decorView?.addOnLayoutChangeListener(layoutListener)
         decorView?.viewTreeObserver?.addOnGlobalLayoutListener(globalLayoutListener)
         onDispose {
+            ViewCompat.setOnApplyWindowInsetsListener(dialogView, null)
             dialogView.removeOnLayoutChangeListener(layoutListener)
             if (dialogView.viewTreeObserver.isAlive) {
                 dialogView.viewTreeObserver.removeOnGlobalLayoutListener(globalLayoutListener)
