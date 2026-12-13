@@ -272,14 +272,13 @@ internal class CoffeeBaristaController(
             )
 
             try {
-                val useGoogle = _baristaUseGoogleSearch.value
                 val result = BaristaChatService.streamAgentReply(
                     userEmail = email,
                     history = priorHistory,
                     userPrompt = prompt,
                     contextSummary = contextSummary,
                     attachedImage = attachedImage,
-                    useGoogleSearch = useGoogle,
+                    useGoogleSearch = false,
                     onChunk = { accumulated ->
                         _baristaUiState.value = BaristaChatUiState.Streaming(accumulated)
                     }

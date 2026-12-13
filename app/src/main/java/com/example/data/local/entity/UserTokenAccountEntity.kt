@@ -3,7 +3,7 @@ package com.example.data.local.entity
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-const val DEFAULT_DAILY_USER_TOKEN_QUOTA = 25_000L
+const val DEFAULT_DAILY_USER_TOKEN_QUOTA = 500_000L
 
 @Entity(tableName = "user_token_accounts")
 data class UserTokenAccountEntity(

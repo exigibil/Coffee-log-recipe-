@@ -48,6 +48,7 @@ class KnowledgeRoomRepository(
         val today = todayProvider()
         val now = System.currentTimeMillis()
         val existing = dao.getTokenAccount(norm)
+        val upgradedQuota = maxOf(existing?.dailyTokenQuota ?: 0L, DEFAULT_DAILY_USER_TOKEN_QUOTA)
         val updated = when {
             existing == null -> UserTokenAccountEntity(
                 userEmail = norm,
@@ -60,6 +61,7 @@ class KnowledgeRoomRepository(
             existing.todayDateKey != today -> existing.copy(
                 userUid = userUid.ifBlank { existing.userUid },
                 displayName = displayName.ifBlank { existing.displayName },
+                dailyTokenQuota = upgradedQuota,
                 todayDateKey = today,
                 todayPromptTokens = 0L,
                 todayCompletionTokens = 0L,
@@ -67,10 +69,12 @@ class KnowledgeRoomRepository(
                 requestsToday = 0,
                 updatedAt = now
             )
-            (userUid.isNotBlank() && existing.userUid != userUid) ||
+            existing.dailyTokenQuota < DEFAULT_DAILY_USER_TOKEN_QUOTA ||
+                (userUid.isNotBlank() && existing.userUid != userUid) ||
                 (displayName.isNotBlank() && existing.displayName != displayName) -> existing.copy(
                 userUid = userUid.ifBlank { existing.userUid },
                 displayName = displayName.ifBlank { existing.displayName },
+                dailyTokenQuota = upgradedQuota,
                 updatedAt = now
             )
             else -> return existing

@@ -285,7 +285,7 @@ object KnowledgeRoomRetriever {
         entries: List<KnowledgeRoomEntryEntity>,
         userQuery: String,
         focusedCoffeeId: String? = null,
-        maxEntries: Int = 8
+        maxEntries: Int = 5
     ): KnowledgeRetrievalResult {
         if (entries.isEmpty()) {
             return KnowledgeRetrievalResult(
@@ -305,26 +305,8 @@ object KnowledgeRoomRetriever {
 
         val focusedEntryKey = focusedCoffeeId?.takeIf { it.isNotBlank() }?.let { "coffee:$it" }
 
-        val scored = entries.map { entry ->
-            var score = 0
-            if (focusedEntryKey != null && entry.entryKey == focusedEntryKey) {
-                score += 1000
-            }
-            if (wantsGrindCross && entry.entryKey == "equipment:grinder_cross_calibration") {
-                score += 120
-            }
-            if (wantsBrewGuide && (entry.sourceType == KnowledgeSourceType.BREW_GUIDE || entry.entryKey == "skill:lens_and_pour_wait")) {
-                score += 45
-            }
-            when (entry.sourceType) {
-                KnowledgeSourceType.LEARNED_MEMORY -> score += 25
-                KnowledgeSourceType.EQUIPMENT -> score += 12
-                KnowledgeSourceType.TIMER_SHOT -> score += 12
-                KnowledgeSourceType.APP_SKILL -> score += 6
-                KnowledgeSourceType.BREW_GUIDE -> score += 5
-                KnowledgeSourceType.COFFEE_LOG -> score += 4
-            }
-
+        val scored = entries.mapNotNull { entry ->
+            var keywordHits = 0
             if (queryTokens.isNotEmpty()) {
                 val titleLower = entry.title.lowercase(Locale.US)
                 val tagsLower = entry.tags.lowercase(Locale.US)
@@ -332,11 +314,41 @@ object KnowledgeRoomRetriever {
                 val categoryLower = entry.skillCategory.lowercase(Locale.US)
 
                 queryTokens.forEach { tok ->
-                    if (titleLower.contains(tok)) score += 30
-                    if (tagsLower.contains(tok)) score += 20
-                    if (categoryLower.contains(tok)) score += 15
-                    if (contentLower.contains(tok)) score += 10
+                    if (titleLower.contains(tok)) keywordHits += 30
+                    if (tagsLower.contains(tok)) keywordHits += 20
+                    if (categoryLower.contains(tok)) keywordHits += 15
+                    if (contentLower.contains(tok)) keywordHits += 10
                 }
+            }
+
+            val isFocused = focusedEntryKey != null && entry.entryKey == focusedEntryKey
+            val isCrossCalib = wantsGrindCross && entry.entryKey == "equipment:grinder_cross_calibration"
+            val isRelevantGuide = wantsBrewGuide && (entry.sourceType == KnowledgeSourceType.BREW_GUIDE || entry.entryKey == "skill:lens_and_pour_wait")
+            val isEssentialContext = entry.sourceType == KnowledgeSourceType.LEARNED_MEMORY ||
+                entry.sourceType == KnowledgeSourceType.TIMER_SHOT ||
+                entry.entryKey == "equipment:profile"
+
+            if (queryTokens.isNotEmpty() &&
+                !isFocused &&
+                !isCrossCalib &&
+                !isRelevantGuide &&
+                !isEssentialContext &&
+                keywordHits == 0
+            ) {
+                return@mapNotNull null
+            }
+
+            var score = keywordHits
+            if (isFocused) score += 1000
+            if (isCrossCalib) score += 120
+            if (isRelevantGuide) score += 45
+            when (entry.sourceType) {
+                KnowledgeSourceType.LEARNED_MEMORY -> score += 25
+                KnowledgeSourceType.EQUIPMENT -> score += 12
+                KnowledgeSourceType.TIMER_SHOT -> score += 12
+                KnowledgeSourceType.APP_SKILL -> score += 6
+                KnowledgeSourceType.BREW_GUIDE -> score += 5
+                KnowledgeSourceType.COFFEE_LOG -> score += 4
             }
             entry to score
         }

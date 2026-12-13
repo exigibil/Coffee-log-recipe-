@@ -203,6 +203,8 @@ class BaristaChatTest {
         assertTrue(summary.contains("QUERY-MATCHED COFFEES & RECIPES"))
         assertTrue(summary.contains("Nordic Roasters — Kenya Nyeri Peaberry"))
         assertTrue(summary.contains("V60"))
+        assertFalse(summary.contains("Blend 1 "))
+        assertFalse(summary.contains("FULL DATABASE BY VARIETY"))
     }
 
     @Test
@@ -606,11 +608,12 @@ class BaristaChatTest {
             assertTrue(repo.hasRemainingDailyTokens("alice@example.com"))
             val afterSpend = repo.recordTokenUsage(
                 userEmail = "alice@example.com",
-                promptTokens = 20_000,
-                completionTokens = 5_000,
-                totalTokens = 25_000
+                promptTokens = 400_000,
+                completionTokens = 100_000,
+                totalTokens = 500_000
             )
-            assertEquals(25_000L, afterSpend.todayTotalTokens)
+            assertEquals(DEFAULT_DAILY_USER_TOKEN_QUOTA, afterSpend.dailyTokenQuota)
+            assertEquals(500_000L, afterSpend.todayTotalTokens)
             assertEquals(0L, afterSpend.remainingTodayTokens())
             assertFalse(repo.hasRemainingDailyTokens("alice@example.com"))
             assertTrue(repo.hasRemainingDailyTokens("bob@example.com"))
@@ -620,8 +623,20 @@ class BaristaChatTest {
             assertTrue(repo.hasRemainingDailyTokens("alice@example.com"))
             val rolledOver = repo.ensureTokenAccount("alice@example.com")
             assertEquals(0L, rolledOver.todayTotalTokens)
-            assertEquals(25_000L, rolledOver.lifetimeTotalTokens)
-            assertEquals(25_000L, rolledOver.remainingTodayTokens())
+            assertEquals(500_000L, rolledOver.lifetimeTotalTokens)
+            assertEquals(DEFAULT_DAILY_USER_TOKEN_QUOTA, rolledOver.remainingTodayTokens())
+
+            // Existing legacy 25k account upgrades automatically to DEFAULT_DAILY_USER_TOKEN_QUOTA
+            db.knowledgeRoomDao().upsertTokenAccount(
+                UserTokenAccountEntity(
+                    userEmail = "legacy@example.com",
+                    dailyTokenQuota = 25_000L,
+                    todayDateKey = currentDay
+                )
+            )
+            val upgraded = repo.ensureTokenAccount("legacy@example.com")
+            assertEquals(DEFAULT_DAILY_USER_TOKEN_QUOTA, upgraded.dailyTokenQuota)
+            assertEquals(DEFAULT_DAILY_USER_TOKEN_QUOTA, upgraded.remainingTodayTokens())
         } finally {
             db.close()
         }
@@ -790,7 +805,7 @@ class BaristaChatTest {
                 .contains("rate limit", ignoreCase = true)
         )
 
-        var useGoogle = androidx.compose.runtime.mutableStateOf(false)
+        var launchedGoogleQuery: String? = null
         val groundedMessage = BaristaChatMessage(
             id = "m-grounded",
             role = BaristaChatRole.MODEL,
@@ -813,26 +828,21 @@ class BaristaChatTest {
                     equipment = EquipmentMemoryState(),
                     stopwatch = BrewStopwatchState(),
                     signedInUserEmail = "barista@example.com",
-                    useGoogleSearch = useGoogle.value,
-                    onToggleGoogleSearch = { useGoogle.value = it },
                     onSelectFocusedCoffee = {},
                     onSendMessage = { _, _ -> },
                     onRetryLast = {},
                     onClearChat = {},
-                    onDismiss = {}
+                    onDismiss = {},
+                    onLaunchGoogleAiMode = { launchedGoogleQuery = it }
                 )
             }
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("chip_barista_google_search")
-            .assertIsDisplayed()
-            .assertTextContains("Fast · Local", substring = true)
-            .performClick()
-        composeRule.waitForIdle()
-        assertTrue(useGoogle.value)
-        composeRule.onNodeWithTag("chip_barista_google_search")
-            .assertTextContains("Google Web: ON", substring = true)
+        composeRule.onNodeWithTag("chip_barista_google_search").assertDoesNotExist()
+        composeRule.onNodeWithTag("row_google_ai_mode_search").assertIsDisplayed()
+        composeRule.onNodeWithTag("btn_launch_google_ai_mode").assertIsDisplayed().performClick()
+        assertEquals("", launchedGoogleQuery)
 
         composeRule.onNodeWithTag("bubble_grounding_sources").performScrollTo().assertIsDisplayed()
     }
@@ -951,13 +961,8 @@ class BaristaChatTest {
         assertFalse("Overlay should absorb non-button touches without hitting Scaffold underneath", underneathClicked)
 
         // Real touch with finger micro-movement on buttons/chips/tabs/inputs must trigger callbacks
-        composeRule.onNodeWithTag("chip_barista_google_search").performTouchInput {
-            down(center)
-            moveBy(Offset(4f, 4f))
-            up()
-        }
-        composeRule.waitForIdle()
-        assertTrue("Google Search chip must respond to real touch", useGoogle.value)
+        composeRule.onNodeWithTag("chip_barista_google_search").assertDoesNotExist()
+        composeRule.onNodeWithTag("btn_launch_google_ai_mode").assertIsDisplayed()
 
         composeRule.onNodeWithTag("btn_header_scan_app").performTouchInput {
             down(center)

@@ -146,10 +146,16 @@ object BaristaChatContextBuilder {
             }
         }
 
-        val crossReport = GrindCrossReferenceAnalyzer.analyze(allCoffees)
-        if (crossReport.grinderStats.isNotEmpty()) {
-            sb.appendLine("\n[SAME-GRINDER ESPRESSO <-> BREW CROSS-REFERENCE]")
-            sb.appendLine(crossReport.formatCompactSummary(maxSuggestions = 20))
+        val qLower = userQuery.trim().lowercase(Locale.US)
+        val wantsGrindCross = qLower.isBlank() || GRIND_CONTEXT_KEYWORDS.any { qLower.contains(it) }
+        val wantsLibraryOverview = LIBRARY_OVERVIEW_KEYWORDS.any { qLower.contains(it) }
+
+        if (wantsGrindCross) {
+            val crossReport = GrindCrossReferenceAnalyzer.analyze(allCoffees)
+            if (crossReport.grinderStats.isNotEmpty()) {
+                sb.appendLine("\n[SAME-GRINDER ESPRESSO <-> BREW CROSS-REFERENCE]")
+                sb.appendLine(crossReport.formatCompactSummary(maxSuggestions = 8))
+            }
         }
 
         val focusedCoffee = focusedCoffeeId?.let { id ->
@@ -162,34 +168,49 @@ object BaristaChatContextBuilder {
 
         val matchedCoffees = searchMatchingCoffees(allCoffees, userQuery)
             .filter { focusedCoffee == null || it.coffee.id != focusedCoffee.coffee.id }
-            .take(8)
+            .take(6)
         if (matchedCoffees.isNotEmpty()) {
-            sb.appendLine("\nQUERY-MATCHED COFFEES & RECIPES FROM FULL LIBRARY (${matchedCoffees.size} match(es)):")
+            sb.appendLine("\nQUERY-MATCHED COFFEES & RECIPES FROM LIBRARY (${matchedCoffees.size} match(es)):")
             matchedCoffees.forEach { cwr ->
                 appendCoffeeDetail(sb, cwr, maxRecipes = 4)
             }
         }
 
-        if (allCoffees.isNotEmpty()) {
+        if (allCoffees.isNotEmpty() && wantsLibraryOverview) {
             appendVarietyDatabaseSummary(sb, allCoffees)
-        }
-
-        val matchedIds = matchedCoffees.map { it.coffee.id }.toSet()
-        val otherCoffees = allCoffees.filter { cwr ->
-            (focusedCoffee == null || cwr.coffee.id != focusedCoffee.coffee.id) &&
-                cwr.coffee.id !in matchedIds
-        }
-        if (otherCoffees.isNotEmpty()) {
-            sb.appendLine("\nUSER COFFEE LOG LIBRARY (${allCoffees.size} total coffees, complete database index of ${otherCoffees.size} additional bean(s)):")
-            otherCoffees.forEach { cwr ->
-                appendCompactCoffeeLine(sb, cwr)
+            val matchedIds = matchedCoffees.map { it.coffee.id }.toSet()
+            val otherCoffees = allCoffees.filter { cwr ->
+                (focusedCoffee == null || cwr.coffee.id != focusedCoffee.coffee.id) &&
+                    cwr.coffee.id !in matchedIds
             }
-        } else if (focusedCoffee == null && matchedCoffees.isEmpty()) {
+            if (otherCoffees.isNotEmpty()) {
+                val preview = otherCoffees.take(25)
+                sb.appendLine("\nUSER COFFEE LOG LIBRARY (${allCoffees.size} total coffees, ${preview.size} summarized):")
+                preview.forEach { cwr ->
+                    appendCompactCoffeeLine(sb, cwr)
+                }
+            }
+        } else if (allCoffees.isEmpty()) {
             sb.appendLine("\nUSER COFFEE LOG LIBRARY: Empty (no saved coffees yet)")
+        } else if (focusedCoffee == null && matchedCoffees.isEmpty()) {
+            sb.appendLine("\nUSER COFFEE LOG LIBRARY: ${allCoffees.size} coffee(s) saved locally (none matched query directly).")
+        } else {
+            sb.appendLine("\nUSER COFFEE LOG LIBRARY: ${allCoffees.size} total saved locally (only matched/focused beans included to save tokens).")
         }
 
         return sb.toString().trim()
     }
+
+    private val GRIND_CONTEXT_KEYWORDS = listOf(
+        "grind", "grinder", "dial", "calibrat", "cross",
+        "coarse", "fine", "click", "channel", "extract", "sour", "bitter"
+    )
+
+    private val LIBRARY_OVERVIEW_KEYWORDS = listOf(
+        "variety", "varieties", "database", "library", "all coffee", "all beans",
+        "every coffee", "list ", "compare", "overview", "collection", "best coffee",
+        "which coffee", "what coffee", "recommend", "roaster", "origin"
+    )
 
     internal fun searchMatchingCoffees(
         allCoffees: List<CoffeeWithRecipes>,

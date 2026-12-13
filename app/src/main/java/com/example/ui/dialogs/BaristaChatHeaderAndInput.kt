@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -212,33 +211,6 @@ internal fun AgentDialogHeader(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = CoffeeTextSecondary
-                        )
-                    }
-                }
-
-                Surface(
-                    onClick = { onToggleGoogleSearch(!useGoogleSearch) },
-                    color = if (useGoogleSearch) CoffeePrimary.copy(alpha = 0.16f) else CoffeeSurface,
-                    shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.dp, if (useGoogleSearch) CoffeePrimary else CoffeeBorder),
-                    modifier = Modifier.testTag("chip_barista_google_search")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Public,
-                            contentDescription = "Toggle Google Search grounding",
-                            tint = if (useGoogleSearch) CoffeePrimary else CoffeeTextMuted,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = if (useGoogleSearch) "Google Web: ON" else "Fast · Local",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (useGoogleSearch) CoffeePrimary else CoffeeTextSecondary
                         )
                     }
                 }

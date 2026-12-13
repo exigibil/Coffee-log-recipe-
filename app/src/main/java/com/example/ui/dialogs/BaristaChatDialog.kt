@@ -74,7 +74,8 @@ fun BaristaChatDialog(
     onSendMessage: (String, Bitmap?) -> Unit,
     onRetryLast: () -> Unit,
     onClearChat: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onLaunchGoogleAiMode: ((String) -> Unit)? = null
 ) {
     BackHandler { onDismiss() }
 
@@ -82,9 +83,18 @@ fun BaristaChatDialog(
     val scope = rememberCoroutineScope()
     var activeTab by remember { mutableStateOf(GeminiAgentTab.CHAT) }
     var inputText by remember { mutableStateOf("") }
+    var googleAiModeQuery by remember { mutableStateOf("") }
     var attachedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var showQaRoom by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val launchGoogleAiMode: (String) -> Unit = { query ->
+        val handler = onLaunchGoogleAiMode
+        if (handler != null) {
+            handler(query)
+        } else {
+            openGoogleAiModeInBrowser(context, query)
+        }
+    }
 
     val isSignedIn = !signedInUserEmail.isNullOrBlank()
     val isBusy = uiState is BaristaChatUiState.Loading || uiState is BaristaChatUiState.Streaming
@@ -162,6 +172,12 @@ fun BaristaChatDialog(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 if (!isSignedIn) {
+                    GoogleAiModeSearchBar(
+                        query = googleAiModeQuery,
+                        onQueryChange = { googleAiModeQuery = it },
+                        onLaunchGoogleAiMode = launchGoogleAiMode
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
                     GoogleSignInAgentGate(
                         isSigningIn = isSigningIn,
                         authErrorMessage = authErrorMessage,
@@ -201,6 +217,12 @@ fun BaristaChatDialog(
                             )
                         }
                     } else {
+                        GoogleAiModeSearchBar(
+                            query = googleAiModeQuery,
+                            onQueryChange = { googleAiModeQuery = it },
+                            onLaunchGoogleAiMode = launchGoogleAiMode
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()

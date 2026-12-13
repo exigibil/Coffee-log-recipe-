@@ -2,4 +2,9 @@
     <string name="app_name">Coffee Log</string>
     <string name="barista_chat_title">Knowledge Agent</string>
     <string name="barista_chat_cd">Open Gemini Knowledge Agent</string>
+    <string name="google_ai_mode_search_placeholder">Search Google AI Mode…</string>
+    <string name="google_ai_mode_open_label">AI Mode</string>
+    <string name="google_ai_mode_launch_cd">Open search in Google AI Mode</string>
+    <string name="google_ai_mode_clear_cd">Clear Google search query</string>
+    <string name="google_ai_mode_no_browser">No web browser available to open Google AI Mode.</string>
 </resources>
