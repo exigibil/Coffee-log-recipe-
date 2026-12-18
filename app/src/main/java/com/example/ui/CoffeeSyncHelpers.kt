@@ -11,7 +11,51 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal fun FirestoreCoffeeRepository.toSyncDelegate(): CoffeeViewModel.FirestoreSyncDelegate =
+internal data class SyncDelta(
+    val coffeesToUpload: List<CoffeeEntity>,
+    val recipesToUpload: List<RecipeEntity>,
+    val roastersToUpload: List<RoasterEntity>,
+    val customRegionsToUpload: List<CustomRegionEntity>,
+    val grinderProfilesToUpload: List<GrinderLearningEntity>
+) {
+    val isEmpty: Boolean
+        get() = coffeesToUpload.isEmpty() &&
+            recipesToUpload.isEmpty() &&
+            roastersToUpload.isEmpty() &&
+            customRegionsToUpload.isEmpty() &&
+            grinderProfilesToUpload.isEmpty()
+}
+
+internal fun computeSyncDelta(
+    postCoffees: List<CoffeeEntity>,
+    remoteCoffees: List<CoffeeEntity>,
+    postRecipes: List<RecipeEntity>,
+    remoteRecipes: List<RecipeEntity>,
+    postRoasters: List<RoasterEntity>,
+    remoteRoasters: List<RoasterEntity>,
+    postRegions: List<CustomRegionEntity>,
+    remoteRegions: List<CustomRegionEntity>,
+    postGrinders: List<GrinderLearningEntity>,
+    remoteGrinders: List<GrinderLearningEntity>
+): SyncDelta {
+    val remoteCoffeesById = remoteCoffees.associateBy { it.id }
+    val remoteRecipesById = remoteRecipes.associateBy { it.id }
+    val remoteRoastersByName = remoteRoasters.associateBy { it.name }
+    val remoteRegionsById = remoteRegions.associateBy { it.id }
+    val remoteGrindersByKey = remoteGrinders.associateBy { it.grinderKey }
+
+    return SyncDelta(
+        coffeesToUpload = postCoffees.filter { remoteCoffeesById[it.id] != it },
+        recipesToUpload = postRecipes.filter { remoteRecipesById[it.id] != it },
+        roastersToUpload = postRoasters.filter { remoteRoastersByName[it.name] != it },
+        customRegionsToUpload = postRegions.filter { remoteRegionsById[it.id] != it },
+        grinderProfilesToUpload = postGrinders.filter { remoteGrindersByKey[it.grinderKey] != it }
+    )
+}
+
+internal fun FirestoreCoffeeRepository.toSyncDelegate(
+    previouslyPublicRecipeIds: Set<String> = emptySet()
+): CoffeeViewModel.FirestoreSyncDelegate =
     object : CoffeeViewModel.FirestoreSyncDelegate {
         override suspend fun fetchAllUserData(userId: String) =
             this@toSyncDelegate.fetchAllUserData(userId)
@@ -27,14 +71,20 @@ internal fun FirestoreCoffeeRepository.toSyncDelegate(): CoffeeViewModel.Firesto
             authorName: String,
             customRegions: List<CustomRegionEntity>
         ) = this@toSyncDelegate.syncAllLocalToFirebase(
-            userId, coffees, recipes, roasters, authorName, customRegions
+            userId = userId,
+            coffees = coffees,
+            recipes = recipes,
+            roasters = roasters,
+            authorName = authorName,
+            customRegions = customRegions,
+            previouslyPublicRecipeIds = previouslyPublicRecipeIds
         )
 
         override suspend fun deleteCoffee(userId: String, coffeeId: String) =
             this@toSyncDelegate.deleteCoffee(userId, coffeeId)
 
         override suspend fun deleteRecipe(userId: String, recipeId: String) =
-            this@toSyncDelegate.deleteRecipe(userId, recipeId)
+            this@toSyncDelegate.deleteRecipe(userId, recipeId, wasPublic = recipeId in previouslyPublicRecipeIds)
 
         override suspend fun deleteCustomRegion(userId: String, regionId: String) =
             this@toSyncDelegate.deleteCustomRegion(userId, regionId)
@@ -43,7 +93,7 @@ internal fun FirestoreCoffeeRepository.toSyncDelegate(): CoffeeViewModel.Firesto
             this@toSyncDelegate.fetchGrinderProfiles(userId)
 
         override suspend fun syncGrinderProfiles(userId: String, profiles: List<GrinderLearningEntity>) {
-            profiles.forEach { this@toSyncDelegate.saveGrinderProfile(userId, it) }
+            this@toSyncDelegate.syncGrinderProfilesBatch(userId, profiles)
         }
 
         override suspend fun syncEquipmentDefaults(userId: String, preferredGrinder: String, preferredMachine: String) {
@@ -56,7 +106,13 @@ internal fun FirestoreCoffeeRepository.toSyncDelegate(): CoffeeViewModel.Firesto
             coffee: CoffeeEntity?,
             authorName: String
         ) {
-            this@toSyncDelegate.saveRecipe(userId, recipe, coffee, authorName)
+            this@toSyncDelegate.saveRecipe(
+                userId = userId,
+                recipe = recipe,
+                coffee = coffee,
+                authorName = authorName,
+                deletePublicIfUnpublished = recipe.id in previouslyPublicRecipeIds
+            )
         }
     }
 
@@ -70,7 +126,8 @@ internal suspend fun evaluateCloudSyncHealth(
     storageLocation: StorageLocation,
     pendingChangesCount: Int,
     delegateOverride: CoffeeViewModel.FirestoreSyncDelegate?,
-    healthFetcherOverride: (suspend (String) -> Triple<List<CoffeeEntity>, List<RecipeEntity>, List<RoasterEntity>>)?
+    healthFetcherOverride: (suspend (String) -> Triple<List<CoffeeEntity>, List<RecipeEntity>, List<RoasterEntity>>)?,
+    prefetchedRemoteData: Triple<List<CoffeeEntity>, List<RecipeEntity>, List<RoasterEntity>>? = null
 ): Pair<SyncStatus?, SyncCheckState> {
     val uid = env.activeUserId
     val repo = env.firestoreRepo
@@ -88,7 +145,8 @@ internal suspend fun evaluateCloudSyncHealth(
         val localCoffeesList = withContext(Dispatchers.IO) { env.database.coffeeDao().getAllCoffeesList() }
         val localCoffeeIds = localCoffeesList.map { it.coffee.id }.toSet()
         val localRecipeIds = localCoffeesList.flatMap { it.recipes }.map { it.id }.toSet()
-        val (remoteCoffees, remoteRecipes, _) = healthFetcherOverride?.invoke(uid)
+        val (remoteCoffees, remoteRecipes, _) = prefetchedRemoteData
+            ?: healthFetcherOverride?.invoke(uid)
             ?: delegateOverride?.fetchAllUserData(uid)
             ?: repo!!.fetchAllUserData(uid)
         val remoteCoffeeIds = remoteCoffees.map { it.id }.toSet()

@@ -1,6 +1,5 @@
 package com.example.data.repository
 
-import android.util.Log
 import com.example.data.local.entity.CoffeeEntity
 import com.example.data.local.entity.CustomRegionEntity
 import com.example.data.local.entity.GrinderLearningEntity
@@ -8,22 +7,50 @@ import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.entity.buildCustomRegionId
 import com.example.data.model.PublicRecipe
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.WriteBatch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
 private const val TAG = "FirestoreCoffeeRepo"
 
+data class PublicRecipesPage(
+    val recipes: List<PublicRecipe>,
+    val lastVisible: DocumentSnapshot?,
+    val hasMore: Boolean
+)
+
 class FirestoreCoffeeRepository(
     private val db: FirebaseFirestore
 ) {
+    companion object {
+        const val PUBLIC_RECIPES_PAGE_SIZE = 25
+        // Leave headroom below Firestore's 500-operation WriteBatch limit.
+        const val MAX_BATCH_OPS = 450
+    }
+
+    private suspend fun commitWriteOps(ops: List<(WriteBatch) -> Unit>, userId: String, path: String) {
+        if (ops.isEmpty()) return
+        for (chunk in ops.chunked(MAX_BATCH_OPS)) {
+            val batch = db.batch()
+            chunk.forEach { applyOp -> applyOp(batch) }
+            try {
+                batch.commit().await()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                FirestoreErrorHandler.handle(e, FirestoreOperationType.WRITE, path, userId)
+                throw e
+            }
+        }
+    }
+
     fun listenToUserData(
         userId: String,
         onCoffeesUpdated: (List<CoffeeEntity>) -> Unit,
@@ -33,12 +60,13 @@ class FirestoreCoffeeRepository(
         onGrinderProfilesUpdated: (List<GrinderLearningEntity>) -> Unit = {},
         onEquipmentDefaultsUpdated: ((preferredGrinder: String, preferredMachine: String) -> Unit)? = null
     ): () -> Unit {
-        val userDoc = db.collection("users").document(userId)
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
+        val userDoc = db.collection("users").document(validUid)
 
         val coffeesReg: ListenerRegistration = userDoc.collection("coffees")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    Log.w(TAG, "Error listening to coffees", error)
+                    FirestoreErrorHandler.handle(error, FirestoreOperationType.LIST, "users/$validUid/coffees", validUid)
                     return@addSnapshotListener
                 }
                 if (snapshot != null) {
@@ -49,7 +77,7 @@ class FirestoreCoffeeRepository(
         val recipesReg: ListenerRegistration = userDoc.collection("recipes")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    Log.w(TAG, "Error listening to recipes", error)
+                    FirestoreErrorHandler.handle(error, FirestoreOperationType.LIST, "users/$validUid/recipes", validUid)
                     return@addSnapshotListener
                 }
                 if (snapshot != null) {
@@ -60,7 +88,7 @@ class FirestoreCoffeeRepository(
         val roastersReg: ListenerRegistration = userDoc.collection("roasters")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    Log.w(TAG, "Error listening to roasters", error)
+                    FirestoreErrorHandler.handle(error, FirestoreOperationType.LIST, "users/$validUid/roasters", validUid)
                     return@addSnapshotListener
                 }
                 if (snapshot != null) {
@@ -71,7 +99,7 @@ class FirestoreCoffeeRepository(
         val customRegionsReg: ListenerRegistration = userDoc.collection("custom_regions")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    Log.w(TAG, "Error listening to custom_regions", error)
+                    FirestoreErrorHandler.handle(error, FirestoreOperationType.LIST, "users/$validUid/custom_regions", validUid)
                     return@addSnapshotListener
                 }
                 if (snapshot != null) {
@@ -82,7 +110,7 @@ class FirestoreCoffeeRepository(
         val grinderProfilesReg: ListenerRegistration = userDoc.collection("grinder_settings")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    Log.w(TAG, "Error listening to grinder_settings", error)
+                    FirestoreErrorHandler.handle(error, FirestoreOperationType.LIST, "users/$validUid/grinder_settings", validUid)
                     return@addSnapshotListener
                 }
                 if (snapshot != null) {
@@ -93,13 +121,14 @@ class FirestoreCoffeeRepository(
         val userProfileReg: ListenerRegistration? = onEquipmentDefaultsUpdated?.let { callback ->
             userDoc.addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    Log.w(TAG, "Error listening to user equipment defaults", error)
+                    FirestoreErrorHandler.handle(error, FirestoreOperationType.GET, "users/$validUid", validUid)
                     return@addSnapshotListener
                 }
                 if (snapshot != null && snapshot.exists()) {
-                    val prefGrinder = snapshot.getString("preferredGrinder") ?: ""
-                    val prefMachine = snapshot.getString("preferredMachine") ?: ""
-                    callback(prefGrinder, prefMachine)
+                    callback(
+                        snapshot.getString("preferredGrinder") ?: "",
+                        snapshot.getString("preferredMachine") ?: ""
+                    )
                 }
             }
         }
@@ -115,212 +144,157 @@ class FirestoreCoffeeRepository(
     }
 
     suspend fun saveEquipmentDefaults(userId: String, preferredGrinder: String, preferredMachine: String) {
-        val docRef = db.collection("users").document(userId)
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
         val data = mapOf(
-            "preferredGrinder" to preferredGrinder.trim(),
-            "preferredMachine" to preferredMachine.trim(),
+            "preferredGrinder" to preferredGrinder.trim().take(200),
+            "preferredMachine" to preferredMachine.trim().take(200),
             "equipmentUpdatedAt" to System.currentTimeMillis()
         )
-        docRef.set(data, SetOptions.merge()).await()
+        db.collection("users").document(validUid).set(data, SetOptions.merge()).await()
     }
 
     suspend fun saveGrinderProfile(userId: String, profile: GrinderLearningEntity) {
-        val docRef = db.collection("users").document(userId)
-            .collection("grinder_settings").document(FirestoreDocumentMappers.grinderDocId(profile.grinderKey))
-        docRef.set(FirestoreDocumentMappers.grinderProfileToMap(profile)).await()
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
+        db.collection("users").document(validUid)
+            .collection("grinder_settings")
+            .document(FirestoreDocumentMappers.grinderDocId(profile.grinderKey))
+            .set(FirestoreDocumentMappers.grinderProfileToMap(profile))
+            .await()
+    }
+
+    suspend fun syncGrinderProfilesBatch(userId: String, profiles: List<GrinderLearningEntity>) {
+        if (profiles.isEmpty()) return
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
+        val col = db.collection("users").document(validUid).collection("grinder_settings")
+        val ops = mutableListOf<(WriteBatch) -> Unit>()
+        profiles.forEach { profile ->
+            val ref = col.document(FirestoreDocumentMappers.grinderDocId(profile.grinderKey))
+            val payload = FirestoreDocumentMappers.grinderProfileToMap(profile)
+            ops.add { batch -> batch.set(ref, payload) }
+        }
+        commitWriteOps(ops, validUid, "users/$validUid/grinder_settings")
     }
 
     suspend fun deleteGrinderProfile(userId: String, grinderKey: String) {
-        db.collection("users").document(userId)
-            .collection("grinder_settings").document(FirestoreDocumentMappers.grinderDocId(grinderKey)).delete().await()
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
+        db.collection("users").document(validUid)
+            .collection("grinder_settings")
+            .document(FirestoreDocumentMappers.grinderDocId(grinderKey))
+            .delete()
+            .await()
     }
 
     suspend fun fetchGrinderProfiles(userId: String): List<GrinderLearningEntity> {
-        val snap = db.collection("users").document(userId).collection("grinder_settings").get().await()
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
+        val snap = db.collection("users").document(validUid).collection("grinder_settings").get().await()
         return snap.documents.mapNotNull { FirestoreDocumentMappers.grinderProfileFromDoc(it) }
     }
 
     suspend fun saveCustomRegion(userId: String, region: CustomRegionEntity) {
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
         val docId = region.id.ifBlank { buildCustomRegionId(region.countryCanonical, region.regionCanonical) }
-        val docRef = db.collection("users").document(userId)
+        db.collection("users").document(validUid)
             .collection("custom_regions").document(docId)
-        docRef.set(FirestoreDocumentMappers.customRegionToMap(docId, region)).await()
+            .set(FirestoreDocumentMappers.customRegionToMap(docId, region))
+            .await()
     }
 
     suspend fun deleteCustomRegion(userId: String, regionId: String) {
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
         if (regionId.isBlank()) return
-        db.collection("users").document(userId)
+        db.collection("users").document(validUid)
             .collection("custom_regions").document(regionId).delete().await()
     }
 
     suspend fun saveCoffee(userId: String, coffee: CoffeeEntity) {
-        val docRef = db.collection("users").document(userId)
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
+        db.collection("users").document(validUid)
             .collection("coffees").document(coffee.id)
-        docRef.set(FirestoreDocumentMappers.coffeeToMap(coffee)).await()
+            .set(FirestoreDocumentMappers.coffeeToMap(coffee))
+            .await()
     }
 
     suspend fun deleteCoffee(userId: String, coffeeId: String) {
-        val userDoc = db.collection("users").document(userId)
-        userDoc.collection("coffees").document(coffeeId).delete().await()
-        try {
-            val childRecipes = userDoc.collection("recipes")
-                .whereEqualTo("coffeeId", coffeeId)
-                .get()
-                .await()
-            childRecipes.documents.forEach { doc ->
-                deleteRecipe(userId, doc.id)
-            }
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
+        val userDoc = db.collection("users").document(validUid)
+        val childRecipes = try {
+            userDoc.collection("recipes").whereEqualTo("coffeeId", coffeeId).get().await().documents
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to sweep child recipes for deleted coffee $coffeeId", e)
+            FirestoreErrorHandler.handle(e, FirestoreOperationType.LIST, "users/$validUid/recipes", validUid)
+            emptyList()
         }
+        val publicIdsToDelete = childRecipes.filter { it.getBoolean("isPublic") == true }.map { it.id }
+        val ops = buildList<(WriteBatch) -> Unit> {
+            add { batch -> batch.delete(userDoc.collection("coffees").document(coffeeId)) }
+            childRecipes.forEach { doc ->
+                add { batch -> batch.delete(userDoc.collection("recipes").document(doc.id)) }
+            }
+        }
+        commitWriteOps(ops, validUid, "users/$validUid/coffees/$coffeeId")
+        publicIdsToDelete.forEach { recipeId -> FirestorePublicRecipesHelper.deleteBestEffort(db, recipeId) }
     }
 
     suspend fun saveRecipe(
         userId: String,
         recipe: RecipeEntity,
         coffee: CoffeeEntity? = null,
-        authorName: String = "Coffee Barista"
+        authorName: String = "Coffee Barista",
+        deletePublicIfUnpublished: Boolean = true
     ) {
-        val docRef = db.collection("users").document(userId)
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
+        db.collection("users").document(validUid)
             .collection("recipes").document(recipe.id)
-        docRef.set(FirestoreDocumentMappers.recipeToMap(recipe)).await()
-
-        val publicDocRef = db.collection("public_recipes").document(recipe.id)
-        if (recipe.isPublic && coffee != null) {
-            val existingSnap = try { publicDocRef.get().await() } catch (_: Exception) { null }
-            val preservedStars = (existingSnap?.getLong("starCount") ?: 0L).toInt().coerceAtLeast(0)
-            publicDocRef.set(
-                FirestoreDocumentMappers.publicRecipeToMap(userId, recipe, coffee, authorName, preservedStars)
-            ).await()
-        } else if (!recipe.isPublic) {
-            try {
-                publicDocRef.delete().await()
-            } catch (_: Exception) {
-                // Ignore if didn't exist
-            }
-        }
+            .set(FirestoreDocumentMappers.recipeToMap(recipe))
+            .await()
+        FirestorePublicRecipesHelper.upsertOrDeletePublicRecipe(
+            db, validUid, recipe, coffee, authorName, deletePublicIfUnpublished
+        )
     }
 
-    suspend fun deleteRecipe(userId: String, recipeId: String) {
-        db.collection("users").document(userId)
+    suspend fun deleteRecipe(userId: String, recipeId: String, wasPublic: Boolean = true) {
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
+        db.collection("users").document(validUid)
             .collection("recipes").document(recipeId).delete().await()
-        try {
-            db.collection("public_recipes").document(recipeId).delete().await()
-        } catch (_: Exception) {
-            // Ignore if not in public_recipes
-        }
+        if (wasPublic) FirestorePublicRecipesHelper.deleteBestEffort(db, recipeId)
     }
 
-    suspend fun deletePublicRecipe(recipeId: String): Boolean {
-        return try {
-            db.collection("public_recipes").document(recipeId).delete().await()
-            true
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to delete public recipe: $recipeId", e)
-            false
-        }
-    }
+    suspend fun deletePublicRecipe(recipeId: String): Boolean =
+        FirestorePublicRecipesHelper.deletePublicRecipe(db, recipeId)
 
     suspend fun saveRoaster(userId: String, roaster: RoasterEntity) {
-        val docRef = db.collection("users").document(userId)
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
+        db.collection("users").document(validUid)
             .collection("roasters").document(roaster.name)
-        docRef.set(FirestoreDocumentMappers.roasterToMap(roaster)).await()
+            .set(FirestoreDocumentMappers.roasterToMap(roaster))
+            .await()
     }
 
     suspend fun deleteRoaster(userId: String, roasterName: String) {
-        db.collection("users").document(userId)
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
+        db.collection("users").document(validUid)
             .collection("roasters").document(roasterName).delete().await()
     }
 
-    fun observePublicRecipes(): Flow<List<PublicRecipe>> = callbackFlow {
-        val reg = db.collection("public_recipes")
-            .whereEqualTo("isPublic", true)
-            .addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    Log.w(TAG, "Error listening to public recipes", error)
-                    return@addSnapshotListener
-                }
-                if (snapshot != null) {
-                    trySend(snapshot.documents.mapNotNull { FirestoreDocumentMappers.publicRecipeFromDoc(it, TAG) })
-                }
-            }
-        awaitClose { reg.remove() }
-    }
+    fun observePublicRecipes(limit: Int = PUBLIC_RECIPES_PAGE_SIZE): Flow<PublicRecipesPage> =
+        FirestorePublicRecipesHelper.observePage(db, limit)
 
-    /**
-     * Checks `/public_recipes/{recipeId}/likes/{userId}` for each visible recipe ID.
-     * Avoids requiring a Firestore collectionGroup index while enforcing 1 star per (recipeId, userId).
-     */
-    suspend fun fetchUserStarredRecipeIds(userId: String, recipeIds: List<String>): Set<String> {
-        if (userId.isBlank() || recipeIds.isEmpty()) return emptySet()
-        return try {
-            coroutineScope {
-                recipeIds.distinct().map { recipeId ->
-                    async {
-                        try {
-                            val snap = db.collection("public_recipes")
-                                .document(recipeId)
-                                .collection("likes")
-                                .document(userId)
-                                .get()
-                                .await()
-                            if (snap.exists()) recipeId else null
-                        } catch (_: Exception) {
-                            null
-                        }
-                    }
-                }.awaitAll().filterNotNull().toSet()
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to fetch starred recipe IDs", e)
-            emptySet()
-        }
-    }
+    suspend fun fetchPublicRecipesPage(
+        pageSize: Int = PUBLIC_RECIPES_PAGE_SIZE,
+        startAfterDoc: DocumentSnapshot? = null
+    ): PublicRecipesPage =
+        FirestorePublicRecipesHelper.fetchPage(db, pageSize, startAfterDoc)
 
-    /**
-     * Atomically toggles a user's star on [recipeId] using a Firestore transaction over
-     * `/public_recipes/{recipeId}` and `/public_recipes/{recipeId}/likes/{userId}`.
-     * Returns true if now starred, false if unstarred.
-     */
-    suspend fun toggleStarPublicRecipe(recipeId: String, userId: String): Boolean {
-        val recipeRef = db.collection("public_recipes").document(recipeId)
-        val likeRef = recipeRef.collection("likes").document(userId)
-        return db.runTransaction { tx ->
-            val likeSnap = tx.get(likeRef)
-            val recipeSnap = tx.get(recipeRef)
-            if (!recipeSnap.exists()) {
-                throw IllegalStateException("Recipe no longer exists")
-            }
-            val currentStars = (recipeSnap.getLong("starCount") ?: 0L).toInt().coerceAtLeast(0)
-            if (likeSnap.exists()) {
-                tx.delete(likeRef)
-                tx.update(
-                    recipeRef,
-                    mapOf(
-                        "starCount" to (currentStars - 1).coerceAtLeast(0),
-                        "updatedAt" to System.currentTimeMillis()
-                    )
-                )
-                false
-            } else {
-                tx.set(
-                    likeRef,
-                    mapOf(
-                        "userId" to userId,
-                        "createdAt" to System.currentTimeMillis()
-                    )
-                )
-                tx.update(
-                    recipeRef,
-                    mapOf(
-                        "starCount" to currentStars + 1,
-                        "updatedAt" to System.currentTimeMillis()
-                    )
-                )
-                true
-            }
-        }.await()
-    }
+    suspend fun fetchUserStarredRecipeIds(
+        userId: String,
+        recipeIds: List<String>,
+        alreadyCheckedIds: Set<String> = emptySet()
+    ): Set<String> =
+        FirestorePublicRecipesHelper.fetchStarredIds(db, userId, recipeIds, alreadyCheckedIds)
+
+    suspend fun toggleStarPublicRecipe(recipeId: String, userId: String): Boolean =
+        FirestorePublicRecipesHelper.toggleStar(db, recipeId, userId)
 
     suspend fun syncAllLocalToFirebase(
         userId: String,
@@ -329,35 +303,72 @@ class FirestoreCoffeeRepository(
         roasters: List<RoasterEntity>,
         authorName: String = "Coffee Barista",
         customRegions: List<CustomRegionEntity> = emptyList(),
-        grinderProfiles: List<GrinderLearningEntity> = emptyList()
+        grinderProfiles: List<GrinderLearningEntity> = emptyList(),
+        previouslyPublicRecipeIds: Set<String> = emptySet()
     ) {
-        coffees.forEach { saveCoffee(userId, it) }
-        recipes.forEach { recipe ->
-            val coffee = coffees.find { it.id == recipe.coffeeId }
-            saveRecipe(userId, recipe, coffee, authorName)
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
+        val userDoc = db.collection("users").document(validUid)
+        val ops = buildList<(WriteBatch) -> Unit> {
+            coffees.forEach { coffee ->
+                val ref = userDoc.collection("coffees").document(coffee.id)
+                val payload = FirestoreDocumentMappers.coffeeToMap(coffee)
+                add { batch -> batch.set(ref, payload) }
+            }
+            recipes.forEach { recipe ->
+                val ref = userDoc.collection("recipes").document(recipe.id)
+                val payload = FirestoreDocumentMappers.recipeToMap(recipe)
+                add { batch -> batch.set(ref, payload) }
+            }
+            roasters.forEach { roaster ->
+                val ref = userDoc.collection("roasters").document(roaster.name)
+                val payload = FirestoreDocumentMappers.roasterToMap(roaster)
+                add { batch -> batch.set(ref, payload) }
+            }
+            customRegions.forEach { region ->
+                val docId = region.id.ifBlank { buildCustomRegionId(region.countryCanonical, region.regionCanonical) }
+                val ref = userDoc.collection("custom_regions").document(docId)
+                val payload = FirestoreDocumentMappers.customRegionToMap(docId, region)
+                add { batch -> batch.set(ref, payload) }
+            }
+            grinderProfiles.forEach { profile ->
+                val ref = userDoc.collection("grinder_settings").document(FirestoreDocumentMappers.grinderDocId(profile.grinderKey))
+                val payload = FirestoreDocumentMappers.grinderProfileToMap(profile)
+                add { batch -> batch.set(ref, payload) }
+            }
         }
-        roasters.forEach { saveRoaster(userId, it) }
-        customRegions.forEach { saveCustomRegion(userId, it) }
-        grinderProfiles.forEach { saveGrinderProfile(userId, it) }
+        commitWriteOps(ops, validUid, "users/$validUid")
+
+        val coffeesById = coffees.associateBy { it.id }
+        recipes.forEach { recipe ->
+            FirestorePublicRecipesHelper.upsertOrDeletePublicRecipe(
+                db = db,
+                userId = validUid,
+                recipe = recipe,
+                coffee = coffeesById[recipe.coffeeId],
+                authorName = authorName,
+                deletePublicIfUnpublished = recipe.id in previouslyPublicRecipeIds
+            )
+        }
     }
 
     suspend fun fetchCustomRegions(userId: String): List<CustomRegionEntity> {
-        val snap = db.collection("users").document(userId).collection("custom_regions").get().await()
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
+        val snap = db.collection("users").document(validUid).collection("custom_regions").get().await()
         return snap.documents.mapNotNull { FirestoreDocumentMappers.customRegionFromDoc(it) }
     }
 
     suspend fun fetchAllUserData(userId: String): Triple<List<CoffeeEntity>, List<RecipeEntity>, List<RoasterEntity>> {
-        val userDoc = db.collection("users").document(userId)
-
-        val coffeesSnap = userDoc.collection("coffees").get().await()
-        val coffees = coffeesSnap.documents.mapNotNull { FirestoreDocumentMappers.coffeeFromDoc(it) }
-
-        val recipesSnap = userDoc.collection("recipes").get().await()
-        val recipes = recipesSnap.documents.mapNotNull { FirestoreDocumentMappers.recipeFromDoc(it) }
-
-        val roastersSnap = userDoc.collection("roasters").get().await()
-        val roasters = roastersSnap.documents.mapNotNull { FirestoreDocumentMappers.roasterFromDoc(it) }
-
-        return Triple(coffees, recipes, roasters)
+        val validUid = FirestoreErrorHandler.requireValidUserId(userId)
+        val userDoc = db.collection("users").document(validUid)
+        return coroutineScope {
+            val coffeesDef = async { userDoc.collection("coffees").get().await() }
+            val recipesDef = async { userDoc.collection("recipes").get().await() }
+            val roastersDef = async { userDoc.collection("roasters").get().await() }
+            Triple(
+                coffeesDef.await().documents.mapNotNull { FirestoreDocumentMappers.coffeeFromDoc(it) },
+                recipesDef.await().documents.mapNotNull { FirestoreDocumentMappers.recipeFromDoc(it) },
+                roastersDef.await().documents.mapNotNull { FirestoreDocumentMappers.roasterFromDoc(it) }
+            )
+        }
     }
 }

@@ -151,6 +151,17 @@ fun RecipeHeaderActionsRow(
                 modifier = Modifier.size(13.dp)
             )
         }
+        val missingForPublic = remember(
+            recipe.dose,
+            recipe.yieldMl,
+            recipe.targetWaterMl,
+            recipe.time,
+            recipe.grinder,
+            recipe.recipeType
+        ) {
+            com.example.data.model.PublicRecipeValidator.missingPublishFields(recipe)
+        }
+        val canMakePublic = recipe.isPublic || missingForPublic.isEmpty()
         Box(
             modifier = Modifier
                 .background(
@@ -159,7 +170,9 @@ fun RecipeHeaderActionsRow(
                 )
                 .border(
                     0.75.dp,
-                    if (recipe.isPublic) CoffeeSuccess.copy(alpha = 0.6f) else CoffeeBorder,
+                    if (recipe.isPublic) CoffeeSuccess.copy(alpha = 0.6f)
+                    else if (canMakePublic) CoffeeBorder
+                    else CoffeeBorder.copy(alpha = 0.55f),
                     RoundedCornerShape(999.dp)
                 )
                 .clickable {
@@ -171,7 +184,11 @@ fun RecipeHeaderActionsRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = if (recipe.isPublic) Icons.Default.Public else Icons.Default.Lock,
-                    contentDescription = if (recipe.isPublic) "Public Recipe" else "Private Recipe",
+                    contentDescription = when {
+                        recipe.isPublic -> "Public Recipe"
+                        canMakePublic -> "Private Recipe"
+                        else -> "Private Recipe — missing ${missingForPublic.joinToString(", ")}"
+                    },
                     tint = if (recipe.isPublic) CoffeeSuccess else CoffeeTextMuted,
                     modifier = Modifier.size(9.dp)
                 )
@@ -180,7 +197,11 @@ fun RecipeHeaderActionsRow(
                     text = if (recipe.isPublic) "Public" else "Private",
                     fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (recipe.isPublic) CoffeeSuccess else CoffeeTextSecondary,
+                    color = when {
+                        recipe.isPublic -> CoffeeSuccess
+                        canMakePublic -> CoffeeTextSecondary
+                        else -> CoffeeTextMuted
+                    },
                     maxLines = 1,
                     softWrap = false
                 )

@@ -61,23 +61,52 @@ fun CommunityRecipesDialog(
     onToggleStar: ((PublicRecipe) -> Unit)? = null,
     currentUserId: String? = null,
     onDeleteRecipe: ((PublicRecipe) -> Unit)? = null,
+    hasMore: Boolean = false,
+    isLoadingMore: Boolean = false,
+    onLoadMore: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     var importedRecipeId by remember { mutableStateOf<String?>(null) }
+    var inspectedRecipe by remember { mutableStateOf<PublicRecipe?>(null) }
     var pendingDeleteRecipe by remember { mutableStateOf<PublicRecipe?>(null) }
 
+    val communityListState = rememberLazyListState()
+
     CoffeeModalDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (inspectedRecipe != null) inspectedRecipe = null else onDismiss()
+        },
         dialogTestTag = "dialog_community_recipes",
         widthFraction = 0.96f,
         heightFraction = 0.92f,
         cornerRadius = 18.dp,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
     ) {
+        val currentInspected = inspectedRecipe
+        if (currentInspected != null) {
+            val latest = publicRecipes.firstOrNull { it.id == currentInspected.id } ?: currentInspected
+            CommunityRecipeDetailContent(
+                recipe = latest,
+                isImported = importedRecipeId == latest.id,
+                isStarred = latest.id in starredRecipeIds,
+                onImport = {
+                    importedRecipeId = latest.id
+                    inspectedRecipe = null
+                    onImportRecipe(latest)
+                    Toast.makeText(context, "Added \"${latest.coffeeName}\" to your Coffee Log!", Toast.LENGTH_SHORT).show()
+                },
+                onToggleStar = if (onToggleStar != null) {
+                    { onToggleStar(latest) }
+                } else null,
+                onBack = { inspectedRecipe = null },
+                onCloseAll = onDismiss
+            )
+            return@CoffeeModalDialog
+        }
         CoffeeModalHeader(
             title = "Community Recipes",
-            subtitle = "Discover public brew dial-ins from other users",
+            subtitle = "Discover complete public recipes — tap any card to inspect",
             titleFontSize = 17.sp,
             icon = Icons.Default.Public,
             iconBgAlpha = 0.15f,
@@ -106,7 +135,9 @@ fun CommunityRecipesDialog(
                             r.authorName.contains("test", ignoreCase = true) ||
                             r.notes.contains("test data", ignoreCase = true) ||
                             r.coffeeName.equals("Test Coffee", ignoreCase = true)
-                        !isTest
+                        !isTest &&
+                            r.coffeeName.isNotBlank() &&
+                            com.example.data.model.PublicRecipeValidator.isCompleteForCommunity(r)
                     }
                 }
 
@@ -160,7 +191,7 @@ fun CommunityRecipesDialog(
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = if (searchQuery.isNotBlank()) "Try searching for a different bean, roaster, or machine." else "Be the first! Tap 'Public' on any recipe in your coffee cards to share it with other coffee enthusiasts.",
+                                text = if (searchQuery.isNotBlank()) "Try searching for a different bean, roaster, or machine." else "Share any recipe with Dose, Yield, Time, and Grinder filled in by tapping 'Private' on your coffee card.",
                                 fontSize = 12.sp,
                                 color = CoffeeTextSecondary,
                                 textAlign = TextAlign.Center,
@@ -169,7 +200,6 @@ fun CommunityRecipesDialog(
                         }
                     }
                 } else {
-                    val communityListState = rememberLazyListState()
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -190,6 +220,7 @@ fun CommunityRecipesDialog(
                                     isImported = importedRecipeId == recipe.id,
                                     isStarred = recipe.id in starredRecipeIds,
                                     isOwnedByCurrentUser = isOwnedByUser,
+                                    onInspect = { inspectedRecipe = recipe },
                                     onImport = {
                                         importedRecipeId = recipe.id
                                         onImportRecipe(recipe)
@@ -202,6 +233,25 @@ fun CommunityRecipesDialog(
                                         { pendingDeleteRecipe = recipe }
                                     } else null
                                 )
+                            }
+                            if (hasMore && onLoadMore != null && searchQuery.isBlank()) {
+                                item(key = "community_load_more") {
+                                    androidx.compose.material3.OutlinedButton(
+                                        onClick = onLoadMore,
+                                        enabled = !isLoadingMore,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 4.dp)
+                                            .testTag("btn_load_more_community_recipes")
+                                    ) {
+                                        Text(
+                                            text = if (isLoadingMore) "Loading more…" else "Load more recipes",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = CoffeePrimary
+                                        )
+                                    }
+                                }
                             }
                             item(key = "community_list_bottom_spacer") {
                                 Spacer(modifier = Modifier.height(16.dp))

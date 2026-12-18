@@ -1,5 +1,15 @@
 {
   "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user equipment defaults stored at the user root document",
+      "type": "object",
+      "properties": {
+        "preferredGrinder": { "type": "string" },
+        "preferredMachine": { "type": "string" },
+        "equipmentUpdatedAt": { "type": "integer" }
+      }
+    },
     "Coffee": {
       "title": "Coffee",
       "description": "Coffee bean origin, digital passport, and process details",
@@ -22,7 +32,7 @@
         "createdAt": { "type": "integer" },
         "updatedAt": { "type": "integer" }
       },
-      "required": ["id", "roaster", "name", "origin", "process", "variety", "notes"]
+      "required": ["id", "roaster", "name", "origin"]
     },
     "Roaster": {
       "title": "Roaster",
@@ -39,7 +49,7 @@
     },
     "Recipe": {
       "title": "Recipe",
-      "description": "Brew recipe dial-in parameters",
+      "description": "Brew or espresso recipe dial-in parameters",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -56,13 +66,18 @@
         "roast": { "type": "string" },
         "notes": { "type": "string" },
         "isPublic": { "type": "boolean" },
-        "orderIndex": { "type": "integer" }
+        "orderIndex": { "type": "integer" },
+        "recipeType": { "type": "string" },
+        "brewMethod": { "type": "string" },
+        "targetWaterMl": { "type": "string" },
+        "pourStagesJson": { "type": "string" },
+        "waterPpm": { "type": "string" }
       },
-      "required": ["id", "coffeeId", "dose", "yieldMl", "time"]
+      "required": ["id", "coffeeId"]
     },
     "PublicRecipe": {
       "title": "PublicRecipe",
-      "description": "Public community brew recipe searchable and star-ratable by other users",
+      "description": "Public community recipe (indexed on isPublic ASC + updatedAt DESC for cursor pagination)",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -87,13 +102,18 @@
         "isPublic": { "type": "boolean" },
         "starCount": { "type": "integer" },
         "createdAt": { "type": "integer" },
-        "updatedAt": { "type": "integer" }
+        "updatedAt": { "type": "integer" },
+        "recipeType": { "type": "string" },
+        "brewMethod": { "type": "string" },
+        "targetWaterMl": { "type": "string" },
+        "pourStagesJson": { "type": "string" },
+        "waterPpm": { "type": "string" }
       },
-      "required": ["id", "authorId", "coffeeName", "roaster", "dose", "yieldMl", "time", "isPublic"]
+      "required": ["id", "authorId", "coffeeName", "roaster", "grinder", "dose", "yieldMl", "time", "isPublic"]
     },
     "PublicRecipeLike": {
       "title": "PublicRecipeLike",
-      "description": "Single star vote by a user on a community recipe (enforces max 1 star per user per recipe)",
+      "description": "Single private star marker per user per community recipe (owner-only get, list denied)",
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
@@ -125,6 +145,10 @@
         "sampleCount": { "type": "integer" },
         "grindStep": { "type": "number" },
         "minGrind": { "type": "number" },
+        "maxGrind": { "type": "number" },
+        "linesBetweenWholeNumbers": { "type": "integer" },
+        "numbersPerTurn": { "type": "integer" },
+        "directionOverride": { "type": "string" },
         "lastUpdated": { "type": "integer" },
         "baseSecondsPerGrindUnit": { "type": "number" },
         "baseSampleCount": { "type": "integer" },
@@ -138,6 +162,10 @@
     }
   },
   "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user equipment defaults"
+    },
     "/users/{userId}/coffees/{coffeeId}": {
       "schema": { "$ref": "#/entities/Coffee" },
       "description": "User specific coffees"

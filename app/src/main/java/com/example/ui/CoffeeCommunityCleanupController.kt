@@ -46,6 +46,21 @@ internal class CoffeeCommunityCleanupController(
             env.saveState.value = "saving…"
             synchronized(env.dirtyRecipeIds) { env.dirtyRecipeIds.add(recipeId) }
             try {
+                if (isPublic) {
+                    val existing = env.database.coffeeDao().getRecipeById(recipeId)
+                    if (existing != null) {
+                        val missing = com.example.data.model.PublicRecipeValidator.missingPublishFields(existing)
+                        if (missing.isNotEmpty()) {
+                            env.stopwatchFeedback.tryEmit(
+                                StopwatchSaveFeedback.InfoMessage(
+                                    com.example.data.model.PublicRecipeValidator.formatMissingFieldsMessage(missing)
+                                )
+                            )
+                            env.saveState.value = "saved"
+                            return@launch
+                        }
+                    }
+                }
                 env.repository.setRecipePublicStatus(coffeeId, recipeId, isPublic)
                 val targetRecipe = env.database.coffeeDao().getRecipeById(recipeId)
                 val coffee = env.database.coffeeDao().getCoffeeById(coffeeId)?.coffee
@@ -73,7 +88,9 @@ internal class CoffeeCommunityCleanupController(
             env.executeFirebaseSync { uid ->
                 env.database.coffeeDao().getCoffeeById(newCoffeeId)?.let { cwr ->
                     env.firestoreRepo?.saveCoffee(uid, cwr.coffee)
-                    cwr.recipes.forEach { r -> env.firestoreRepo?.saveRecipe(uid, r, cwr.coffee) }
+                    cwr.recipes.forEach { r ->
+                        env.firestoreRepo?.saveRecipe(uid, r, cwr.coffee, deletePublicIfUnpublished = false)
+                    }
                 }
             }
             env.saveState.value = "saved"

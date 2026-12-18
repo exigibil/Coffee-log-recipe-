@@ -13,8 +13,12 @@ internal fun filterPublicRecipesList(
     list: List<PublicRecipe>,
     query: String
 ): List<PublicRecipe> {
-    if (query.isBlank()) return list
-    return list.filter { recipe ->
+    val complete = list.filter { recipe ->
+        recipe.coffeeName.isNotBlank() &&
+            com.example.data.model.PublicRecipeValidator.isCompleteForCommunity(recipe)
+    }
+    if (query.isBlank()) return complete
+    return complete.filter { recipe ->
         SearchUtils.matchesAny(
             query,
             recipe.coffeeName,

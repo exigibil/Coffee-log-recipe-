@@ -1150,6 +1150,7 @@ class CoffeeFixes12ItemsTest {
                 dose = "18g",
                 yieldMl = "36g",
                 time = "28s",
+                grinder = "DF64",
                 starCount = idx
             )
         }

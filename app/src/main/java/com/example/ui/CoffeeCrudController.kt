@@ -173,17 +173,16 @@ internal class CoffeeCrudController(
             env.saveState.value = "saving…"
             synchronized(env.dirtyRecipeIds) { env.dirtyRecipeIds.add(recipeId) }
             try {
-                env.repository.updateRecipeField(coffeeId, recipeId, field, value)
-                if (field == "grinder" && value.isNotBlank()) {
-                    env.rememberEquipmentUsed(value, "")
-                } else if (field == "machine" && value.isNotBlank()) {
-                    env.rememberEquipmentUsed("", value)
+                if (!RecipePublishGuard.canPublishFieldToggle(env, recipeId, field, value)) {
+                    env.saveState.value = "saved"; return@launch
                 }
+                env.repository.updateRecipeField(coffeeId, recipeId, field, value)
+                if (field == "grinder" && value.isNotBlank()) env.rememberEquipmentUsed(value, "")
+                else if (field == "machine" && value.isNotBlank()) env.rememberEquipmentUsed("", value)
                 val updated = env.database.coffeeDao().getRecipeById(recipeId)
+                    ?.let { RecipePublishGuard.ensureUpdatedRecipeStaysValidForCommunity(env, it) }
                 if (updated != null) {
-                    env.cachedRemoteRecipes = env.cachedRemoteRecipes?.map { r ->
-                        if (r.id == recipeId) updated else r
-                    }
+                    env.cachedRemoteRecipes = env.cachedRemoteRecipes?.map { r -> if (r.id == recipeId) updated else r }
                     env.executeFirebaseSync { uid ->
                         val coffee = env.database.coffeeDao().getCoffeeById(coffeeId)?.coffee
                         val delegate = env.syncDelegateOverride
@@ -295,15 +294,16 @@ internal class CoffeeCrudController(
             env.saveState.value = "saving…"
             synchronized(env.dirtyRecipeIds) { env.dirtyRecipeIds.add(recipe.id) }
             try {
-                env.repository.updateRecipe(recipe)
+                val safeRecipe = RecipePublishGuard.sanitizeRecipeBeforeSave(env, recipe)
+                env.repository.updateRecipe(safeRecipe)
                 env.cachedRemoteRecipes = env.cachedRemoteRecipes?.map { r ->
-                    if (r.id == recipe.id) recipe else r
+                    if (r.id == safeRecipe.id) safeRecipe else r
                 }
                 env.executeFirebaseSync { uid ->
-                    val coffee = env.database.coffeeDao().getCoffeeById(recipe.coffeeId)?.coffee
+                    val coffee = env.database.coffeeDao().getCoffeeById(safeRecipe.coffeeId)?.coffee
                     val delegate = env.syncDelegateOverride
-                    if (delegate != null) delegate.saveRecipe(uid, recipe, coffee, env.currentAuthorName)
-                    else env.firestoreRepo?.saveRecipe(uid, recipe, coffee, env.currentAuthorName)
+                    if (delegate != null) delegate.saveRecipe(uid, safeRecipe, coffee, env.currentAuthorName)
+                    else env.firestoreRepo?.saveRecipe(uid, safeRecipe, coffee, env.currentAuthorName)
                 }
                 env.saveState.value = "saved"
             } catch (_: Exception) {

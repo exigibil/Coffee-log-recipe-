@@ -43,6 +43,7 @@ function samplePublicRecipe(id, authorId, extra = {}) {
     dose: "18.2",
     yieldMl: "40",
     time: "28",
+    grinder: "Mignon",
     isPublic: true,
     starCount: 0,
     createdAt: 1700000000000,
@@ -191,6 +192,26 @@ test("Public recipe create must start at starCount 0, enforce authorId == uid, a
       .collection("public_recipes")
       .doc("rec_1")
       .set(samplePublicRecipe("rec_1", ALICE_UID, { starCount: 0 }))
+  );
+
+  // Missing required fields (dose, yield, time, grinder) must fail
+  await assertFails(
+    aliceDb.collection("public_recipes").doc("rec_no_dose").set(samplePublicRecipe("rec_no_dose", ALICE_UID, { dose: "" }))
+  );
+  await assertFails(
+    aliceDb.collection("public_recipes").doc("rec_no_yield").set(samplePublicRecipe("rec_no_yield", ALICE_UID, { yieldMl: "", targetWaterMl: "" }))
+  );
+  await assertFails(
+    aliceDb.collection("public_recipes").doc("rec_no_time").set(samplePublicRecipe("rec_no_time", ALICE_UID, { time: "" }))
+  );
+  await assertFails(
+    aliceDb.collection("public_recipes").doc("rec_no_grinder").set(samplePublicRecipe("rec_no_grinder", ALICE_UID, { grinder: "" }))
+  );
+  // Brew recipe with targetWaterMl and empty yieldMl succeeds
+  await assertSucceeds(
+    aliceDb.collection("public_recipes").doc("rec_brew_ok").set(
+      samplePublicRecipe("rec_brew_ok", ALICE_UID, { yieldMl: "", targetWaterMl: "250", recipeType: "BREW", brewMethod: "V60" })
+    )
   );
 
   // Query aligned with rule
@@ -428,4 +449,93 @@ test("Private grinder_settings enforces owner-only access, validates schema, and
     )
   );
 });
+
+test("Hardened rules enforce user root schema, ghost-field blocking, private likes, and paginated public query", async () => {
+  const aliceDb = authedDb(ALICE_UID);
+  const bobDb = authedDb(BOB_UID);
+
+  // User root document allows only equipment defaults and denies listing
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      preferredGrinder: "DF64",
+      preferredMachine: "Lelit Bianca",
+      equipmentUpdatedAt: 1700000000000,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      preferredGrinder: "DF64",
+      isAdmin: true,
+    })
+  );
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
+  await assertFails(aliceDb.collection("users").get());
+
+  // Ghost fields and mismatched document IDs are rejected on user subcollections
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("coffees").doc("c_ghost").set(
+      sampleCoffee("c_ghost", { role: "admin" })
+    )
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("coffees").doc("c_one").set(
+      sampleCoffee("c_two")
+    )
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("recipes").doc("r_ghost").set({
+      id: "r_ghost",
+      coffeeId: "c1",
+      extraField: "nope",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("recipes").doc("r_bad_id!").set({
+      id: "r_bad_id!",
+      coffeeId: "c1",
+    })
+  );
+
+  // Author cannot change createdAt on public_recipes update
+  await assertSucceeds(
+    aliceDb.collection("public_recipes").doc("rec_pag_1").set(
+      samplePublicRecipe("rec_pag_1", ALICE_UID, { createdAt: 1700000000000, updatedAt: 1700000000500 })
+    )
+  );
+  await assertFails(
+    aliceDb.collection("public_recipes").doc("rec_pag_1").update({
+      createdAt: 1700009999999,
+      updatedAt: 1700000000600,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("public_recipes").doc("rec_pag_1").update({
+      notes: "Updated notes",
+      updatedAt: 1700000000700,
+    })
+  );
+
+  // Paginated public_recipes query ordered by updatedAt DESC succeeds
+  await assertSucceeds(
+    bobDb.collection("public_recipes")
+      .where("isPublic", "==", true)
+      .orderBy("updatedAt", "desc")
+      .limit(25)
+      .get()
+  );
+
+  // Likes are private: owner can get own like marker, cross-user get and list are denied
+  const starBatch = bobDb.batch();
+  const recRef = bobDb.collection("public_recipes").doc("rec_pag_1");
+  const bobLikeRef = recRef.collection("likes").doc(BOB_UID);
+  starBatch.set(bobLikeRef, { userId: BOB_UID, createdAt: 1700000000800 });
+  starBatch.update(recRef, { starCount: 1, updatedAt: 1700000000800 });
+  await assertSucceeds(starBatch.commit());
+
+  await assertSucceeds(bobLikeRef.get());
+  await assertFails(aliceDb.collection("public_recipes").doc("rec_pag_1").collection("likes").doc(BOB_UID).get());
+  await assertFails(bobDb.collection("public_recipes").doc("rec_pag_1").collection("likes").get());
+  await assertFails(aliceDb.collection("public_recipes").doc("rec_pag_1").collection("likes").get());
+});
+
 

@@ -13,7 +13,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -125,6 +127,8 @@ internal fun CoffeeSecondaryDialogHost(
     }
 
     if (isCommunityRecipesOpen) {
+        val hasMorePublic by viewModel.syncController.hasMorePublicRecipes.collectAsStateWithLifecycle()
+        val isLoadingMorePublic by viewModel.syncController.isLoadingMorePublicRecipes.collectAsStateWithLifecycle()
         CommunityRecipesDialog(
             publicRecipes = filteredPublicRecipes,
             searchQuery = publicSearchQuery,
@@ -134,6 +138,9 @@ internal fun CoffeeSecondaryDialogHost(
             onToggleStar = { recipe -> viewModel.toggleStarPublicRecipe(recipe) },
             currentUserId = activeCloudUserId ?: currentUser?.uid,
             onDeleteRecipe = { recipe -> viewModel.deletePublicCommunityRecipe(recipe) },
+            hasMore = hasMorePublic,
+            isLoadingMore = isLoadingMorePublic,
+            onLoadMore = { viewModel.syncController.loadMorePublicRecipes() },
             onDismiss = { viewModel.isCommunityRecipesOpen.value = false }
         )
     }

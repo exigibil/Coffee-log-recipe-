@@ -153,9 +153,9 @@ class FirestoreCoffeeRepositoryRuleTest : FirestoreEmulatorTestBase() {
         assertTrue(starredIds.contains(recipeId))
 
         val publicAfterStar = withTimeout(FLOW_TIMEOUT_MS) {
-            repo.observePublicRecipes().first { list -> list.any { it.id == recipeId && it.starCount == 1 } }
+            repo.observePublicRecipes().first { page -> page.recipes.any { it.id == recipeId && it.starCount == 1 } }
         }
-        assertEquals(1, publicAfterStar.first { it.id == recipeId }.starCount)
+        assertEquals(1, publicAfterStar.recipes.first { it.id == recipeId }.starCount)
 
         val unstarred = withTimeout(DEFAULT_TIMEOUT_MS) {
             repo.toggleStarPublicRecipe(recipeId, bobUid)
@@ -163,9 +163,9 @@ class FirestoreCoffeeRepositoryRuleTest : FirestoreEmulatorTestBase() {
         assertFalse(unstarred)
 
         val publicAfterUnstar = withTimeout(FLOW_TIMEOUT_MS) {
-            repo.observePublicRecipes().first { list -> list.any { it.id == recipeId && it.starCount == 0 } }
+            repo.observePublicRecipes().first { page -> page.recipes.any { it.id == recipeId && it.starCount == 0 } }
         }
-        assertEquals(0, publicAfterUnstar.first { it.id == recipeId }.starCount)
+        assertEquals(0, publicAfterUnstar.recipes.first { it.id == recipeId }.starCount)
     }
 
     private companion object {

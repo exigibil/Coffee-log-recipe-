@@ -392,6 +392,8 @@ internal fun CoffeeTableDataRow(
                 .width(85.dp)
                 .padding(horizontal = 4.dp)
         ) {
+            val missingPublic = com.example.data.model.PublicRecipeValidator.missingPublishFields(r)
+            val canPublish = r.isPublic || missingPublic.isEmpty()
             Box(
                 modifier = Modifier
                     .background(
@@ -400,7 +402,9 @@ internal fun CoffeeTableDataRow(
                     )
                     .border(
                         1.dp,
-                        if (r.isPublic) CoffeeSuccess.copy(alpha = 0.6f) else CoffeeBorder,
+                        if (r.isPublic) CoffeeSuccess.copy(alpha = 0.6f)
+                        else if (canPublish) CoffeeBorder
+                        else CoffeeBorder.copy(alpha = 0.55f),
                         RoundedCornerShape(999.dp)
                     )
                     .clickable {
@@ -421,7 +425,11 @@ internal fun CoffeeTableDataRow(
                         text = if (r.isPublic) "Public" else "Private",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (r.isPublic) CoffeeSuccess else CoffeeTextSecondary
+                        color = when {
+                            r.isPublic -> CoffeeSuccess
+                            canPublish -> CoffeeTextSecondary
+                            else -> CoffeeTextMuted
+                        }
                     )
                 }
             }

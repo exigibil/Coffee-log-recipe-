@@ -200,6 +200,7 @@ class UserReportedFixesTest {
                 dose = "18.2",
                 yieldMl = "40",
                 time = "30",
+                grinder = "DF64",
                 starCount = idx
             )
         }
@@ -1493,7 +1494,7 @@ class UserReportedFixesTest {
     }
 
     @Test
-    fun testSimplifiedSettingsUnifiedSyncExportImportDuplicateMergeAndClearLocalDatabase() = runBlocking {
+    fun testSimplifiedSettingsUnifiedSyncExportImportDuplicateMergeAndClearLocalDatabase(): Unit = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
         app.getSharedPreferences("coffee_settings_prefs", Context.MODE_PRIVATE)
             .edit()

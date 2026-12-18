@@ -170,7 +170,7 @@ class CoffeeViewModel(application: Application) : AndroidViewModel(application) 
         copyModalText = copyModalText
     )
 
-    private val syncController = CoffeeSyncController(env)
+    internal val syncController = CoffeeSyncController(env)
     private val crudController = CoffeeCrudController(env)
     private val lensController = CoffeeLensController(env)
     private val lensActions = CoffeeLensActions(env, lensController)
