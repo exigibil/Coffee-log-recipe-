@@ -82,7 +82,6 @@ fun UseBrewGuideRecipeDialog(
     var grinder by remember(preferredGrinder) { mutableStateOf(preferredGrinder) }
     var dose by remember(preset) { mutableStateOf(preset.dose) }
     var targetWaterMl by remember(preset) { mutableStateOf(preset.targetWaterMl) }
-    var yieldMl by remember(preset) { mutableStateOf(preset.yieldMl) }
     var grindSetting by remember(preset) { mutableStateOf(preset.grindSetting) }
     var waterTemp by remember(preset) { mutableStateOf(preset.waterTemp) }
     var waterPpm by remember(preset) { mutableStateOf(preset.waterPpm) }
@@ -196,8 +195,7 @@ fun UseBrewGuideRecipeDialog(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GuideFormField("Dose (g)", dose, { dose = it }, "input_guide_dose", Modifier.weight(1f))
-                    GuideFormField("Water (ml)", targetWaterMl, { targetWaterMl = it }, "input_guide_water", Modifier.weight(1f))
-                    GuideFormField("Yield (ml)", yieldMl, { yieldMl = it }, "input_guide_yield", Modifier.weight(1f))
+                    GuideFormField("Yield target (ml)", targetWaterMl, { targetWaterMl = it }, "input_guide_water", Modifier.weight(1.3f))
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -223,7 +221,6 @@ fun UseBrewGuideRecipeDialog(
                     val updatedPreset = preset.copy(
                         dose = dose.trim(),
                         targetWaterMl = targetWaterMl.trim(),
-                        yieldMl = yieldMl.trim(),
                         grindSetting = grindSetting.trim(),
                         waterTemp = waterTemp.trim(),
                         waterPpm = WaterPpmHelper.normalizeForStorage(waterPpm),

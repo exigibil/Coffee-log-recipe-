@@ -220,7 +220,7 @@ fun BrewRecipeBlock(
 
             Spacer(modifier = Modifier.height(3.dp))
 
-            // Brew KPI Row: Dose, Target, Yield, Grind, and Total Time (with s/m toggle)
+            // Brew KPI Row: Dose, Yield Target, Grind, and Total Time (with s/m toggle)
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val isUltraNarrow = maxWidth < 276.dp
                 if (!isUltraNarrow) {
@@ -234,26 +234,17 @@ fun BrewRecipeBlock(
                             displayLabel = "DOSE",
                             value = recipe.dose,
                             onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "dose", it) },
-                            modifier = Modifier.weight(0.74f),
+                            modifier = Modifier.weight(0.75f),
                             cellTestTag = "recipe_brew_dose_${recipe.id}",
                             labelFontSize = 8.sp
                         )
                         RecipeParamCell(
-                            label = "TARGET (ML)",
-                            displayLabel = "TARGET",
+                            label = "YIELD TARGET (ML)",
+                            displayLabel = "YIELD TARGET",
                             value = recipe.targetWaterMl.ifBlank { stagesWaterSumMl.takeIf { it > 0 }?.toString() ?: "" },
                             onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "targetWaterMl", it) },
-                            modifier = Modifier.weight(0.82f),
+                            modifier = Modifier.weight(1.20f),
                             cellTestTag = "recipe_brew_target_${recipe.id}",
-                            labelFontSize = 8.sp
-                        )
-                        RecipeParamCell(
-                            label = "YIELD (ML)",
-                            displayLabel = "YIELD",
-                            value = recipe.yieldMl,
-                            onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "yieldMl", it) },
-                            modifier = Modifier.weight(0.78f),
-                            cellTestTag = "recipe_brew_yield_${recipe.id}",
                             labelFontSize = 8.sp
                         )
                         RecipeParamCell(
@@ -261,7 +252,7 @@ fun BrewRecipeBlock(
                             displayLabel = "GRIND",
                             value = recipe.grindSetting,
                             onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "grindSetting", it) },
-                            modifier = Modifier.weight(0.74f),
+                            modifier = Modifier.weight(0.75f),
                             cellTestTag = "recipe_brew_grind_${recipe.id}",
                             labelFontSize = 8.sp
                         )
@@ -332,21 +323,12 @@ fun BrewRecipeBlock(
                                 labelFontSize = 8.sp
                             )
                             RecipeParamCell(
-                                label = "TARGET (ML)",
-                                displayLabel = "TARGET",
+                                label = "YIELD TARGET (ML)",
+                                displayLabel = "YIELD TARGET",
                                 value = recipe.targetWaterMl.ifBlank { stagesWaterSumMl.takeIf { it > 0 }?.toString() ?: "" },
                                 onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "targetWaterMl", it) },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1.45f),
                                 cellTestTag = "recipe_brew_target_${recipe.id}",
-                                labelFontSize = 8.sp
-                            )
-                            RecipeParamCell(
-                                label = "YIELD (ML)",
-                                displayLabel = "YIELD",
-                                value = recipe.yieldMl,
-                                onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "yieldMl", it) },
-                                modifier = Modifier.weight(1f),
-                                cellTestTag = "recipe_brew_yield_${recipe.id}",
                                 labelFontSize = 8.sp
                             )
                             RecipeParamCell(

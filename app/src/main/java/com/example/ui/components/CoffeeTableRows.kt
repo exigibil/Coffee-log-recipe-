@@ -290,20 +290,11 @@ internal fun CoffeeTableDataRow(
         }
         Box(modifier = Modifier.width(110.dp).padding(horizontal = 4.dp)) {
             if (r.isBrewRecipe()) {
-                Column {
-                    EditableTextCell(
-                        value = r.yieldMl,
-                        label = "Yield (ml)",
-                        onValueChange = { onUpdateRecipeField(c.id, r.id, "yieldMl", it) }
-                    )
-                    if (r.targetWaterMl.isNotBlank()) {
-                        Text(
-                            text = "Target ${r.targetWaterMl}ml",
-                            fontSize = 9.sp,
-                            color = CoffeePrimary
-                        )
-                    }
-                }
+                EditableTextCell(
+                    value = r.targetWaterMl,
+                    label = "Yield target",
+                    onValueChange = { onUpdateRecipeField(c.id, r.id, "targetWaterMl", it) }
+                )
             } else {
                 EditableTextCell(
                     value = r.yieldMl,

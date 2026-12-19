@@ -2,14 +2,22 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -32,6 +40,7 @@ import com.example.ui.StopwatchBrewType
 import com.example.ui.components.BrewRecipeBlock
 import com.example.ui.dialogs.BrewStopwatchDialog
 import com.example.ui.dialogs.CommunityRecipeCard
+import com.example.ui.dialogs.CommunityRecipeDetailContent
 import com.example.ui.dialogs.buildStopwatchSummaryText
 import com.example.util.BrewTimeDisplayUnit
 import com.example.util.BrewTimeHelper
@@ -305,22 +314,30 @@ class PourWaitTimeTest {
         )
 
         var editedWaitSec = -1
+        var showCommunityDetail by mutableStateOf(false)
         composeRule.setContent {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                BrewRecipeBlock(
-                    coffeeId = coffeeId,
-                    recipe = savedRecipe,
-                    onUpdateRecipeField = { _, _, _, _ -> },
-                    onUpdateBrewPourStages = { _, _, newStages ->
-                        editedWaitSec = newStages.firstOrNull()?.waitSec ?: -1
-                    },
-                    onCopyRecipe = {},
-                    onDeleteRecipe = {}
-                )
-                CommunityRecipeCard(
+            if (!showCommunityDetail) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BrewRecipeBlock(
+                        coffeeId = coffeeId,
+                        recipe = savedRecipe,
+                        onUpdateRecipeField = { _, _, _, _ -> },
+                        onUpdateBrewPourStages = { _, _, newStages ->
+                            editedWaitSec = newStages.firstOrNull()?.waitSec ?: -1
+                        },
+                        onCopyRecipe = {},
+                        onDeleteRecipe = {}
+                    )
+                }
+            } else {
+                CommunityRecipeDetailContent(
                     recipe = previewCommunityRecipe,
                     isImported = false,
-                    onImport = {}
+                    isStarred = false,
+                    onImport = {},
+                    onToggleStar = null,
+                    onBack = {},
+                    onCloseAll = {}
                 )
             }
         }
@@ -339,8 +356,10 @@ class PourWaitTimeTest {
         composeRule.waitForIdle()
         assertEquals(18, editedWaitSec)
 
-        // Verify CommunityRecipeCard displays pour breakdown including wait times between pours
-        composeRule.onNodeWithTag("community_pour_stages_pub_wait_preview").performScrollTo().assertIsDisplayed()
+        // Verify CommunityRecipeDetailContent displays pour breakdown including wait times between pours
+        showCommunityDetail = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inspect_pour_stages_pub_wait_preview").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("  ↳ Wait 25s before Pour 2").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("  ↳ Wait 10s before Pour 3").performScrollTo().assertIsDisplayed()
 
@@ -390,20 +409,22 @@ class PourWaitTimeTest {
         }
         composeRule.waitForIdle()
 
-        // Verify Dose, Target, Yield, Grind, and Total Time align horizontally on the same row,
-        // with the [s|m] toggle placed to the left of the Total Time readout away from the right scroll margin
+        // Verify Dose, Yield Target, Grind, and Total Time align horizontally on the same row,
+        // with the Yield field removed and the [s|m] toggle placed left of the Total Time readout
         val recipeBounds = composeRule.onNodeWithTag("recipe_block_r-grind-time").getUnclippedBoundsInRoot()
         val doseBounds = composeRule.onNodeWithTag("recipe_brew_dose_r-grind-time").getUnclippedBoundsInRoot()
         val targetBounds = composeRule.onNodeWithTag("recipe_brew_target_r-grind-time").getUnclippedBoundsInRoot()
-        val yieldBounds = composeRule.onNodeWithTag("recipe_brew_yield_r-grind-time").getUnclippedBoundsInRoot()
         val grindBounds = composeRule.onNodeWithTag("recipe_brew_grind_r-grind-time").getUnclippedBoundsInRoot()
         val toggleBounds = composeRule.onNodeWithTag("toggle_brew_time_unit_r-grind-time").getUnclippedBoundsInRoot()
         val timeBounds = composeRule.onNodeWithTag("brew_total_time_r-grind-time").getUnclippedBoundsInRoot()
 
-        val rowCenters = listOf(doseBounds, targetBounds, yieldBounds, grindBounds, toggleBounds, timeBounds)
+        composeRule.onNodeWithTag("recipe_brew_yield_r-grind-time").assertDoesNotExist()
+        composeRule.onNodeWithText("YIELD TARGET").assertIsDisplayed()
+
+        val rowCenters = listOf(doseBounds, targetBounds, grindBounds, toggleBounds, timeBounds)
             .map { (it.top.value + it.bottom.value) / 2f }
         assertTrue((rowCenters.max() - rowCenters.min()) < 6f)
-        assertTrue(grindBounds.left >= yieldBounds.right)
+        assertTrue(grindBounds.left >= targetBounds.right)
         assertTrue(toggleBounds.left >= grindBounds.right)
         assertTrue(timeBounds.left >= toggleBounds.right)
         assertTrue((recipeBounds.right - toggleBounds.right).value >= 35f)
