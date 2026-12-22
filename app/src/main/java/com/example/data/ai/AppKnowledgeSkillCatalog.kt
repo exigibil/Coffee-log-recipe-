@@ -19,19 +19,26 @@ object AppKnowledgeSkillCatalog {
             sourceType = KnowledgeSourceType.APP_SKILL,
             category = "App Navigation",
             title = "Coffee Log App Navigation & Screens",
-            tags = "navigation menu top bar info settings timer lens scan analysis export community",
+            tags = "navigation menu top bar info settings timer lens scan analysis export community setup set up configure add edit change default grinder machine brewer wheel burr zero offset dial compass guide taste where find screen",
             updatedAt = timestampMs,
             content = """
-                Where to find features in Coffee Log:
-                - Home Header: Tap Gemini Knowledge Agent icon for chat/skills/Knowledge Room; tap Settings pill (sync dot) for Google account, Firebase Cloud vs Local storage, Equipment Defaults, Temperature Unit (°C/°F), Dark/Light theme, Data Cleanup, and Community Public Recipes.
-                - Add & Scan: Tap '+ Add Coffee' or bottom-right 'Lens Scan' FAB to scan front/back bag photos with Gemini Vision or offline ML Kit OCR + custom Bag Label Trainer, and save Espresso or Brew recipes directly to existing or new coffees.
-                - Brew Timer / Stopwatch: Tap the Timer icon in the top bar for Espresso (first-drip pre-infusion mark, shot history, Grinder Learning, KPI card) and Filter/Pour-Over tabs (V60, Snap, Chemex, Kalita Wave, AeroPress, BREW) with per-pour target ml, snaps, and wait-time countdown between pours.
-                - Info Menu (ⓘ):
+                Where to find features & how to set things up in Coffee Log:
+                - How to set up a Grinder (or Machine/Brewer) in the app:
+                  1) On Home, tap the 'Settings' pill (top-right corner with the sync dot).
+                  2) Tap 'My Grinder & Machine'.
+                  3) Type your grinder name in 'Default Grinder' (e.g., Mignon Specialita) or tap a saved grinder chip (tap × to remove an old one).
+                  4) Optional: tap the wrench/build icon inside the 'Default Grinder' field to open 'Configure Grinder Wheel' (set grind step, dial wheel range/lines, min/max, burr type/upgrade, zero-point offset, and finer/coarser direction).
+                  5) Set 'Default Machine / Brewer' in the same dialog, then tap 'Save'.
+                  Note: Your saved grinder pre-fills the Timer and Lens Scan forms and appears as a 1-tap chip on recipes.
+                - Home Header: Tap the Gemini Knowledge Agent icon (sparkle cup) for Agent Chat, Q&A presets, Knowledge Room, and conversation history (last 10 interactions). Tap the 'Settings' pill for Google account, Firebase Cloud vs Local storage, My Grinder & Machine, Temperature Unit (°C/°F), Dark/Light theme, and Data Cleanup.
+                - Community Recipes: Tap 'Community' next to the Home search bar to browse, inspect, star, and save shared recipes.
+                - Add & Scan Coffees/Recipes: Tap 'Add' in the Home action bar or the bottom-right 'Lens Scan' button to scan front/back bag photos with Gemini Vision or offline ML Kit OCR + custom Bag Label Trainer, and save Espresso or Brew recipes directly to new or existing coffees.
+                - Brew Timer / Stopwatch: Tap 'Timer' in the Home action bar for Espresso (first-drip pre-infusion mark, shot history, Grinder Learning, KPI card) and Filter/Pour-Over tabs (V60, Snap, Chemex, Kalita Wave, AeroPress, BREW) with per-pour target ml, snaps, and wait-time countdown between pours.
+                - Info Menu (tap 'Info' in the Home action bar):
                   1) Brew Analysis & PNG Chart Export (Time × Yield, TDS × Yield, Time × TDS scatter plots, recipe picker & PNG share/save).
-                  2) Coffee Guide (Taste Compass + step-by-step Espresso, V60, SNAP Oddly Specific, AeroPress, Cold Brew, French Press recipes with 'Use this recipe').
+                  2) Coffee Guide (Taste Compass for diagnosing Espresso & Brew taste + step-by-step Espresso, V60, SNAP Oddly Specific, AeroPress, Cold Brew, French Press guides with 'Use this recipe').
                   3) Coffee Knowledge Encyclopedia (Origins Atlas, Botanical Varieties, Processing Methods).
                   4) Variety Lineage Tree (interactive botanical family tree).
-                  5) Community Public Recipes (search, star-rate, import community recipes).
             """.trimIndent()
         )
 

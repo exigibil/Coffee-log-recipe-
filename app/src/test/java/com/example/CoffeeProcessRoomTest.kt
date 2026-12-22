@@ -269,8 +269,8 @@ class CoffeeProcessRoomTest {
         }
         composeRule.waitForIdle()
 
-        // Open preset 2 in Barista Q&A Room and verify ProcessSelectorField is present
-        composeRule.onNodeWithTag("btn_qa_preset_1").performClick()
+        // Open specific-coffee preset in Barista Q&A Room and verify ProcessSelectorField is present
+        composeRule.onNodeWithTag("btn_qa_preset_1").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("input_qa_bean_process").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("input_qa_bean_process_dropdown").performScrollTo().performClick()

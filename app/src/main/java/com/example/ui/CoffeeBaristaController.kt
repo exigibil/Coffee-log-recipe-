@@ -3,6 +3,7 @@ package com.example.ui
 import android.graphics.Bitmap
 import com.example.data.ai.AppKnowledgeSkillCatalog
 import com.example.data.ai.BaristaChatContextBuilder
+import com.example.data.ai.BaristaChatHistoryStore
 import com.example.data.ai.BaristaChatMessage
 import com.example.data.ai.BaristaChatRole
 import com.example.data.ai.BaristaChatService
@@ -78,7 +79,11 @@ internal class CoffeeBaristaController(
         knowledgeObserveJob?.cancel()
         tokenObserveJob?.cancel()
         baristaChatJob?.cancel()
-        _baristaMessages.value = emptyList()
+        _baristaMessages.value = if (normEmail != null) {
+            BaristaChatHistoryStore.load(env.prefs, normEmail)
+        } else {
+            emptyList()
+        }
         _baristaUiState.value = BaristaChatUiState.Idle
 
         if (normEmail == null) {
@@ -178,6 +183,7 @@ internal class CoffeeBaristaController(
         lastBaristaBitmap = null
         _baristaMessages.value = emptyList()
         _baristaUiState.value = BaristaChatUiState.Idle
+        BaristaChatHistoryStore.clear(env.prefs, _activeAgentEmail.value)
     }
 
     fun sendBaristaMessage(prompt: String, attachedImage: Bitmap? = null) {
@@ -191,14 +197,16 @@ internal class CoffeeBaristaController(
             }
         }
 
-        val priorHistory = _baristaMessages.value
+        val priorHistory = BaristaChatHistoryStore.trimToMaxInteractions(_baristaMessages.value)
         val userMessage = BaristaChatMessage(
             role = BaristaChatRole.USER,
             text = trimmed,
             focusCoffeeLabel = focusCoffeeLabel?.takeIf { it.isNotBlank() },
             hasAttachedPhoto = attachedImage != null
         )
-        _baristaMessages.value = priorHistory + userMessage
+        val updatedWithUser = BaristaChatHistoryStore.trimToMaxInteractions(priorHistory + userMessage)
+        _baristaMessages.value = updatedWithUser
+        BaristaChatHistoryStore.save(env.prefs, _activeAgentEmail.value, updatedWithUser)
         lastBaristaPrompt = trimmed
         lastBaristaBitmap = attachedImage
         launchBaristaStream(priorHistory = priorHistory, prompt = trimmed, attachedImage = attachedImage)
@@ -300,17 +308,21 @@ internal class CoffeeBaristaController(
                     )
                 }
 
-                _baristaMessages.value = _baristaMessages.value + BaristaChatMessage(
-                    role = BaristaChatRole.MODEL,
-                    text = result.visibleText,
-                    promptTokens = result.promptTokens,
-                    completionTokens = result.completionTokens,
-                    totalTokens = result.totalTokens,
-                    matchedSkillTitles = retrieval.matchedSkillTitles,
-                    learnedNoteTitle = result.learnedFacts.firstOrNull()?.title,
-                    groundingSources = result.groundingSources,
-                    modelUsed = result.modelUsed
+                val updatedWithReply = BaristaChatHistoryStore.trimToMaxInteractions(
+                    _baristaMessages.value + BaristaChatMessage(
+                        role = BaristaChatRole.MODEL,
+                        text = result.visibleText,
+                        promptTokens = result.promptTokens,
+                        completionTokens = result.completionTokens,
+                        totalTokens = result.totalTokens,
+                        matchedSkillTitles = retrieval.matchedSkillTitles,
+                        learnedNoteTitle = result.learnedFacts.firstOrNull()?.title,
+                        groundingSources = result.groundingSources,
+                        modelUsed = result.modelUsed
+                    )
                 )
+                _baristaMessages.value = updatedWithReply
+                BaristaChatHistoryStore.save(env.prefs, email, updatedWithReply)
                 _baristaUiState.value = BaristaChatUiState.Idle
             } catch (ce: CancellationException) {
                 throw ce

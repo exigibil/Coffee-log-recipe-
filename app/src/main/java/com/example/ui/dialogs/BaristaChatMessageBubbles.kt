@@ -41,8 +41,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -140,7 +145,7 @@ internal fun BaristaMessageBubble(message: BaristaChatMessage) {
                 )
             }
             Text(
-                text = message.text,
+                text = if (isUser) AnnotatedString(message.text) else formatBaristaMarkdown(message.text),
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 color = if (isUser) CoffeeOnPrimary else CoffeeText
@@ -264,7 +269,7 @@ internal fun BaristaStreamingBubble(
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = text,
+                text = if (isWaitingForFirstToken) AnnotatedString(text) else formatBaristaMarkdown(text),
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
                 color = if (isWaitingForFirstToken) CoffeeTextMuted else CoffeeText
@@ -345,3 +350,50 @@ internal suspend fun decodeBitmapSafely(context: Context, uri: Uri): Bitmap? = w
         null
     }
 }
+
+private val INLINE_MD_TOKEN_REGEX = Regex("""(\*\*[^*\n]+\*\*|`[^`\n]+`|\*[^*\n]+\*)""")
+
+internal fun formatBaristaMarkdown(raw: String): AnnotatedString {
+    val lines = raw.lines()
+    return buildAnnotatedString {
+        lines.forEachIndexed { lineIdx, rawLine ->
+            val trimmedStart = rawLine.trimStart()
+            val formattedLine = when {
+                trimmedStart.startsWith("* ") -> "• " + trimmedStart.removePrefix("* ")
+                trimmedStart.startsWith("- ") -> "• " + trimmedStart.removePrefix("- ")
+                else -> rawLine
+            }
+            var cursor = 0
+            INLINE_MD_TOKEN_REGEX.findAll(formattedLine).forEach { match ->
+                if (match.range.first > cursor) {
+                    append(formattedLine.substring(cursor, match.range.first))
+                }
+                val token = match.value
+                when {
+                    token.startsWith("**") && token.endsWith("**") && token.length > 4 -> {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                            append(token.substring(2, token.length - 2))
+                        }
+                    }
+                    token.startsWith("`") && token.endsWith("`") && token.length > 2 -> {
+                        withStyle(SpanStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)) {
+                            append(token.substring(1, token.length - 1))
+                        }
+                    }
+                    token.startsWith("*") && token.endsWith("*") && token.length > 2 -> {
+                        withStyle(SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)) {
+                            append(token.substring(1, token.length - 1))
+                        }
+                    }
+                    else -> append(token)
+                }
+                cursor = match.range.last + 1
+            }
+            if (cursor < formattedLine.length) {
+                append(formattedLine.substring(cursor))
+            }
+            if (lineIdx < lines.lastIndex) append('\n')
+        }
+    }
+}
+

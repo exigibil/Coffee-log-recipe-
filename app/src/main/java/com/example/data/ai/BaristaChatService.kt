@@ -40,6 +40,7 @@ object BaristaChatService {
         5. Personal Learning Memory: Only when the user shares a lasting personal preference or calibration rule to remember, append ONE tag on its own last line:
            [[LEARN: Short Title | Concise factual insight]]
         6. Be fast, direct, and concise: use short bullet points and actionable numbers ready at the coffee bar.
+        7. App Setup & Navigation Questions: When the user asks how to set up, configure, add, or find a feature in Coffee Log (e.g., "how do I set up my grinder in app?", "where do I find...?"), answer ONLY with exact button/screen navigation steps from 'Coffee Log App Navigation & Screens' (e.g., Home -> Settings -> My Grinder & Machine -> wrench icon to Configure Grinder Wheel). Do NOT talk about V60, pour-over timer drafts, or cross-reference grind offsets unless the user asks for a brew/espresso recipe or dial-in grind number.
     """
 
     private val fastConfig by lazy {
@@ -119,7 +120,7 @@ object BaristaChatService {
         onChunk: (String) -> Unit
     ): GeminiAgentReplyResult {
         val modelHistory: List<Content> = history
-            .takeLast(6)
+            .takeLast(BaristaChatHistoryStore.MAX_HISTORY_MESSAGES)
             .filter { it.text.isNotBlank() }
             .map { msg ->
                 val roleName = if (msg.role == BaristaChatRole.USER) "user" else "model"

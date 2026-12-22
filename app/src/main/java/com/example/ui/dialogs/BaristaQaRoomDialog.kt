@@ -3,6 +3,7 @@ package com.example.ui.dialogs
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -52,44 +53,6 @@ import com.example.ui.theme.CoffeeText
 import com.example.ui.theme.CoffeeTextMuted
 import com.example.ui.theme.CoffeeTextSecondary
 
-internal const val QA_PROMPT_BEST_BY_VARIETY =
-    "Search my entire coffee database across all saved beans and tell me what is my best coffee by variety, comparing origins, processes, tasting notes, and logged recipes."
-
-internal const val QA_PROMPT_BREW_FOR_COFFEE_GUIDE =
-    "I want to know what brew I need for a specific coffee. Guide me by asking for its origin, variety, and process, then recommend the best brew method and recipe."
-
-internal const val QA_PROMPT_DIFF_BREW_METHODS =
-    "What are the differences between the brew methods in Coffee Log (Espresso, V60, SNAP, Chemex, Kalita Wave, AeroPress, Cold Brew, French Press) in flavor, clarity, body, grind size, and when to choose each?"
-
-internal const val QA_PROMPT_EXPLAIN_SNAP_029 =
-    "Explain the SNAP 029 pour & wait recipe and how to brew with it step by step."
-
-internal const val QA_PROMPT_BREW_GRIND_FROM_ESPRESSO =
-    "Suggest grind sizes for Brew based on my Espresso grind sizes by learning the offset from other recipes in my database where both Espresso and Brew exist on the same coffee and grinder."
-
-internal const val QA_PROMPT_STEP_BY_STEP =
-    "Help me make a brew or espresso step by step. First ask if I'm making Brew (filter/pour-over) or Espresso and which coffee/grinder I'm using, then walk me through one step at a time."
-
-internal const val QA_PROMPT_STEP_BY_STEP_BREW =
-    "Help me make a Brew (filter/pour-over) step by step. Ask which coffee, brew method, and grinder I'm using first, then guide me one step at a time."
-
-internal const val QA_PROMPT_STEP_BY_STEP_ESPRESSO =
-    "Help me pull an Espresso shot step by step. Ask which coffee, grinder, and machine I'm using first, then guide me one step at a time."
-
-internal fun buildBrewForCoffeePrompt(origin: String, variety: String, process: String): String {
-    val o = origin.trim()
-    val v = variety.trim()
-    val p = process.trim()
-    if (o.isEmpty() && v.isEmpty() && p.isEmpty()) {
-        return QA_PROMPT_BREW_FOR_COFFEE_GUIDE
-    }
-    return "What brew method and recipe should I use for a coffee with " +
-        "Origin: ${o.ifEmpty { "unspecified" }}, " +
-        "Variety: ${v.ifEmpty { "unspecified" }}, " +
-        "Process: ${p.ifEmpty { "unspecified" }}? " +
-        "Guide me with target method, dose, water, grind, temp, and pour steps."
-}
-
 @Composable
 internal fun BaristaQaRoomDialog(
     onSelectPrompt: (String) -> Unit,
@@ -124,7 +87,7 @@ internal fun BaristaQaRoomDialog(
                         color = CoffeeText
                     )
                     Text(
-                        text = "Preset questions for your AI Barista",
+                        text = "Pick a clear question to ask your AI Barista",
                         fontSize = 11.sp,
                         color = CoffeeTextMuted
                     )
@@ -135,18 +98,86 @@ internal fun BaristaQaRoomDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 430.dp)
+                    .heightIn(max = 440.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                QaSectionHeader("HOW TO…")
                 QaPresetCard(
-                    title = "1. Best coffee by variety",
-                    subtitle = "Search across all saved coffees in your database",
+                    title = "How to set up my grinder in the app?",
+                    subtitle = "Settings → My Grinder & Machine, dial wheel, burrs & offset",
+                    tag = "btn_qa_preset_howto_grinder",
+                    onClick = { onSelectPrompt(QA_PROMPT_HOWTO_SETUP_GRINDER) }
+                )
+                QaPresetCard(
+                    title = "How to add a coffee, scan a bag, or log a recipe?",
+                    subtitle = "Using + Add, Lens Scan, or Timer",
+                    tag = "btn_qa_preset_howto_add",
+                    onClick = { onSelectPrompt(QA_PROMPT_HOWTO_ADD_COFFEE) }
+                )
+                QaPresetCard(
+                    title = "How to find Brew grind from Espresso grind?",
+                    subtitle = "Estimate offset from paired recipes on your same grinder",
+                    tag = "btn_qa_preset_4",
+                    onClick = { onSelectPrompt(QA_PROMPT_BREW_GRIND_FROM_ESPRESSO) }
+                )
+
+                QaSectionHeader("WHERE DO I FIND…")
+                QaPresetCard(
+                    title = "Where do I find Settings, Timer, Analysis & Guides?",
+                    subtitle = "Full map of screens and buttons in Coffee Log",
+                    tag = "btn_qa_preset_where_find",
+                    onClick = { onSelectPrompt(QA_PROMPT_WHERE_FIND_FEATURES) }
+                )
+                QaPresetCard(
+                    title = "Where do I find my best coffee by variety?",
+                    subtitle = "Search and compare all saved beans in your database",
                     tag = "btn_qa_preset_0",
                     onClick = { onSelectPrompt(QA_PROMPT_BEST_BY_VARIETY) }
                 )
 
-                // Preset 2: Interactive Origin / Variety / Process coffee brew advisor
+                QaSectionHeader("HOW IT IS MADE (ESPRESSO, V60, SNAP…)")
+                Surface(
+                    onClick = { onSelectPrompt(QA_PROMPT_DIFF_BREW_METHODS) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = CoffeeSurfaceVariant.copy(alpha = 0.35f),
+                    border = BorderStroke(1.dp, CoffeeBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("btn_qa_preset_2")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "How is Espresso, V60, SNAP, Chemex, Kalita… made?",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeText
+                        )
+                        Text(
+                            text = "Tap the card to compare all methods, or pick one below",
+                            fontSize = 10.5.sp,
+                            color = CoffeeTextSecondary
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            QaMiniChip("Espresso", "btn_qa_made_espresso") { onSelectPrompt(QA_PROMPT_HOW_MADE_ESPRESSO) }
+                            QaMiniChip("V60", "btn_qa_made_v60") { onSelectPrompt(QA_PROMPT_HOW_MADE_V60) }
+                            QaMiniChip("SNAP 029", "btn_qa_preset_3") { onSelectPrompt(QA_PROMPT_EXPLAIN_SNAP_029) }
+                            QaMiniChip("Chemex", "btn_qa_made_chemex") { onSelectPrompt(QA_PROMPT_HOW_MADE_CHEMEX) }
+                            QaMiniChip("Kalita", "btn_qa_made_kalita") { onSelectPrompt(QA_PROMPT_HOW_MADE_KALITA) }
+                            QaMiniChip("AeroPress", "btn_qa_made_aeropress") { onSelectPrompt(QA_PROMPT_HOW_MADE_AEROPRESS) }
+                        }
+                    }
+                }
+
+                // Interactive Origin / Variety / Process coffee brew advisor
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = CoffeeSurfaceVariant.copy(alpha = 0.35f),
@@ -171,13 +202,13 @@ internal fun BaristaQaRoomDialog(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "2. What brew do I need for a coffee?",
+                                    text = "How should I brew a specific coffee?",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = CoffeeText
                                 )
                                 Text(
-                                    text = "Tell the AI origin, variety & process, or let it guide you",
+                                    text = "Enter origin, variety & process to get a recipe",
                                     fontSize = 10.5.sp,
                                     color = CoffeeTextSecondary
                                 )
@@ -267,28 +298,6 @@ internal fun BaristaQaRoomDialog(
                     }
                 }
 
-                QaPresetCard(
-                    title = "3. Differences between brew methods",
-                    subtitle = "Compare Espresso, V60, SNAP, Chemex, Kalita & AeroPress",
-                    tag = "btn_qa_preset_2",
-                    onClick = { onSelectPrompt(QA_PROMPT_DIFF_BREW_METHODS) }
-                )
-
-                QaPresetCard(
-                    title = "4. Explain SNAP 029 recipe",
-                    subtitle = "How SNAP pour stages, snaps, and wait times work",
-                    tag = "btn_qa_preset_3",
-                    onClick = { onSelectPrompt(QA_PROMPT_EXPLAIN_SNAP_029) }
-                )
-
-                QaPresetCard(
-                    title = "5. Brew grind from Espresso grind",
-                    subtitle = "Learn offset from paired Espresso + Brew on same coffee",
-                    tag = "btn_qa_preset_4",
-                    onClick = { onSelectPrompt(QA_PROMPT_BREW_GRIND_FROM_ESPRESSO) }
-                )
-
-                // Preset 6: Step-by-step Brew / Espresso coach
                 Surface(
                     onClick = { onSelectPrompt(QA_PROMPT_STEP_BY_STEP) },
                     shape = RoundedCornerShape(10.dp),
@@ -302,32 +311,12 @@ internal fun BaristaQaRoomDialog(
                         modifier = Modifier.padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "6. Help me with a brew / espresso step by step",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = CoffeeText
-                                )
-                                Text(
-                                    text = "Live interactive guidance one step at a time",
-                                    fontSize = 10.5.sp,
-                                    color = CoffeeTextSecondary
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Send,
-                                contentDescription = null,
-                                tint = CoffeePrimary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
+                        Text(
+                            text = "How to make a brew or espresso step by step?",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CoffeeText
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -339,7 +328,7 @@ internal fun BaristaQaRoomDialog(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 36.dp)
+                                    .heightIn(min = 38.dp)
                                     .testTag("btn_qa_step_brew")
                             ) {
                                 Text("Step-by-step Brew", fontSize = 10.5.sp, color = CoffeePrimary, fontWeight = FontWeight.SemiBold)
@@ -351,7 +340,7 @@ internal fun BaristaQaRoomDialog(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 36.dp)
+                                    .heightIn(min = 38.dp)
                                     .testTag("btn_qa_step_espresso")
                             ) {
                                 Text("Step-by-step Espresso", fontSize = 10.5.sp, color = CoffeePrimary, fontWeight = FontWeight.SemiBold)
@@ -359,6 +348,20 @@ internal fun BaristaQaRoomDialog(
                         }
                     }
                 }
+
+                QaSectionHeader("HOW I DETERMINE THE TASTE")
+                QaPresetCard(
+                    title = "How do I determine the taste in Espresso?",
+                    subtitle = "Sour, salty, bitter, dry, balanced & what to adjust",
+                    tag = "btn_qa_preset_taste_espresso",
+                    onClick = { onSelectPrompt(QA_PROMPT_TASTE_ESPRESSO) }
+                )
+                QaPresetCard(
+                    title = "How do I determine the taste in Brew / Filter?",
+                    subtitle = "Weak, sour, bitter, astringent, muddy & how to fix",
+                    tag = "btn_qa_preset_taste_brew",
+                    onClick = { onSelectPrompt(QA_PROMPT_TASTE_BREW) }
+                )
             }
         },
         confirmButton = {
@@ -370,6 +373,43 @@ internal fun BaristaQaRoomDialog(
             }
         }
     )
+}
+
+@Composable
+private fun QaSectionHeader(title: String) {
+    Text(
+        text = title,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        color = CoffeePrimary,
+        letterSpacing = 0.6.sp,
+        modifier = Modifier.padding(top = 4.dp)
+    )
+}
+
+@Composable
+private fun QaMiniChip(
+    label: String,
+    tag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(999.dp),
+        color = CoffeeSurface,
+        border = BorderStroke(1.dp, CoffeePrimary.copy(alpha = 0.55f)),
+        modifier = Modifier
+            .heightIn(min = 34.dp)
+            .testTag(tag)
+    ) {
+        Text(
+            text = label,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = CoffeePrimary,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+        )
+    }
 }
 
 @Composable

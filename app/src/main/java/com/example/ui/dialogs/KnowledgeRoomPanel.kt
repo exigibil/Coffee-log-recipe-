@@ -76,7 +76,8 @@ fun KnowledgeRoomPanel(
     onScanApp: () -> Unit,
     onAddLearnedNote: (title: String, content: String) -> Unit,
     onDeleteEntry: (entryId: String) -> Unit,
-    onAskAboutEntry: (KnowledgeRoomEntryEntity) -> Unit
+    onAskAboutEntry: (KnowledgeRoomEntryEntity) -> Unit,
+    onAskPreset: (String) -> Unit = {}
 ) {
     var selectedFilter by remember { mutableStateOf(KnowledgeFilter.SKILLS) }
     var showAddComposer by remember { mutableStateOf(false) }
@@ -225,6 +226,46 @@ fun KnowledgeRoomPanel(
                         }
                     }
                 )
+            }
+        }
+
+        item(key = "quick_presets_row") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Quick questions",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeeTextSecondary,
+                    letterSpacing = 0.4.sp
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    KNOWLEDGE_ROOM_QUICK_CHIPS.forEach { preset ->
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 34.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(CoffeePrimary.copy(alpha = 0.12f))
+                                .border(1.dp, CoffeePrimary.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                                .clickable { onAskPreset(preset.prompt) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag(preset.testTag),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = preset.label,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CoffeePrimary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
         }
 

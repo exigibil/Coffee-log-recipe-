@@ -281,6 +281,33 @@ object KnowledgeRoomRetriever {
         "step", "guide", "pour", "v60", "chemex", "kalita", "aeropress"
     )
 
+    private val APP_SETUP_PHRASES = listOf(
+        "set up", "setup", "configure", "where do i find", "where i find",
+        "where is", "where can i find", "how do i find", "in the app", "in app",
+        "add grinder", "my grinder", "default grinder", "grinder wheel", "burr",
+        "zero offset", "zero-point", "add machine", "default machine", "settings"
+    )
+
+    private val BREW_OR_DIAL_IN_OVERRIDE_WORDS = setOf(
+        "v60", "chemex", "kalita", "aeropress", "snap", "pour", "bloom",
+        "dial", "offset", "cross", "coarse", "coarser", "fine", "finer",
+        "sour", "salty", "bitter", "dry", "astringent", "extract", "channel",
+        "dose", "yield", "bloom", "click", "clicks", "recipe", "brew grind",
+        "suggest", "suggestion", "ratio", "tds", "ppm"
+    )
+
+    fun isAppSetupOrNavigationQuery(userQuery: String): Boolean {
+        val qLower = userQuery.trim().lowercase(Locale.US)
+        if (qLower.isBlank()) return false
+        val matchesAppSetup = APP_SETUP_PHRASES.any { qLower.contains(it) }
+        if (!matchesAppSetup) return false
+        val mentionsBrewOrDialIn = BREW_OR_DIAL_IN_OVERRIDE_WORDS.any { word ->
+            if (word.contains(" ")) qLower.contains(word)
+            else Regex("""\b${Regex.escape(word)}\b""").containsMatchIn(qLower)
+        }
+        return !mentionsBrewOrDialIn
+    }
+
     fun retrieveForQuery(
         entries: List<KnowledgeRoomEntryEntity>,
         userQuery: String,
@@ -295,13 +322,14 @@ object KnowledgeRoomRetriever {
             )
         }
 
+        val isAppSetupQuery = isAppSetupOrNavigationQuery(userQuery)
         val queryTokens = userQuery.trim()
             .lowercase(Locale.US)
             .split(Regex("[^\\p{L}\\p{N}.]+"))
             .filter { it.length >= 2 && it !in STOP_WORDS }
             .distinct()
-        val wantsGrindCross = queryTokens.any { it in GRIND_CROSS_KEYWORDS }
-        val wantsBrewGuide = queryTokens.any { it in BREW_GUIDE_BOOST_KEYWORDS }
+        val wantsGrindCross = !isAppSetupQuery && queryTokens.any { it in GRIND_CROSS_KEYWORDS }
+        val wantsBrewGuide = !isAppSetupQuery && queryTokens.any { it in BREW_GUIDE_BOOST_KEYWORDS }
 
         val focusedEntryKey = focusedCoffeeId?.takeIf { it.isNotBlank() }?.let { "coffee:$it" }
 
@@ -322,14 +350,16 @@ object KnowledgeRoomRetriever {
             }
 
             val isFocused = focusedEntryKey != null && entry.entryKey == focusedEntryKey
+            val isNavEntry = entry.entryKey == "skill:navigation_directory"
             val isCrossCalib = wantsGrindCross && entry.entryKey == "equipment:grinder_cross_calibration"
             val isRelevantGuide = wantsBrewGuide && (entry.sourceType == KnowledgeSourceType.BREW_GUIDE || entry.entryKey == "skill:lens_and_pour_wait")
             val isEssentialContext = entry.sourceType == KnowledgeSourceType.LEARNED_MEMORY ||
-                entry.sourceType == KnowledgeSourceType.TIMER_SHOT ||
+                (!isAppSetupQuery && entry.sourceType == KnowledgeSourceType.TIMER_SHOT) ||
                 entry.entryKey == "equipment:profile"
 
             if (queryTokens.isNotEmpty() &&
                 !isFocused &&
+                !(isAppSetupQuery && isNavEntry) &&
                 !isCrossCalib &&
                 !isRelevantGuide &&
                 !isEssentialContext &&
@@ -340,12 +370,15 @@ object KnowledgeRoomRetriever {
 
             var score = keywordHits
             if (isFocused) score += 1000
+            if (isAppSetupQuery && isNavEntry) score += 250
+            if (isAppSetupQuery && entry.entryKey == "equipment:profile") score += 45
+            if (isAppSetupQuery && entry.entryKey == "equipment:grinder_cross_calibration") score -= 100
             if (isCrossCalib) score += 120
             if (isRelevantGuide) score += 45
             when (entry.sourceType) {
                 KnowledgeSourceType.LEARNED_MEMORY -> score += 25
                 KnowledgeSourceType.EQUIPMENT -> score += 12
-                KnowledgeSourceType.TIMER_SHOT -> score += 12
+                KnowledgeSourceType.TIMER_SHOT -> score += if (isAppSetupQuery) -50 else 12
                 KnowledgeSourceType.APP_SKILL -> score += 6
                 KnowledgeSourceType.BREW_GUIDE -> score += 5
                 KnowledgeSourceType.COFFEE_LOG -> score += 4

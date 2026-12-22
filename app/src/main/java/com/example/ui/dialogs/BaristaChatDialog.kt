@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,7 +40,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.example.data.ai.BaristaChatHistoryStore
 import com.example.data.ai.BaristaChatMessage
 import com.example.data.ai.BaristaChatUiState
 import com.example.data.equipment.EquipmentMemoryState
@@ -48,6 +54,7 @@ import com.example.data.local.relation.CoffeeWithRecipes
 import com.example.ui.BrewStopwatchState
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
+import com.example.ui.theme.CoffeeTextMuted
 import kotlinx.coroutines.launch
 
 @Composable
@@ -216,6 +223,10 @@ fun BaristaChatDialog(
                                         "Using the Knowledge Room entry '${entry.title}', explain or apply this to my coffee setup.",
                                         null
                                     )
+                                },
+                                onAskPreset = { prompt ->
+                                    activeTab = GeminiAgentTab.CHAT
+                                    onSendMessage(prompt, null)
                                 }
                             )
                         }
@@ -229,6 +240,24 @@ fun BaristaChatDialog(
                             showLaunchButton = false
                         )
                         Spacer(modifier = Modifier.height(8.dp))
+                        if (messages.isNotEmpty()) {
+                            val interactionCount = BaristaChatHistoryStore.countInteractions(messages)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 4.dp)
+                                    .testTag("text_barista_history_count"),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Saved history: $interactionCount / ${BaristaChatHistoryStore.MAX_INTERACTIONS} interactions",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = CoffeeTextMuted
+                                )
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()

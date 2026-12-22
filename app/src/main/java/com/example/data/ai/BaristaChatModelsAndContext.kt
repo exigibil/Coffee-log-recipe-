@@ -72,6 +72,10 @@ object BaristaChatContextBuilder {
         sb.appendLine("- Preferred Grinder: $grinder")
         sb.appendLine("- Preferred Espresso Machine / Brewer: $machine")
 
+        val isAppSetupQuery = KnowledgeRoomRetriever.isAppSetupOrNavigationQuery(userQuery)
+        if (isAppSetupQuery) {
+            sb.appendLine("\nQUERY INTENT: App Setup / Navigation How-To (answer strictly with step-by-step screen & button instructions from 'Coffee Log App Navigation & Screens'; do NOT talk about V60/pour-over recipes, timer drafts, or cross-reference grind offsets unless asked).")
+        } else {
         val isEspressoMode = stopwatch.brewType.isEspresso
         sb.appendLine(
             if (isEspressoMode) "\nACTIVE ESPRESSO TIMER DRAFT:"
@@ -146,8 +150,10 @@ object BaristaChatContextBuilder {
             }
         }
 
+        }
+
         val qLower = userQuery.trim().lowercase(Locale.US)
-        val wantsGrindCross = qLower.isBlank() || GRIND_CONTEXT_KEYWORDS.any { qLower.contains(it) }
+        val wantsGrindCross = !isAppSetupQuery && (qLower.isBlank() || GRIND_CONTEXT_KEYWORDS.any { qLower.contains(it) })
         val wantsLibraryOverview = LIBRARY_OVERVIEW_KEYWORDS.any { qLower.contains(it) }
 
         if (wantsGrindCross) {

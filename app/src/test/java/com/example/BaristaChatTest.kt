@@ -312,23 +312,23 @@ class BaristaChatTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("dialog_barista_qa_room").assertIsDisplayed()
 
-        // All 6 presets exist; tap #1 (Best coffee by variety)
-        composeRule.onNodeWithTag("btn_qa_preset_0").assertIsDisplayed()
+        // All presets exist across clear How to / Where I find / How it is made / Taste sections
+        composeRule.onNodeWithTag("btn_qa_preset_0").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("btn_qa_preset_1").assertExists()
         composeRule.onNodeWithTag("btn_qa_preset_2").assertExists()
         composeRule.onNodeWithTag("btn_qa_preset_3").assertExists()
         composeRule.onNodeWithTag("btn_qa_preset_4").assertExists()
         composeRule.onNodeWithTag("btn_qa_preset_5").assertExists()
 
-        composeRule.onNodeWithTag("btn_qa_preset_0").performClick()
+        composeRule.onNodeWithTag("btn_qa_preset_0").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertTrue(sentPrompt?.contains("best coffee by variety", ignoreCase = true) == true)
         composeRule.onNodeWithTag("dialog_barista_qa_room").assertDoesNotExist()
 
-        // Re-open Q&A and test #2 (Origin / Variety / Process form)
+        // Re-open Q&A and test Origin / Variety / Process form
         composeRule.onNodeWithTag("btn_barista_qa").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("btn_qa_preset_1").performClick()
+        composeRule.onNodeWithTag("btn_qa_preset_1").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("input_qa_bean_origin").performScrollTo().performTextReplacement("Panama Boquete")
         composeRule.onNodeWithTag("input_qa_bean_variety").performScrollTo().performTextReplacement("Geisha")
@@ -339,9 +339,10 @@ class BaristaChatTest {
         assertTrue(sentPrompt?.contains("Geisha") == true)
         assertTrue(sentPrompt?.contains("Washed") == true)
 
-        // Re-open Q&A and test #4 (SNAP 029) & #6 (Step-by-step Brew)
+        // Re-open Q&A and test SNAP 029 & Step-by-step Brew
         composeRule.onNodeWithTag("btn_barista_qa").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("btn_qa_preset_2").performScrollTo()
         composeRule.onNodeWithTag("btn_qa_preset_3").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertTrue(sentPrompt?.contains("SNAP 029") == true)
