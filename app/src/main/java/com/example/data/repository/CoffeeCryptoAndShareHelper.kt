@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.util.Base64
 import com.example.data.local.entity.BrewRecipeCodec
+import com.example.data.local.entity.EspressoExtractionCodec
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.entity.isBrewRecipe
@@ -99,6 +100,10 @@ internal object CoffeeCryptoAndShareHelper {
                 lines.add("Dose: ${doseStr}g → Yield: ${yieldStr}ml$timeStr")
             }
             if (recipe.grindSetting.isNotBlank()) lines.add("Grind: ${recipe.grindSetting}")
+            val espressoStages = EspressoExtractionCodec.decodeStages(recipe.pourStagesJson)
+            if (espressoStages.isNotEmpty()) {
+                lines.addAll(EspressoExtractionCodec.formatShareLines(espressoStages))
+            }
             if (recipe.roast.isNotBlank()) lines.add("Roast: ${recipe.roast}")
             if (recipe.waterPpm.isNotBlank()) lines.add("Water: ${recipe.waterPpm.trim()} ppm")
             if (recipe.notes.isNotBlank()) lines.add("Personal Memo: ${recipe.notes}")

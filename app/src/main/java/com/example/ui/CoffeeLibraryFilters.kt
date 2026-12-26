@@ -1,6 +1,7 @@
 package com.example.ui
 
 import com.example.data.local.entity.BrewRecipeCodec
+import com.example.data.local.entity.EspressoExtractionCodec
 import com.example.data.local.entity.RECIPE_TYPE_BREW
 import com.example.data.local.entity.RoasterEntity
 import com.example.data.local.entity.originCountry
@@ -129,7 +130,9 @@ private fun matchesRecipeTypeAndBrewFields(
     targetWaterMl: String,
     pourStagesJson: String
 ): Boolean {
-    val hasPourStages = pourStagesJson.isNotBlank() && pourStagesJson.trim() != "[]"
+    val hasPourStages = pourStagesJson.isNotBlank() &&
+        pourStagesJson.trim() != "[]" &&
+        !EspressoExtractionCodec.isEspressoStagesJson(pourStagesJson)
     val isBrew = recipeType.equals(RECIPE_TYPE_BREW, ignoreCase = true) ||
         brewMethod.isNotBlank() ||
         hasPourStages

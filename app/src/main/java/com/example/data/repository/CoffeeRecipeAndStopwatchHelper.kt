@@ -7,6 +7,7 @@ import com.example.data.local.dao.RoasterDao
 import com.example.data.local.entity.BrewPourStageRecord
 import com.example.data.local.entity.BrewRecipeCodec
 import com.example.data.local.entity.CoffeeEntity
+import com.example.data.local.entity.EspressoExtractionCodec
 import com.example.data.local.entity.RECIPE_TYPE_BREW
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.origin.CoffeeCountries
@@ -127,17 +128,30 @@ internal object CoffeeRecipeAndStopwatchHelper {
             "brewMethod" -> targetRecipe.copy(brewMethod = normalizedValue)
             "targetWaterMl" -> targetRecipe.copy(targetWaterMl = normalizedValue)
             "pourStagesJson" -> {
-                val decoded = BrewRecipeCodec.decodePourStages(normalizedValue)
-                if (decoded.isNotEmpty()) {
-                    val sumSec = BrewRecipeCodec.sumPourTimeSeconds(decoded)
-                    val sumMl = BrewRecipeCodec.sumPourWaterMl(decoded)
+                if (EspressoExtractionCodec.isEspressoStagesJson(normalizedValue)) {
+                    val espressoStages = EspressoExtractionCodec.decodeStages(normalizedValue)
+                    val sumSec = EspressoExtractionCodec.sumTimeSeconds(espressoStages)
                     targetRecipe.copy(
                         pourStagesJson = normalizedValue,
-                        time = "${sumSec}s",
-                        targetWaterMl = if (sumMl > 0) sumMl.toString() else targetRecipe.targetWaterMl
+                        time = if (sumSec > 0) sumSec.toString() else targetRecipe.time
                     )
+                } else if (normalizedValue.isBlank() &&
+                    EspressoExtractionCodec.isEspressoStagesJson(targetRecipe.pourStagesJson)
+                ) {
+                    targetRecipe.copy(pourStagesJson = "")
                 } else {
-                    targetRecipe.copy(pourStagesJson = normalizedValue)
+                    val decoded = BrewRecipeCodec.decodePourStages(normalizedValue)
+                    if (decoded.isNotEmpty()) {
+                        val sumSec = BrewRecipeCodec.sumPourTimeSeconds(decoded)
+                        val sumMl = BrewRecipeCodec.sumPourWaterMl(decoded)
+                        targetRecipe.copy(
+                            pourStagesJson = normalizedValue,
+                            time = "${sumSec}s",
+                            targetWaterMl = if (sumMl > 0) sumMl.toString() else targetRecipe.targetWaterMl
+                        )
+                    } else {
+                        targetRecipe.copy(pourStagesJson = normalizedValue)
+                    }
                 }
             }
             else -> targetRecipe

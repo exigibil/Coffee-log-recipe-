@@ -1,5 +1,6 @@
 package com.example.data.model
 
+import com.example.data.local.entity.EspressoExtractionCodec
 import com.example.data.local.entity.RECIPE_TYPE_BREW
 import com.example.data.local.entity.RecipeEntity
 import com.example.data.local.entity.isBrewRecipe
@@ -74,7 +75,9 @@ object PublicRecipeValidator {
     )
 
     fun missingPublishFields(recipe: PublicRecipe): List<String> {
-        val hasStages = recipe.pourStagesJson.isNotBlank() && recipe.pourStagesJson.trim() != "[]"
+        val hasStages = recipe.pourStagesJson.isNotBlank() &&
+            recipe.pourStagesJson.trim() != "[]" &&
+            !EspressoExtractionCodec.isEspressoStagesJson(recipe.pourStagesJson)
         val isBrew = recipe.recipeType.equals(RECIPE_TYPE_BREW, ignoreCase = true) ||
             recipe.brewMethod.isNotBlank() ||
             hasStages

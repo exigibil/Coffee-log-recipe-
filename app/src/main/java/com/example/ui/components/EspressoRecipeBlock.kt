@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -31,7 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.entity.EspressoExtractionCodec
 import com.example.data.local.entity.RecipeEntity
+import com.example.ui.dialogs.EspressoExtractionStagesDialog
 import com.example.ui.theme.CoffeeBackground
 import com.example.ui.theme.CoffeeBorder
 import com.example.ui.theme.CoffeePrimary
@@ -56,6 +59,7 @@ fun RecipeBlock(
     onRemoveRememberedMachine: (String) -> Unit = {}
 ) {
     var showWaterPpmDialog by remember(recipe.id) { mutableStateOf(false) }
+    var showExtractionStagesDialog by remember(recipe.id) { mutableStateOf(false) }
 
     RecipeDeletionHaloBox(
         recipeId = recipe.id,
@@ -155,19 +159,63 @@ fun RecipeBlock(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            RecipeParamCell(
-                label = "TIME (S)",
-                value = recipe.time,
-                onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "time", it) },
-                modifier = Modifier.weight(0.9f)
-            )
+            val hasExtractionStages = remember(recipe.pourStagesJson) {
+                EspressoExtractionCodec.isEspressoStagesJson(recipe.pourStagesJson)
+            }
+            Column(modifier = Modifier.weight(1.05f)) {
+                Text(
+                    text = "TIME (S)",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = CoffeeTextMuted,
+                    letterSpacing = 0.3.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    EditableTextCell(
+                        value = recipe.time,
+                        label = "TIME (S)",
+                        onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "time", it) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                color = if (hasExtractionStages) CoffeePrimary.copy(alpha = 0.16f) else CoffeeSurfaceVariant,
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            .border(
+                                width = 0.75.dp,
+                                color = if (hasExtractionStages) CoffeePrimary.copy(alpha = 0.7f) else CoffeeBorder.copy(alpha = 0.7f),
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            .clickable { showExtractionStagesDialog = true }
+                            .padding(horizontal = 5.dp, vertical = 3.dp)
+                            .testTag("btn_espresso_stages_${recipe.id}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Tune,
+                            contentDescription = "Extraction Stages",
+                            tint = if (hasExtractionStages) CoffeePrimary else CoffeeTextSecondary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+            }
             RecipeParamCell(
                 label = "GRIND",
                 value = recipe.grindSetting,
                 onValueChange = { onUpdateRecipeField(coffeeId, recipe.id, "grindSetting", it) },
-                modifier = Modifier.weight(1.1f)
+                modifier = Modifier.weight(1.0f)
             )
-            Column(modifier = Modifier.weight(1.1f)) {
+            Column(modifier = Modifier.weight(1.05f)) {
                 Text(
                     text = "ROAST",
                     fontSize = 9.sp,
@@ -195,6 +243,21 @@ fun RecipeBlock(
             onOpenWaterPpmDialog = { showWaterPpmDialog = true },
             onDismissWaterPpmDialog = { showWaterPpmDialog = false },
             onUpdateRecipeField = onUpdateRecipeField
+        )
+    }
+
+    if (showExtractionStagesDialog) {
+        EspressoExtractionStagesDialog(
+            recipe = recipe,
+            onSave = { encoded ->
+                onUpdateRecipeField(coffeeId, recipe.id, "pourStagesJson", encoded)
+                showExtractionStagesDialog = false
+            },
+            onClear = {
+                onUpdateRecipeField(coffeeId, recipe.id, "pourStagesJson", "")
+                showExtractionStagesDialog = false
+            },
+            onDismiss = { showExtractionStagesDialog = false }
         )
     }
 }
